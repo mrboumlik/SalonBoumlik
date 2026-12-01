@@ -49,7 +49,8 @@ import { useLanguage } from '../context/LanguageContext';
 import { SALON_INFO } from '../data/barbershopData';
 import { BrandMark } from './BrandMark';
 import { ModalPortal } from './ModalPortal';
-import { createNewBooking, subscribeToBookings, getAllBookings, normalizeMoroccanPhoneDigits } from '../utils/bookingStore';
+import { createNewBooking, subscribeToBookings, getAllBookings, fetchAllBookingsOnce, normalizeMoroccanPhoneDigits } from '../utils/bookingStore';
+import { BookingSessionTimer } from './BookingSessionTimer';
 import {
   PricingEngineResult,
   AppointmentBooking,
@@ -276,6 +277,93 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const timeSlotSectionRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
+
+  const BOOKING_SESSION_DURATION_SECONDS = 300;
+  const [sessionSecondsLeft, setSessionSecondsLeft] = useState<number>(BOOKING_SESSION_DURATION_SECONDS);
+  const sessionDeadlineRef = useRef<number>(Date.now() + BOOKING_SESSION_DURATION_SECONDS * 1000);
+  const isSubmittingRef = useRef<boolean>(false);
+  isSubmittingRef.current = isSubmitting;
+
+  const bumpBookingSessionActivity = React.useCallback(() => {
+    if (createdBooking) return;
+    sessionDeadlineRef.current = Date.now() + BOOKING_SESSION_DURATION_SECONDS * 1000;
+    setSessionSecondsLeft((prev) =>
+      prev === BOOKING_SESSION_DURATION_SECONDS ? prev : BOOKING_SESSION_DURATION_SECONDS
+    );
+  }, [createdBooking]);
+
+  const handleManualSessionRefresh = React.useCallback(() => {
+    sessionDeadlineRef.current = Date.now() + BOOKING_SESSION_DURATION_SECONDS * 1000;
+    setSessionSecondsLeft(BOOKING_SESSION_DURATION_SECONDS);
+    void fetchAllBookingsOnce()
+      .then((items) => setLiveBookings(items))
+      .catch(() => {});
+    showToast(
+      pickLang(lang, {
+        ar: 'تم تحديث الأوقات المتاحة وتجديد مدة الجلسة',
+        fr: 'Créneaux actualisés et session prolongée',
+        amz: 'ⵉⵜⵜⵓⵙⵎⴰⵢⵏⵓ ⵡⴰⴽⵓⴷ ⵏ ⵜⵖⵉⵎⵉⵜ ⴷ ⵉⵣⵎⴰⵣ',
+        en: 'Open slots refreshed and session extended',
+        es: 'Turnos actualizados y sesión renovada',
+      }),
+      '',
+      'info'
+    );
+  }, [lang]);
+
+  const handleAutoSessionRefresh = React.useCallback(() => {
+    setDate(getInitialBookingDate());
+    setTimeSlot('FLEXIBLE');
+    setIsFlexibleBarberTime(true);
+    setTimeOptionMode('flexible');
+    setShowManualDateTime(false);
+    setInspectedBusySlot(null);
+    setFieldErrors({});
+    setCurrentStep(allowAdminBypass ? 2 : 1);
+    sessionDeadlineRef.current = Date.now() + BOOKING_SESSION_DURATION_SECONDS * 1000;
+    setSessionSecondsLeft(BOOKING_SESSION_DURATION_SECONDS);
+    void fetchAllBookingsOnce()
+      .then((items) => setLiveBookings(items))
+      .catch(() => {});
+    showToast(
+      pickLang(lang, {
+        ar: 'تم تحديث جلسة الحجز تلقائياً لضمان دقة المواعيد المتاحة',
+        fr: 'Session actualisée automatiquement pour garantir les créneaux disponibles',
+        amz: 'ⵉⵜⵜⵓⵙⵎⴰⵢⵏⵓ ⵓⵙⵔⵓⵙ ⵙ ⵜⵡⵓⵔⵎⴰⵏⵜ ⵉ ⵜⵖⵍⵙⵜ ⵏ ⵉⵣⵎⴰⵣ',
+        en: 'Booking session auto-refreshed to keep open slots up to date',
+        es: 'Sesión actualizada automáticamente para mantener los turnos al día',
+      }),
+      '',
+      'info'
+    );
+  }, [allowAdminBypass, lang]);
+
+  const autoSessionRefreshRef = useRef(handleAutoSessionRefresh);
+  autoSessionRefreshRef.current = handleAutoSessionRefresh;
+
+  useEffect(() => {
+    if (createdBooking) return;
+    sessionDeadlineRef.current = Date.now() + BOOKING_SESSION_DURATION_SECONDS * 1000;
+    setSessionSecondsLeft(BOOKING_SESSION_DURATION_SECONDS);
+  }, [currentStep, createdBooking]);
+
+  useEffect(() => {
+    if (createdBooking) return;
+    const intervalId = window.setInterval(() => {
+      const remaining = Math.ceil((sessionDeadlineRef.current - Date.now()) / 1000);
+      if (remaining <= 0) {
+        if (isSubmittingRef.current) {
+          sessionDeadlineRef.current = Date.now() + 60 * 1000;
+          setSessionSecondsLeft(60);
+          return;
+        }
+        autoSessionRefreshRef.current();
+        return;
+      }
+      setSessionSecondsLeft(remaining);
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [createdBooking]);
 
   useEffect(() => {
     const unsub = subscribeToBookings((items) => setLiveBookings(items));
@@ -2486,6 +2574,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       {/* Mobile-First Container */}
       <div
         ref={bookingCardRef}
+        onInputCapture={bumpBookingSessionActivity}
+        onPointerDownCapture={bumpBookingSessionActivity}
         className={isEmbeddedModal ? 'w-full relative z-10' : 'max-w-md sm:max-w-2xl mx-auto px-4 relative z-10'}
       >
         {/* Main Wizard Card Shell */}
@@ -2534,9 +2624,19 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     es: `Paso ${currentStep} de 6 — ${activeStepMeta.label}`,
                   })}
                 </span>
-                <span className="font-mono font-black text-amber-600 dark:text-amber-400 tabular-nums">
-                  {wizardProgressPercent}%
-                </span>
+                <div className="flex items-center gap-2">
+                  {!createdBooking && (
+                    <BookingSessionTimer
+                      secondsLeft={sessionSecondsLeft}
+                      totalSeconds={BOOKING_SESSION_DURATION_SECONDS}
+                      lang={lang}
+                      onManualRefresh={handleManualSessionRefresh}
+                    />
+                  )}
+                  <span className="font-mono font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                    {wizardProgressPercent}%
+                  </span>
+                </div>
               </div>
               <div
                 className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-zinc-800 overflow-hidden"

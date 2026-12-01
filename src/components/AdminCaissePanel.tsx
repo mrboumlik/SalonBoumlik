@@ -3013,6 +3013,309 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     };
   };
 
+  // Global Caisse Keyboard Shortcuts (Win 7 / Supermium / QWERTY / AZERTY / Arabic-friendly)
+  const caisseKeyDownRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  caisseKeyDownRef.current = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const rawKey = e.key || '';
+    const code = e.code || '';
+
+    const isEditableNode = (node: EventTarget | null): boolean => {
+      const el = node instanceof HTMLElement ? node : null;
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+    const isEditableFocused =
+      isEditableNode(e.target) || isEditableNode(document.activeElement);
+
+    // 1. Escape closes the topmost open Caisse sub-modal cleanly first
+    if (rawKey === 'Escape' || rawKey === 'Esc') {
+      if (e.repeat) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
+      if (inspectOriginEntry) {
+        e.preventDefault();
+        e.stopPropagation();
+        setInspectOriginEntry(null);
+        return;
+      }
+      if (sessionRole === 'master' && confirmDeleteEntry) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!deleteEntryBusy) setConfirmDeleteEntry(null);
+        return;
+      }
+      if (sessionRole === 'master' && negativePayoutPrompt) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!payoutBusy) setNegativePayoutPrompt(null);
+        return;
+      }
+      if (sessionRole === 'caisse' && calculatorOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setCalculatorOpen(false);
+        return;
+      }
+      if (duplicateWarning) {
+        e.preventDefault();
+        e.stopPropagation();
+        setDuplicateWarning(null);
+        return;
+      }
+      if (sessionRole === 'master' && confirmDeleteCycle) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!deleteCycleBusy) setConfirmDeleteCycle(null);
+        return;
+      }
+      if (
+        editingEntry &&
+        (sessionRole === 'master' ||
+          (sessionRole === 'barber' && editingEntry.barberId === activeBarberId))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!editBusy) setEditingEntry(null);
+        return;
+      }
+      if (hassanPinModalOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setHassanPinModalOpen(null);
+        setHassanPinInput('');
+        setHassanPinError('');
+        return;
+      }
+      if (sessionRole === 'master' && balanceAdjustModalOpen && activeBarberId) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!balanceAdjustBusy) setBalanceAdjustModalOpen(false);
+        return;
+      }
+      if (isHassanSelectedInCaisse && dailySettlePickerOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!dailyIntakeCloseBusy) setDailySettlePickerOpen(false);
+        return;
+      }
+      if (openForm !== 'none') {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpenForm('none');
+        setDuplicateWarning(null);
+        return;
+      }
+      if ((sessionRole === 'master' || sessionRole === 'caisse') && drawerModalOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setDrawerModalOpen(false);
+        return;
+      }
+      if (drillModal) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSelectedDrillEntry(null);
+        setDrillModal(null);
+        return;
+      }
+      if (dayDetailTarget) {
+        e.preventDefault();
+        e.stopPropagation();
+        setDayDetailTarget(null);
+        return;
+      }
+      // No Caisse sub-modal open -> let AdminDashboard handle Escape cleanly
+      return;
+    }
+
+    // 2. Single-key shortcuts (only when NOT typing in an input/textarea/select and NO sub-modal open)
+    if (e.repeat || isEditableFocused) return;
+
+    const hasOpenCaisseSubModal = Boolean(
+      inspectOriginEntry ||
+        (sessionRole === 'master' && confirmDeleteEntry) ||
+        (sessionRole === 'master' && negativePayoutPrompt) ||
+        (sessionRole === 'caisse' && calculatorOpen) ||
+        duplicateWarning ||
+        (sessionRole === 'master' && confirmDeleteCycle) ||
+        editingEntry ||
+        hassanPinModalOpen ||
+        (sessionRole === 'master' && balanceAdjustModalOpen) ||
+        (isHassanSelectedInCaisse && dailySettlePickerOpen) ||
+        openForm !== 'none' ||
+        ((sessionRole === 'master' || sessionRole === 'caisse') && drawerModalOpen) ||
+        drillModal ||
+        dayDetailTarget
+    );
+    if (hasOpenCaisseSubModal) return;
+
+    // Do not fire Caisse shortcuts if an outer AdminDashboard sub-modal is open
+    if (document.querySelectorAll('body > .sb-modal-backdrop').length > 1) return;
+
+    const lowerKey = rawKey.toLowerCase();
+
+    // Ordered barbers: 1, 2, 3, 4 (supports QWERTY, Shift-free AZERTY Digit1..4, and Numpad1..4)
+    const barberKeyIndex: Record<string, number> = {
+      '1': 0,
+      '2': 1,
+      '3': 2,
+      '4': 3,
+    };
+    const barberCodeIndex: Record<string, number> = {
+      Digit1: 0,
+      Numpad1: 0,
+      Digit2: 1,
+      Numpad2: 1,
+      Digit3: 2,
+      Numpad3: 2,
+      Digit4: 3,
+      Numpad4: 3,
+    };
+    const matchedBarberIdx =
+      rawKey in barberKeyIndex
+        ? barberKeyIndex[rawKey]
+        : code in barberCodeIndex
+        ? barberCodeIndex[code]
+        : -1;
+
+    if (matchedBarberIdx >= 0 && (sessionRole === 'caisse' || sessionRole === 'master')) {
+      const targetBarber = activeCaisseBarbers[matchedBarberIdx];
+      if (targetBarber) {
+        e.preventDefault();
+        setAutoTimerSecondsLeft(null);
+        setSelectedBarberId(targetBarber.id);
+      }
+      return;
+    }
+
+    // 0 -> return to barber selection screen
+    if (
+      (rawKey === '0' || code === 'Digit0' || code === 'Numpad0') &&
+      (sessionRole === 'caisse' || sessionRole === 'master')
+    ) {
+      e.preventDefault();
+      setAutoTimerSecondsLeft(null);
+      setSelectedBarberId('');
+      return;
+    }
+
+    // a (or optional NumpadAdd / +) -> opens "غانحط في المجر"
+    const isIncomeShortcut =
+      lowerKey === 'a' ||
+      (code === 'KeyA' && rawKey === 'ش') ||
+      code === 'NumpadAdd' ||
+      rawKey === '+';
+    if (isIncomeShortcut && Boolean(activeBarberId)) {
+      e.preventDefault();
+      openQuickIncomeForm(false);
+      return;
+    }
+
+    // r (or optional NumpadSubtract / -) -> opens "غانهز من المجر"
+    const isExpenseShortcut =
+      lowerKey === 'r' ||
+      (code === 'KeyR' && rawKey === 'ق') ||
+      code === 'NumpadSubtract' ||
+      rawKey === '-';
+    if (isExpenseShortcut && Boolean(activeBarberId)) {
+      e.preventDefault();
+      setDuplicateWarning(null);
+      setOpenForm('expense');
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      caisseKeyDownRef.current(e);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
+
+  const shortcutBarbers = activeCaisseBarbers.slice(0, 4);
+  const shortcutLegendStripNode = (
+    <div
+      dir="rtl"
+      className="pt-2.5 border-t border-zinc-200/70 dark:border-zinc-800/80 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300"
+    >
+      <span className="font-black text-zinc-800 dark:text-zinc-200 shrink-0">
+        ⌨️ اختصارات الكلافيي:
+      </span>
+      {(sessionRole === 'caisse' || sessionRole === 'master') &&
+        shortcutBarbers.length > 0 && (
+          <>
+            <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+              {shortcutBarbers.map((b, idx) => {
+                const firstWord = (b.arName || b.name || '').trim().split(/\s+/)[0] || b.id;
+                return (
+                  <React.Fragment key={b.id}>
+                    {idx > 0 && <span className="text-zinc-400">•</span>}
+                    <span className="inline-flex items-center gap-1">
+                      <kbd
+                        dir="ltr"
+                        className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-mono text-[10px] font-black text-zinc-900 dark:text-zinc-100"
+                      >
+                        [{idx + 1}]
+                      </kbd>
+                      <span>{firstWord}</span>
+                    </span>
+                  </React.Fragment>
+                );
+              })}
+            </span>
+            <span className="text-zinc-300 dark:text-zinc-700">|</span>
+            <span className="inline-flex items-center gap-1">
+              <kbd
+                dir="ltr"
+                className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-mono text-[10px] font-black text-zinc-900 dark:text-zinc-100"
+              >
+                [0]
+              </kbd>
+              <span>القائمة</span>
+            </span>
+            <span className="text-zinc-300 dark:text-zinc-700">|</span>
+          </>
+        )}
+      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span className="inline-flex items-center gap-1">
+          <kbd
+            dir="ltr"
+            className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-500/40 font-mono text-[10px] font-black text-emerald-800 dark:text-emerald-300"
+          >
+            [a]
+          </kbd>
+          <span>غانحط</span>
+        </span>
+        <span className="text-zinc-400">•</span>
+        <span className="inline-flex items-center gap-1">
+          <kbd
+            dir="ltr"
+            className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 font-mono text-[10px] font-black text-rose-800 dark:text-rose-300"
+          >
+            [r]
+          </kbd>
+          <span>غانهز</span>
+        </span>
+      </span>
+      <span className="text-zinc-300 dark:text-zinc-700">|</span>
+      <span className="inline-flex items-center gap-1">
+        <kbd
+          dir="ltr"
+          className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-mono text-[10px] font-black text-zinc-900 dark:text-zinc-100"
+        >
+          [Esc]
+        </kbd>
+        <span>إغلاق</span>
+      </span>
+    </div>
+  );
+
   const drawerBreakdownModalNode =
     (sessionRole === 'master' || sessionRole === 'caisse') && drawerModalOpen ? (
       <ModalPortal>
@@ -4111,99 +4414,102 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     return (
       <div className="space-y-4 pb-28">
         {offlineAndClockStatusBannerNode}
-        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
-              <Wallet className="w-5 h-5" />
+        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-sm space-y-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                <Wallet className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-zinc-900 dark:text-white">
+                  لاكيس الصالون — اختر الحلاق
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  اضغط على اسم الحلاق لتسجيل المداخيل، السحوبات، أو خلاص الكريدي الخاص به ليوم{' '}
+                  <span className="font-mono font-bold">{businessTodayStr}</span>.
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-base font-black text-zinc-900 dark:text-white">
-                لاكيس الصالون — اختر الحلاق
-              </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                اضغط على اسم الحلاق لتسجيل المداخيل، السحوبات، أو خلاص الكريدي الخاص به ليوم{' '}
-                <span className="font-mono font-bold">{businessTodayStr}</span>.
-              </p>
-            </div>
-          </div>
 
-          {(sessionRole === 'master' || sessionRole === 'caisse') && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setDrawerModalScope('open_daily');
-                  setDrawerModalOpen(true);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
+            {(sessionRole === 'master' || sessionRole === 'caisse') && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
                     setDrawerModalScope('open_daily');
                     setDrawerModalOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setDrawerModalScope('open_daily');
+                      setDrawerModalOpen(true);
+                    }
+                  }}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-500/45 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200 text-xs font-black flex items-center gap-2 cursor-pointer transition-colors shadow-2xs"
+                  title={
+                    sessionRole === 'caisse'
+                      ? 'عرض تفاصيل المجر للدورة اليومية المفتوحة'
+                      : 'عرض تفاصيل الحساب في المجر حالياً'
                   }
-                }}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-500/45 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200 text-xs font-black flex items-center gap-2 cursor-pointer transition-colors shadow-2xs"
-                title={
-                  sessionRole === 'caisse'
-                    ? 'عرض تفاصيل المجر للدورة اليومية المفتوحة'
-                    : 'عرض تفاصيل الحساب في المجر حالياً'
-                }
-              >
-                <Wallet className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
-                <span>
-                  {sessionRole === 'caisse'
-                    ? 'المجر اليوم (الحساب المفتوح):'
-                    : 'الحساب في المجر:'}
-                </span>
-                <span dir="ltr" className="font-mono font-black tabular-nums">
-                  {formatMAD(liveOpenDailyDrawerSummary.netTotalMAD, 'drawer_total_chip')}
-                </span>
-                {renderBoxEyeButton('drawer_total_chip', true)}
+                >
+                  <Wallet className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
+                  <span>
+                    {sessionRole === 'caisse'
+                      ? 'المجر اليوم (الحساب المفتوح):'
+                      : 'الحساب في المجر:'}
+                  </span>
+                  <span dir="ltr" className="font-mono font-black tabular-nums">
+                    {formatMAD(liveOpenDailyDrawerSummary.netTotalMAD, 'drawer_total_chip')}
+                  </span>
+                  {renderBoxEyeButton('drawer_total_chip', true)}
+                </div>
+
+                {sessionRole === 'caisse' && (
+                  <button
+                    type="button"
+                    onClick={() => openFloatModal('add')}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>الصرف (حسن)</span>
+                  </button>
+                )}
+
+                {sessionRole === 'caisse' && (
+                  <button
+                    type="button"
+                    onClick={() => setCalculatorOpen(true)}
+                    title="فتح الحاسبة السريعة"
+                    aria-label="فتح الحاسبة"
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-white border border-slate-700 dark:border-zinc-600 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                  >
+                    <Calculator className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>الحاسبة</span>
+                  </button>
+                )}
+
+                {canToggleCaissePrivacy && (
+                  <button
+                    type="button"
+                    onClick={handleToggleGlobalCaisseAmounts}
+                    title={amountsVisible ? 'إخفاء الأرقام' : 'إظهار الأرقام'}
+                    aria-label={amountsVisible ? 'إخفاء الأرقام' : 'إظهار الأرقام'}
+                    className={`min-h-[38px] px-4 py-2 rounded-xl border text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                      amountsVisible
+                        ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-300'
+                        : 'bg-zinc-900 dark:bg-amber-500 border-zinc-900 dark:border-amber-400 text-white dark:text-zinc-950 shadow-xs'
+                    }`}
+                  >
+                    {amountsVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    <span>{amountsVisible ? 'إخفاء' : 'إظهار'}</span>
+                  </button>
+                )}
               </div>
-
-              {sessionRole === 'caisse' && (
-                <button
-                  type="button"
-                  onClick={() => openFloatModal('add')}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>الصرف (حسن)</span>
-                </button>
-              )}
-
-              {sessionRole === 'caisse' && (
-                <button
-                  type="button"
-                  onClick={() => setCalculatorOpen(true)}
-                  title="فتح الحاسبة السريعة"
-                  aria-label="فتح الحاسبة"
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-white border border-slate-700 dark:border-zinc-600 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                >
-                  <Calculator className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>الحاسبة</span>
-                </button>
-              )}
-
-              {canToggleCaissePrivacy && (
-                <button
-                  type="button"
-                  onClick={handleToggleGlobalCaisseAmounts}
-                  title={amountsVisible ? 'إخفاء الأرقام' : 'إظهار الأرقام'}
-                  aria-label={amountsVisible ? 'إخفاء الأرقام' : 'إظهار الأرقام'}
-                  className={`min-h-[38px] px-4 py-2 rounded-xl border text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
-                    amountsVisible
-                      ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-300'
-                      : 'bg-zinc-900 dark:bg-amber-500 border-zinc-900 dark:border-amber-400 text-white dark:text-zinc-950 shadow-xs'
-                  }`}
-                >
-                  {amountsVisible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  <span>{amountsVisible ? 'إخفاء' : 'إظهار'}</span>
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </div>
+          {shortcutLegendStripNode}
         </div>
 
         {/* Main Caisse Overdrawn / Exceeded Funds Alert */}
@@ -4630,6 +4936,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             )}
           </div>
         )}
+
+        {shortcutLegendStripNode}
       </div>
 
       {/* Req #1 & #2: "تصفية الحساب اليومي (جمع حساب اليوم)" + "تصفية الحساب الشهري" Side by Side ABOVE "غانحط في المجر" & "غانهز من المجر" */}

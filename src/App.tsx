@@ -19,6 +19,7 @@ import { ToastContainer } from './components/ToastContainer';
 import { ModalPortal } from './components/ModalPortal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
+import { SalonSmartAssistant } from './components/SalonSmartAssistant';
 import { QuickScrollControl } from './components/QuickScrollControl';
 import { SalonQuickSummaryStrip } from './components/SalonQuickSummaryStrip';
 import { SalonBoumlikCrest } from './components/BrandMark';
@@ -780,6 +781,19 @@ function SalonBoumlikApp() {
       <FloatingWhatsAppButton
         pricingResult={pricingResult}
         selectedBarberId={selectedBarberId}
+        hidden={
+          isDrawerOpen ||
+          isBookingModalOpen ||
+          isTrackBookingOpen ||
+          isAdminOpen ||
+          Boolean(activePublicInfo)
+        }
+      />
+
+      {/* 11. Free-Tier AI Smart Customer Assistant */}
+      <SalonSmartAssistant
+        selectedBarberId={selectedBarberId}
+        onOpenBooking={handleOpenBookingModal}
         hidden={
           isDrawerOpen ||
           isBookingModalOpen ||

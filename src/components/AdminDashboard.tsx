@@ -1070,6 +1070,109 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [isScannerOpen, cameraFacingMode, scannerActionMode]);
 
+  const adminBackdropRef = useRef<HTMLDivElement | null>(null);
+  const adminEscapeHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  adminEscapeHandlerRef.current = (e: KeyboardEvent) => {
+    if (!isOpen) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    if (e.defaultPrevented) return;
+    if (e.repeat) {
+      e.preventDefault();
+      return;
+    }
+
+    // Close AdminDashboard secondary modals in strict top-down priority order
+    if (deleteTargetBooking && session?.role === 'master') {
+      e.preventDefault();
+      if (!deleteBookingBusy) setDeleteTargetBooking(null);
+      return;
+    }
+    if (rejectTargetBookingId) {
+      e.preventDefault();
+      if (!rejectBookingBusy) setRejectTargetBookingId(null);
+      return;
+    }
+    if (qrTargetClient) {
+      e.preventDefault();
+      setQrTargetClient(null);
+      return;
+    }
+    if (isQrGeneratorOpen) {
+      e.preventDefault();
+      setIsQrGeneratorOpen(false);
+      return;
+    }
+    if (isWalkInModalOpen && session?.role === 'master') {
+      e.preventDefault();
+      setIsWalkInModalOpen(false);
+      return;
+    }
+    if (bookingKpiModal) {
+      e.preventDefault();
+      setBookingKpiModal(null);
+      return;
+    }
+    if (caissePromptBooking) {
+      e.preventDefault();
+      if (!caissePromptBusy) setCaissePromptBooking(null);
+      return;
+    }
+    if (checkInConfirmModal) {
+      e.preventDefault();
+      setCheckInConfirmModal(null);
+      return;
+    }
+    if (previewReceipt) {
+      e.preventDefault();
+      setPreviewReceipt(null);
+      return;
+    }
+    if (reschedulingBooking) {
+      e.preventDefault();
+      setReschedulingBooking(null);
+      return;
+    }
+    if (isScannerOpen) {
+      e.preventDefault();
+      setIsScannerOpen(false);
+      return;
+    }
+
+    // If any child panel modal backdrop is still mounted above AdminDashboard, do not close outer modal
+    const hasChildBackdrop = Array.from(
+      document.querySelectorAll('body > .sb-modal-backdrop')
+    ).some((el) => el !== adminBackdropRef.current);
+    if (hasChildBackdrop) return;
+
+    // Avoid accidental Admin/Caisse closure while typing inside an active input/textarea/select
+    const isEditableNode = (node: EventTarget | null): boolean => {
+      const el = node instanceof HTMLElement ? node : null;
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+    if (isEditableNode(e.target) || isEditableNode(document.activeElement)) {
+      e.preventDefault();
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      return;
+    }
+
+    e.preventDefault();
+    onClose();
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      adminEscapeHandlerRef.current(e);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   // RBAC Authentication via Firestore-backed dynamic roster + emergency recovery
@@ -2326,7 +2429,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   return (
     <ModalPortal>
-      <div dir={isRtl ? 'rtl' : 'ltr'} className="fixed inset-0 z-[70] overflow-y-auto flex items-center justify-center p-2 sm:p-4 lg:p-6 sb-modal-backdrop">
+      <div
+        ref={adminBackdropRef}
+        dir={isRtl ? 'rtl' : 'ltr'}
+        className="fixed inset-0 z-[70] overflow-y-auto flex items-center justify-center p-2 sm:p-4 lg:p-6 sb-modal-backdrop"
+      >
         <div className="relative w-full max-w-7xl bg-stone-50 dark:bg-[#11141D] text-slate-900 dark:text-zinc-100 border border-stone-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col my-2 sm:my-4 max-h-[95vh] overflow-hidden">
           
           {/* Subtle Per-Barber Identity Accent Line */}

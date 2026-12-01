@@ -337,6 +337,7 @@ export const CaisseCalculatorModal: React.FC<CaisseCalculatorModalProps> = ({
       const key = e.key;
       if (key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
         return;
       }

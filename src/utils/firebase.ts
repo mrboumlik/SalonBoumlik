@@ -26,7 +26,7 @@ function initDb(): Firestore {
   const baseSettings =
     typeof window !== 'undefined'
       ? {
-          experimentalForceLongPolling: true,
+          experimentalAutoDetectLongPolling: true,
           ignoreUndefinedProperties: true,
         }
       : {
@@ -138,23 +138,85 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-async function testConnection() {
+function isOfflineOrUnavailableError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  const code = (err as { code?: unknown }).code;
+  return (
+    msg.includes('the client is offline') ||
+    msg.includes('client is offline') ||
+    code === 'unavailable'
+  );
+}
+
+async function verifyFirestoreEndpointReachable(): Promise<boolean> {
+  if (typeof fetch !== 'function') return false;
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      // Retry once after brief settle delay for cold browser transport initialization
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      try {
-        await getDocFromServer(doc(db, 'test', 'connection'));
-      } catch (retryError) {
-        if (
-          retryError instanceof Error &&
-          retryError.message.includes('the client is offline')
-        ) {
-          console.error('Please check your Firebase configuration.');
+    const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseConfig.projectId
+    )}/databases/${encodeURIComponent(
+      firebaseConfig.firestoreDatabaseId
+    )}/documents/test/connection?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer =
+      controller && typeof window !== 'undefined'
+        ? window.setTimeout(() => controller.abort(), 5000)
+        : null;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        cache: 'no-store',
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      // HTTP 200 or 404 (doc not yet created) proves projectId, databaseId, apiKey, and rules are valid
+      return res.status === 200 || res.status === 404;
+    } finally {
+      if (timer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(timer);
+      }
+    }
+  } catch {
+    return false;
+  }
+}
+
+async function testConnection() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (typeof window !== 'undefined') {
+      const onReconnect = () => {
+        window.removeEventListener('online', onReconnect);
+        void testConnection();
+      };
+      window.addEventListener('online', onReconnect, { once: true });
+    }
+    return;
+  }
+
+  const retryDelays = [1500, 3000];
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!isOfflineOrUnavailableError(error)) {
+        return;
+      }
+      if (attempt < retryDelays.length) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          return;
         }
       }
+    }
+  }
+
+  if (isOfflineOrUnavailableError(lastError)) {
+    const endpointHealthy = await verifyFirestoreEndpointReachable();
+    if (!endpointHealthy) {
+      console.error('Please check your Firebase configuration.');
     }
   }
 }
