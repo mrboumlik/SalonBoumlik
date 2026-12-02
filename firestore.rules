@@ -449,6 +449,47 @@ service cloud.firestore {
       && data.confirmedAt is string && data.confirmedAt.size() >= 10 && data.confirmedAt.size() <= 64;
     }
 
+    function isValidCaissePeriodReport(data) {
+      return data.keys().hasAll([
+        'id', 'reportType', 'periodLabel', 'periodStartIso', 'settledThroughIso',
+        'periodStartDate', 'periodEndDate', 'settledThroughDate',
+        'totalShopIncomeMAD', 'totalShopShareMAD', 'totalBarberSharesMAD',
+        'totalExpensesMAD', 'totalCreditsIssuedMAD', 'totalOpenCreditsSnapshotMAD',
+        'totalPaidToBarbersMAD', 'totalCarryForwardOutMAD', 'entryCount',
+        'barberBreakdowns', 'confirmedBy', 'confirmedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'reportType', 'periodLabel', 'periodStartIso', 'settledThroughIso',
+        'periodStartDate', 'periodEndDate', 'settledThroughDate',
+        'totalShopIncomeMAD', 'totalShopShareMAD', 'totalBarberSharesMAD',
+        'totalExpensesMAD', 'totalCreditsIssuedMAD', 'totalOpenCreditsSnapshotMAD',
+        'totalPaidToBarbersMAD', 'totalCarryForwardOutMAD', 'entryCount',
+        'barberBreakdowns', 'note', 'confirmedBy', 'confirmedAt'
+      ])
+      && isValidId(data.id)
+      && data.reportType in ['monthly', 'annual']
+      && data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 120
+      && data.periodStartIso is string && data.periodStartIso.size() >= 10 && data.periodStartIso.size() <= 64
+      && data.settledThroughIso is string && data.settledThroughIso.size() >= 10 && data.settledThroughIso.size() <= 64
+      && data.periodStartDate is string && data.periodStartDate.size() >= 8 && data.periodStartDate.size() <= 20
+      && data.periodEndDate is string && data.periodEndDate.size() >= 8 && data.periodEndDate.size() <= 20
+      && data.settledThroughDate is string && data.settledThroughDate.size() >= 8 && data.settledThroughDate.size() <= 20
+      && data.totalShopIncomeMAD is number && data.totalShopIncomeMAD >= -10000000 && data.totalShopIncomeMAD <= 100000000
+      && data.totalShopShareMAD is number && data.totalShopShareMAD >= -10000000 && data.totalShopShareMAD <= 100000000
+      && data.totalBarberSharesMAD is number && data.totalBarberSharesMAD >= -10000000 && data.totalBarberSharesMAD <= 100000000
+      && data.totalExpensesMAD is number && data.totalExpensesMAD >= 0 && data.totalExpensesMAD <= 100000000
+      && data.totalCreditsIssuedMAD is number && data.totalCreditsIssuedMAD >= 0 && data.totalCreditsIssuedMAD <= 100000000
+      && data.totalOpenCreditsSnapshotMAD is number && data.totalOpenCreditsSnapshotMAD >= 0 && data.totalOpenCreditsSnapshotMAD <= 100000000
+      && data.totalPaidToBarbersMAD is number && data.totalPaidToBarbersMAD >= -10000000 && data.totalPaidToBarbersMAD <= 100000000
+      && data.totalCarryForwardOutMAD is number && data.totalCarryForwardOutMAD >= -10000000 && data.totalCarryForwardOutMAD <= 100000000
+      && data.entryCount is number && data.entryCount >= 0 && data.entryCount <= 1000000
+      && data.barberBreakdowns is list && data.barberBreakdowns.size() <= 50
+      && (data.barberBreakdowns.size() == 0 || data.barberBreakdowns[0] is map)
+      && (!('note' in data) || (data.note is string && data.note.size() <= 400))
+      && data.confirmedBy is string && data.confirmedBy.size() >= 1 && data.confirmedBy.size() <= 100
+      && data.confirmedAt is string && data.confirmedAt.size() >= 10 && data.confirmedAt.size() <= 64;
+    }
+
     function isValidCaisseDailyArchive(data) {
       return data.keys().hasAll([
         'id', 'barberId', 'barberName', 'date',
@@ -812,6 +853,16 @@ service cloud.firestore {
         && isValidCaisseCycleSettlement(incoming())
         && incoming().id == cycleId;
       allow delete: if isValidId(cycleId) && request.time != null;
+    }
+
+    // Manual-only shop-wide monthly and annual settlement report snapshots
+    match /caisse_period_reports/{reportId} {
+      allow get: if isValidId(reportId) && request.time != null;
+      allow list: if request.time != null;
+      allow create, update: if isValidId(reportId)
+        && isValidCaissePeriodReport(incoming())
+        && incoming().id == reportId;
+      allow delete: if isValidId(reportId) && request.time != null;
     }
 
     // 03:00 AM business-day Caisse daily archives per barber

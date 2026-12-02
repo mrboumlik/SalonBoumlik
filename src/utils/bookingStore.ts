@@ -547,7 +547,7 @@ export async function createNewBooking(
       barberId: newBooking.barberId,
       eventType: 'new_booking',
       ticketNumber: newBooking.ticketNumber,
-      url: '/#admin',
+      url: '/admin',
       tag: `sb-new-booking-${newBooking.id}`,
       title:
         newBooking.status === 'flexible_pending'
@@ -1013,7 +1013,7 @@ export async function updateBookingCihReceipt(
         barberId: targetBooking.barberId,
         eventType: 'cih_receipt_uploaded',
         ticketNumber: targetBooking.ticketNumber,
-        url: '/#admin',
+        url: '/admin',
         tag: `sb-cih-receipt-${targetBooking.id}`,
         title: `Salon Boumlik • إيصال تحويل CIH (${targetBooking.ticketNumber})`,
         body: `قام الزبون ${targetBooking.clientName} بإرفاق إيصال التحويل البنكي CIH لموعد ${targetBooking.date} (${targetBooking.timeSlot}).`,

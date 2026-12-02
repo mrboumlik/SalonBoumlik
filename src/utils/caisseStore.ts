@@ -23,6 +23,10 @@ import {
   CaisseDailySettlement,
   CaisseEntry,
   CaisseEntryType,
+  CaissePeriodBalanceResolution,
+  CaissePeriodReport,
+  CaissePeriodReportBarberRow,
+  CaissePeriodReportType,
   ClientCreditRecord,
   CommissionPeriodOverride,
   RosterMemberAccount,
@@ -60,6 +64,7 @@ const CAISSE_ENTRIES_COLLECTION = 'caisse_entries';
 const CAISSE_SETTINGS_COLLECTION = 'caisse_settings';
 const CAISSE_SETTLEMENTS_COLLECTION = 'caisse_settlements';
 const CAISSE_CYCLES_COLLECTION = 'caisse_cycles';
+const CAISSE_PERIOD_REPORTS_COLLECTION = 'caisse_period_reports';
 const CAISSE_ARCHIVES_COLLECTION = 'caisse_daily_archives';
 const BARBER_DAILY_NOTES_COLLECTION = 'barber_daily_notes';
 const CAISSE_OFFLINE_QUEUE_KEY = 'salon_boumlik_caisse_offline_queue_v1';
@@ -479,6 +484,70 @@ function sortCaisseEntriesDesc(list: CaisseEntry[]): CaisseEntry[] {
   return [...list].sort((a, b) => {
     const ka = asStr(a.createdAt, '') || asStr(a.date, '');
     const kb = asStr(b.createdAt, '') || asStr(b.date, '');
+    const cmp = safeCompareDesc(ka, kb);
+    if (cmp !== 0) return cmp;
+    return safeCompareDesc(a.id, b.id);
+  });
+}
+
+function coerceCaissePeriodReportDoc(rawInput: unknown, docId: string): CaissePeriodReport {
+  const raw = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Record<string, unknown>;
+  const id = asStr(raw.id, docId) || docId;
+  const reportType: CaissePeriodReportType = raw.reportType === 'annual' ? 'annual' : 'monthly';
+  const rawBreakdowns = Array.isArray(raw.barberBreakdowns) ? raw.barberBreakdowns : [];
+  const barberBreakdowns: CaissePeriodReportBarberRow[] = rawBreakdowns.map((item) => {
+    const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const rawRes = r.balanceResolution;
+    const balanceResolution: CaissePeriodBalanceResolution =
+      rawRes === 'cleared' || rawRes === 'carried_forward' ? rawRes : 'none';
+    return {
+      barberId: asStr(r.barberId, 'hassan'),
+      barberName: asStr(r.barberName, ''),
+      arName: asStr(r.arName, ''),
+      commissionPercent: asFiniteNum(r.commissionPercent, 50),
+      incomeMAD: asFiniteNum(r.incomeMAD, 0),
+      expensesMAD: asFiniteNum(r.expensesMAD, 0),
+      creditsIssuedMAD: asFiniteNum(r.creditsIssuedMAD, 0),
+      openCreditsMAD: asFiniteNum(r.openCreditsMAD, 0),
+      barberNetShareMAD: asFiniteNum(r.barberNetShareMAD, 0),
+      shopShareMAD: asFiniteNum(r.shopShareMAD, 0),
+      carryForwardInMAD: asFiniteNum(r.carryForwardInMAD, 0),
+      paidMAD: asFiniteNum(r.paidMAD, 0),
+      carryForwardOutMAD: asFiniteNum(r.carryForwardOutMAD, 0),
+      balanceResolution,
+      entryCount: asFiniteNum(r.entryCount, 0),
+    };
+  });
+  const settledThroughIso = asIsoString(raw.settledThroughIso, '') || asIsoString(raw.confirmedAt, '');
+  return {
+    id,
+    reportType,
+    periodLabel: asStr(raw.periodLabel, reportType === 'annual' ? 'التقرير السنوي' : 'التقرير الشهري'),
+    periodStartIso: asIsoString(raw.periodStartIso, settledThroughIso),
+    settledThroughIso,
+    periodStartDate: asDateString(raw.periodStartDate, ''),
+    periodEndDate: asDateString(raw.periodEndDate, ''),
+    settledThroughDate: asDateString(raw.settledThroughDate, ''),
+    totalShopIncomeMAD: asFiniteNum(raw.totalShopIncomeMAD, 0),
+    totalShopShareMAD: asFiniteNum(raw.totalShopShareMAD, 0),
+    totalBarberSharesMAD: asFiniteNum(raw.totalBarberSharesMAD, 0),
+    totalExpensesMAD: asFiniteNum(raw.totalExpensesMAD, 0),
+    totalCreditsIssuedMAD: asFiniteNum(raw.totalCreditsIssuedMAD, 0),
+    totalOpenCreditsSnapshotMAD: asFiniteNum(raw.totalOpenCreditsSnapshotMAD, 0),
+    totalPaidToBarbersMAD: asFiniteNum(raw.totalPaidToBarbersMAD, 0),
+    totalCarryForwardOutMAD: asFiniteNum(raw.totalCarryForwardOutMAD, 0),
+    entryCount: asFiniteNum(raw.entryCount, 0),
+    barberBreakdowns,
+    note: raw.note !== undefined ? asStr(raw.note, '') : undefined,
+    confirmedBy: asStr(raw.confirmedBy, ''),
+    confirmedAt: asIsoString(raw.confirmedAt, settledThroughIso),
+  };
+}
+
+function sortCaissePeriodReportsDesc(list: CaissePeriodReport[]): CaissePeriodReport[] {
+  return [...list].sort((a, b) => {
+    const ka = asStr(a.confirmedAt, '') || asStr(a.settledThroughIso, '') || asStr(a.settledThroughDate, '');
+    const kb = asStr(b.confirmedAt, '') || asStr(b.settledThroughIso, '') || asStr(b.settledThroughDate, '');
     const cmp = safeCompareDesc(ka, kb);
     if (cmp !== 0) return cmp;
     return safeCompareDesc(a.id, b.id);
@@ -1831,6 +1900,105 @@ export function useCaisseCycles(): CaisseCycleSettlement[] {
   const [cycles, setCycles] = useState<CaisseCycleSettlement[]>(cyclesCache);
   useEffect(() => subscribeToCaisseCycles(setCycles), []);
   return cycles;
+}
+
+// ---------- Manual Shop-Wide Monthly & Annual Period Reports ----------
+
+let periodReportsCache: CaissePeriodReport[] = [];
+let hasPeriodReportsHydrated = false;
+const periodReportsListeners = new Set<(reports: CaissePeriodReport[]) => void>();
+let periodReportsUnsub: (() => void) | null = null;
+let periodReportsRefreshUnsub: (() => void) | null = null;
+
+function notifyPeriodReportsListeners() {
+  periodReportsListeners.forEach((cb) => {
+    try {
+      cb(periodReportsCache);
+    } catch (err) {
+      console.warn('Caisse period reports listener callback error:', err);
+    }
+  });
+}
+
+function ensurePeriodReportsListener() {
+  if (!periodReportsRefreshUnsub) {
+    periodReportsRefreshUnsub = registerRealtimeRefreshHandler(
+      'caisse_period_reports',
+      'caisse',
+      async () => {
+        if (periodReportsListeners.size === 0) return;
+        ensurePeriodReportsListener();
+        try {
+          const snap = await getCollectionDocsFast(CAISSE_PERIOD_REPORTS_COLLECTION);
+          periodReportsCache = sortCaissePeriodReportsDesc(
+            snap.docs.map((d) => coerceCaissePeriodReportDoc(d.data(), d.id))
+          );
+          hasPeriodReportsHydrated = true;
+          notifyPeriodReportsListeners();
+        } catch (err) {
+          console.warn('Caisse period reports wake refresh warning:', err);
+        }
+      }
+    );
+  }
+  if (periodReportsUnsub) return;
+
+  periodReportsUnsub = onSnapshot(
+    collection(db, CAISSE_PERIOD_REPORTS_COLLECTION),
+    (snapshot) => {
+      resetResilientRetry('caisse_period_reports');
+      periodReportsCache = sortCaissePeriodReportsDesc(
+        snapshot.docs.map((d) => coerceCaissePeriodReportDoc(d.data(), d.id))
+      );
+      hasPeriodReportsHydrated = true;
+      notifyPeriodReportsListeners();
+    },
+    (error) => {
+      if (periodReportsUnsub) {
+        try {
+          periodReportsUnsub();
+        } catch {
+          // Ignore
+        }
+        periodReportsUnsub = null;
+      }
+      scheduleResilientRetry(
+        'caisse_period_reports',
+        () => periodReportsListeners.size > 0,
+        () => ensurePeriodReportsListener(),
+        error
+      );
+    }
+  );
+}
+
+export function subscribeToCaissePeriodReports(
+  cb: (reports: CaissePeriodReport[]) => void
+): () => void {
+  periodReportsListeners.add(cb);
+  ensurePeriodReportsListener();
+  if (hasPeriodReportsHydrated) cb(periodReportsCache);
+  return () => {
+    periodReportsListeners.delete(cb);
+    if (periodReportsListeners.size === 0) {
+      resetResilientRetry('caisse_period_reports');
+      if (periodReportsUnsub) {
+        periodReportsUnsub();
+        periodReportsUnsub = null;
+      }
+      if (periodReportsRefreshUnsub) {
+        periodReportsRefreshUnsub();
+        periodReportsRefreshUnsub = null;
+      }
+      hasPeriodReportsHydrated = false;
+    }
+  };
+}
+
+export function useCaissePeriodReports(): CaissePeriodReport[] {
+  const [reports, setReports] = useState<CaissePeriodReport[]>(periodReportsCache);
+  useEffect(() => subscribeToCaissePeriodReports(setReports), []);
+  return reports;
 }
 
 let archivesCache: Record<string, CaisseDailyArchive> = {};
@@ -3908,6 +4076,8 @@ export async function confirmBarberCyclePayout(params: {
   periodEndDate?: string;
   negativeResolution?: 'cleared' | 'carried_forward';
   carryForwardBalanceMAD?: number;
+  paidNowMAD?: number;
+  settledThroughIsoOverride?: string;
   note?: string;
 }): Promise<CaisseCycleSettlement> {
   const {
@@ -3919,9 +4089,14 @@ export async function confirmBarberCyclePayout(params: {
     periodEndDate,
     negativeResolution,
     carryForwardBalanceMAD,
+    paidNowMAD,
+    settledThroughIsoOverride,
     note,
   } = params;
-  let settledThroughIso = new Date(getTrustedNowMs()).toISOString().slice(0, 64);
+  let settledThroughIso =
+    settledThroughIsoOverride && settledThroughIsoOverride.trim()
+      ? settledThroughIsoOverride.trim().slice(0, 64)
+      : new Date(getTrustedNowMs()).toISOString().slice(0, 64);
   if (cycleBalance.lastSettledIso && settledThroughIso <= cycleBalance.lastSettledIso) {
     const prevMs = Date.parse(cycleBalance.lastSettledIso);
     if (Number.isFinite(prevMs)) {
@@ -3938,19 +4113,20 @@ export async function confirmBarberCyclePayout(params: {
   }
   const nowIso = new Date(getTrustedNowMs()).toISOString().slice(0, 64);
   const meta = getCaisseBarberMeta(cycleBalance.barberId);
-  const id = sanitizeId(`${cycleBalance.barberId}_cyc_${getTrustedNowMs()}`, 'cyc');
+  const id = sanitizeId(`${cycleBalance.barberId}_cyc_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 5)}`, 'cyc');
 
-  let finalBarberSharePaidMAD = Math.max(
+  const roundedNetOwed = Math.max(
     -10000000,
     Math.min(10000000, Math.round(cycleBalance.barberNetOwedMAD))
   );
+  let finalBarberSharePaidMAD = roundedNetOwed;
   let resolvedCarryForwardMAD: number | undefined = undefined;
   let resolvedNegativeMode: 'cleared' | 'carried_forward' | undefined = negativeResolution;
   let finalEntryCount = Math.max(0, cycleBalance.openCycleEntries.length);
 
-  if (cycleBalance.barberNetOwedMAD < 0) {
+  if (roundedNetOwed < 0) {
     if (negativeResolution === 'cleared') {
-      const clearAmt = Math.abs(Math.round(cycleBalance.barberNetOwedMAD));
+      const clearAmt = Math.abs(roundedNetOwed);
       if (clearAmt > 0) {
         await addCaisseEntry({
           barberId: cycleBalance.barberId,
@@ -3977,10 +4153,34 @@ export async function confirmBarberCyclePayout(params: {
       const carriedVal =
         typeof carryForwardBalanceMAD === 'number' && Number.isFinite(carryForwardBalanceMAD)
           ? Math.round(carryForwardBalanceMAD)
-          : Math.round(cycleBalance.barberNetOwedMAD);
+          : roundedNetOwed;
       resolvedCarryForwardMAD = Math.max(-10000000, Math.min(10000000, carriedVal));
       resolvedNegativeMode = 'carried_forward';
     }
+  } else if (roundedNetOwed > 0) {
+    if (negativeResolution === 'carried_forward') {
+      const paidNow =
+        typeof paidNowMAD === 'number' && Number.isFinite(paidNowMAD)
+          ? Math.max(0, Math.min(roundedNetOwed, Math.round(paidNowMAD)))
+          : typeof carryForwardBalanceMAD === 'number' && Number.isFinite(carryForwardBalanceMAD)
+          ? Math.max(0, Math.min(roundedNetOwed, roundedNetOwed - Math.round(carryForwardBalanceMAD)))
+          : 0;
+      const carryOut =
+        typeof carryForwardBalanceMAD === 'number' && Number.isFinite(carryForwardBalanceMAD)
+          ? Math.max(0, Math.min(roundedNetOwed, Math.round(carryForwardBalanceMAD)))
+          : Math.max(0, roundedNetOwed - paidNow);
+      finalBarberSharePaidMAD = paidNow;
+      resolvedCarryForwardMAD = carryOut;
+      resolvedNegativeMode = 'carried_forward';
+    } else {
+      finalBarberSharePaidMAD = roundedNetOwed;
+      resolvedCarryForwardMAD = 0;
+      resolvedNegativeMode = 'cleared';
+    }
+  } else {
+    finalBarberSharePaidMAD = 0;
+    resolvedCarryForwardMAD = 0;
+    resolvedNegativeMode = 'cleared';
   }
 
   const payload: CaisseCycleSettlement = {
@@ -4472,6 +4672,347 @@ export function computeAnnualCaisseRollup(
     grandTotalBarberSharesMAD: byBarber.reduce((s, b) => s + b.barberNetShareMAD, 0),
     grandTotalCreditsIssuedMAD: byBarber.reduce((s, b) => s + b.creditsIssuedMAD, 0),
   };
+}
+
+// ---------- Manual-Only Open Monthly & Annual Cycles + Report Snapshots ----------
+
+export interface OpenPeriodReportBarberPreview {
+  barberId: CaisseBarberId;
+  barberName: string;
+  arName: string;
+  color: string;
+  commissionPercent: number;
+  incomeMAD: number;
+  expensesMAD: number;
+  creditsIssuedMAD: number;
+  openCreditsMAD: number;
+  barberNetShareMAD: number;
+  shopShareMAD: number;
+  carryForwardInMAD: number;
+  midPeriodPaidMAD: number;
+  currentCycleNetOwedMAD: number;
+  entryCount: number;
+}
+
+export interface OpenPeriodReportPreview {
+  reportType: CaissePeriodReportType;
+  lastReport: CaissePeriodReport | null;
+  periodStartIso: string;
+  periodStartDate: string;
+  periodEndDate: string;
+  totalShopIncomeMAD: number;
+  totalShopShareMAD: number;
+  totalBarberSharesMAD: number;
+  totalExpensesMAD: number;
+  totalCreditsIssuedMAD: number;
+  totalOpenCreditsSnapshotMAD: number;
+  entryCount: number;
+  openEntries: CaisseEntry[];
+  byBarber: OpenPeriodReportBarberPreview[];
+}
+
+export function computeOpenPeriodReportPreview(params: {
+  reportType: CaissePeriodReportType;
+  entries: CaisseEntry[];
+  settingsMap: Record<string, CaisseBarberSetting>;
+  periodReports: CaissePeriodReport[];
+  cycles?: CaisseCycleSettlement[];
+  rosterMembers?: RosterMemberAccount[];
+  manualCredits?: ClientCreditRecord[];
+  referenceDate?: string;
+}): OpenPeriodReportPreview {
+  const {
+    reportType,
+    entries,
+    settingsMap,
+    periodReports,
+    cycles = [],
+    rosterMembers,
+    manualCredits,
+    referenceDate = getSalonBusinessDate(),
+  } = params;
+
+  const matchingReports = periodReports
+    .filter((r) => r.reportType === reportType)
+    .sort((a, b) => safeCompareDesc(a.settledThroughIso, b.settledThroughIso));
+  const lastReport = matchingReports[0] || null;
+
+  const isAfterLastReport = (e: CaisseEntry): boolean => {
+    if (!lastReport) return true;
+    const eIso = asIsoString(e.createdAt, '');
+    if (eIso && lastReport.settledThroughIso) {
+      return eIso > lastReport.settledThroughIso;
+    }
+    return lastReport.settledThroughDate
+      ? asDateString(e.date, '') > lastReport.settledThroughDate
+      : true;
+  };
+
+  const barberList = getCaisseBarbersFromRoster(rosterMembers, entries);
+
+  let openEntries: CaisseEntry[] = [];
+  if (lastReport) {
+    openEntries = entries.filter(isAfterLastReport);
+  } else if (reportType === 'monthly' && cycles.length > 0) {
+    openEntries = entries.filter((e) => {
+      const resolvedId = resolveCaisseBarberId(e.barberId, e.barberName, rosterMembers);
+      const barberCycles = cycles.filter((c) =>
+        matchesCaisseBarber(c.barberId, c.barberName, resolvedId, rosterMembers)
+      );
+      return !isEntrySettledByCycles(e, barberCycles);
+    });
+  } else {
+    openEntries = [...entries];
+  }
+
+  const caisseOpenCreditsAll = entries.reduce(
+    (acc, e) => acc + getEffectiveCaisseCreditRemaining(e),
+    0
+  );
+  const manualOpenCreditsAll = (manualCredits || [])
+    .filter((r) => r.status !== 'paid' && (Number(r.amountOwedMAD) || 0) > 0)
+    .reduce((acc, r) => acc + Math.max(0, Number(r.amountOwedMAD) || 0), 0);
+  const totalOpenCreditsSnapshotMAD = Math.round(caisseOpenCreditsAll + manualOpenCreditsAll);
+
+  const byBarber: OpenPeriodReportBarberPreview[] = barberList.map((barber) => {
+    const barberCycles = cycles.filter((c) =>
+      matchesCaisseBarber(c.barberId, c.barberName, barber.id, rosterMembers)
+    );
+    const barberEntries = openEntries.filter((e) =>
+      matchesCaisseFinancialBarber(e, barber.id, rosterMembers)
+    );
+    const summary = summarizeBarberEntriesWithSettings(
+      barber.id,
+      barberEntries,
+      settingsMap,
+      referenceDate,
+      rosterMembers
+    );
+    const cycleBal = computeBarberCycleBalance(
+      barber.id,
+      entries,
+      settingsMap,
+      cycles,
+      referenceDate,
+      manualCredits,
+      rosterMembers
+    );
+
+    const lastBarberRow = lastReport?.barberBreakdowns.find((r) =>
+      matchesCaisseBarber(r.barberId, r.barberName, barber.id, rosterMembers)
+    );
+    const carryForwardInMAD =
+      reportType === 'monthly'
+        ? lastReport
+          ? lastBarberRow?.carryForwardOutMAD ?? cycleBal.carryForwardMAD
+          : cycleBal.carryForwardMAD
+        : 0;
+
+    // Track any single-barber payouts already settled inside the current open monthly period
+    const midPeriodPaidMAD =
+      reportType === 'monthly' && lastReport
+        ? barberCycles
+            .filter(
+              (c) =>
+                asIsoString(c.settledThroughIso, '') > lastReport.settledThroughIso &&
+                asIsoString(c.confirmedAt, '') > lastReport.confirmedAt
+            )
+            .reduce((sum, c) => sum + (Number(c.barberSharePaidMAD) || 0), 0)
+        : 0;
+
+    return {
+      barberId: barber.id,
+      barberName: barber.name,
+      arName: barber.arName,
+      color: barber.color,
+      commissionPercent: summary.commissionPercent,
+      incomeMAD: summary.incomeMAD,
+      expensesMAD: summary.expensesMAD,
+      creditsIssuedMAD: summary.creditsIssuedMAD,
+      openCreditsMAD: cycleBal.openCreditsAllTimeMAD,
+      barberNetShareMAD: summary.barberNetOwedMAD,
+      shopShareMAD: summary.shopShareMAD,
+      carryForwardInMAD: Math.round(carryForwardInMAD),
+      midPeriodPaidMAD: Math.round(midPeriodPaidMAD),
+      currentCycleNetOwedMAD: cycleBal.barberNetOwedMAD,
+      entryCount: barberEntries.length,
+    };
+  });
+
+  const sortedEntryDates = openEntries
+    .map((e) => asDateString(e.date, ''))
+    .filter(Boolean)
+    .sort();
+  const sortedEntryIsos = openEntries
+    .map((e) => asIsoString(e.createdAt, ''))
+    .filter(Boolean)
+    .sort();
+
+  const periodStartDate =
+    lastReport?.settledThroughDate || sortedEntryDates[0] || referenceDate;
+  const periodEndDate =
+    sortedEntryDates[sortedEntryDates.length - 1] || referenceDate;
+  const periodStartIso =
+    lastReport?.settledThroughIso ||
+    sortedEntryIsos[0] ||
+    new Date(getTrustedNowMs()).toISOString().slice(0, 64);
+
+  return {
+    reportType,
+    lastReport,
+    periodStartIso,
+    periodStartDate,
+    periodEndDate: periodEndDate >= periodStartDate ? periodEndDate : periodStartDate,
+    totalShopIncomeMAD: byBarber.reduce((s, b) => s + b.incomeMAD, 0),
+    totalShopShareMAD: byBarber.reduce((s, b) => s + b.shopShareMAD, 0),
+    totalBarberSharesMAD: byBarber.reduce((s, b) => s + b.barberNetShareMAD, 0),
+    totalExpensesMAD: byBarber.reduce((s, b) => s + b.expensesMAD, 0),
+    totalCreditsIssuedMAD: byBarber.reduce((s, b) => s + b.creditsIssuedMAD, 0),
+    totalOpenCreditsSnapshotMAD,
+    entryCount: openEntries.length,
+    openEntries,
+    byBarber,
+  };
+}
+
+export async function saveCaissePeriodReportSnapshot(params: {
+  reportType: CaissePeriodReportType;
+  preview: OpenPeriodReportPreview;
+  settledThroughIso: string;
+  businessDate: string;
+  confirmedBy: string;
+  barberBreakdownsOverride?: CaissePeriodReportBarberRow[];
+  note?: string;
+}): Promise<CaissePeriodReport> {
+  const {
+    reportType,
+    preview,
+    settledThroughIso,
+    businessDate,
+    confirmedBy,
+    barberBreakdownsOverride,
+    note,
+  } = params;
+  const nowMs = getTrustedNowMs();
+  const nowIso = new Date(nowMs).toISOString().slice(0, 64);
+  const rand = Math.random().toString(36).slice(2, 6);
+  const id = sanitizeId(
+    `rep_${reportType}_${nowMs}_${rand}`,
+    reportType === 'annual' ? 'rep_ann' : 'rep_mon'
+  );
+
+  const breakdowns: CaissePeriodReportBarberRow[] =
+    barberBreakdownsOverride ||
+    preview.byBarber.map((row) => ({
+      barberId: row.barberId,
+      barberName: row.barberName,
+      arName: row.arName,
+      commissionPercent: row.commissionPercent,
+      incomeMAD: Math.round(row.incomeMAD),
+      expensesMAD: Math.round(row.expensesMAD),
+      creditsIssuedMAD: Math.round(row.creditsIssuedMAD),
+      openCreditsMAD: Math.round(row.openCreditsMAD),
+      barberNetShareMAD: Math.round(row.barberNetShareMAD),
+      shopShareMAD: Math.round(row.shopShareMAD),
+      carryForwardInMAD: Math.round(row.carryForwardInMAD),
+      paidMAD: Math.round(row.barberNetShareMAD),
+      carryForwardOutMAD: 0,
+      balanceResolution: 'none',
+      entryCount: row.entryCount,
+    }));
+
+  const cleanDate = String(businessDate || getSalonBusinessDate()).slice(0, 20);
+  const startDate = String(preview.periodStartDate || cleanDate).slice(0, 20);
+  const endDate = String(cleanDate >= startDate ? cleanDate : preview.periodEndDate || startDate).slice(0, 20);
+  const periodLabel =
+    reportType === 'annual'
+      ? `التقرير السنوي (${startDate} → ${endDate})`
+      : `التقرير الشهري (${startDate} → ${endDate})`;
+
+  const payload: CaissePeriodReport = {
+    id,
+    reportType,
+    periodLabel: periodLabel.slice(0, 120),
+    periodStartIso: String(preview.periodStartIso || nowIso).slice(0, 64),
+    settledThroughIso: String(settledThroughIso || nowIso).slice(0, 64),
+    periodStartDate: startDate,
+    periodEndDate: endDate,
+    settledThroughDate: cleanDate,
+    totalShopIncomeMAD: Math.round(preview.totalShopIncomeMAD),
+    totalShopShareMAD: Math.round(preview.totalShopShareMAD),
+    totalBarberSharesMAD: Math.round(preview.totalBarberSharesMAD),
+    totalExpensesMAD: Math.max(0, Math.round(preview.totalExpensesMAD)),
+    totalCreditsIssuedMAD: Math.max(0, Math.round(preview.totalCreditsIssuedMAD)),
+    totalOpenCreditsSnapshotMAD: Math.max(0, Math.round(preview.totalOpenCreditsSnapshotMAD)),
+    totalPaidToBarbersMAD: breakdowns.reduce((s, r) => s + Math.round(r.paidMAD), 0),
+    totalCarryForwardOutMAD: breakdowns.reduce((s, r) => s + Math.round(r.carryForwardOutMAD), 0),
+    entryCount: Math.max(0, Math.round(preview.entryCount)),
+    barberBreakdowns: breakdowns.slice(0, 50),
+    confirmedBy: String(confirmedBy || 'Hassan ait boumlik').trim().slice(0, 100),
+    confirmedAt: nowIso,
+  };
+  if (note && note.trim()) {
+    payload.note = note.trim().slice(0, 400);
+  }
+
+  const path = `${CAISSE_PERIOD_REPORTS_COLLECTION}/${id}`;
+  try {
+    await setDoc(doc(db, CAISSE_PERIOD_REPORTS_COLLECTION, id), payload);
+    periodReportsCache = sortCaissePeriodReportsDesc([
+      payload,
+      ...periodReportsCache.filter((r) => r.id !== id),
+    ]);
+    notifyPeriodReportsListeners();
+    emitRealtimeSyncHint('caisse');
+    return payload;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function confirmAnnualPeriodSettlement(params: {
+  preview: OpenPeriodReportPreview;
+  confirmedBy: string;
+  businessDate: string;
+  note?: string;
+}): Promise<CaissePeriodReport> {
+  const { preview, confirmedBy, businessDate, note } = params;
+  let settledThroughIso = new Date(getTrustedNowMs()).toISOString().slice(0, 64);
+  if (preview.lastReport?.settledThroughIso && settledThroughIso <= preview.lastReport.settledThroughIso) {
+    const prevMs = Date.parse(preview.lastReport.settledThroughIso);
+    if (Number.isFinite(prevMs)) {
+      settledThroughIso = new Date(prevMs + 2).toISOString().slice(0, 64);
+    }
+  }
+  for (const e of preview.openEntries) {
+    if (e.createdAt && e.createdAt >= settledThroughIso) {
+      const eMs = Date.parse(e.createdAt);
+      settledThroughIso = Number.isFinite(eMs)
+        ? new Date(eMs + 1).toISOString().slice(0, 64)
+        : e.createdAt.slice(0, 64);
+    }
+  }
+
+  return saveCaissePeriodReportSnapshot({
+    reportType: 'annual',
+    preview,
+    settledThroughIso,
+    businessDate,
+    confirmedBy,
+    note,
+  });
+}
+
+export async function deleteCaissePeriodReport(reportId: string): Promise<void> {
+  const path = `${CAISSE_PERIOD_REPORTS_COLLECTION}/${reportId}`;
+  try {
+    await deleteDoc(doc(db, CAISSE_PERIOD_REPORTS_COLLECTION, reportId));
+    periodReportsCache = periodReportsCache.filter((r) => r.id !== reportId);
+    notifyPeriodReportsListeners();
+    emitRealtimeSyncHint('caisse');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }
 
 // ---------- Single Authoritative Open Daily Cycle & Shop Drawer Engine ----------

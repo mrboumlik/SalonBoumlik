@@ -49,16 +49,31 @@ const LazyAdminDashboard = React.lazy(() =>
   }))
 );
 
+const isAdminPathname = (pathname: string): boolean => {
+  const clean = (pathname || '/').replace(/\/+$/, '').toLowerCase();
+  return clean === '/admin';
+};
+
 function SalonBoumlikApp() {
   const { lang, isRtl } = useLanguage();
   const salonSettings = useSalonProfileSettings();
+
+  // Route State ('/' Storefront vs '/admin' Dedicated Management Page)
+  const [currentPathname, setCurrentPathname] = useState<string>(() => {
+    if (typeof window === 'undefined') return '/';
+    const rawHash = window.location.hash || '';
+    if (rawHash.toLowerCase().includes('admin')) {
+      return '/admin';
+    }
+    return window.location.pathname || '/';
+  });
+  const isAdminRoute = isAdminPathname(currentPathname);
 
   // Modals & Panels
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isTrackBookingOpen, setIsTrackBookingOpen] = useState(false);
   const [trackSearchInitial, setTrackSearchInitial] = useState('');
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [activePublicInfo, setActivePublicInfo] = useState<PublicInfoSection | null>(null);
 
   // All homepage content sections collapsed/hidden by default until clicked
@@ -121,14 +136,25 @@ function SalonBoumlikApp() {
     return bootstrapRealtimeSync();
   }, []);
 
-  // Check URL hash for admin route (#admin) or ticket tracking deep-link (#track=SB-XXXX)
+  // Sync dedicated /admin route via History API (plus seamless migration of legacy #admin links) & ticket deep-links
   useEffect(() => {
-    const handleHash = () => {
+    const syncRouteAndHash = () => {
       const rawHash = window.location.hash || '';
-      const path = rawHash.toLowerCase() || window.location.pathname.toLowerCase();
-      if (path.includes('admin')) {
-        setIsAdminOpen(true);
-      } else if (rawHash.toLowerCase().includes('checkin=')) {
+      const pathname = window.location.pathname || '/';
+      if (rawHash.toLowerCase().includes('admin')) {
+        if (!isAdminPathname(pathname)) {
+          window.history.replaceState(null, '', '/admin');
+        } else {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+        setCurrentPathname('/admin');
+        return;
+      }
+
+      setCurrentPathname(pathname);
+      if (isAdminPathname(pathname)) return;
+
+      if (rawHash.toLowerCase().includes('checkin=')) {
         try {
           const part = rawHash.split(/checkin=/i)[1] || '';
           const ticket = decodeURIComponent(part.split('&')[0] || '').trim();
@@ -152,10 +178,22 @@ function SalonBoumlikApp() {
         }
       }
     };
-    handleHash();
-    window.addEventListener('hashchange', handleHash);
-    return () => window.removeEventListener('hashchange', handleHash);
+
+    syncRouteAndHash();
+    window.addEventListener('popstate', syncRouteAndHash);
+    window.addEventListener('hashchange', syncRouteAndHash);
+    return () => {
+      window.removeEventListener('popstate', syncRouteAndHash);
+      window.removeEventListener('hashchange', syncRouteAndHash);
+    };
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = isAdminRoute
+      ? 'فضاء الإدارة • صالون بومليك | Salon Boumlik'
+      : 'Salon Boumlik';
+  }, [isAdminRoute]);
 
   // Close Booking Modal on Escape key
   useEffect(() => {
@@ -198,15 +236,31 @@ function SalonBoumlikApp() {
     }));
   };
 
+  const handleOpenAdminPage = () => {
+    setIsDrawerOpen(false);
+    setIsBookingModalOpen(false);
+    setIsTrackBookingOpen(false);
+    setActivePublicInfo(null);
+    if (!isAdminPathname(window.location.pathname) || window.location.hash) {
+      window.history.pushState(null, '', '/admin');
+    }
+    setCurrentPathname('/admin');
+    try {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+  };
+
   const handleNavigateHome = () => {
     setIsDrawerOpen(false);
     setIsBookingModalOpen(false);
     setIsTrackBookingOpen(false);
-    setIsAdminOpen(false);
     setActivePublicInfo(null);
-    if (window.location.hash) {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (isAdminPathname(window.location.pathname) || window.location.hash) {
+      window.history.pushState(null, '', '/');
     }
+    setCurrentPathname('/');
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -428,6 +482,45 @@ function SalonBoumlikApp() {
     }),
   };
 
+  if (isAdminRoute) {
+    return (
+      <div
+        className={`min-h-screen bg-stone-50 dark:bg-[#0B0C10] text-slate-900 dark:text-zinc-100 flex flex-col font-body selection:bg-amber-500/20 dark:selection:bg-amber-500/30 selection:text-slate-950 dark:selection:text-white transition-colors duration-200 ${
+          isRtl ? 'font-arabic' : ''
+        }`}
+      >
+        <ToastContainer />
+        <OfflineIndicator />
+
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center p-6 bg-stone-50 dark:bg-[#0B0C10]">
+              <div className="rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 px-7 py-6 shadow-xl text-center space-y-2.5">
+                <div className="w-7 h-7 rounded-full border-2 border-amber-600 border-t-transparent animate-spin mx-auto" />
+                <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
+                  جاري فتح فضاء الإدارة... • Chargement...
+                </p>
+              </div>
+            </div>
+          }
+        >
+          <LazyAdminDashboard
+            isOpen
+            onClose={handleNavigateHome}
+            onOpenClientTracking={handleOpenTrackWithTicket}
+          />
+        </Suspense>
+
+        {/* Client Ticket Tracking Modal (when triggered from Admin QR/ticket action) */}
+        <TrackBookingModal
+          isOpen={isTrackBookingOpen}
+          onClose={() => setIsTrackBookingOpen(false)}
+          initialSearch={trackSearchInitial}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`min-h-screen bg-[#FAF9F6] dark:bg-[#0B0C10] text-slate-900 dark:text-zinc-100 flex flex-col font-body selection:bg-amber-500/20 dark:selection:bg-amber-500/30 selection:text-slate-950 dark:selection:text-white overflow-x-hidden relative transition-colors duration-200 ${
@@ -468,7 +561,7 @@ function SalonBoumlikApp() {
             setTrackSearchInitial('');
             setIsTrackBookingOpen(true);
           }}
-          onOpenAdmin={() => setIsAdminOpen(true)}
+          onOpenAdmin={handleOpenAdminPage}
         />
 
         {/* Collapsible Homepage Sections (Hidden Until Clicked) */}
@@ -577,7 +670,7 @@ function SalonBoumlikApp() {
           setTrackSearchInitial('');
           setIsTrackBookingOpen(true);
         }}
-        onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenAdmin={handleOpenAdminPage}
         onNavigateToSection={handleNavigateToSection}
         onOpenInfoModal={(section) => setActivePublicInfo(section)}
       />
@@ -663,10 +756,7 @@ function SalonBoumlikApp() {
       <DrawerMenu
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        onOpenAdmin={() => {
-          setIsDrawerOpen(false);
-          setIsAdminOpen(true);
-        }}
+        onOpenAdmin={handleOpenAdminPage}
         onOpenBookingModal={() => {
           setIsDrawerOpen(false);
           handleOpenBookingModal();
@@ -699,34 +789,6 @@ function SalonBoumlikApp() {
         onOpenBooking={handleOpenBookingModal}
       />
 
-      {/* 7. Hidden Admin Dashboard (Protected by PIN, lazy-loaded when opened) */}
-      {isAdminOpen && (
-        <Suspense
-          fallback={
-            <ModalPortal>
-              <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 sb-modal-backdrop">
-                <div className="rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 px-6 py-5 shadow-2xl text-center space-y-2">
-                  <div className="w-7 h-7 rounded-full border-2 border-amber-600 border-t-transparent animate-spin mx-auto" />
-                  <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
-                    جاري فتح لوحة الإدارة... • Chargement...
-                  </p>
-                </div>
-              </div>
-            </ModalPortal>
-          }
-        >
-          <LazyAdminDashboard
-            isOpen={isAdminOpen}
-            onClose={() => {
-              setIsAdminOpen(false);
-              if (window.location.hash.includes('admin')) {
-                window.history.replaceState(null, '', window.location.pathname);
-              }
-            }}
-            onOpenClientTracking={handleOpenTrackWithTicket}
-          />
-        </Suspense>
-      )}
 
       {/* 8. Floating Mobile Quick Action Bar */}
       <aside
@@ -772,7 +834,6 @@ function SalonBoumlikApp() {
           isDrawerOpen ||
           isBookingModalOpen ||
           isTrackBookingOpen ||
-          isAdminOpen ||
           Boolean(activePublicInfo)
         }
       />
@@ -785,7 +846,6 @@ function SalonBoumlikApp() {
           isDrawerOpen ||
           isBookingModalOpen ||
           isTrackBookingOpen ||
-          isAdminOpen ||
           Boolean(activePublicInfo)
         }
       />
@@ -798,7 +858,6 @@ function SalonBoumlikApp() {
           isDrawerOpen ||
           isBookingModalOpen ||
           isTrackBookingOpen ||
-          isAdminOpen ||
           Boolean(activePublicInfo)
         }
       />

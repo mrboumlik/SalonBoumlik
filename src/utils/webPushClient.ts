@@ -645,7 +645,7 @@ export async function dispatchStaffBackgroundPush(params: {
     await sendToPushRelay(matchingSubs, {
       title: params.title,
       body: params.body,
-      url: params.url || '/#admin',
+      url: params.url || '/admin',
       tag: params.tag || `sb-staff-${params.eventType}`,
       eventType: params.eventType,
       ticketNumber: params.ticketNumber,

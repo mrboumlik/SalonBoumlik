@@ -707,17 +707,43 @@ async function startServer() {
     "try { importScripts('/sw-push.js'); } catch (_err) {}",
   ].join('\n');
 
-  const serveServiceWorkerScript = (res: express.Response, candidateFiles: string[]) => {
+  const FALLBACK_PUSH_WORKER_JS = '// Salon Boumlik push worker fallback\n';
+
+  const serveServiceWorkerScript = (
+    res: express.Response,
+    candidateFiles: string[],
+    fallbackSource: string = FALLBACK_SERVICE_WORKER_JS
+  ) => {
+    const sendFallback = () => {
+      if (res.headersSent) return;
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Service-Worker-Allowed', '/');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.status(200).send(fallbackSource);
+    };
+
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Service-Worker-Allowed', '/');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    for (const filePath of candidateFiles) {
-      if (fs.existsSync(filePath)) {
-        res.sendFile(filePath);
+
+    const tryNextCandidate = (index: number) => {
+      if (index >= candidateFiles.length) {
+        sendFallback();
         return;
       }
-    }
-    res.status(200).send(FALLBACK_SERVICE_WORKER_JS);
+      const filePath = candidateFiles[index];
+      if (!fs.existsSync(filePath)) {
+        tryNextCandidate(index + 1);
+        return;
+      }
+      res.sendFile(filePath, (err) => {
+        if (err && !res.headersSent) {
+          tryNextCandidate(index + 1);
+        }
+      });
+    };
+
+    tryNextCandidate(0);
   };
 
   // Ensure Service Workers are served with trusted scope & fresh cache headers
@@ -732,6 +758,14 @@ async function startServer() {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     }
     next();
+  });
+
+  const swPushCandidates = IS_PRODUCTION
+    ? [path.join(DIST_DIR, 'sw-push.js'), path.join(__dirname, 'public', 'sw-push.js')]
+    : [path.join(__dirname, 'public', 'sw-push.js'), path.join(DIST_DIR, 'sw-push.js')];
+
+  app.get('/sw-push.js', (_req, res) => {
+    serveServiceWorkerScript(res, swPushCandidates, FALLBACK_PUSH_WORKER_JS);
   });
 
   if (!IS_PRODUCTION) {
@@ -749,17 +783,22 @@ async function startServer() {
       const fileBase = path.basename(req.path);
       const devCandidate = path.join(__dirname, 'dev-dist', fileBase);
       const distCandidate = path.join(DIST_DIR, fileBase);
-      if (fs.existsSync(devCandidate)) {
-        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-        res.sendFile(devCandidate);
+      const existingPath = fs.existsSync(devCandidate)
+        ? devCandidate
+        : fs.existsSync(distCandidate)
+          ? distCandidate
+          : null;
+      if (!existingPath) {
+        next();
         return;
       }
-      if (fs.existsSync(distCandidate)) {
-        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-        res.sendFile(distCandidate);
-        return;
-      }
-      next();
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(existingPath, (err) => {
+        if (err && !res.headersSent) {
+          next();
+        }
+      });
     });
   }
 
@@ -1255,8 +1294,33 @@ async function startServer() {
       })
     );
 
+    const prodSwCandidates = [
+      path.join(DIST_DIR, 'sw.js'),
+      path.join(__dirname, 'dev-dist', 'sw.js'),
+    ];
+
+    app.get('/sw.js', (_req, res) => {
+      serveServiceWorkerScript(res, prodSwCandidates);
+    });
+
     app.get('/dev-sw.js', (_req, res) => {
-      serveServiceWorkerScript(res, [path.join(DIST_DIR, 'sw.js')]);
+      serveServiceWorkerScript(res, prodSwCandidates);
+    });
+
+    app.get(/^\/workbox-[a-zA-Z0-9_-]+\.js$/, (req, res, next) => {
+      const fileBase = path.basename(req.path);
+      const distCandidate = path.join(DIST_DIR, fileBase);
+      if (!fs.existsSync(distCandidate)) {
+        next();
+        return;
+      }
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(distCandidate, (err) => {
+        if (err && !res.headersSent) {
+          next();
+        }
+      });
     });
 
     app.use(

@@ -1271,6 +1271,119 @@
         "confirmedAt"
       ]
     },
+    "CaissePeriodReport": {
+      "title": "CaissePeriodReport",
+      "description": "Manual-only shop-wide monthly or annual settlement report snapshot closing an open cycle",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportType": {
+          "type": "string",
+          "enum": ["monthly", "annual"]
+        },
+        "periodLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "periodStartIso": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "settledThroughIso": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "periodStartDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "periodEndDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "settledThroughDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "totalShopIncomeMAD": {
+          "type": "number"
+        },
+        "totalShopShareMAD": {
+          "type": "number"
+        },
+        "totalBarberSharesMAD": {
+          "type": "number"
+        },
+        "totalExpensesMAD": {
+          "type": "number"
+        },
+        "totalCreditsIssuedMAD": {
+          "type": "number"
+        },
+        "totalOpenCreditsSnapshotMAD": {
+          "type": "number"
+        },
+        "totalPaidToBarbersMAD": {
+          "type": "number"
+        },
+        "totalCarryForwardOutMAD": {
+          "type": "number"
+        },
+        "entryCount": {
+          "type": "number"
+        },
+        "barberBreakdowns": {
+          "type": "array"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "confirmedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "confirmedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "reportType",
+        "periodLabel",
+        "periodStartIso",
+        "settledThroughIso",
+        "periodStartDate",
+        "periodEndDate",
+        "settledThroughDate",
+        "totalShopIncomeMAD",
+        "totalShopShareMAD",
+        "totalBarberSharesMAD",
+        "totalExpensesMAD",
+        "totalCreditsIssuedMAD",
+        "totalOpenCreditsSnapshotMAD",
+        "totalPaidToBarbersMAD",
+        "totalCarryForwardOutMAD",
+        "entryCount",
+        "barberBreakdowns",
+        "confirmedBy",
+        "confirmedAt"
+      ]
+    },
     "CaisseDailyArchive": {
       "title": "CaisseDailyArchive",
       "description": "Idempotent 03:00 AM business-day Caisse daily archive snapshot per barber",
@@ -1683,6 +1796,12 @@
         "$ref": "#/entities/CaisseCycleSettlement"
       },
       "description": "Master-confirmed payout cycle snapshots closing accumulated unpaid barber balances"
+    },
+    "/caisse_period_reports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/CaissePeriodReport"
+      },
+      "description": "Manual-only shop-wide monthly and annual settlement report snapshots"
     },
     "/caisse_daily_archives/{archiveId}": {
       "schema": {

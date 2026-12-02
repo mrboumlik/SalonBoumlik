@@ -60,7 +60,8 @@ import {
   KeyRound,
   Eye,
   MoreHorizontal,
-  MessageSquare
+  MessageSquare,
+  Home
 } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { 
@@ -333,7 +334,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const manualCredits = useManualClientCredits();
   const creditDisputes = useCreditDisputes();
   const settlementRequests = useCreditSettlementRequests();
-  const adminScrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Real-time session sync against live Firestore roster (keeps role/name synced across devices & revokes archived staff)
   useEffect(() => {
@@ -642,7 +642,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   }),
               type: 'info',
               tag: `sb-admin-booking-${nb.id}`,
-              data: { ticketNumber: nb.ticketNumber, url: '/#admin' },
+              data: { ticketNumber: nb.ticketNumber, url: '/admin' },
             }
           );
         });
@@ -675,7 +675,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               }),
               type: 'success',
               tag: `sb-admin-cih-${b.id}`,
-              data: { ticketNumber: b.ticketNumber, url: '/#admin' },
+              data: { ticketNumber: b.ticketNumber, url: '/admin' },
             }
           );
         });
@@ -762,7 +762,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               body: `${w.clientName} (${w.barberName} • ${w.date} ${w.preferredTime})`,
               type: 'info',
               tag: `sb-admin-wl-${w.id}`,
-              data: { url: '/#admin' },
+              data: { url: '/admin' },
             }
           );
         });
@@ -830,7 +830,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               body: `${authorText} (${barberLabel}): "${shortComment}"`,
               type: 'info',
               tag: `sb-admin-review-${r.id}`,
-              data: { url: '/#admin' },
+              data: { url: '/admin' },
             }
           );
         });
@@ -1070,7 +1070,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [isScannerOpen, cameraFacingMode, scannerActionMode]);
 
-  const adminBackdropRef = useRef<HTMLDivElement | null>(null);
   const adminEscapeHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   adminEscapeHandlerRef.current = (e: KeyboardEvent) => {
     if (!isOpen) return;
@@ -1139,13 +1138,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
 
-    // If any child panel modal backdrop is still mounted above AdminDashboard, do not close outer modal
-    const hasChildBackdrop = Array.from(
-      document.querySelectorAll('body > .sb-modal-backdrop')
-    ).some((el) => el !== adminBackdropRef.current);
-    if (hasChildBackdrop) return;
+    // If any child panel modal backdrop is still mounted above /admin, let it handle Escape
+    if (document.querySelectorAll('body > .sb-modal-backdrop').length > 0) return;
 
-    // Avoid accidental Admin/Caisse closure while typing inside an active input/textarea/select
+    // Blur focused inputs cleanly without leaving the dedicated /admin page
     const isEditableNode = (node: EventTarget | null): boolean => {
       const el = node instanceof HTMLElement ? node : null;
       if (!el) return false;
@@ -1159,9 +1155,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
       return;
     }
-
-    e.preventDefault();
-    onClose();
   };
 
   useEffect(() => {
@@ -2427,132 +2420,164 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     session?.barberId === 'all' ? 'hassan' : session?.barberId
   );
 
-  return (
-    <ModalPortal>
-      <div
-        ref={adminBackdropRef}
-        dir={isRtl ? 'rtl' : 'ltr'}
-        className="fixed inset-0 z-[70] overflow-y-auto flex items-center justify-center p-2 sm:p-4 lg:p-6 sb-modal-backdrop"
-      >
-        <div className="relative w-full max-w-7xl bg-stone-50 dark:bg-[#11141D] text-slate-900 dark:text-zinc-100 border border-stone-200 dark:border-zinc-800 rounded-2xl shadow-2xl flex flex-col my-2 sm:my-4 max-h-[95vh] overflow-hidden">
-          
-          {/* Subtle Per-Barber Identity Accent Line */}
-          <div
-            className="h-1.5 w-full transition-colors"
-            style={{ backgroundColor: session ? activeSessionTone.accentHex : '#D97706' }}
-          />
+  const backToSiteLabel = pickLang(lang, {
+    ar: 'العودة للموقع الرئيسي',
+    fr: 'Retour au site',
+    amz: 'ⴰⵖⵓⵍ ⵖⵔ ⵓⵙⵉⵜ',
+    en: 'Back to Site',
+    es: 'Volver al sitio',
+  });
 
-          {/* Header */}
-          <div className={`p-4 sm:p-5 lg:px-7 flex items-center justify-between ${session && session.role !== 'caisse' ? activeSessionTone.headerBandClass : 'border-b border-stone-200 dark:border-zinc-800 bg-white dark:bg-[#141720]'}`}>
-          <div className="flex items-center gap-3">
-            <BrandMark variant="mark" className="w-10 h-10 flex-shrink-0" />
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-lg font-black text-zinc-900 dark:text-white font-display">
-                  {pickLang(lang, {
-                    ar: 'فضاء الإدارة • صالون بومليك',
-                    fr: 'ESPACE GESTION • SALON BOUMLIK',
-                    amz: 'ⴰⵙⴰⵢⵔⴰⵔ ⵏ ⵓⵙⵡⵓⴷⴷⵓ • SALON BOUMLIK',
-                    en: 'MANAGEMENT PORTAL • SALON BOUMLIK',
-                    es: 'PANEL DE GESTIÓN • SALON BOUMLIK',
-                  })}
-                </h2>
-                {session && (
-                  <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border flex items-center gap-1 ${activeSessionTone.badgeClass}`}>
-                    <ShieldCheck className="w-3 h-3" />
-                    <span>
-                      {session.name} (
-                      {session.role === 'master'
-                        ? pickLang(lang, {
-                            ar: 'المشرف العام',
-                            fr: 'Master Admin',
-                            amz: 'ⴰⵏⵎⵀⴰⵍ',
-                            en: 'Master Admin',
-                            es: 'Admin Maestro',
-                          })
-                        : session.role === 'caisse'
+  return (
+    <div
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className="min-h-screen w-full bg-stone-50 dark:bg-[#0B0C10] text-slate-900 dark:text-zinc-100 flex flex-col font-body relative"
+    >
+      {/* Dedicated /admin Sticky Header */}
+      <header className="sticky top-0 z-30 w-full shadow-xs">
+        {/* Subtle Per-Barber Identity Accent Line */}
+        <div
+          className="h-1.5 w-full transition-colors"
+          style={{ backgroundColor: session ? activeSessionTone.accentHex : '#D97706' }}
+        />
+
+        <div
+          className={`px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 ${
+            session && session.role !== 'caisse'
+              ? activeSessionTone.headerBandClass
+              : 'border-b border-stone-200 dark:border-zinc-800 bg-white dark:bg-[#141720]'
+          }`}
+        >
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onClose();
+                }}
+                title={backToSiteLabel}
+                aria-label={backToSiteLabel}
+                className="flex-shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+              >
+                <BrandMark variant="mark" className="w-10 h-10 flex-shrink-0" />
+              </a>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-base sm:text-lg font-black text-zinc-900 dark:text-white font-display">
+                    {pickLang(lang, {
+                      ar: 'فضاء الإدارة • صالون بومليك',
+                      fr: 'ESPACE GESTION • SALON BOUMLIK',
+                      amz: 'ⴰⵙⴰⵢⵔⴰⵔ ⵏ ⵓⵙⵡⵓⴷⴷⵓ • SALON BOUMLIK',
+                      en: 'MANAGEMENT PORTAL • SALON BOUMLIK',
+                      es: 'PANEL DE GESTIÓN • SALON BOUMLIK',
+                    })}
+                  </h1>
+                  {session && (
+                    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border flex items-center gap-1 ${activeSessionTone.badgeClass}`}>
+                      <ShieldCheck className="w-3 h-3" />
+                      <span>
+                        {session.name} (
+                        {session.role === 'master'
                           ? pickLang(lang, {
-                              ar: 'لاكيس',
-                              fr: 'Caisse',
-                              amz: 'ⵍⴰⴽⵉⵙ',
-                              en: 'Caisse',
-                              es: 'Caja',
+                              ar: 'المشرف العام',
+                              fr: 'Master Admin',
+                              amz: 'ⴰⵏⵎⵀⴰⵍ',
+                              en: 'Master Admin',
+                              es: 'Admin Maestro',
                             })
-                          : pickLang(lang, {
-                              ar: 'حلاق',
-                              fr: 'Barbier',
-                              amz: 'ⴰⵎⴽⵕⴰⴹ',
-                              en: 'Barber',
-                              es: 'Barbero',
-                            })}
-                      )
+                          : session.role === 'caisse'
+                            ? pickLang(lang, {
+                                ar: 'لاكيس',
+                                fr: 'Caisse',
+                                amz: 'ⵍⴰⴽⵉⵙ',
+                                en: 'Caisse',
+                                es: 'Caja',
+                              })
+                            : pickLang(lang, {
+                                ar: 'حلاق',
+                                fr: 'Barbier',
+                                amz: 'ⴰⵎⴽⵕⴰⴹ',
+                                en: 'Barber',
+                                es: 'Barbero',
+                              })}
+                        )
+                      </span>
                     </span>
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {session?.role === 'master' 
-                  ? pickLang(lang, {
-                      ar: 'الإدارة الشاملة للحجوزات وملاحظات الزبناء في الوقت الفعلي',
-                      fr: 'Gestion globale des réservations & notes clients en temps réel',
-                      amz: 'ⴰⵙⵡⵓⴷⴷⵓ ⴰⵎⴰⵜⴰⵢ ⵏ ⵉⵙⵉⵀⴰⵔⵏ ⴳ ⵡⴰⴽⵓⴷ ⴰⵏⵉⵍⴰⵡ',
-                      en: 'Global real-time booking & client notes management',
-                      es: 'Gestión global en tiempo real de reservas y notas',
-                    })
-                  : session?.role === 'caisse'
+                  )}
+                </div>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {session?.role === 'master'
                     ? pickLang(lang, {
-                        ar: 'صندوق لاكيس اليومي ومتابعة حجوزات الزبناء',
-                        fr: 'Caisse quotidienne & suivi des rendez-vous du salon',
-                        amz: 'ⵍⴰⴽⵉⵙ ⵏ ⵡⴰⵙⵙ ⴷ ⵉⵙⵉⵀⴰⵔⵏ',
-                        en: 'Daily Caisse counter & salon booking tracking',
-                        es: 'Caja diaria y seguimiento de citas del salón',
+                        ar: 'الإدارة الشاملة للحجوزات وملاحظات الزبناء في الوقت الفعلي',
+                        fr: 'Gestion globale des réservations & notes clients en temps réel',
+                        amz: 'ⴰⵙⵡⵓⴷⴷⵓ ⴰⵎⴰⵜⴰⵢ ⵏ ⵉⵙⵉⵀⴰⵔⵏ ⴳ ⵡⴰⴽⵓⴷ ⴰⵏⵉⵍⴰⵡ',
+                        en: 'Global real-time booking & client notes management',
+                        es: 'Gestión global en tiempo real de reservas y notas',
                       })
-                    : pickLang(lang, {
-                        ar: `لوحة التحكم الشخصية: ${session?.name || 'الطاقم'}`,
-                        fr: `Tableau de bord personnel : ${session?.name || 'vous'}`,
-                        amz: `ⵜⴰⴼⵍⵡⵉⵜ ⵏⵏⴽ: ${session?.name || 'ⴽⵢⵢ'}`,
-                        en: `Personal dashboard: ${session?.name || 'you'}`,
-                        es: `Panel personal: ${session?.name || 'ti'}`,
-                      })}
-              </p>
+                    : session?.role === 'caisse'
+                      ? pickLang(lang, {
+                          ar: 'صندوق لاكيس اليومي ومتابعة حجوزات الزبناء',
+                          fr: 'Caisse quotidienne & suivi des rendez-vous du salon',
+                          amz: 'ⵍⴰⴽⵉⵙ ⵏ ⵡⴰⵙⵙ ⴷ ⵉⵙⵉⵀⴰⵔⵏ',
+                          en: 'Daily Caisse counter & salon booking tracking',
+                          es: 'Caja diaria y seguimiento de citas del salón',
+                        })
+                      : pickLang(lang, {
+                          ar: `لوحة التحكم الشخصية: ${session?.name || 'الطاقم'}`,
+                          fr: `Tableau de bord personnel : ${session?.name || 'vous'}`,
+                          amz: `ⵜⴰⴼⵍⵡⵉⵜ ⵏⵏⴽ: ${session?.name || 'ⴽⵢⵢ'}`,
+                          en: `Personal dashboard: ${session?.name || 'you'}`,
+                          es: `Panel personal: ${session?.name || 'ti'}`,
+                        })}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {session && (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-semibold transition-colors cursor-pointer"
+                  title={pickLang(lang, {
+                    ar: 'تسجيل الخروج',
+                    fr: 'Déconnexion',
+                    amz: 'ⵓⴼⵓⵖ',
+                    en: 'Logout',
+                    es: 'Cerrar sesión',
+                  })}
+                >
+                  {pickLang(lang, {
+                    ar: 'خروج',
+                    fr: 'Déconnexion',
+                    amz: 'ⵓⴼⵓⵖ',
+                    en: 'Logout',
+                    es: 'Salir',
+                  })}
+                </button>
+              )}
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onClose();
+                }}
+                className="min-h-[38px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-300 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+              >
+                <Home className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>{backToSiteLabel}</span>
+              </a>
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            {session && (
-              <button
-                onClick={handleLogout}
-                className="px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-semibold transition-colors cursor-pointer"
-                title={pickLang(lang, {
-                  ar: 'تسجيل الخروج',
-                  fr: 'Déconnexion',
-                  amz: 'ⵓⴼⵓⵖ',
-                  en: 'Logout',
-                  es: 'Cerrar sesión',
-                })}
-              >
-                {pickLang(lang, {
-                  ar: 'خروج',
-                  fr: 'Déconnexion',
-                  amz: 'ⵓⴼⵓⵖ',
-                  en: 'Logout',
-                  es: 'Salir',
-                })}
-              </button>
-            )}
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
         </div>
+      </header>
 
-        {/* SECURE PIN SCREEN (Password input type, no exposed PINs in placeholder) */}
-        {!session ? (
-          <div className="p-8 sm:p-12 text-center max-w-md mx-auto space-y-6">
-            <div className="w-16 h-16 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 mx-auto flex items-center justify-center text-amber-600 dark:text-amber-400 shadow-lg">
+      {/* SECURE PIN SCREEN (Password input type, no exposed PINs in placeholder) */}
+      {!session ? (
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-lg p-7 sm:p-10 text-center space-y-6">
+            <div className="w-16 h-16 rounded-2xl bg-stone-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 mx-auto flex items-center justify-center text-amber-600 dark:text-amber-400 shadow-md">
               <Lock className="w-8 h-8" />
             </div>
 
@@ -2622,12 +2647,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
             </form>
           </div>
-        ) : (
-          /* AUTHENTICATED STAFF DASHBOARD */
-          <div
-            ref={adminScrollContainerRef}
-            className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-28 space-y-6"
-          >
+        </main>
+      ) : (
+        /* AUTHENTICATED STAFF DASHBOARD */
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 pb-24 space-y-6">
 
             {/* DAILY REVENUE SUMMARY CARD (Shown for Master Admin on Bookings tab only — clean Caisse-first for barbers) */}
             {dailyRevenue && session.role === 'master' && workspaceSection === 'bookings' && (
@@ -6087,18 +6110,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </>
             )}
 
-          </div>
+          </main>
         )}
 
-        {/* Right-Side High-Contrast Quick Scroll Controls (All viewports: Acer Win7 / Supermium & Mobile) */}
-        {session && (
-          <QuickScrollControl
-            targetRef={adminScrollContainerRef}
-            positionClassName="fixed right-1.5 sm:right-3.5 top-1/2 -translate-y-1/2 z-[75]"
-          />
-        )}
-
-      </div>
+      {/* Right-Side High-Contrast Quick Scroll Controls (All viewports: Acer Win7 / Supermium & Mobile) */}
+      {session && (
+        <QuickScrollControl
+          positionClassName="fixed right-1.5 sm:right-3.5 top-1/2 -translate-y-1/2 z-40"
+        />
+      )}
 
       {/* QR Code Scanner Dialog Modal (Forced Rear/Environment by default, with camera switcher & Client Tracking launch) */}
       {isScannerOpen && (
@@ -7605,7 +7625,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         );
       })()}
 
-      </div>
-    </ModalPortal>
+    </div>
   );
 };

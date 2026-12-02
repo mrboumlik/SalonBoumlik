@@ -187,7 +187,7 @@ export async function addToWaitlist(
     void dispatchStaffBackgroundPush({
       barberId: entry.barberId,
       eventType: 'waitlist_joined',
-      url: '/#admin',
+      url: '/admin',
       tag: `sb-waitlist-${entry.id}`,
       title: 'Salon Boumlik • تسجيل جديد في قائمة الانتظار',
       body: `الزبون ${entry.clientName} انضم لقائمة الانتظار (${entry.barberName} • ${entry.date} ${entry.preferredTime}).`,

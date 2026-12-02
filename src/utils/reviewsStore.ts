@@ -505,7 +505,7 @@ export async function submitBarberReview(input: {
       eventType: 'new_review',
       title: `⭐ تقييم وتعليق جديد (${safeRating}/5) • صالون بومليك`,
       body: `${resolvedAuthor} (${barberSummary}): "${previewText}"`,
-      url: '/#admin',
+      url: '/admin',
       tag: `sb-admin-review-${cleanId}`,
     });
 

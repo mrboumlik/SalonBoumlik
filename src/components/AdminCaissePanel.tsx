@@ -41,6 +41,9 @@ import {
   CaisseBarberId,
   CaisseEntry,
   CaisseEntryType,
+  CaissePeriodBalanceResolution,
+  CaissePeriodReport,
+  CaissePeriodReportBarberRow,
   ClientCreditRecord,
   CommissionPeriodOverride,
   StaffRole,
@@ -57,10 +60,13 @@ import {
   computeBarberPeriodSettlementPreview,
   computeClosedDayCreatedAtOverride,
   computeMonthlyCaisseRollup,
+  computeOpenPeriodReportPreview,
   computeShopDrawerTotals,
+  confirmAnnualPeriodSettlement,
   confirmBarberCyclePayout,
   deleteCaisseCycleSettlement,
   deleteCaisseEntry,
+  deleteCaissePeriodReport,
   ensureDailyArchivesForPriorDays,
   findBarberDaySettlement,
   getCaisseBarberMeta,
@@ -78,6 +84,7 @@ import {
   resolveCaisseBarberId,
   resyncBarberDayArchiveAndSettlement,
   saveBarberDailyNoteReply,
+  saveCaissePeriodReportSnapshot,
   saveMasterDailyBarberNote,
   updateBarberCommissionPercent,
   updateCaisseEntry,
@@ -86,6 +93,7 @@ import {
   useCaisseCycles,
   useCaisseEntries,
   useCaisseOfflineStatus,
+  useCaissePeriodReports,
   useCaisseSettlements,
   useCaisseSettings,
 } from '../utils/caisseStore';
@@ -148,6 +156,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const settingsMap = useCaisseSettings();
   const settlementsMap = useCaisseSettlements();
   const cycles = useCaisseCycles();
+  const periodReports = useCaissePeriodReports();
   const archivesMap = useCaisseArchives();
   const dailyNotesMap = useBarberDailyNotes();
   const profilesMap = useBarberProfiles();
@@ -598,7 +607,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [dailySettlePickerOpen, setDailySettlePickerOpen] = useState<boolean>(false);
   const [dailySettleSelectedIds, setDailySettleSelectedIds] = useState<string[]>(['hassan']);
   const [payoutConfirmOpen, setPayoutConfirmOpen] = useState<boolean>(false);
-  const [payoutTargetMode, setPayoutTargetMode] = useState<'single' | 'all_barbers'>('single');
+  const [payoutTargetMode, setPayoutTargetMode] = useState<'single' | 'all_barbers'>('all_barbers');
   const [payoutScope, setPayoutScope] = useState<'full_open' | 'month' | 'custom_range'>('full_open');
   const [payoutMonth, setPayoutMonth] = useState<string>(() =>
     getSalonBusinessDate().slice(0, 7)
@@ -658,19 +667,34 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [balanceAdjustDate, setBalanceAdjustDate] = useState<string>(() => getSalonBusinessDate());
   const [balanceAdjustBusy, setBalanceAdjustBusy] = useState<boolean>(false);
 
-  // Monthly Settlement Negative-Balance Confirmation Prompt Modal
+  // Monthly Settlement Balance Resolution Prompt Modal (handles BOTH unpaid positive remaining & negative shortfall)
   const [negativePayoutPrompt, setNegativePayoutPrompt] = useState<{
     mode: 'single' | 'all_barbers';
+    scope: 'full_open' | 'month' | 'custom_range';
     barbers: Array<{
       barberId: CaisseBarberId;
       arName: string;
-      negativeAmountMAD: number;
+      negativeAmountMAD: number; // exact barberNetOwedMAD (negative OR positive unpaid)
+      balanceKind: 'negative_shortfall' | 'positive_unpaid';
       cycleBalance: BarberCycleBalance;
       periodStartDate?: string;
       periodEndDate?: string;
     }>;
     resolutions: Record<string, 'cleared' | 'carried_forward'>;
+    paidNowInputs: Record<string, string>;
   } | null>(null);
+
+  // Manual Monthly & Annual Report States (no calendar-date auto-reset)
+  const [selectedMonthlyReportId, setSelectedMonthlyReportId] = useState<string | null>(null);
+  const [selectedAnnualReportId, setSelectedAnnualReportId] = useState<string | null>(null);
+  const [showCalendarMonthRef, setShowCalendarMonthRef] = useState<boolean>(false);
+  const [showCalendarYearRef, setShowCalendarYearRef] = useState<boolean>(false);
+  const [annualSettleModalOpen, setAnnualSettleModalOpen] = useState<boolean>(false);
+  const [annualSettleNote, setAnnualSettleNote] = useState<string>('');
+  const [annualSettleBusy, setAnnualSettleBusy] = useState<boolean>(false);
+  const [confirmDeletePeriodReport, setConfirmDeletePeriodReport] =
+    useState<CaissePeriodReport | null>(null);
+  const [deletePeriodReportBusy, setDeletePeriodReportBusy] = useState<boolean>(false);
 
   // Master Accountant Sub-tabs ('periods' | 'annual' | 'archives' | 'cycles')
   const [accountantTab, setAccountantTab] = useState<
@@ -1152,6 +1176,63 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const annualRollup = useMemo(
     () => computeAnnualCaisseRollup(selectedYear, entries, settingsMap, roster),
     [selectedYear, entries, settingsMap, roster]
+  );
+
+  // Manual-Only Open Monthly & Annual Cycles (never auto-reset on calendar month-end or Jan 1)
+  const openMonthlyPreview = useMemo(
+    () =>
+      computeOpenPeriodReportPreview({
+        reportType: 'monthly',
+        entries,
+        settingsMap,
+        periodReports,
+        cycles,
+        rosterMembers: roster,
+        manualCredits,
+        referenceDate: businessTodayStr,
+      }),
+    [entries, settingsMap, periodReports, cycles, roster, manualCredits, businessTodayStr]
+  );
+
+  const openAnnualPreview = useMemo(
+    () =>
+      computeOpenPeriodReportPreview({
+        reportType: 'annual',
+        entries,
+        settingsMap,
+        periodReports,
+        cycles,
+        rosterMembers: roster,
+        manualCredits,
+        referenceDate: businessTodayStr,
+      }),
+    [entries, settingsMap, periodReports, cycles, roster, manualCredits, businessTodayStr]
+  );
+
+  const savedMonthlyReports = useMemo(
+    () => periodReports.filter((r) => r.reportType === 'monthly'),
+    [periodReports]
+  );
+
+  const savedAnnualReports = useMemo(
+    () => periodReports.filter((r) => r.reportType === 'annual'),
+    [periodReports]
+  );
+
+  const activeViewedMonthlyReport = useMemo(
+    () =>
+      savedMonthlyReports.find((r) => r.id === selectedMonthlyReportId) ||
+      savedMonthlyReports[0] ||
+      null,
+    [savedMonthlyReports, selectedMonthlyReportId]
+  );
+
+  const activeViewedAnnualReport = useMemo(
+    () =>
+      savedAnnualReports.find((r) => r.id === selectedAnnualReportId) ||
+      savedAnnualReports[0] ||
+      null,
+    [savedAnnualReports, selectedAnnualReportId]
   );
 
   const todayShopSummary = useMemo(() => {
@@ -2400,70 +2481,247 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     }
   };
 
-  // Execute Monthly / Cycle Payout Settlement After Negative-Balance Prompt (If Applicable)
+  // Helper to get fresh per-barber previews for a given scope without stale state closures
+  const computeAllBarbersPreviewForScope = (
+    effectiveScope: 'full_open' | 'month' | 'custom_range'
+  ) => {
+    if (effectiveScope === payoutScope) {
+      return allBarbersPayoutPreview;
+    }
+    const items = allCaisseBarbers.map((b) => ({
+      barber: b,
+      preview: computeBarberPeriodSettlementPreview({
+        barberId: b.id,
+        entries,
+        settingsMap,
+        cycles,
+        scope: effectiveScope,
+        month: payoutMonth,
+        startDate: payoutStartDate,
+        endDate: payoutEndDate,
+        referenceDate: businessTodayStr,
+        rosterMembers: roster,
+      }),
+    }));
+    const barbersWithOpenEntries = items.filter(
+      (item) =>
+        item.preview.cycleBalance.openCycleEntries.length > 0 ||
+        item.preview.cycleBalance.carryForwardMAD !== 0 ||
+        item.preview.cycleBalance.barberNetOwedMAD !== 0
+    );
+    return {
+      items,
+      barbersWithOpenEntries,
+      totalIncomeMAD: Math.round(barbersWithOpenEntries.reduce((s, x) => s + x.preview.cycleBalance.incomeMAD, 0) * 100) / 100,
+      totalShopShareMAD: Math.round(barbersWithOpenEntries.reduce((s, x) => s + x.preview.cycleBalance.shopShareMAD, 0) * 100) / 100,
+      totalBarberNetOwedMAD: Math.round(barbersWithOpenEntries.reduce((s, x) => s + x.preview.cycleBalance.barberNetOwedMAD, 0) * 100) / 100,
+      totalEntryCount: barbersWithOpenEntries.reduce((s, x) => s + x.preview.cycleBalance.openCycleEntries.length, 0),
+    };
+  };
+
+  // Execute Monthly / Cycle Payout Settlement After Balance Resolution Prompt (Positive Unpaid or Negative Shortfall)
   const executePayoutWithResolutions = async (
     targetMode: 'single' | 'all_barbers',
-    resolutionsByBarber: Record<string, 'cleared' | 'carried_forward'>
+    resolutionsByBarber: Record<string, 'cleared' | 'carried_forward'>,
+    paidNowByBarber: Record<string, string> = {},
+    scopeOverride?: 'full_open' | 'month' | 'custom_range'
   ) => {
     if (sessionRole !== 'master') return;
+    const effectiveScope = scopeOverride ?? payoutScope;
     setPayoutBusy(true);
     try {
       if (targetMode === 'all_barbers') {
-        const targets = allBarbersPayoutPreview.barbersWithOpenEntries;
-        if (targets.length === 0) {
+        const previewBundle = computeAllBarbersPreviewForScope(effectiveScope);
+        const targets = previewBundle.barbersWithOpenEntries;
+        if (targets.length === 0 && openMonthlyPreview.openEntries.length === 0) {
           showToast('لا توجد عمليات مفتوحة للتصفية حالياً', '', 'info');
           return;
         }
+
+        let unifiedSettledIso = new Date(getTrustedNowMs()).toISOString().slice(0, 64);
+        if (
+          openMonthlyPreview.lastReport?.settledThroughIso &&
+          unifiedSettledIso <= openMonthlyPreview.lastReport.settledThroughIso
+        ) {
+          const prevMs = Date.parse(openMonthlyPreview.lastReport.settledThroughIso);
+          if (Number.isFinite(prevMs)) {
+            unifiedSettledIso = new Date(prevMs + 2).toISOString().slice(0, 64);
+          }
+        }
+        for (const e of openMonthlyPreview.openEntries) {
+          if (e.createdAt && e.createdAt >= unifiedSettledIso) {
+            const eMs = Date.parse(e.createdAt);
+            unifiedSettledIso = Number.isFinite(eMs)
+              ? new Date(eMs + 1).toISOString().slice(0, 64)
+              : e.createdAt.slice(0, 64);
+          }
+        }
+        for (const item of targets) {
+          const lastIso = item.preview.cycleBalance.lastSettledIso;
+          if (lastIso && unifiedSettledIso <= lastIso) {
+            const lMs = Date.parse(lastIso);
+            if (Number.isFinite(lMs)) {
+              unifiedSettledIso = new Date(lMs + 2).toISOString().slice(0, 64);
+            }
+          }
+        }
+
+        const settledByBarberId: Record<string, import('../types').CaisseCycleSettlement> = {};
+
         for (const item of targets) {
           const cb = item.preview.cycleBalance;
-          const isNeg = cb.barberNetOwedMAD < 0;
-          const negRes = isNeg
-            ? resolutionsByBarber[cb.barberId] || 'carried_forward'
-            : undefined;
-          await confirmBarberCyclePayout({
+          const owed = Math.round(cb.barberNetOwedMAD);
+          const chosenRes: 'cleared' | 'carried_forward' =
+            owed === 0
+              ? 'cleared'
+              : resolutionsByBarber[cb.barberId] ||
+                (owed < 0 ? 'carried_forward' : 'cleared');
+
+          let paidNowVal: number | undefined = undefined;
+          let carryForwardVal: number | undefined = undefined;
+          if (owed < 0 && chosenRes === 'carried_forward') {
+            carryForwardVal = owed;
+          } else if (owed > 0 && chosenRes === 'carried_forward') {
+            const rawPaid = Number(paidNowByBarber[cb.barberId] ?? '0');
+            const cleanPaid = Number.isFinite(rawPaid)
+              ? Math.max(0, Math.min(owed, Math.round(rawPaid)))
+              : 0;
+            paidNowVal = cleanPaid;
+            carryForwardVal = Math.max(0, owed - cleanPaid);
+          }
+
+          const settledDoc = await confirmBarberCyclePayout({
             cycleBalance: cb,
             confirmedBy: staffName,
             businessDate: businessTodayStr,
-            settlementPeriodScope: payoutScope,
+            settlementPeriodScope: effectiveScope,
             periodStartDate: item.preview.periodStartDate,
             periodEndDate: item.preview.periodEndDate,
-            negativeResolution: negRes,
-            carryForwardBalanceMAD:
-              isNeg && negRes === 'carried_forward' ? cb.barberNetOwedMAD : undefined,
+            negativeResolution: chosenRes,
+            carryForwardBalanceMAD: carryForwardVal,
+            paidNowMAD: paidNowVal,
+            settledThroughIsoOverride:
+              effectiveScope === 'full_open' ? unifiedSettledIso : undefined,
             note: payoutNote.trim() || undefined,
           });
+          settledByBarberId[cb.barberId] = settledDoc;
         }
+
+        let createdReport: CaissePeriodReport | null = null;
+        if (effectiveScope === 'full_open') {
+          const reportBreakdowns: CaissePeriodReportBarberRow[] = openMonthlyPreview.byBarber.map(
+            (row) => {
+              const settled = settledByBarberId[row.barberId];
+              const settledPaid = settled ? Math.round(settled.barberSharePaidMAD) : 0;
+              const totalPaid = Math.round(row.midPeriodPaidMAD + settledPaid);
+              const carryOut = settled ? Math.round(settled.carryForwardBalanceMAD ?? 0) : 0;
+              const balRes: CaissePeriodBalanceResolution = settled
+                ? settled.negativeResolution === 'carried_forward'
+                  ? 'carried_forward'
+                  : 'cleared'
+                : row.midPeriodPaidMAD > 0
+                ? 'cleared'
+                : 'none';
+              return {
+                barberId: row.barberId,
+                barberName: row.barberName,
+                arName: row.arName,
+                commissionPercent: row.commissionPercent,
+                incomeMAD: Math.round(row.incomeMAD),
+                expensesMAD: Math.round(row.expensesMAD),
+                creditsIssuedMAD: Math.round(row.creditsIssuedMAD),
+                openCreditsMAD: Math.round(row.openCreditsMAD),
+                barberNetShareMAD: Math.round(row.barberNetShareMAD),
+                shopShareMAD: Math.round(row.shopShareMAD),
+                carryForwardInMAD: Math.round(row.carryForwardInMAD),
+                paidMAD: totalPaid,
+                carryForwardOutMAD: carryOut,
+                balanceResolution: balRes,
+                entryCount: row.entryCount,
+              };
+            }
+          );
+
+          createdReport = await saveCaissePeriodReportSnapshot({
+            reportType: 'monthly',
+            preview: openMonthlyPreview,
+            settledThroughIso: unifiedSettledIso,
+            businessDate: businessTodayStr,
+            confirmedBy: staffName,
+            barberBreakdownsOverride: reportBreakdowns,
+            note: payoutNote.trim() || undefined,
+          });
+          setSelectedMonthlyReportId(createdReport.id);
+          setAccountantTab('periods');
+        }
+
         setNegativePayoutPrompt(null);
         setPayoutConfirmOpen(false);
         setPayoutNote('');
         showToast(
-          `تمت تصفية حسابات جميع الحلاقين معاً (${targets.length}) ✓`,
-          `${allBarbersPayoutPreview.totalBarberNetOwedMAD} MAD`,
+          createdReport
+            ? `تمت تصفية الحساب الشهري وإصدار التقرير الشهري ✓`
+            : `تمت تصفية حسابات جميع الحلاقين معاً (${targets.length}) ✓`,
+          createdReport
+            ? `إجمالي المحل: ${createdReport.totalShopIncomeMAD} MAD · مدفوع: ${createdReport.totalPaidToBarbersMAD} MAD`
+            : `${previewBundle.totalBarberNetOwedMAD} MAD`,
           'success'
         );
       } else {
-        const targetCycle = payoutPreview.cycleBalance;
-        const isNeg = targetCycle.barberNetOwedMAD < 0;
-        const negRes = isNeg
-          ? resolutionsByBarber[targetCycle.barberId] || 'carried_forward'
-          : undefined;
-        await confirmBarberCyclePayout({
+        const singlePreview =
+          effectiveScope === payoutScope
+            ? payoutPreview
+            : activeBarberId
+            ? computeBarberPeriodSettlementPreview({
+                barberId: activeBarberId,
+                entries,
+                settingsMap,
+                cycles,
+                scope: effectiveScope,
+                month: payoutMonth,
+                startDate: payoutStartDate,
+                endDate: payoutEndDate,
+                referenceDate: businessTodayStr,
+                rosterMembers: roster,
+              })
+            : { cycleBalance };
+        const targetCycle = singlePreview.cycleBalance;
+        const owed = Math.round(targetCycle.barberNetOwedMAD);
+        const chosenRes: 'cleared' | 'carried_forward' =
+          owed === 0
+            ? 'cleared'
+            : resolutionsByBarber[targetCycle.barberId] ||
+              (owed < 0 ? 'carried_forward' : 'cleared');
+
+        let paidNowVal: number | undefined = undefined;
+        let carryForwardVal: number | undefined = undefined;
+        if (owed < 0 && chosenRes === 'carried_forward') {
+          carryForwardVal = owed;
+        } else if (owed > 0 && chosenRes === 'carried_forward') {
+          const rawPaid = Number(paidNowByBarber[targetCycle.barberId] ?? '0');
+          const cleanPaid = Number.isFinite(rawPaid)
+            ? Math.max(0, Math.min(owed, Math.round(rawPaid)))
+            : 0;
+          paidNowVal = cleanPaid;
+          carryForwardVal = Math.max(0, owed - cleanPaid);
+        }
+
+        const settledDoc = await confirmBarberCyclePayout({
           cycleBalance: targetCycle,
           confirmedBy: staffName,
           businessDate: businessTodayStr,
-          settlementPeriodScope: payoutScope,
-          periodStartDate: payoutPreview.periodStartDate,
-          periodEndDate: payoutPreview.periodEndDate,
-          negativeResolution: negRes,
-          carryForwardBalanceMAD:
-            isNeg && negRes === 'carried_forward' ? targetCycle.barberNetOwedMAD : undefined,
+          settlementPeriodScope: effectiveScope,
+          periodStartDate: singlePreview.periodStartDate,
+          periodEndDate: singlePreview.periodEndDate,
+          negativeResolution: chosenRes,
+          carryForwardBalanceMAD: carryForwardVal,
+          paidNowMAD: paidNowVal,
           note: payoutNote.trim() || undefined,
         });
         setNegativePayoutPrompt(null);
         setPayoutConfirmOpen(false);
         setPayoutNote('');
-        const settledDisplayMAD =
-          isNeg && negRes === 'cleared' ? 0 : targetCycle.barberNetOwedMAD;
+        const carriedOut = settledDoc.carryForwardBalanceMAD ?? 0;
         showToast(
           pickLang(lang, {
             ar: `تمت تصفية حساب ${activeBarberMeta.arName} ✓`,
@@ -2472,73 +2730,168 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             en: `Payout settled for ${activeBarberMeta.name} ✓`,
             es: `Cuenta liquidada para ${activeBarberMeta.name} ✓`,
           }),
-          isNeg && negRes === 'carried_forward'
-            ? `ترحيل للشهر الجاي: ${targetCycle.barberNetOwedMAD} MAD`
-            : `${settledDisplayMAD} MAD`,
+          chosenRes === 'carried_forward' && carriedOut !== 0
+            ? `مدفوع: ${settledDoc.barberSharePaidMAD} MAD · مرحل للدورة الجاية: ${carriedOut} MAD`
+            : `${settledDoc.barberSharePaidMAD} MAD`,
           'success'
         );
       }
     } catch (err) {
       console.error('Failed to confirm payout settlement:', err);
+      showToast('تعذر إتمام تصفية الحساب الشهري، يرجى المحاولة مرة أخرى', '', 'warning');
     } finally {
       setPayoutBusy(false);
     }
   };
 
-  // Master: Confirm Cumulative / Monthly / Custom-Period Payout Settlement (Single Barber OR All Barbers Together)
-  const handleConfirmPayout = async () => {
+  // Master: Confirm Manual Monthly / Period Settlement (Single Barber OR All Barbers Together + Monthly Report)
+  const handleConfirmPayout = async (overrideOpts?: {
+    targetMode?: 'single' | 'all_barbers';
+    scope?: 'full_open' | 'month' | 'custom_range';
+  }) => {
     if (sessionRole !== 'master') return;
-    if (payoutTargetMode === 'all_barbers') {
-      const targets = allBarbersPayoutPreview.barbersWithOpenEntries;
-      if (targets.length === 0) {
+    const effectiveMode = overrideOpts?.targetMode ?? payoutTargetMode;
+    const effectiveScope = overrideOpts?.scope ?? payoutScope;
+
+    if (effectiveMode === 'all_barbers') {
+      const previewBundle = computeAllBarbersPreviewForScope(effectiveScope);
+      const targets = previewBundle.barbersWithOpenEntries;
+      if (targets.length === 0 && openMonthlyPreview.openEntries.length === 0) {
         showToast('لا توجد عمليات مفتوحة للتصفية حالياً', '', 'info');
         return;
       }
-      const negativeItems = targets.filter(
-        (item) => item.preview.cycleBalance.barberNetOwedMAD < 0
+      const nonZeroItems = targets.filter(
+        (item) => Math.round(item.preview.cycleBalance.barberNetOwedMAD) !== 0
       );
-      if (negativeItems.length > 0) {
+      if (nonZeroItems.length > 0) {
         const initResolutions: Record<string, 'cleared' | 'carried_forward'> = {};
-        negativeItems.forEach((item) => {
-          initResolutions[item.barber.id] = 'carried_forward';
+        const initPaidNow: Record<string, string> = {};
+        nonZeroItems.forEach((item) => {
+          const owed = Math.round(item.preview.cycleBalance.barberNetOwedMAD);
+          initResolutions[item.barber.id] = owed < 0 ? 'carried_forward' : 'cleared';
+          initPaidNow[item.barber.id] = '0';
         });
         setNegativePayoutPrompt({
           mode: 'all_barbers',
-          barbers: negativeItems.map((item) => ({
-            barberId: item.barber.id,
-            arName: item.barber.arName,
-            negativeAmountMAD: item.preview.cycleBalance.barberNetOwedMAD,
-            cycleBalance: item.preview.cycleBalance,
-            periodStartDate: item.preview.periodStartDate,
-            periodEndDate: item.preview.periodEndDate,
-          })),
+          scope: effectiveScope,
+          barbers: nonZeroItems.map((item) => {
+            const owed = Math.round(item.preview.cycleBalance.barberNetOwedMAD);
+            return {
+              barberId: item.barber.id,
+              arName: item.barber.arName,
+              negativeAmountMAD: owed,
+              balanceKind: owed < 0 ? 'negative_shortfall' : 'positive_unpaid',
+              cycleBalance: item.preview.cycleBalance,
+              periodStartDate: item.preview.periodStartDate,
+              periodEndDate: item.preview.periodEndDate,
+            };
+          }),
           resolutions: initResolutions,
+          paidNowInputs: initPaidNow,
         });
         return;
       }
-      await executePayoutWithResolutions('all_barbers', {});
+      await executePayoutWithResolutions('all_barbers', {}, {}, effectiveScope);
     } else {
-      const targetCycle = payoutPreview.cycleBalance;
-      if (targetCycle.barberNetOwedMAD < 0) {
+      const singlePreview =
+        effectiveScope === payoutScope
+          ? payoutPreview
+          : activeBarberId
+          ? computeBarberPeriodSettlementPreview({
+              barberId: activeBarberId,
+              entries,
+              settingsMap,
+              cycles,
+              scope: effectiveScope,
+              month: payoutMonth,
+              startDate: payoutStartDate,
+              endDate: payoutEndDate,
+              referenceDate: businessTodayStr,
+              rosterMembers: roster,
+            })
+          : { cycleBalance };
+      const targetCycle = singlePreview.cycleBalance;
+      const owed = Math.round(targetCycle.barberNetOwedMAD);
+      if (owed !== 0) {
         setNegativePayoutPrompt({
           mode: 'single',
+          scope: effectiveScope,
           barbers: [
             {
               barberId: targetCycle.barberId,
               arName: activeBarberMeta.arName,
-              negativeAmountMAD: targetCycle.barberNetOwedMAD,
+              negativeAmountMAD: owed,
+              balanceKind: owed < 0 ? 'negative_shortfall' : 'positive_unpaid',
               cycleBalance: targetCycle,
-              periodStartDate: payoutPreview.periodStartDate,
-              periodEndDate: payoutPreview.periodEndDate,
+              periodStartDate: singlePreview.periodStartDate,
+              periodEndDate: singlePreview.periodEndDate,
             },
           ],
           resolutions: {
-            [targetCycle.barberId]: 'carried_forward',
+            [targetCycle.barberId]: owed < 0 ? 'carried_forward' : 'cleared',
+          },
+          paidNowInputs: {
+            [targetCycle.barberId]: '0',
           },
         });
         return;
       }
-      await executePayoutWithResolutions('single', {});
+      await executePayoutWithResolutions('single', {}, {}, effectiveScope);
+    }
+  };
+
+  // Master: Confirm Manual Annual Settlement ("تصفية الحساب السنوي" -> saves "التقرير السنوي" & resets open annual cycle)
+  const handleConfirmAnnualSettlement = async () => {
+    if (sessionRole !== 'master') return;
+    if (openAnnualPreview.entryCount === 0 && openAnnualPreview.totalShopIncomeMAD === 0) {
+      showToast('لا توجد عمليات مفتوحة في الدورة السنوية الحالية', '', 'info');
+      return;
+    }
+    setAnnualSettleBusy(true);
+    try {
+      const report = await confirmAnnualPeriodSettlement({
+        preview: openAnnualPreview,
+        confirmedBy: staffName,
+        businessDate: businessTodayStr,
+        note: annualSettleNote.trim() || undefined,
+      });
+      setAnnualSettleModalOpen(false);
+      setAnnualSettleNote('');
+      setSelectedAnnualReportId(report.id);
+      setAccountantTab('annual');
+      showToast(
+        'تمت تصفية الحساب السنوي وإصدار التقرير السنوي ✓',
+        `المجموع لي دخل المحل: ${report.totalShopIncomeMAD} MAD · صافي المحل: ${report.totalShopShareMAD} MAD`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to confirm annual settlement:', err);
+      showToast('تعذر إتمام تصفية الحساب السنوي، يرجى المحاولة مرة أخرى', '', 'warning');
+    } finally {
+      setAnnualSettleBusy(false);
+    }
+  };
+
+  const handleConfirmDeletePeriodReport = async () => {
+    if (sessionRole !== 'master' || !confirmDeletePeriodReport) return;
+    setDeletePeriodReportBusy(true);
+    try {
+      const targetId = confirmDeletePeriodReport.id;
+      const targetType = confirmDeletePeriodReport.reportType;
+      await deleteCaissePeriodReport(targetId);
+      if (targetType === 'monthly' && selectedMonthlyReportId === targetId) {
+        setSelectedMonthlyReportId(null);
+      }
+      if (targetType === 'annual' && selectedAnnualReportId === targetId) {
+        setSelectedAnnualReportId(null);
+      }
+      setConfirmDeletePeriodReport(null);
+      showToast('تم حذف التقرير المحفوظ ✓', '', 'info');
+    } catch (err) {
+      console.error('Failed to delete period report:', err);
+      showToast('تعذر حذف التقرير، يرجى المحاولة مرة أخرى', '', 'warning');
+    } finally {
+      setDeletePeriodReportBusy(false);
     }
   };
 
@@ -3050,6 +3403,18 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         if (!deleteEntryBusy) setConfirmDeleteEntry(null);
         return;
       }
+      if (sessionRole === 'master' && confirmDeletePeriodReport) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!deletePeriodReportBusy) setConfirmDeletePeriodReport(null);
+        return;
+      }
+      if (sessionRole === 'master' && annualSettleModalOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!annualSettleBusy) setAnnualSettleModalOpen(false);
+        return;
+      }
       if (sessionRole === 'master' && negativePayoutPrompt) {
         e.preventDefault();
         e.stopPropagation();
@@ -3140,6 +3505,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const hasOpenCaisseSubModal = Boolean(
       inspectOriginEntry ||
         (sessionRole === 'master' && confirmDeleteEntry) ||
+        (sessionRole === 'master' && confirmDeletePeriodReport) ||
+        (sessionRole === 'master' && annualSettleModalOpen) ||
         (sessionRole === 'master' && negativePayoutPrompt) ||
         (sessionRole === 'caisse' && calculatorOpen) ||
         duplicateWarning ||
@@ -3155,8 +3522,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     );
     if (hasOpenCaisseSubModal) return;
 
-    // Do not fire Caisse shortcuts if an outer AdminDashboard sub-modal is open
-    if (document.querySelectorAll('body > .sb-modal-backdrop').length > 1) return;
+    // Do not fire Caisse shortcuts if any sub-modal is open above /admin
+    if (document.querySelectorAll('body > .sb-modal-backdrop').length > 0) return;
 
     const lowerKey = rawKey.toLowerCase();
 
@@ -4996,7 +5363,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
             <button
               type="button"
-              onClick={() => setPayoutConfirmOpen((p) => !p)}
+              onClick={() => {
+                setPayoutTargetMode('all_barbers');
+                setPayoutScope('full_open');
+                setPayoutConfirmOpen((p) => !p);
+              }}
               className={`min-h-[42px] px-4 py-2 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border transition-colors ${
                 payoutConfirmOpen
                   ? 'bg-amber-600 hover:bg-amber-500 border-amber-600 text-white shadow-sm'
@@ -5007,7 +5378,22 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <span>
                 تصفية الحساب الشهري (
                 <span dir="ltr" className="font-mono inline-block">
-                  {formatMAD(cycleBalance.barberNetOwedMAD)}
+                  {formatMAD(allBarbersPayoutPreview.totalBarberNetOwedMAD)}
+                </span>
+                )
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAnnualSettleModalOpen(true)}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border border-indigo-300 dark:border-indigo-500/40 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/35 dark:hover:bg-indigo-900/50 text-indigo-900 dark:text-indigo-200 transition-colors"
+            >
+              <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                تصفية الحساب السنوي (
+                <span dir="ltr" className="font-mono inline-block">
+                  {formatMAD(openAnnualPreview.totalShopIncomeMAD)}
                 </span>
                 )
               </span>
@@ -5179,16 +5565,23 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             />
             <button
               type="button"
-              disabled={payoutBusy || (payoutTargetMode === 'all_barbers' && allBarbersPayoutPreview.barbersWithOpenEntries.length === 0)}
-              onClick={handleConfirmPayout}
+              disabled={
+                payoutBusy ||
+                (payoutTargetMode === 'all_barbers' &&
+                  allBarbersPayoutPreview.barbersWithOpenEntries.length === 0 &&
+                  openMonthlyPreview.openEntries.length === 0)
+              }
+              onClick={() => void handleConfirmPayout()}
               className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer disabled:opacity-60"
             >
               {payoutBusy
                 ? '...'
                 : payoutTargetMode === 'all_barbers'
-                ? 'تأكيد تصفية جميع الحلاقين معاً ✓'
+                ? payoutScope === 'full_open'
+                  ? 'تصفية الحساب الشهري وإصدار التقرير الشهري ✓'
+                  : 'تأكيد تصفية جميع الحلاقين معاً ✓'
                 : payoutScope === 'full_open'
-                ? 'تأكيد وتصفير الرصيد إلى 0 ✓'
+                ? 'تصفية حساب هذا الحلاق ✓'
                 : 'تأكيد تصفية الفترة المختارة ✓'}
             </button>
             <button
@@ -5422,8 +5815,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           {(cycleBalance.carryForwardMAD !== 0 || cycleBalance.barberAdjustmentMAD !== 0) && (
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               {cycleBalance.carryForwardMAD !== 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-500/40 text-rose-800 dark:text-rose-200 font-mono font-bold">
-                  رصيد مرحل من الشهر السابق: {formatMAD(cycleBalance.carryForwardMAD, 'kpi_net')}
+                <span
+                  className={`px-2.5 py-1 rounded-lg border font-mono font-bold ${
+                    cycleBalance.carryForwardMAD < 0
+                      ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-500/40 text-rose-800 dark:text-rose-200'
+                      : 'bg-amber-50 dark:bg-amber-950/35 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+                  }`}
+                >
+                  {cycleBalance.carryForwardMAD > 0
+                    ? `رصيد غير مدفوع مرحل من الدورة السابقة: +${formatMAD(cycleBalance.carryForwardMAD, 'kpi_net')}`
+                    : `رصيد سالب مرحل من الدورة السابقة: ${formatMAD(cycleBalance.carryForwardMAD, 'kpi_net')}`}
                 </span>
               )}
               {cycleBalance.barberAdjustmentMAD !== 0 && (
@@ -7716,15 +8117,15 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 <span>تقرير المحاسب العام (الإدارة فقط)</span>
               </h4>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                حساب كل نهار لي ديال المحل · الفترات العشرية · نهاية الشهر · التراكمي السنوي · الأرشيف اليومي
+                حساب كل نهار لي ديال المحل · الدورة الشهرية المفتوحة والتقرير الشهري · التقرير السنوي · الأرشيف اليومي (التصفية يدوية 100%)
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
               {(
                 [
-                  { id: 'periods', label: 'النهار والشهر (10 أيام)', icon: CalendarRange },
-                  { id: 'annual', label: 'التراكمي السنوي', icon: BarChart3 },
+                  { id: 'periods', label: 'التقرير الشهري والنهار', icon: CalendarRange },
+                  { id: 'annual', label: 'التقرير السنوي', icon: BarChart3 },
                   { id: 'cycles', label: 'تصفية الحسابات', icon: CheckCircle2 },
                   { id: 'archives', label: 'الأرشيف اليومي', icon: Archive },
                 ] as const
@@ -7803,259 +8204,695 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </div>
               </div>
 
-              {/* Month Picker + 10-Day Periods */}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-black text-zinc-800 dark:text-zinc-200">
-                  تقسيم الشهر (1–10 / 11–20 / 21–نهاية الشهر):
-                </span>
-                <input
-                  type="month"
-                  value={selectedMonth}
-                  onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
-                  className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1 font-mono font-bold text-zinc-900 dark:text-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                {monthlyRollup.periods.map((p) => {
-                  const boxKey = `period_box_${p.periodIndex}`;
-                  return (
-                    <div
-                      key={p.periodIndex}
-                      className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="font-black text-zinc-900 dark:text-white">{p.labelAr}</div>
-                        {renderBoxEyeButton(boxKey, true)}
-                      </div>
-                      <div className="text-[10px] font-mono text-zinc-400">{p.rangeLabel}</div>
-                      <div className="pt-1 flex justify-between font-mono tabular-nums">
-                        <span className="text-zinc-500">المداخيل:</span>
-                        <strong className="text-zinc-900 dark:text-white">
-                          {formatMAD(p.incomeMAD, boxKey)}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between font-mono tabular-nums">
-                        <span className="text-zinc-500">حصة المحل:</span>
-                        <strong className="text-emerald-700 dark:text-emerald-400">
-                          {formatMAD(p.shopShareMAD, boxKey)}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between font-mono tabular-nums">
-                        <span className="text-zinc-500">المصاريف:</span>
-                        <strong className="text-rose-600 dark:text-rose-400">
-                          {formatMAD(p.expensesMAD, boxKey)}
-                        </strong>
-                      </div>
+              {/* Manual-Only Active Open Monthly Period ("الدورة الشهرية المفتوحة — لا تتصفر بنهاية الشهر") */}
+              <div className="p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/15 border border-amber-200 dark:border-amber-500/30 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-black text-sm text-zinc-900 dark:text-white flex flex-wrap items-center gap-2">
+                      <span>الدورة الشهرية المفتوحة (تصفية يدوية فقط)</span>
+                      <span dir="ltr" className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-amber-200 dark:border-amber-500/35 font-mono text-[11px] text-amber-800 dark:text-amber-300">
+                        {openMonthlyPreview.periodStartDate} → الآن ({openMonthlyPreview.entryCount} عملية)
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
+                      لا ينتهي الشهر الحسابي تلقائياً في نهاية الشهر الميلادي — يستمر الحساب مفتوحاً حتى تضغط على «تصفية الحساب الشهري» لإصدار التقرير الشهري وبدء دورة جديدة.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayoutTargetMode('all_barbers');
+                      setPayoutScope('full_open');
+                      setPayoutConfirmOpen(true);
+                      void handleConfirmPayout({ targetMode: 'all_barbers', scope: 'full_open' });
+                    }}
+                    disabled={
+                      payoutBusy ||
+                      (allBarbersPayoutPreview.barbersWithOpenEntries.length === 0 &&
+                        openMonthlyPreview.openEntries.length === 0)
+                    }
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>تصفية الحساب الشهري وإصدار التقرير الشهري</span>
+                  </button>
+                </div>
 
-              {/* End-of-Month Totals Per Barber/Chair Highlighting "شحال دخل المحل" & "شحال كيتسال ديال الكريدي للناس" */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-                {monthlyRollup.byBarber.map((row) => {
-                  const bTone = getBarberIdentityTokens(row.barberId);
-                  const allTimeCredits = allTimeOpenCreditsByBarber[row.barberId] || 0;
-                  const boxKey = `monthly_barber_${row.barberId}`;
-                  return (
-                    <div
-                      key={row.barberId}
-                      className={`p-3 rounded-xl border space-y-1.5 ${bTone.cardSurfaceClass} ${bTone.topAccentClass} ${bTone.borderLeftClass}`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
-                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${bTone.dotClass}`} />
-                          <span>{row.arName}</span>
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-black border ${bTone.badgeClass}`}>
-                            {row.commissionPercent}%
+                {/* Open Monthly Totals Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    <span className="text-[10px] text-zinc-500 block">إجمالي مداخيل الدورة</span>
+                    <strong className="text-sm font-mono font-black text-zinc-900 dark:text-white tabular-nums">
+                      {formatMAD(openMonthlyPreview.totalShopIncomeMAD)}
+                    </strong>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-500/35">
+                    <span className="text-[10px] text-emerald-800 dark:text-emerald-300 block">صافي حصة المحل</span>
+                    <strong className="text-sm font-mono font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      {formatMAD(openMonthlyPreview.totalShopShareMAD)}
+                    </strong>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    <span className="text-[10px] text-zinc-500 block">مجموع حصص الحلاقين</span>
+                    <strong className="text-sm font-mono font-black text-zinc-900 dark:text-white tabular-nums">
+                      {formatMAD(openMonthlyPreview.totalBarberSharesMAD)}
+                    </strong>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    <span className="text-[10px] text-zinc-500 block">المصاريف</span>
+                    <strong className="text-sm font-mono font-black text-rose-600 dark:text-rose-400 tabular-nums">
+                      {formatMAD(openMonthlyPreview.totalExpensesMAD)}
+                    </strong>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    <span className="text-[10px] text-zinc-500 block">الكريدي المفتوح للناس</span>
+                    <strong className="text-sm font-mono font-black text-orange-600 dark:text-orange-400 tabular-nums">
+                      {formatMAD(openMonthlyPreview.totalOpenCreditsSnapshotMAD)}
+                    </strong>
+                  </div>
+                </div>
+
+                {/* Per-Barber Open Monthly Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {openMonthlyPreview.byBarber.map((row) => {
+                    const bTone = getBarberIdentityTokens(row.barberId);
+                    const boxKey = `open_monthly_barber_${row.barberId}`;
+                    return (
+                      <div
+                        key={row.barberId}
+                        className={`p-3 rounded-xl border space-y-1.5 ${bTone.cardSurfaceClass} ${bTone.topAccentClass} ${bTone.borderLeftClass}`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${bTone.dotClass}`} />
+                            <span>{row.arName}</span>
                           </span>
-                          {renderBoxEyeButton(boxKey, true)}
-                        </span>
+                          <span className="flex items-center gap-1">
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-black border ${bTone.badgeClass}`}>
+                              {row.commissionPercent}%
+                            </span>
+                            {renderBoxEyeButton(boxKey, true)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between font-mono tabular-nums">
+                          <span className="text-zinc-500">شحال دخل المحل:</span>
+                          <strong className="text-emerald-700 dark:text-emerald-400">
+                            {formatMAD(row.shopShareMAD, boxKey)}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between font-mono tabular-nums">
+                          <span className="text-zinc-500">الرصيد المفتوح للحلاق:</span>
+                          <strong
+                            dir="ltr"
+                            className={
+                              row.currentCycleNetOwedMAD < 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : row.currentCycleNetOwedMAD > 0
+                                ? 'text-amber-700 dark:text-amber-300'
+                                : 'text-emerald-700 dark:text-emerald-400'
+                            }
+                          >
+                            {formatMAD(row.currentCycleNetOwedMAD, boxKey)}
+                          </strong>
+                        </div>
+                        {row.carryForwardInMAD !== 0 && (
+                          <div className="text-[10px] font-mono text-amber-800 dark:text-amber-300">
+                            مرحل من الدورة السابقة: {maskNum(row.carryForwardInMAD, boxKey)} MAD
+                          </div>
+                        )}
+                        <div className="text-[10px] text-zinc-400 font-mono tabular-nums pt-0.5 border-t border-zinc-200/70 dark:border-zinc-800 flex justify-between">
+                          <span>المداخيل: {maskNum(row.incomeMAD, boxKey)}</span>
+                          <span>الكريدي: {maskNum(row.openCreditsMAD, boxKey)}</span>
+                        </div>
                       </div>
-                      <div className="flex justify-between font-mono tabular-nums">
-                        <span className="text-zinc-500">شحال دخل المحل ({selectedMonth}):</span>
-                        <strong className="text-emerald-700 dark:text-emerald-400">
-                          {formatMAD(row.shopShareMAD, boxKey)}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between font-mono tabular-nums">
-                        <span className="text-zinc-500">شحال كيتسال ديال الكريدي للناس:</span>
-                        <strong className="text-orange-700 dark:text-orange-400">
-                          {formatMAD(allTimeCredits, boxKey)}
-                        </strong>
-                      </div>
-                      <div className="text-[10px] text-zinc-400 font-mono tabular-nums pt-0.5 border-t border-zinc-200/70 dark:border-zinc-800 flex justify-between">
-                        <span>المداخيل: {maskNum(row.incomeMAD, boxKey)}</span>
-                        <span>صافي الحلاق: {maskNum(row.barberNetShareMAD, boxKey)}</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-start border-collapse">
-                  <thead>
-                    <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
-                      <th className="py-2 px-2 text-start">الحلاق / الكرسي</th>
-                      <th className="py-2 px-2 text-start">المداخيل</th>
-                      <th className="py-2 px-2 text-start">المصاريف</th>
-                      <th className="py-2 px-2 text-start">صافي الحلاق</th>
-                      <th className="py-2 px-2 text-start">شحال دخل المحل</th>
-                      <th className="py-2 px-2 text-start">شحال كيتسال ديال الكريدي للناس</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 font-mono tabular-nums">
-                    {monthlyRollup.byBarber.map((row) => {
-                      const allTimeCredits = allTimeOpenCreditsByBarber[row.barberId] || 0;
-                      return (
+                {/* Open Monthly Table */}
+                <div className="overflow-x-auto bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-2">
+                  <table className="w-full text-xs text-start border-collapse">
+                    <thead>
+                      <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
+                        <th className="py-2 px-2 text-start">الحلاق / الكرسي</th>
+                        <th className="py-2 px-2 text-start">المداخيل</th>
+                        <th className="py-2 px-2 text-start">المصاريف</th>
+                        <th className="py-2 px-2 text-start">صافي الحلاق</th>
+                        <th className="py-2 px-2 text-start">مرحل / مفتوح الآن</th>
+                        <th className="py-2 px-2 text-start">شحال دخل المحل</th>
+                        <th className="py-2 px-2 text-start">شحال كيتسال ديال الكريدي</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 font-mono tabular-nums">
+                      {openMonthlyPreview.byBarber.map((row) => (
                         <tr key={row.barberId}>
                           <td className="py-2 px-2 font-sans font-bold text-zinc-900 dark:text-white">
                             {row.arName} ({row.commissionPercent}%)
                           </td>
                           <td className="py-2 px-2 text-zinc-800 dark:text-zinc-200">{formatMAD(row.incomeMAD)}</td>
                           <td className="py-2 px-2 text-rose-600 dark:text-rose-400">{formatMAD(row.expensesMAD)}</td>
-                          <td className="py-2 px-2 text-zinc-900 dark:text-white font-bold">
-                            {formatMAD(row.barberNetShareMAD)}
+                          <td className="py-2 px-2 text-zinc-900 dark:text-white font-bold">{formatMAD(row.barberNetShareMAD)}</td>
+                          <td
+                            dir="ltr"
+                            className={`py-2 px-2 font-black ${
+                              row.currentCycleNetOwedMAD < 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {formatMAD(row.currentCycleNetOwedMAD)}
                           </td>
                           <td className="py-2 px-2 text-emerald-700 dark:text-emerald-400 font-black">
                             {formatMAD(row.shopShareMAD)}
                           </td>
                           <td className="py-2 px-2 text-orange-600 dark:text-orange-400 font-bold">
-                            {formatMAD(allTimeCredits)}
-                            {row.openCreditsMAD !== allTimeCredits && (
-                              <span className="text-[10px] text-zinc-400 ms-1">
-                                ({selectedMonth}: {maskNum(row.openCreditsMAD)})
-                              </span>
-                            )}
+                            {formatMAD(row.openCreditsMAD)}
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t-2 border-zinc-200 dark:border-zinc-700 font-mono font-black tabular-nums">
-                      <td className="py-2 px-2 font-sans text-zinc-900 dark:text-white">
-                        المجموع الشهري ({selectedMonth})
-                      </td>
-                      <td className="py-2 px-2 text-zinc-900 dark:text-white">
-                        {formatMAD(monthlyRollup.grandTotalIncomeMAD)}
-                      </td>
-                      <td className="py-2 px-2 text-rose-600 dark:text-rose-400">
-                        {formatMAD(monthlyRollup.grandTotalExpensesMAD)}
-                      </td>
-                      <td className="py-2 px-2 text-zinc-900 dark:text-white">
-                        {formatMAD(monthlyRollup.grandTotalBarberSharesMAD)}
-                      </td>
-                      <td className="py-2 px-2 text-emerald-700 dark:text-emerald-400">
-                        {formatMAD(monthlyRollup.grandTotalShopShareMAD)}
-                      </td>
-                      <td className="py-2 px-2 text-orange-600 dark:text-orange-400">
-                        {formatMAD(monthlyRollup.grandTotalOpenCreditsMAD)}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-zinc-200 dark:border-zinc-700 font-mono font-black tabular-nums">
+                        <td className="py-2 px-2 font-sans text-zinc-900 dark:text-white">
+                          المجموع في الدورة المفتوحة
+                        </td>
+                        <td className="py-2 px-2 text-zinc-900 dark:text-white">{formatMAD(openMonthlyPreview.totalShopIncomeMAD)}</td>
+                        <td className="py-2 px-2 text-rose-600 dark:text-rose-400">{formatMAD(openMonthlyPreview.totalExpensesMAD)}</td>
+                        <td className="py-2 px-2 text-zinc-900 dark:text-white">{formatMAD(openMonthlyPreview.totalBarberSharesMAD)}</td>
+                        <td className="py-2 px-2 text-amber-700 dark:text-amber-300">
+                          {formatMAD(allBarbersPayoutPreview.totalBarberNetOwedMAD)}
+                        </td>
+                        <td className="py-2 px-2 text-emerald-700 dark:text-emerald-400">{formatMAD(openMonthlyPreview.totalShopShareMAD)}</td>
+                        <td className="py-2 px-2 text-orange-600 dark:text-orange-400">{formatMAD(openMonthlyPreview.totalOpenCreditsSnapshotMAD)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+
+              {/* Closed Manual Monthly Reports ("التقرير الشهري") */}
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>التقارير الشهرية المصدّرة («التقرير الشهري» — {savedMonthlyReports.length})</span>
+                  </span>
+                </div>
+
+                {savedMonthlyReports.length === 0 ? (
+                  <div className="py-5 text-center text-zinc-500 dark:text-zinc-400">
+                    لم يتم إصدار أي تقرير شهري بعد — عند الضغط على «تصفية الحساب الشهري» سيتم حفظ التقرير الشهري هنا تلقائياً وبدء دورة جديدة.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {savedMonthlyReports.map((rep) => {
+                        const isSelected = activeViewedMonthlyReport?.id === rep.id;
+                        return (
+                          <button
+                            key={rep.id}
+                            type="button"
+                            onClick={() => setSelectedMonthlyReportId(rep.id)}
+                            className={`px-3 py-1.5 rounded-xl border font-bold cursor-pointer transition-colors ${
+                              isSelected
+                                ? 'bg-zinc-900 dark:bg-amber-500 text-white dark:text-zinc-950 border-zinc-900 dark:border-amber-400'
+                                : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                            }`}
+                          >
+                            <span dir="ltr" className="font-mono">
+                              {rep.periodStartDate} → {rep.periodEndDate}
+                            </span>{' '}
+                            · <span className="font-mono">{formatMAD(rep.totalShopIncomeMAD)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeViewedMonthlyReport && (
+                      <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
+                          <div>
+                            <div className="font-black text-zinc-900 dark:text-white text-sm">
+                              {activeViewedMonthlyReport.periodLabel}
+                            </div>
+                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                              تمت التصفية بواسطة {activeViewedMonthlyReport.confirmedBy} ·{' '}
+                              {activeViewedMonthlyReport.settledThroughDate} ({activeViewedMonthlyReport.entryCount} عملية)
+                              {activeViewedMonthlyReport.note ? ` · ${activeViewedMonthlyReport.note}` : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeletePeriodReport(activeViewedMonthlyReport)}
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>حذف التقرير</span>
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                          <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                            <span className="text-[10px] text-zinc-500 block">إجمالي المحل</span>
+                            <strong className="font-mono font-black text-zinc-900 dark:text-white">
+                              {formatMAD(activeViewedMonthlyReport.totalShopIncomeMAD)}
+                            </strong>
+                          </div>
+                          <div className="p-2 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30">
+                            <span className="text-[10px] text-emerald-800 dark:text-emerald-300 block">حصة المحل</span>
+                            <strong className="font-mono font-black text-emerald-700 dark:text-emerald-400">
+                              {formatMAD(activeViewedMonthlyReport.totalShopShareMAD)}
+                            </strong>
+                          </div>
+                          <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                            <span className="text-[10px] text-zinc-500 block">المدفوع للحلاقين</span>
+                            <strong className="font-mono font-black text-zinc-900 dark:text-white">
+                              {formatMAD(activeViewedMonthlyReport.totalPaidToBarbersMAD)}
+                            </strong>
+                          </div>
+                          <div className="p-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-500/30">
+                            <span className="text-[10px] text-amber-800 dark:text-amber-300 block">الباقي المرحل</span>
+                            <strong dir="ltr" className="font-mono font-black text-amber-800 dark:text-amber-300">
+                              {formatMAD(activeViewedMonthlyReport.totalCarryForwardOutMAD)}
+                            </strong>
+                          </div>
+                          <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                            <span className="text-[10px] text-zinc-500 block">المصاريف</span>
+                            <strong className="font-mono font-black text-rose-600 dark:text-rose-400">
+                              {formatMAD(activeViewedMonthlyReport.totalExpensesMAD)}
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs text-start border-collapse">
+                            <thead>
+                              <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-500">
+                                <th className="py-1.5 px-2 text-start">الحلاق</th>
+                                <th className="py-1.5 px-2 text-start">المداخيل</th>
+                                <th className="py-1.5 px-2 text-start">المصاريف</th>
+                                <th className="py-1.5 px-2 text-start">حصة المحل</th>
+                                <th className="py-1.5 px-2 text-start">المدفوع</th>
+                                <th className="py-1.5 px-2 text-start">الباقي المرحل</th>
+                                <th className="py-1.5 px-2 text-start">الوضعية</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 font-mono tabular-nums">
+                              {activeViewedMonthlyReport.barberBreakdowns.map((bRow) => (
+                                <tr key={bRow.barberId}>
+                                  <td className="py-1.5 px-2 font-sans font-bold text-zinc-900 dark:text-white">
+                                    {bRow.arName} ({bRow.commissionPercent}%)
+                                  </td>
+                                  <td className="py-1.5 px-2">{formatMAD(bRow.incomeMAD)}</td>
+                                  <td className="py-1.5 px-2 text-rose-600 dark:text-rose-400">{formatMAD(bRow.expensesMAD)}</td>
+                                  <td className="py-1.5 px-2 text-emerald-700 dark:text-emerald-400 font-bold">{formatMAD(bRow.shopShareMAD)}</td>
+                                  <td className="py-1.5 px-2 font-bold">{formatMAD(bRow.paidMAD)}</td>
+                                  <td
+                                    dir="ltr"
+                                    className={`py-1.5 px-2 font-bold ${
+                                      bRow.carryForwardOutMAD < 0
+                                        ? 'text-rose-600 dark:text-rose-400'
+                                        : bRow.carryForwardOutMAD > 0
+                                        ? 'text-amber-700 dark:text-amber-300'
+                                        : 'text-zinc-500'
+                                    }`}
+                                  >
+                                    {formatMAD(bRow.carryForwardOutMAD)}
+                                  </td>
+                                  <td className="py-1.5 px-2 font-sans text-[11px]">
+                                    {bRow.balanceResolution === 'carried_forward' ? (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold">
+                                        مرحل للدورة الجاية
+                                      </span>
+                                    ) : (
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-bold">
+                                        مصفي إلى 0 ✓
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Optional Collapsible Calendar Month 10-Day Reference View */}
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden text-xs">
+                <button
+                  type="button"
+                  onClick={() => setShowCalendarMonthRef((v) => !v)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 flex items-center justify-between gap-2 font-bold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  <span>معاينة مرجعية حسب الشهر الميلادي (1–10 / 11–20 / 21–نهاية الشهر — للمراجعة فقط)</span>
+                  {showCalendarMonthRef ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+                {showCalendarMonthRef && (
+                  <div className="p-3.5 space-y-3 bg-white dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-black text-zinc-800 dark:text-zinc-200">
+                        تقسيم الشهر الميلادي ({selectedMonth}):
+                      </span>
+                      <input
+                        type="month"
+                        value={selectedMonth}
+                        onChange={(e) => e.target.value && setSelectedMonth(e.target.value)}
+                        className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2.5 py-1 font-mono font-bold text-zinc-900 dark:text-white"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {monthlyRollup.periods.map((p) => {
+                        const boxKey = `period_box_${p.periodIndex}`;
+                        return (
+                          <div
+                            key={p.periodIndex}
+                            className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <div className="font-black text-zinc-900 dark:text-white">{p.labelAr}</div>
+                              {renderBoxEyeButton(boxKey, true)}
+                            </div>
+                            <div className="text-[10px] font-mono text-zinc-400">{p.rangeLabel}</div>
+                            <div className="pt-1 flex justify-between font-mono tabular-nums">
+                              <span className="text-zinc-500">المداخيل:</span>
+                              <strong className="text-zinc-900 dark:text-white">{formatMAD(p.incomeMAD, boxKey)}</strong>
+                            </div>
+                            <div className="flex justify-between font-mono tabular-nums">
+                              <span className="text-zinc-500">حصة المحل:</span>
+                              <strong className="text-emerald-700 dark:text-emerald-400">{formatMAD(p.shopShareMAD, boxKey)}</strong>
+                            </div>
+                            <div className="flex justify-between font-mono tabular-nums">
+                              <span className="text-zinc-500">المصاريف:</span>
+                              <strong className="text-rose-600 dark:text-rose-400">{formatMAD(p.expensesMAD, boxKey)}</strong>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {accountantTab === 'annual' && (
             <div className="space-y-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-black text-zinc-900 dark:text-white">
-                  الإجمالي السنوي التراكمي لكل حلاق وللمحل:
-                </span>
-                <select
-                  value={selectedYear}
-                  onChange={(e) => setSelectedYear(e.target.value)}
-                  className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
-                >
-                  {['2025', '2026', '2027'].map((yr) => (
-                    <option key={yr} value={yr}>
-                      {yr}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] text-zinc-500 block">مداخيل السنة ({selectedYear})</span>
-                    {renderBoxEyeButton('annual_income', true)}
-                  </div>
-                  <strong className="text-lg font-mono font-black text-zinc-900 dark:text-white tabular-nums">
-                    {formatMAD(annualRollup.grandTotalIncomeMAD, 'annual_income')}
-                  </strong>
-                </div>
-                <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] text-emerald-800 dark:text-emerald-300 block">
-                      صافي حصة المحل السنوية
-                    </span>
-                    {renderBoxEyeButton('annual_shop', true)}
-                  </div>
-                  <strong className="text-lg font-mono font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-                    {formatMAD(annualRollup.grandTotalShopShareMAD, 'annual_shop')}
-                  </strong>
-                </div>
-                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] text-zinc-500 block">مجموع حصص الحلاقين</span>
-                    {renderBoxEyeButton('annual_barbers', true)}
-                  </div>
-                  <strong className="text-lg font-mono font-black text-zinc-900 dark:text-white tabular-nums">
-                    {formatMAD(annualRollup.grandTotalBarberSharesMAD, 'annual_barbers')}
-                  </strong>
-                </div>
-                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] text-zinc-500 block">مجموع المصاريف</span>
-                    {renderBoxEyeButton('annual_expenses', true)}
-                  </div>
-                  <strong className="text-lg font-mono font-black text-rose-600 dark:text-rose-400 tabular-nums">
-                    {formatMAD(annualRollup.grandTotalExpensesMAD, 'annual_expenses')}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {annualRollup.byBarber.map((row) => {
-                  const bTone = getBarberIdentityTokens(row.barberId);
-                  const boxKey = `annual_barber_${row.barberId}`;
-                  return (
-                    <div
-                      key={row.barberId}
-                      className={`p-3 rounded-xl border space-y-1 ${bTone.cardSurfaceClass} ${bTone.topAccentClass} ${bTone.borderLeftClass}`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
-                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${bTone.dotClass}`} />
-                          <span>{row.arName}</span>
-                        </div>
-                        {renderBoxEyeButton(boxKey, true)}
-                      </div>
-                      <div className="flex justify-between font-mono tabular-nums">
-                        <span className="text-zinc-500">الدخل السنوي:</span>
-                        <strong>{formatMAD(row.incomeMAD, boxKey)}</strong>
-                      </div>
-                      <div className="flex justify-between font-mono tabular-nums">
-                        <span className="text-zinc-500">حصة الحلاق:</span>
-                        <strong>{formatMAD(row.barberNetShareMAD, boxKey)}</strong>
-                      </div>
-                      <div className="flex justify-between font-mono tabular-nums">
-                        <span className="text-zinc-500">حصة المحل:</span>
-                        <strong className="text-emerald-700 dark:text-emerald-400">
-                          {formatMAD(row.shopShareMAD, boxKey)}
-                        </strong>
-                      </div>
+              {/* Manual-Only Active Annual Cycle ("الدورة السنوية المفتوحة") */}
+              <div className="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/15 border border-indigo-200 dark:border-indigo-500/35 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-black text-sm text-zinc-900 dark:text-white flex flex-wrap items-center gap-2">
+                      <span>الدورة السنوية المفتوحة (تصفية يدوية فقط)</span>
+                      <span dir="ltr" className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-500/35 font-mono text-[11px] text-indigo-800 dark:text-indigo-300">
+                        {openAnnualPreview.periodStartDate} → الآن ({openAnnualPreview.entryCount} عملية)
+                      </span>
                     </div>
-                  );
-                })}
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
+                      يعرض المجموع لي دخل المحل في السنة وكل حلاق المجموع ديالو في السنة — لا يتصفر تلقائياً، فقط عند الضغط على «تصفية الحساب السنوي».
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAnnualSettleModalOpen(true)}
+                    disabled={openAnnualPreview.entryCount === 0 && openAnnualPreview.totalShopIncomeMAD === 0}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>تصفية الحساب السنوي</span>
+                  </button>
+                </div>
+
+                {/* Annual KPI Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] text-zinc-500 block font-bold">المجموع لي دخل المحل في السنة</span>
+                      {renderBoxEyeButton('annual_income', true)}
+                    </div>
+                    <strong className="text-lg font-mono font-black text-zinc-900 dark:text-white tabular-nums">
+                      {formatMAD(openAnnualPreview.totalShopIncomeMAD, 'annual_income')}
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] text-emerald-800 dark:text-emerald-300 block font-bold">
+                        صافي حصة المحل في السنة
+                      </span>
+                      {renderBoxEyeButton('annual_shop', true)}
+                    </div>
+                    <strong className="text-lg font-mono font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      {formatMAD(openAnnualPreview.totalShopShareMAD, 'annual_shop')}
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] text-zinc-500 block font-bold">مجموع حصص الحلاقين في السنة</span>
+                      {renderBoxEyeButton('annual_barbers', true)}
+                    </div>
+                    <strong className="text-lg font-mono font-black text-zinc-900 dark:text-white tabular-nums">
+                      {formatMAD(openAnnualPreview.totalBarberSharesMAD, 'annual_barbers')}
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] text-zinc-500 block font-bold">المصاريف والكريدي في السنة</span>
+                      {renderBoxEyeButton('annual_expenses', true)}
+                    </div>
+                    <strong className="text-lg font-mono font-black text-rose-600 dark:text-rose-400 tabular-nums">
+                      {formatMAD(openAnnualPreview.totalExpensesMAD, 'annual_expenses')}
+                    </strong>
+                    <span className="block text-[10px] font-mono text-orange-600 dark:text-orange-400">
+                      كريدي مسجل: {maskNum(openAnnualPreview.totalCreditsIssuedMAD, 'annual_expenses')} MAD
+                    </span>
+                  </div>
+                </div>
+
+                {/* Each Barber's Annual Total ("كل حلاق المجموع ديالو في السنة") */}
+                <div className="space-y-1.5">
+                  <div className="font-black text-zinc-800 dark:text-zinc-200">
+                    كل حلاق المجموع ديالو في السنة:
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {openAnnualPreview.byBarber.map((row) => {
+                      const bTone = getBarberIdentityTokens(row.barberId);
+                      const boxKey = `annual_barber_${row.barberId}`;
+                      return (
+                        <div
+                          key={row.barberId}
+                          className={`p-3 rounded-xl border space-y-1 ${bTone.cardSurfaceClass} ${bTone.topAccentClass} ${bTone.borderLeftClass}`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
+                              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${bTone.dotClass}`} />
+                              <span>{row.arName}</span>
+                            </div>
+                            {renderBoxEyeButton(boxKey, true)}
+                          </div>
+                          <div className="flex justify-between font-mono tabular-nums">
+                            <span className="text-zinc-500">المجموع السنوي:</span>
+                            <strong className="text-zinc-900 dark:text-white">{formatMAD(row.incomeMAD, boxKey)}</strong>
+                          </div>
+                          <div className="flex justify-between font-mono tabular-nums">
+                            <span className="text-zinc-500">حصة الحلاق:</span>
+                            <strong>{formatMAD(row.barberNetShareMAD, boxKey)}</strong>
+                          </div>
+                          <div className="flex justify-between font-mono tabular-nums">
+                            <span className="text-zinc-500">حصة المحل:</span>
+                            <strong className="text-emerald-700 dark:text-emerald-400">
+                              {formatMAD(row.shopShareMAD, boxKey)}
+                            </strong>
+                          </div>
+                          <div className="flex justify-between font-mono tabular-nums text-[10px] text-zinc-500 pt-0.5 border-t border-zinc-200/70 dark:border-zinc-800">
+                            <span>المصاريف: {maskNum(row.expensesMAD, boxKey)}</span>
+                            <span>الكريدي: {maskNum(row.creditsIssuedMAD, boxKey)}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Closed Manual Annual Reports ("التقرير السنوي") */}
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
+                <div className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <span>التقارير السنوية المصدّرة («التقرير السنوي» — {savedAnnualReports.length})</span>
+                </div>
+
+                {savedAnnualReports.length === 0 ? (
+                  <div className="py-5 text-center text-zinc-500 dark:text-zinc-400">
+                    لا يوجد تقرير سنوي مغلق بعد — عند الضغط على «تصفية الحساب السنوي» يتم حفظ التقرير السنوي الكامل هنا وبدء سنة جديدة.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {savedAnnualReports.map((rep) => {
+                        const isSelected = activeViewedAnnualReport?.id === rep.id;
+                        return (
+                          <button
+                            key={rep.id}
+                            type="button"
+                            onClick={() => setSelectedAnnualReportId(rep.id)}
+                            className={`px-3 py-1.5 rounded-xl border font-bold cursor-pointer transition-colors ${
+                              isSelected
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                            }`}
+                          >
+                            <span dir="ltr" className="font-mono">
+                              {rep.periodStartDate} → {rep.periodEndDate}
+                            </span>{' '}
+                            · <span className="font-mono">{formatMAD(rep.totalShopIncomeMAD)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeViewedAnnualReport && (
+                      <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-500/35 space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
+                          <div>
+                            <div className="font-black text-zinc-900 dark:text-white text-sm">
+                              {activeViewedAnnualReport.periodLabel}
+                            </div>
+                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                              تمت التصفية بواسطة {activeViewedAnnualReport.confirmedBy} ·{' '}
+                              {activeViewedAnnualReport.settledThroughDate} ({activeViewedAnnualReport.entryCount} عملية)
+                              {activeViewedAnnualReport.note ? ` · ${activeViewedAnnualReport.note}` : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeletePeriodReport(activeViewedAnnualReport)}
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>حذف التقرير</span>
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                            <span className="text-[10px] text-zinc-500 block font-bold">المجموع لي دخل المحل في السنة</span>
+                            <strong className="text-base font-mono font-black text-zinc-900 dark:text-white">
+                              {formatMAD(activeViewedAnnualReport.totalShopIncomeMAD)}
+                            </strong>
+                          </div>
+                          <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30">
+                            <span className="text-[10px] text-emerald-800 dark:text-emerald-300 block font-bold">صافي حصة المحل</span>
+                            <strong className="text-base font-mono font-black text-emerald-700 dark:text-emerald-400">
+                              {formatMAD(activeViewedAnnualReport.totalShopShareMAD)}
+                            </strong>
+                          </div>
+                          <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                            <span className="text-[10px] text-zinc-500 block font-bold">مجموع حصص الحلاقين</span>
+                            <strong className="text-base font-mono font-black text-zinc-900 dark:text-white">
+                              {formatMAD(activeViewedAnnualReport.totalBarberSharesMAD)}
+                            </strong>
+                          </div>
+                          <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                            <span className="text-[10px] text-zinc-500 block font-bold">المصاريف / الكريدي</span>
+                            <strong className="text-base font-mono font-black text-rose-600 dark:text-rose-400">
+                              {formatMAD(activeViewedAnnualReport.totalExpensesMAD)}
+                            </strong>
+                            <span className="block text-[10px] font-mono text-orange-600 dark:text-orange-400">
+                              كريدي: {formatMAD(activeViewedAnnualReport.totalCreditsIssuedMAD)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs text-start border-collapse">
+                            <thead>
+                              <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-500">
+                                <th className="py-1.5 px-2 text-start">الحلاق (المجموع ديالو في السنة)</th>
+                                <th className="py-1.5 px-2 text-start">الدخل السنوي</th>
+                                <th className="py-1.5 px-2 text-start">المصاريف</th>
+                                <th className="py-1.5 px-2 text-start">الكريدي</th>
+                                <th className="py-1.5 px-2 text-start">صافي الحلاق</th>
+                                <th className="py-1.5 px-2 text-start">شحال دخل للمحل</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 font-mono tabular-nums">
+                              {activeViewedAnnualReport.barberBreakdowns.map((bRow) => (
+                                <tr key={bRow.barberId}>
+                                  <td className="py-1.5 px-2 font-sans font-bold text-zinc-900 dark:text-white">
+                                    {bRow.arName}
+                                  </td>
+                                  <td className="py-1.5 px-2 font-black">{formatMAD(bRow.incomeMAD)}</td>
+                                  <td className="py-1.5 px-2 text-rose-600 dark:text-rose-400">{formatMAD(bRow.expensesMAD)}</td>
+                                  <td className="py-1.5 px-2 text-orange-600 dark:text-orange-400">{formatMAD(bRow.creditsIssuedMAD)}</td>
+                                  <td className="py-1.5 px-2 font-bold">{formatMAD(bRow.barberNetShareMAD)}</td>
+                                  <td className="py-1.5 px-2 text-emerald-700 dark:text-emerald-400 font-black">
+                                    {formatMAD(bRow.shopShareMAD)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Optional Collapsible Calendar Year Reference */}
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowCalendarYearRef((v) => !v)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-950 flex items-center justify-between gap-2 font-bold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  <span>معاينة مرجعية حسب السنة الميلادية ({selectedYear} — للمراجعة فقط)</span>
+                  {showCalendarYearRef ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+                {showCalendarYearRef && (
+                  <div className="p-3.5 space-y-3 bg-white dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-black text-zinc-900 dark:text-white">
+                        الإجمالي حسب السنة الميلادية ({selectedYear}):
+                      </span>
+                      <select
+                        value={selectedYear}
+                        onChange={(e) => setSelectedYear(e.target.value)}
+                        className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
+                      >
+                        {['2025', '2026', '2027'].map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {annualRollup.byBarber.map((row) => {
+                        const bTone = getBarberIdentityTokens(row.barberId);
+                        return (
+                          <div
+                            key={row.barberId}
+                            className={`p-3 rounded-xl border space-y-1 ${bTone.cardSurfaceClass} ${bTone.topAccentClass} ${bTone.borderLeftClass}`}
+                          >
+                            <div className="font-black text-zinc-900 dark:text-white">{row.arName}</div>
+                            <div className="flex justify-between font-mono tabular-nums">
+                              <span className="text-zinc-500">الدخل:</span>
+                              <strong>{formatMAD(row.incomeMAD)}</strong>
+                            </div>
+                            <div className="flex justify-between font-mono tabular-nums">
+                              <span className="text-zinc-500">حصة المحل:</span>
+                              <strong className="text-emerald-700 dark:text-emerald-400">{formatMAD(row.shopShareMAD)}</strong>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -8919,7 +9756,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </ModalPortal>
       )}
 
-      {/* Master Admin: Prompt on Monthly Settlement When Barber(s) Have Negative Balance */}
+      {/* Master Admin: Prompt on Monthly Settlement When Barber(s) Have Unpaid Positive Balance OR Negative Shortfall */}
       {sessionRole === 'master' && negativePayoutPrompt && (
         <ModalPortal>
           <div
@@ -8932,17 +9769,19 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             >
               <div className="flex items-start justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
                 <div className="flex items-start gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0">
                     <AlertTriangle className="w-5 h-5" />
                   </div>
                   <div>
                     <h4 className="font-black text-sm text-zinc-900 dark:text-white">
-                      تنبيه تصفية الحساب الشهري — يوجد رصيد سالب
+                      تأكيد الأرصدة عند تصفية الحساب الشهري
                     </h4>
                     <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-0.5">
                       {negativePayoutPrompt.barbers.length === 1
-                        ? `الحلاق ${negativePayoutPrompt.barbers[0].arName} عندو رصيد سالب بقيمة ${negativePayoutPrompt.barbers[0].negativeAmountMAD} MAD. واش عطاك المبلغ باش نحيدوه، ولا غادي يدوز للشهر الجاي؟`
-                        : 'كاينين حلاقين عندهم رصيد سالب. اختار لكل حلاق واش عطاك باش نحيدها ولا تدوز للشهر الجاي:'}
+                        ? negativePayoutPrompt.barbers[0].balanceKind === 'negative_shortfall'
+                          ? `الحلاق ${negativePayoutPrompt.barbers[0].arName} عندو فارق سالب بقيمة ${negativePayoutPrompt.barbers[0].negativeAmountMAD} MAD. واش عطاك المبلغ باش نحيدوه، ولا غادي يدوز للدورة الجاية؟`
+                          : `الحلاق ${negativePayoutPrompt.barbers[0].arName} باقي مستحق له +${negativePayoutPrompt.barbers[0].negativeAmountMAD} MAD. واش خدا فلوسو دابا (تصفير إلى 0) ولا مازال ماخداهمش وتبقى باينة في الدورة الجاية؟`
+                        : 'اختار وضعية كل حلاق عندو باقي مستحق غير مدفوع أو فارق سالب قبل إغلاق الشهر وإصدار التقرير الشهري:'}
                     </p>
                   </div>
                 </div>
@@ -8958,60 +9797,135 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
               {negativePayoutPrompt.barbers.length === 1 ? (
                 <div className="space-y-3">
-                  <div className="p-3.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-500/40 flex items-center justify-between gap-2">
-                    <span className="font-black text-zinc-900 dark:text-white">
-                      {negativePayoutPrompt.barbers[0].arName}
-                    </span>
-                    <span dir="ltr" className="font-mono font-black text-base text-rose-700 dark:text-rose-400">
-                      {negativePayoutPrompt.barbers[0].negativeAmountMAD} MAD
-                    </span>
-                  </div>
+                  {(() => {
+                    const bItem = negativePayoutPrompt.barbers[0];
+                    const isNeg = bItem.balanceKind === 'negative_shortfall';
+                    const paidInputVal = negativePayoutPrompt.paidNowInputs[bItem.barberId] ?? '0';
+                    const parsedPaid = Number(paidInputVal);
+                    const cleanPaid =
+                      !isNeg && Number.isFinite(parsedPaid)
+                        ? Math.max(0, Math.min(bItem.negativeAmountMAD, Math.round(parsedPaid)))
+                        : 0;
+                    const remainingAfterPartial = Math.max(0, bItem.negativeAmountMAD - cleanPaid);
+                    return (
+                      <>
+                        <div
+                          className={`p-3.5 rounded-xl border flex items-center justify-between gap-2 ${
+                            isNeg
+                              ? 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-500/40'
+                              : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-500/40'
+                          }`}
+                        >
+                          <div>
+                            <span className="font-black text-zinc-900 dark:text-white block">
+                              {bItem.arName}
+                            </span>
+                            <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                              {isNeg ? 'فارق / عجز سالب' : 'مبلغ مستحق متبقي للحلاق'}
+                            </span>
+                          </div>
+                          <span
+                            dir="ltr"
+                            className={`font-mono font-black text-base ${
+                              isNeg
+                                ? 'text-rose-700 dark:text-rose-400'
+                                : 'text-amber-800 dark:text-amber-300'
+                            }`}
+                          >
+                            {bItem.negativeAmountMAD > 0 ? `+${bItem.negativeAmountMAD}` : bItem.negativeAmountMAD} MAD
+                          </span>
+                        </div>
 
-                  <div className="grid grid-cols-1 gap-2.5">
-                    <button
-                      type="button"
-                      disabled={payoutBusy}
-                      onClick={() =>
-                        void executePayoutWithResolutions(negativePayoutPrompt.mode, {
-                          [negativePayoutPrompt.barbers[0].barberId]: 'cleared',
-                        })
-                      }
-                      className="w-full px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs text-start flex items-center justify-between gap-2 cursor-pointer disabled:opacity-60"
-                    >
-                      <span>واش عطاني باش نحيدها (عطاني الفلوس وتصفّى لـ 0 MAD ✓)</span>
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={payoutBusy}
-                      onClick={() =>
-                        void executePayoutWithResolutions(negativePayoutPrompt.mode, {
-                          [negativePayoutPrompt.barbers[0].barberId]: 'carried_forward',
-                        })
-                      }
-                      className="w-full px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs text-start flex items-center justify-between gap-2 cursor-pointer disabled:opacity-60"
-                    >
-                      <span>
-                        لا، باقي عليه باش دوز للشهر الجاي (يتسجل{' '}
-                        <span dir="ltr" className="font-mono">
-                          {negativePayoutPrompt.barbers[0].negativeAmountMAD} MAD
-                        </span>{' '}
-                        في الشهر الجاي)
-                      </span>
-                      <Calendar className="w-4 h-4 shrink-0" />
-                    </button>
-                  </div>
+                        {!isNeg && (
+                          <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                            <label className="block font-bold text-zinc-700 dark:text-zinc-300">
+                              إذا خدا طرف من الفلوس فقط — شحال خدا دابا؟ (اتركه 0 إذا مازال ما خدا والو):
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="number"
+                                min={0}
+                                max={bItem.negativeAmountMAD}
+                                step={1}
+                                value={paidInputVal}
+                                onChange={(e) =>
+                                  setNegativePayoutPrompt((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          paidNowInputs: {
+                                            ...prev.paidNowInputs,
+                                            [bItem.barberId]: e.target.value,
+                                          },
+                                        }
+                                      : null
+                                  )
+                                }
+                                className="w-32 bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-black text-zinc-900 dark:text-white"
+                              />
+                              <span className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono">
+                                الباقي لي غايبقى في الحساب: +{remainingAfterPartial} MAD
+                              </span>
+                            </div>
+                          </div>
+                        )}
 
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={payoutBusy}
-                      onClick={() => setNegativePayoutPrompt(null)}
-                      className="px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold cursor-pointer"
-                    >
-                      رجوع / إلغاء
-                    </button>
-                  </div>
+                        <div className="grid grid-cols-1 gap-2.5">
+                          <button
+                            type="button"
+                            disabled={payoutBusy}
+                            onClick={() =>
+                              void executePayoutWithResolutions(
+                                negativePayoutPrompt.mode,
+                                { [bItem.barberId]: 'cleared' },
+                                negativePayoutPrompt.paidNowInputs,
+                                negativePayoutPrompt.scope
+                              )
+                            }
+                            className="w-full px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs text-start flex items-center justify-between gap-2 cursor-pointer disabled:opacity-60"
+                          >
+                            <span>
+                              {isNeg
+                                ? 'عطاني المبلغ باش نحيدها (تصفير إلى 0 MAD ✓)'
+                                : `تم تسليم المبلغ بالكامل (+${bItem.negativeAmountMAD} MAD) وتصفير الحساب إلى 0 ✓`}
+                            </span>
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={payoutBusy}
+                            onClick={() =>
+                              void executePayoutWithResolutions(
+                                negativePayoutPrompt.mode,
+                                { [bItem.barberId]: 'carried_forward' },
+                                negativePayoutPrompt.paidNowInputs,
+                                negativePayoutPrompt.scope
+                              )
+                            }
+                            className="w-full px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs text-start flex items-center justify-between gap-2 cursor-pointer disabled:opacity-60"
+                          >
+                            <span>
+                              {isNeg
+                                ? `لا، باقي عليه — تبقى باينة وتدوز للدورة الجاية (${bItem.negativeAmountMAD} MAD)`
+                                : `مازال ماخداش فلوسو — تبقى باينة وتدوز للدورة الجاية (+${remainingAfterPartial} MAD)`}
+                            </span>
+                            <Calendar className="w-4 h-4 shrink-0" />
+                          </button>
+                        </div>
+
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            disabled={payoutBusy}
+                            onClick={() => setNegativePayoutPrompt(null)}
+                            className="px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold cursor-pointer"
+                          >
+                            رجوع / إلغاء
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -9029,7 +9943,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       }}
                       className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-200 font-black text-[11px] cursor-pointer"
                     >
-                      الكل: عطاني باش نحيدها (0 MAD)
+                      الكل: تصفير إلى 0 (تم الأداء/التسوية)
                     </button>
                     <button
                       type="button"
@@ -9044,25 +9958,49 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       }}
                       className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-amber-900 dark:text-amber-200 font-black text-[11px] cursor-pointer"
                     >
-                      الكل: دوز للشهر الجاي
+                      الكل: تبقى باينة وتدوز للدورة الجاية
                     </button>
                   </div>
 
                   <div className="space-y-2">
                     {negativePayoutPrompt.barbers.map((nb) => {
+                      const isNeg = nb.balanceKind === 'negative_shortfall';
                       const choice =
-                        negativePayoutPrompt.resolutions[nb.barberId] || 'carried_forward';
+                        negativePayoutPrompt.resolutions[nb.barberId] ||
+                        (isNeg ? 'carried_forward' : 'cleared');
+                      const paidVal = negativePayoutPrompt.paidNowInputs[nb.barberId] ?? '0';
+                      const cleanPaid =
+                        !isNeg && Number.isFinite(Number(paidVal))
+                          ? Math.max(0, Math.min(nb.negativeAmountMAD, Math.round(Number(paidVal))))
+                          : 0;
+                      const remCarry = Math.max(0, nb.negativeAmountMAD - cleanPaid);
                       return (
                         <div
                           key={nb.barberId}
                           className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2"
                         >
-                          <div className="flex items-center justify-between">
-                            <span className="font-black text-zinc-900 dark:text-white">
-                              {nb.arName}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
+                              <span>{nb.arName}</span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  isNeg
+                                    ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                                    : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                                }`}
+                              >
+                                {isNeg ? 'فارق سالب' : 'باقي مستحق'}
+                              </span>
                             </span>
-                            <span dir="ltr" className="font-mono font-black text-rose-700 dark:text-rose-400">
-                              {nb.negativeAmountMAD} MAD
+                            <span
+                              dir="ltr"
+                              className={`font-mono font-black ${
+                                isNeg
+                                  ? 'text-rose-700 dark:text-rose-400'
+                                  : 'text-amber-800 dark:text-amber-300'
+                              }`}
+                            >
+                              {nb.negativeAmountMAD > 0 ? `+${nb.negativeAmountMAD}` : nb.negativeAmountMAD} MAD
                             </span>
                           </div>
                           <div className="grid grid-cols-2 gap-2">
@@ -9087,7 +10025,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                   : 'bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                               }`}
                             >
-                              عطاني باش نحيدها (0 MAD)
+                              {isNeg ? 'عطاني باش نحيدها (0 MAD)' : 'خدا فلوسو وتصفّى لـ 0'}
                             </button>
                             <button
                               type="button"
@@ -9110,9 +10048,40 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                   : 'bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                               }`}
                             >
-                              دوز للشهر الجاي ({nb.negativeAmountMAD})
+                              {isNeg
+                                ? `دوز للدورة الجاية (${nb.negativeAmountMAD})`
+                                : `باقي ماخداش (+${remCarry})`}
                             </button>
                           </div>
+                          {!isNeg && choice === 'carried_forward' && (
+                            <div className="flex items-center gap-2 pt-1 text-[11px]">
+                              <span className="text-zinc-600 dark:text-zinc-400">خدا دابا (اختياري):</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={nb.negativeAmountMAD}
+                                step={1}
+                                value={paidVal}
+                                onChange={(e) =>
+                                  setNegativePayoutPrompt((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          paidNowInputs: {
+                                            ...prev.paidNowInputs,
+                                            [nb.barberId]: e.target.value,
+                                          },
+                                        }
+                                      : null
+                                  )
+                                }
+                                className="w-24 bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2 py-1 font-mono font-bold text-zinc-900 dark:text-white"
+                              />
+                              <span className="font-mono text-amber-800 dark:text-amber-300">
+                                الباقي المرحل: +{remCarry} MAD
+                              </span>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -9133,7 +10102,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       onClick={() =>
                         void executePayoutWithResolutions(
                           negativePayoutPrompt.mode,
-                          negativePayoutPrompt.resolutions
+                          negativePayoutPrompt.resolutions,
+                          negativePayoutPrompt.paidNowInputs,
+                          negativePayoutPrompt.scope
                         )
                       }
                       className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer disabled:opacity-60"
@@ -9143,6 +10114,114 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* Master Admin: Manual Annual Settlement Confirmation Modal ("تصفية الحساب السنوي") */}
+      {sessionRole === 'master' && annualSettleModalOpen && (
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[115] flex items-center justify-center p-4 sb-modal-backdrop"
+            onClick={() => !annualSettleBusy && setAnnualSettleModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border-2 border-indigo-400 dark:border-indigo-500/60 p-5 space-y-4 shadow-2xl text-xs"
+            >
+              <div className="flex items-start justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                    <BarChart3 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="font-black text-sm text-zinc-900 dark:text-white">
+                      تصفية الحساب السنوي وإصدار التقرير السنوي
+                    </h4>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-0.5">
+                      سيتم إغلاق الدورة السنوية الحالية ({openAnnualPreview.periodStartDate} → {businessTodayStr}) وحفظ التقرير السنوي الشامل، ثم بدء دورة سنوية جديدة من الصفر.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={annualSettleBusy}
+                  onClick={() => setAnnualSettleModalOpen(false)}
+                  className="p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                  <span className="text-[10px] text-zinc-500 block font-bold">المجموع لي دخل المحل في السنة</span>
+                  <strong className="text-base font-mono font-black text-zinc-900 dark:text-white">
+                    {formatMAD(openAnnualPreview.totalShopIncomeMAD)}
+                  </strong>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30">
+                  <span className="text-[10px] text-emerald-800 dark:text-emerald-300 block font-bold">صافي حصة المحل</span>
+                  <strong className="text-base font-mono font-black text-emerald-700 dark:text-emerald-400">
+                    {formatMAD(openAnnualPreview.totalShopShareMAD)}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="font-bold text-zinc-700 dark:text-zinc-300 block">
+                  ملخص كل حلاق في السنة ({openAnnualPreview.entryCount} عملية):
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {openAnnualPreview.byBarber.map((bRow) => (
+                    <div
+                      key={bRow.barberId}
+                      className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2"
+                    >
+                      <span className="font-bold text-zinc-900 dark:text-white">{bRow.arName}</span>
+                      <span className="font-mono font-black text-zinc-900 dark:text-white">
+                        {formatMAD(bRow.incomeMAD)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-zinc-600 dark:text-zinc-400 mb-1">
+                  ملاحظة التقرير السنوي (اختيارية)
+                </label>
+                <input
+                  type="text"
+                  value={annualSettleNote}
+                  onChange={(e) => setAnnualSettleNote(e.target.value)}
+                  placeholder="مثال: تصفية حساب السنة..."
+                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={annualSettleBusy}
+                  onClick={() => setAnnualSettleModalOpen(false)}
+                  className="px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    annualSettleBusy ||
+                    (openAnnualPreview.entryCount === 0 && openAnnualPreview.totalShopIncomeMAD === 0)
+                  }
+                  onClick={() => void handleConfirmAnnualSettlement()}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black cursor-pointer disabled:opacity-60"
+                >
+                  {annualSettleBusy ? 'جاري التصفية...' : 'تأكيد تصفية الحساب السنوي ✓'}
+                </button>
+              </div>
             </div>
           </div>
         </ModalPortal>
@@ -9682,6 +10761,59 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black cursor-pointer disabled:opacity-60"
                 >
                   {deleteCycleBusy ? 'جاري الحذف...' : 'حذف التصفية ✓'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* Solid Confirmation Modal: Delete Saved Monthly / Annual Period Report (Master Admin) */}
+      {sessionRole === 'master' && confirmDeletePeriodReport && (
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[115] flex items-center justify-center p-4 sb-modal-backdrop"
+            onClick={() => !deletePeriodReportBusy && setConfirmDeletePeriodReport(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#141720] border-2 border-rose-400 dark:border-rose-500/50 p-5 space-y-4 shadow-2xl text-xs"
+            >
+              <div className="flex items-start gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="font-black text-sm text-zinc-900 dark:text-white">
+                    حذف التقرير المحفوظ
+                  </h4>
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                    هل تريد حذف{' '}
+                    <strong>{confirmDeletePeriodReport.periodLabel}</strong>{' '}
+                    (إجمالي المحل:{' '}
+                    <span dir="ltr" className="font-mono">
+                      {confirmDeletePeriodReport.totalShopIncomeMAD} MAD
+                    </span>
+                    )؟
+                  </p>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={deletePeriodReportBusy}
+                  onClick={() => setConfirmDeletePeriodReport(null)}
+                  className="px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  disabled={deletePeriodReportBusy}
+                  onClick={() => void handleConfirmDeletePeriodReport()}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black cursor-pointer disabled:opacity-60"
+                >
+                  {deletePeriodReportBusy ? 'جاري الحذف...' : 'حذف التقرير ✓'}
                 </button>
               </div>
             </div>

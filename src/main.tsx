@@ -25,36 +25,96 @@ if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && 'servic
       window.location.reload();
     });
 
-    registerSW({
-      immediate: true,
-      onRegisteredSW(_swUrl, registration) {
-        if (!registration) return;
-        let lastCheckAt = Date.now();
-        const checkForUpdates = () => {
-          const now = Date.now();
-          if (now - lastCheckAt < 5 * 60 * 1000) return;
-          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-          lastCheckAt = now;
-          try {
-            void registration.update();
-          } catch {
-            // Ignore SW update check failure
-          }
-        };
-        window.addEventListener('focus', checkForUpdates);
-        window.addEventListener('online', checkForUpdates);
-        if (typeof document !== 'undefined') {
-          document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') {
-              checkForUpdates();
+    const isValidServiceWorkerScript = async (scriptUrl: string): Promise<boolean> => {
+      if (typeof fetch !== 'function') return true;
+      try {
+        const res = await fetch(scriptUrl, {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        if (!res.ok) return false;
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        return contentType.includes('javascript') || contentType.includes('ecmascript');
+      } catch {
+        return false;
+      }
+    };
+
+    const startPwaRegistration = () => {
+      registerSW({
+        immediate: true,
+        onRegisteredSW(swUrl, registration) {
+          if (!registration) return;
+          let lastCheckAt = Date.now();
+          let updateInFlight = false;
+
+          const checkForUpdates = async () => {
+            const now = Date.now();
+            if (updateInFlight || now - lastCheckAt < 5 * 60 * 1000) return;
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+            lastCheckAt = now;
+            updateInFlight = true;
+            try {
+              const targetUrl =
+                registration.active?.scriptURL ||
+                registration.installing?.scriptURL ||
+                registration.waiting?.scriptURL ||
+                swUrl ||
+                (import.meta.env.DEV ? '/dev-sw.js?dev-sw' : '/sw.js');
+
+              const scriptValid = await isValidServiceWorkerScript(targetUrl);
+              if (!scriptValid) {
+                return;
+              }
+              await registration.update();
+            } catch {
+              // Ignore transient SW update errors (e.g., offline or gateway cold-start)
+            } finally {
+              updateInFlight = false;
             }
-          });
+          };
+
+          const triggerCheck = () => {
+            void checkForUpdates();
+          };
+
+          window.addEventListener('focus', triggerCheck);
+          window.addEventListener('online', triggerCheck);
+          if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', () => {
+              if (document.visibilityState === 'visible') {
+                triggerCheck();
+              }
+            });
+          }
+        },
+        onRegisterError(error) {
+          console.warn('PWA service worker registration note:', error);
+        },
+      });
+    };
+
+    const initPwaServiceWorker = async () => {
+      const targetSwPath = import.meta.env.DEV ? '/dev-sw.js?dev-sw' : '/sw.js';
+      const retryDelays = [0, 3500, 7000];
+      for (const delayMs of retryDelays) {
+        if (delayMs > 0) {
+          await new Promise<void>((resolve) => window.setTimeout(resolve, delayMs));
         }
-      },
-      onRegisterError(error) {
-        console.warn('PWA service worker registration note:', error);
-      },
-    });
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          return;
+        }
+        const valid = await isValidServiceWorkerScript(targetSwPath);
+        if (valid) {
+          startPwaRegistration();
+          return;
+        }
+      }
+    };
+
+    void initPwaServiceWorker();
   } catch (err) {
     console.warn('PWA registration skipped in restricted context:', err);
   }

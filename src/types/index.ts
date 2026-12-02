@@ -551,6 +551,52 @@ export interface CaisseCycleSettlement {
   confirmedAt: string;
 }
 
+export type CaissePeriodReportType = 'monthly' | 'annual';
+
+export type CaissePeriodBalanceResolution = 'none' | 'cleared' | 'carried_forward';
+
+export interface CaissePeriodReportBarberRow {
+  barberId: CaisseBarberId;
+  barberName: string;
+  arName: string;
+  commissionPercent: number;
+  incomeMAD: number;
+  expensesMAD: number;
+  creditsIssuedMAD: number;
+  openCreditsMAD: number;
+  barberNetShareMAD: number;
+  shopShareMAD: number;
+  carryForwardInMAD: number;
+  paidMAD: number;
+  carryForwardOutMAD: number;
+  balanceResolution: CaissePeriodBalanceResolution;
+  entryCount: number;
+}
+
+export interface CaissePeriodReport {
+  id: string;
+  reportType: CaissePeriodReportType;
+  periodLabel: string;
+  periodStartIso: string;
+  settledThroughIso: string;
+  periodStartDate: string;
+  periodEndDate: string;
+  settledThroughDate: string;
+  totalShopIncomeMAD: number;
+  totalShopShareMAD: number;
+  totalBarberSharesMAD: number;
+  totalExpensesMAD: number;
+  totalCreditsIssuedMAD: number;
+  totalOpenCreditsSnapshotMAD: number;
+  totalPaidToBarbersMAD: number;
+  totalCarryForwardOutMAD: number;
+  entryCount: number;
+  barberBreakdowns: CaissePeriodReportBarberRow[];
+  note?: string;
+  confirmedBy: string;
+  confirmedAt: string;
+}
+
 export interface CaisseDailyArchive {
   id: string; // `${barberId}_${YYYY-MM-DD}`
   barberId: CaisseBarberId;
