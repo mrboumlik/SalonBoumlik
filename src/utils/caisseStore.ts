@@ -2516,7 +2516,8 @@ export async function updateCaisseEntry(
       updatedAt: new Date(getTrustedNowMs()).toISOString().slice(0, 64),
     };
 
-    const resolvedPatchType = patch.type;
+    const existingEntry = entriesCache.find((e) => e.id === entryId);
+    const resolvedPatchType = patch.type ?? existingEntry?.type;
     const isFloatType = isFloatEntryType(resolvedPatchType);
     const forcedBarberId = isFloatType ? 'hassan' : patch.barberId;
 

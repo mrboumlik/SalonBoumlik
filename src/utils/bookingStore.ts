@@ -71,6 +71,18 @@ function coerceBookingDoc(rawInput: unknown, docId: string): AppointmentBooking 
       raw.attendanceConfirmedAt !== undefined
         ? asIsoString(raw.attendanceConfirmedAt, '')
         : undefined,
+    advancePaidMAD:
+      raw.advancePaidMAD !== undefined
+        ? Math.max(0, Math.min(50000, asFiniteNum(raw.advancePaidMAD, 0)))
+        : undefined,
+    advancePaidAt:
+      raw.advancePaidAt !== undefined
+        ? asIsoString(raw.advancePaidAt, '')
+        : undefined,
+    advanceCaisseEntryId:
+      raw.advanceCaisseEntryId !== undefined
+        ? asStr(raw.advanceCaisseEntryId, '')
+        : undefined,
   };
 }
 
@@ -217,6 +229,15 @@ function buildSanitizedBooking(booking: AppointmentBooking): Record<string, unkn
   }
   if (booking.caisseEntryId && booking.caisseEntryId.trim()) {
     sanitized.caisseEntryId = booking.caisseEntryId.trim().slice(0, 128);
+  }
+  if (typeof booking.advancePaidMAD === 'number' && Number.isFinite(booking.advancePaidMAD)) {
+    sanitized.advancePaidMAD = Math.max(0, Math.min(50000, booking.advancePaidMAD));
+  }
+  if (booking.advancePaidAt && booking.advancePaidAt.trim()) {
+    sanitized.advancePaidAt = booking.advancePaidAt.trim().slice(0, 64);
+  }
+  if (booking.advanceCaisseEntryId && booking.advanceCaisseEntryId.trim()) {
+    sanitized.advanceCaisseEntryId = booking.advanceCaisseEntryId.trim().slice(0, 128);
   }
   if (booking.deviceFingerprint && booking.deviceFingerprint.trim()) {
     sanitized.deviceFingerprint = booking.deviceFingerprint.trim().slice(0, 128);
@@ -1123,6 +1144,87 @@ export async function markBookingCaisseLogged(
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
     console.warn(`markBookingCaisseLogged deferred/offline (${path}):`, error);
+    return optimisticBooking;
+  }
+}
+
+/**
+ * Records a partial/advance deposit ("تسبيق") against an appointment booking without marking
+ * the final balance settled, so remaining balance due stays accurate and avoids double-counting.
+ */
+export async function recordBookingAdvanceDeposit(
+  id: string,
+  addedAmountMAD: number,
+  caisseEntryId: string
+): Promise<AppointmentBooking | null> {
+  const path = `${BOOKINGS_COLLECTION}/${id}`;
+  const nowIso = new Date().toISOString().slice(0, 64);
+  const cleanEntryId = String(caisseEntryId || '').trim().slice(0, 128);
+  const cleanAdded = Math.max(0, Math.min(50000, Math.round(Number(addedAmountMAD) || 0)));
+
+  const existingInMemory = memoryCache.find((b) => b.id === id);
+  const prevAdvance = Math.max(0, Number(existingInMemory?.advancePaidMAD) || 0);
+  const nextAdvance = Math.min(50000, Math.round(prevAdvance + cleanAdded));
+
+  const optimisticBooking: AppointmentBooking | null = existingInMemory
+    ? {
+        ...existingInMemory,
+        advancePaidMAD: nextAdvance,
+        advancePaidAt: nowIso,
+        advanceCaisseEntryId: cleanEntryId,
+      }
+    : null;
+
+  if (optimisticBooking) {
+    commitBookingsCache(
+      memoryCache.map((b) => (b.id === id ? optimisticBooking : b)),
+      true
+    );
+  }
+
+  try {
+    let remoteNextAdvance = nextAdvance;
+    if (!existingInMemory) {
+      const preSnap = await getDoc(doc(db, BOOKINGS_COLLECTION, id));
+      if (preSnap.exists()) {
+        const preData = preSnap.data() as Partial<AppointmentBooking>;
+        remoteNextAdvance = Math.min(
+          50000,
+          Math.round(Math.max(0, Number(preData.advancePaidMAD) || 0) + cleanAdded)
+        );
+      }
+    }
+
+    await updateDoc(doc(db, BOOKINGS_COLLECTION, id), {
+      advancePaidMAD: remoteNextAdvance,
+      advancePaidAt: nowIso,
+      advanceCaisseEntryId: cleanEntryId,
+    });
+
+    if (optimisticBooking) return optimisticBooking;
+
+    const snap = await getDoc(doc(db, BOOKINGS_COLLECTION, id));
+    if (!snap.exists()) return null;
+    const loaded = {
+      ...(snap.data() as AppointmentBooking),
+      advancePaidMAD: remoteNextAdvance,
+      advancePaidAt: nowIso,
+      advanceCaisseEntryId: cleanEntryId,
+    };
+    commitBookingsCache(
+      memoryCache.map((b) => (b.id === id ? loaded : b)),
+      true
+    );
+    return loaded;
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code || '').toLowerCase()
+        : '';
+    if (code === 'permission-denied') {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+    console.warn(`recordBookingAdvanceDeposit deferred/offline (${path}):`, error);
     return optimisticBooking;
   }
 }

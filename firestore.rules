@@ -43,6 +43,7 @@ service cloud.firestore {
         'cihReceiptName', 'cihReceiptPreview', 'cihReceiptUploadedAt',
         'loyaltyRewardApplied', 'attendanceConfirmedAt',
         'checkInToken', 'checkedInAt', 'caisseLoggedAt', 'caisseEntryId',
+        'advancePaidMAD', 'advancePaidAt', 'advanceCaisseEntryId',
         'deviceFingerprint', 'clientIpHash', 'isAdminWalkIn',
         'createdAt'
       ])
@@ -87,6 +88,9 @@ service cloud.firestore {
       && (!('checkedInAt' in data) || (data.checkedInAt is string && data.checkedInAt.size() <= 64))
       && (!('caisseLoggedAt' in data) || (data.caisseLoggedAt is string && data.caisseLoggedAt.size() <= 64))
       && (!('caisseEntryId' in data) || (data.caisseEntryId is string && data.caisseEntryId.size() <= 128))
+      && (!('advancePaidMAD' in data) || (data.advancePaidMAD is number && data.advancePaidMAD >= 0 && data.advancePaidMAD <= 50000))
+      && (!('advancePaidAt' in data) || (data.advancePaidAt is string && data.advancePaidAt.size() <= 64))
+      && (!('advanceCaisseEntryId' in data) || (data.advanceCaisseEntryId is string && data.advanceCaisseEntryId.size() <= 128))
       && (!('deviceFingerprint' in data) || (data.deviceFingerprint is string && data.deviceFingerprint.size() <= 128))
       && (!('clientIpHash' in data) || (data.clientIpHash is string && data.clientIpHash.size() <= 128))
       && (!('isAdminWalkIn' in data) || data.isAdminWalkIn is bool)
@@ -780,7 +784,8 @@ service cloud.firestore {
           'status', 'adminNotes', 'rescheduledTo', 'date', 'timeSlot',
           'cihReceiptName', 'cihReceiptPreview', 'cihReceiptUploadedAt',
           'loyaltyRewardApplied', 'attendanceConfirmedAt',
-          'checkedInAt', 'caisseLoggedAt', 'caisseEntryId'
+          'checkedInAt', 'caisseLoggedAt', 'caisseEntryId',
+          'advancePaidMAD', 'advancePaidAt', 'advanceCaisseEntryId'
         ]);
 
       allow delete: if isValidId(bookingId) && request.time != null;

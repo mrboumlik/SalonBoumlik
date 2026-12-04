@@ -81,7 +81,8 @@ import {
   normalizeMoroccanPhoneDigits,
   getBookingByTicket,
   checkInBookingByQr,
-  markBookingCaisseLogged
+  markBookingCaisseLogged,
+  recordBookingAdvanceDeposit,
 } from '../utils/bookingStore';
 import {
   buildClientTicketWhatsAppMessage,
@@ -458,6 +459,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [caissePromptRepayDate, setCaissePromptRepayDate] = useState<string>('');
   const [caissePromptNote, setCaissePromptNote] = useState<string>('');
   const [caissePromptBusy, setCaissePromptBusy] = useState<boolean>(false);
+
+  // Appointment Advance Deposit ("تسبيق") Modal
+  const [advancePromptBooking, setAdvancePromptBooking] = useState<AppointmentBooking | null>(null);
+  const [advancePromptAmount, setAdvancePromptAmount] = useState<string>('');
+  const [advancePromptBarberId, setAdvancePromptBarberId] = useState<string>('hassan');
+  const [advancePromptNote, setAdvancePromptNote] = useState<string>('');
+  const [advancePromptBusy, setAdvancePromptBusy] = useState<boolean>(false);
 
   // Reschedule dialog state
   const [reschedulingBooking, setReschedulingBooking] = useState<AppointmentBooking | null>(null);
@@ -1126,6 +1134,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (!caissePromptBusy) setCaissePromptBooking(null);
       return;
     }
+    if (advancePromptBooking) {
+      e.preventDefault();
+      if (!advancePromptBusy) setAdvancePromptBooking(null);
+      return;
+    }
     if (checkInConfirmModal) {
       e.preventDefault();
       setCheckInConfirmModal(null);
@@ -1441,6 +1454,159 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const getBookingPaymentBreakdown = (b: AppointmentBooking) => {
+    const totalMAD = Math.max(0, Math.round(Number(b.finalTotalMAD) || 0));
+    const advancePaidMAD = Math.max(0, Math.round(Number(b.advancePaidMAD) || 0));
+    const remainingDueMAD = totalMAD > 0 ? Math.max(0, totalMAD - advancePaidMAD) : 0;
+    return { totalMAD, advancePaidMAD, remainingDueMAD };
+  };
+
+  const openAdvancePromptForBooking = (booking: AppointmentBooking) => {
+    if (booking.caisseLoggedAt) {
+      sendDualAlert(
+        pickLang(lang, {
+          ar: 'تمت تصفية حساب هذا الموعد مسبقاً',
+          fr: 'Ce rendez-vous est déjà réglé en Caisse',
+          amz: 'ⴰⵙⵉⵀⴰⵔ ⴰⴷ ⵉⵜⵜⵓⴼⵔⴰ ⵢⴰⴷ',
+          en: 'This booking is already settled in Caisse',
+          es: 'Esta cita ya está liquidada en Caja',
+        }),
+        { type: 'info', skipSound: true }
+      );
+      return;
+    }
+    const { remainingDueMAD, totalMAD, advancePaidMAD } = getBookingPaymentBreakdown(booking);
+    const defaultBarberId = resolveCaisseBarberId(
+      booking.barberId,
+      booking.barberName,
+      barberRoster
+    );
+    const suggestedAdvance =
+      totalMAD > 0 && remainingDueMAD > 0
+        ? String(Math.min(50, remainingDueMAD))
+        : '';
+    setAdvancePromptBooking(booking);
+    setAdvancePromptAmount(suggestedAdvance);
+    setAdvancePromptBarberId(defaultBarberId);
+    setAdvancePromptNote(
+      pickLang(lang, {
+        ar: `تسبيق موعد ${booking.ticketNumber} (${booking.date} ${
+          booking.timeSlot === 'FLEXIBLE' ? 'مرن' : booking.timeSlot
+        }) — ${booking.clientName}${advancePaidMAD > 0 ? ` · دفعة إضافية` : ''}`,
+        fr: `Acompte RDV ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
+        amz: `ⵜⴰⵣⵡⴰⵔⴰ ⵏ ⵓⵙⵉⵀⴰⵔ ${booking.ticketNumber} — ${booking.clientName}`,
+        en: `Advance deposit ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
+        es: `Anticipo cita ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
+      })
+    );
+  };
+
+  const handleConfirmAdvanceDeposit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!advancePromptBooking || !session) return;
+
+    const depositAmount = Math.max(0, Math.round(Number(advancePromptAmount) || 0));
+    if (depositAmount <= 0 || depositAmount > 50000) {
+      sendDualAlert(
+        pickLang(lang, {
+          ar: 'أدخل مبلغ التسبيق أولاً',
+          fr: 'Entrez le montant de l’acompte',
+          amz: 'ⵙⴽⵛⵎ ⴰⵜⵉⴳ ⵏ ⵜⵣⵡⴰⵔⴰ',
+          en: 'Enter the deposit amount first',
+          es: 'Ingresa el monto del anticipo',
+        }),
+        { type: 'warning', skipSound: true }
+      );
+      return;
+    }
+
+    const targetBarberId = resolveCaisseBarberId(
+      advancePromptBarberId || advancePromptBooking.barberId,
+      advancePromptBooking.barberName,
+      barberRoster
+    );
+    const barberMeta = getCaisseBarberMeta(targetBarberId, barberRoster);
+    const serviceIds = (advancePromptBooking.services || []).map((s) => s.id).filter(Boolean);
+    const serviceNames = (advancePromptBooking.services || [])
+      .map((s) => s.name?.[lang] || s.name?.ar || s.name?.fr || s.id)
+      .filter(Boolean);
+
+    const bookingSnapshot = advancePromptBooking;
+    setAdvancePromptBusy(true);
+    try {
+      const timeLabel =
+        bookingSnapshot.timeSlot === 'FLEXIBLE' ? 'مرن' : bookingSnapshot.timeSlot;
+      const defaultDepositNote = `تسبيق موعد ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`;
+      const entry = queueCaisseEntryInstant({
+        barberId: targetBarberId,
+        barberName: barberMeta.name,
+        type: 'income',
+        date: getSalonBusinessDate(),
+        serviceIds,
+        serviceNames: serviceNames.length > 0 ? [`تسبيق: ${serviceNames.join(' + ')}`] : ['تسبيق موعد'],
+        expectedAmountMAD: depositAmount,
+        amountPaidMAD: depositAmount,
+        creditAmountMAD: 0,
+        creditRemainingMAD: 0,
+        creditStatus: 'none',
+        clientName: bookingSnapshot.clientName,
+        clientPhone: bookingSnapshot.clientPhone,
+        sourceBookingId: bookingSnapshot.id,
+        sourceTicketNumber: bookingSnapshot.ticketNumber,
+        note: advancePromptNote.trim() || defaultDepositNote,
+        createdByRole: session.role,
+        createdByName: session.name,
+      });
+
+      setAdvancePromptBooking(null);
+      setAdvancePromptBusy(false);
+
+      void recordBookingAdvanceDeposit(bookingSnapshot.id, depositAmount, entry.id).catch((err) => {
+        console.warn('Background recordBookingAdvanceDeposit warning:', err);
+      });
+
+      const barberLabel =
+        mergedBarbers.find((m) => m.id === targetBarberId)?.name?.[lang] ||
+        barberMeta.arName;
+      const prevAdvance = Math.max(0, Math.round(Number(bookingSnapshot.advancePaidMAD) || 0));
+      const newTotalAdvance = prevAdvance + depositAmount;
+      const totalPrice = Math.max(0, Math.round(Number(bookingSnapshot.finalTotalMAD) || 0));
+      const newRemaining = totalPrice > 0 ? Math.max(0, totalPrice - newTotalAdvance) : 0;
+
+      sendDualAlert(
+        pickLang(lang, {
+          ar: `تم تسجيل التسبيق (${depositAmount} MAD) في لاكيس ✓`,
+          fr: `Acompte (${depositAmount} MAD) enregistré en Caisse ✓`,
+          amz: `ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵔⴰⵙ (${depositAmount} MAD) ⴳ ⵍⴰⴽⵉⵙ ✓`,
+          en: `Advance deposit (${depositAmount} MAD) recorded in Caisse ✓`,
+          es: `Anticipo (${depositAmount} MAD) registrado en Caja ✓`,
+        }),
+        {
+          body:
+            totalPrice > 0
+              ? `تمت إضافة ${depositAmount} MAD لـ ${barberLabel} · مجموع التسبيق: ${newTotalAdvance} MAD · الباقي عليه: ${newRemaining} MAD.`
+              : `تمت إضافة ${depositAmount} MAD لـ ${barberLabel} · مجموع التسبيق: ${newTotalAdvance} MAD.`,
+          type: entry.offlineCreated ? 'info' : 'success',
+          skipSound: true,
+        }
+      );
+    } catch (err) {
+      console.error('Failed to record advance deposit:', err);
+      sendDualAlert(
+        pickLang(lang, {
+          ar: 'تعذر تسجيل التسبيق في لاكيس',
+          fr: 'Échec d’enregistrement de l’acompte',
+          amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵣⵎⵎⴻⵎ ⵜⴰⵣⵡⴰⵔⴰ',
+          en: 'Failed to record advance deposit',
+          es: 'No se pudo registrar el anticipo',
+        }),
+        { type: 'warning' }
+      );
+    } finally {
+      setAdvancePromptBusy(false);
+    }
+  };
+
   const openCaissePromptForBooking = (booking: AppointmentBooking) => {
     if (booking.caisseLoggedAt) {
       sendDualAlert(
@@ -1465,10 +1631,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       );
       return;
     }
-    const baseTotal = Math.max(0, Math.round(Number(booking.finalTotalMAD) || 0));
+    const { totalMAD: baseTotal, advancePaidMAD, remainingDueMAD } =
+      getBookingPaymentBreakdown(booking);
+    const prefillAmount = advancePaidMAD > 0 ? remainingDueMAD : baseTotal;
     setCaissePromptBooking(booking);
-    setCaissePromptPaid(baseTotal > 0 ? String(baseTotal) : '');
-    setCaissePromptExpected(baseTotal > 0 ? String(baseTotal) : '');
+    setCaissePromptPaid(advancePaidMAD > 0 || prefillAmount > 0 ? String(prefillAmount) : '');
+    setCaissePromptExpected(advancePaidMAD > 0 || prefillAmount > 0 ? String(prefillAmount) : '');
     setCaissePromptHasCredit(false);
     setPromptCreditActionOpen(false);
     setPromptCreditActionTargetBarber('all');
@@ -1478,13 +1646,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setCaissePromptClientPhone(booking.clientPhone || '');
     setCaissePromptRepayDate('');
     setCaissePromptNote(
-      pickLang(lang, {
-        ar: `موعد ${booking.ticketNumber}`,
-        fr: `Ticket ${booking.ticketNumber}`,
-        amz: `ⴰⵙⵉⵀⴰⵔ ${booking.ticketNumber}`,
-        en: `Booking ${booking.ticketNumber}`,
-        es: `Cita ${booking.ticketNumber}`,
-      })
+      advancePaidMAD > 0
+        ? pickLang(lang, {
+            ar: `باقي موعد ${booking.ticketNumber} (بعد تسبيق ${advancePaidMAD} MAD)`,
+            fr: `Solde ticket ${booking.ticketNumber} (après acompte ${advancePaidMAD} MAD)`,
+            amz: `ⴰⵙⵎⵓⵜⵜⴳ ${booking.ticketNumber} (بعد ${advancePaidMAD} MAD)`,
+            en: `Remaining balance ${booking.ticketNumber} (after ${advancePaidMAD} MAD deposit)`,
+            es: `Saldo cita ${booking.ticketNumber} (tras anticipo ${advancePaidMAD} MAD)`,
+          })
+        : pickLang(lang, {
+            ar: `موعد ${booking.ticketNumber}`,
+            fr: `Ticket ${booking.ticketNumber}`,
+            amz: `ⴰⵙⵉⵀⴰⵔ ${booking.ticketNumber}`,
+            en: `Booking ${booking.ticketNumber}`,
+            es: `Cita ${booking.ticketNumber}`,
+          })
     );
   };
 
@@ -1498,7 +1674,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       : paid;
     const creditTotal = caissePromptHasCredit ? Math.max(0, expected - paid) : 0;
 
+    const { advancePaidMAD: bookingAdvancePaid, remainingDueMAD: bookingRemainingDue } =
+      getBookingPaymentBreakdown(caissePromptBooking);
+
     if (paid <= 0 && creditTotal <= 0) {
+      if (bookingAdvancePaid > 0 && bookingRemainingDue === 0) {
+        const bookingSnapshot = caissePromptBooking;
+        setCaissePromptBusy(true);
+        try {
+          setCaissePromptBooking(null);
+          void markBookingCaisseLogged(
+            bookingSnapshot.id,
+            bookingSnapshot.advanceCaisseEntryId || 'advance_settled'
+          ).catch((err) => {
+            console.warn('Background markBookingCaisseLogged warning:', err);
+          });
+          sendDualAlert(
+            pickLang(lang, {
+              ar: 'تمت تصفية حساب الموعد ✓',
+              fr: 'Solde du rendez-vous clôturé ✓',
+              amz: 'ⵉⵜⵜⵓⴼⵔⴰ ⵓⵙⵉⵀⴰⵔ ✓',
+              en: 'Appointment balance settled ✓',
+              es: 'Saldo de cita liquidado ✓',
+            }),
+            {
+              body: pickLang(lang, {
+                ar: `المبلغ الإجمالي مؤدى بالكامل مسبقاً عبر التسبيق (${bookingAdvancePaid} MAD) بدون تكرار.`,
+                fr: `Le montant total était déjà couvert par l’acompte (${bookingAdvancePaid} MAD) sans doublon.`,
+                amz: `ⴰⵜⵉⴳ ⵉⵜⵜⵓⴼⵔⴰ ⵢⴰⴷ ⵙ ⵜⵣⵡⴰⵔⴰ (${bookingAdvancePaid} MAD).`,
+                en: `Total was already fully covered by deposit (${bookingAdvancePaid} MAD) with no duplicate entry.`,
+                es: `El total ya estaba cubierto por el anticipo (${bookingAdvancePaid} MAD) sin duplicar.`,
+              }),
+              type: 'success',
+              skipSound: true,
+            }
+          );
+        } finally {
+          setCaissePromptBusy(false);
+        }
+        return;
+      }
       sendDualAlert(
         pickLang(lang, {
           ar: 'أدخل المبلغ أولاً',
@@ -4747,6 +4962,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   const durationLabel = booking.totalDurationMinutes
                     ? `${booking.totalDurationMinutes}m`
                     : '60m';
+                  const {
+                    totalMAD: totalPriceMAD,
+                    advancePaidMAD,
+                    remainingDueMAD,
+                  } = getBookingPaymentBreakdown(booking);
 
                   return (
                     <div
@@ -4809,6 +5029,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   كريدي: {bookingCredit.totalOwedMAD} MAD
                                 </span>
                               )}
+                              {advancePaidMAD > 0 && (
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-black border font-mono tabular-nums ${
+                                    booking.caisseLoggedAt
+                                      ? 'bg-teal-50 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200 border-teal-300 dark:border-teal-500/40'
+                                      : 'bg-amber-50 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200 border-amber-300 dark:border-amber-500/40'
+                                  }`}
+                                >
+                                  {booking.caisseLoggedAt
+                                    ? `تسبيق ${advancePaidMAD} · خالص ✓`
+                                    : totalPriceMAD > 0
+                                    ? `تسبيق: ${advancePaidMAD} · باقي: ${remainingDueMAD} MAD`
+                                    : `تسبيق: ${advancePaidMAD} MAD`}
+                                </span>
+                              )}
                             </div>
                           </div>
                           {isCardExpanded ? (
@@ -4849,14 +5084,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                           {!booking.caisseLoggedAt &&
                             !['cancelled', 'rejected'].includes(booking.status) && (
-                            <button
-                              type="button"
-                              onClick={() => openCaissePromptForBooking(booking)}
-                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <Wallet className="w-3.5 h-3.5" />
-                              <span>للاكيس</span>
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openAdvancePromptForBooking(booking)}
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                title="تسجيل تسبيق لهذا الموعد في لاكيس"
+                              >
+                                <Coins className="w-3.5 h-3.5" />
+                                <span>تسبيق</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openCaissePromptForBooking(booking)}
+                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Wallet className="w-3.5 h-3.5" />
+                                <span>
+                                  {advancePaidMAD > 0
+                                    ? `الباقي (${remainingDueMAD})`
+                                    : 'للاكيس'}
+                                </span>
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
@@ -5614,17 +5864,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </div>
                             ))}
                           </div>
-                          <div className="pt-1.5 border-t border-zinc-200 dark:border-zinc-800 flex justify-between font-bold">
-                            <span className="text-zinc-700 dark:text-zinc-300">
-                              {pickLang(lang, {
-                                ar: 'المجموع المطلوب للأداء :',
-                                fr: 'Total à payer :',
-                                amz: 'ⴰⵎⵖⵔⵓⴷ :',
-                                en: 'Total Due:',
-                                es: 'Total a pagar:',
-                              })}
-                            </span>
-                            <span className="text-amber-700 dark:text-amber-400 font-mono text-sm">{booking.finalTotalMAD} MAD</span>
+                          <div className="pt-1.5 border-t border-zinc-200 dark:border-zinc-800 space-y-1">
+                            <div className="flex justify-between font-bold">
+                              <span className="text-zinc-700 dark:text-zinc-300">
+                                {pickLang(lang, {
+                                  ar: 'المجموع المطلوب للأداء :',
+                                  fr: 'Total à payer :',
+                                  amz: 'ⴰⵎⵖⵔⵓⴷ :',
+                                  en: 'Total Due:',
+                                  es: 'Total a pagar:',
+                                })}
+                              </span>
+                              <span className="text-amber-700 dark:text-amber-400 font-mono text-sm">
+                                {totalPriceMAD} MAD
+                              </span>
+                            </div>
+                            {advancePaidMAD > 0 && (
+                              <>
+                                <div className="flex justify-between text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                                  <span>التسبيق المدفوع (مسجل في لاكيس) :</span>
+                                  <span className="font-mono">-{advancePaidMAD} MAD</span>
+                                </div>
+                                <div className="flex justify-between text-xs font-black pt-1 border-t border-dashed border-zinc-200 dark:border-zinc-800">
+                                  <span className="text-zinc-900 dark:text-white">
+                                    شحال باقي كيتسالو :
+                                  </span>
+                                  <span
+                                    className={`font-mono px-2 py-0.5 rounded-md ${
+                                      booking.caisseLoggedAt || remainingDueMAD === 0
+                                        ? 'bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-200'
+                                        : 'bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-200'
+                                    }`}
+                                  >
+                                    {booking.caisseLoggedAt
+                                      ? '0 MAD (تم الخلاص ✓)'
+                                      : `${remainingDueMAD} MAD`}
+                                  </span>
+                                </div>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -5800,22 +6078,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                             {!booking.caisseLoggedAt &&
                               !['cancelled', 'rejected'].includes(booking.status) && (
-                                <button
-                                  type="button"
-                                  onClick={() => openCaissePromptForBooking(booking)}
-                                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
-                                >
-                                  <Wallet className="w-3.5 h-3.5" />
-                                  <span>
-                                    {pickLang(lang, {
-                                      ar: 'إضافة للاكيس',
-                                      fr: 'Ajouter en Caisse',
-                                      amz: 'ⵔⵏⵓ ⵉ ⵍⴰⴽⵉⵙ',
-                                      en: 'Add to Caisse',
-                                      es: 'Añadir a Caja',
-                                    })}
-                                  </span>
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openAdvancePromptForBooking(booking)}
+                                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+                                  >
+                                    <Coins className="w-3.5 h-3.5" />
+                                    <span>
+                                      {advancePaidMAD > 0 ? 'تسبيق إضافي' : 'تسجيل تسبيق'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openCaissePromptForBooking(booking)}
+                                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+                                  >
+                                    <Wallet className="w-3.5 h-3.5" />
+                                    <span>
+                                      {advancePaidMAD > 0
+                                        ? `خلاص الباقي (${remainingDueMAD} MAD)`
+                                        : pickLang(lang, {
+                                            ar: 'إضافة للاكيس',
+                                            fr: 'Ajouter en Caisse',
+                                            amz: 'ⵔⵏⵓ ⵉ ⵍⴰⴽⵉⵙ',
+                                            en: 'Add to Caisse',
+                                            es: 'Añadir a Caja',
+                                          })}
+                                    </span>
+                                  </button>
+                                </>
                               )}
 
                             <button
@@ -6707,11 +6999,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 })}{' '}
                 {(caissePromptBooking.services || []).map((s) => s.name?.[lang] || s.name?.ar || s.id).join(' + ')}
               </div>
-              <div className="pt-1 border-t border-zinc-200 dark:border-zinc-800 flex justify-between font-bold text-zinc-800 dark:text-zinc-200">
-                <span>ثمن الموعد المسجل:</span>
-                <span className="font-mono text-amber-700 dark:text-amber-300">
-                  {Math.max(0, Math.round(Number(caissePromptBooking.finalTotalMAD) || 0))} MAD
-                </span>
+              <div className="pt-1 border-t border-zinc-200 dark:border-zinc-800 space-y-1 font-bold text-zinc-800 dark:text-zinc-200">
+                <div className="flex justify-between">
+                  <span>ثمن الموعد الإجمالي:</span>
+                  <span className="font-mono text-amber-700 dark:text-amber-300">
+                    {Math.max(0, Math.round(Number(caissePromptBooking.finalTotalMAD) || 0))} MAD
+                  </span>
+                </div>
+                {Math.max(0, Math.round(Number(caissePromptBooking.advancePaidMAD) || 0)) > 0 && (() => {
+                  const adv = Math.max(0, Math.round(Number(caissePromptBooking.advancePaidMAD) || 0));
+                  const tot = Math.max(0, Math.round(Number(caissePromptBooking.finalTotalMAD) || 0));
+                  const rem = tot > 0 ? Math.max(0, tot - adv) : 0;
+                  return (
+                    <>
+                      <div className="flex justify-between text-emerald-700 dark:text-emerald-300">
+                        <span>التسبيق المدفوع مسبقاً في لاكيس:</span>
+                        <span className="font-mono">-{adv} MAD</span>
+                      </div>
+                      <div className="flex justify-between pt-1 border-t border-dashed border-zinc-300 dark:border-zinc-700 font-black">
+                        <span>شحال باقي كيتسالو (للتصفية الآن):</span>
+                        <span className="font-mono text-teal-700 dark:text-teal-300">
+                          {rem} MAD
+                        </span>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
@@ -6875,10 +7188,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             })()}
 
             {(() => {
+              const {
+                totalMAD: bookingTotalVal,
+                advancePaidMAD: bookingAdvVal,
+                remainingDueMAD: bookingRemVal,
+              } = getBookingPaymentBreakdown(caissePromptBooking);
+              const baseExpectedFallback = bookingAdvVal > 0 ? bookingRemVal : bookingTotalVal;
               const paidNum = Math.max(0, Number(caissePromptPaid) || 0);
               const expectedNum = Math.max(
                 paidNum,
-                Number(caissePromptExpected) || Math.round(Number(caissePromptBooking.finalTotalMAD) || 0)
+                Number(caissePromptExpected) || baseExpectedFallback
               );
               const computedRemaining = Math.max(0, expectedNum - paidNum);
 
@@ -6887,13 +7206,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div>
                       <label className="block text-zinc-700 dark:text-zinc-300 font-black mb-1">
-                        {pickLang(lang, {
-                          ar: 'شحال عطاني (المبلغ المدفوع - MAD) *',
-                          fr: 'Montant donné / encaissé (MAD) *',
-                          amz: 'ⵎⵛⵃⴰⵍ ⵉⴼⴽⴰ (MAD) *',
-                          en: 'Amount Paid ("شحال عطاني" - MAD) *',
-                          es: 'Monto pagado (MAD) *',
-                        })}
+                        {bookingAdvVal > 0
+                          ? pickLang(lang, {
+                              ar: 'شحال عطاني دابا من الباقي (MAD) *',
+                              fr: 'Solde encaissé maintenant (MAD) *',
+                              amz: 'ⵎⵛⵃⴰⵍ ⵉⴼⴽⴰ ⴷⵖⵉ (MAD) *',
+                              en: 'Remaining Amount Paid Now (MAD) *',
+                              es: 'Saldo pagado ahora (MAD) *',
+                            })
+                          : pickLang(lang, {
+                              ar: 'شحال عطاني (المبلغ المدفوع - MAD) *',
+                              fr: 'Montant donné / encaissé (MAD) *',
+                              amz: 'ⵎⵛⵃⴰⵍ ⵉⴼⴽⴰ (MAD) *',
+                              en: 'Amount Paid ("شحال عطاني" - MAD) *',
+                              es: 'Monto pagado (MAD) *',
+                            })}
                       </label>
                       <input
                         type="number"
@@ -6906,7 +7233,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           const nextPaidNum = Math.max(0, Number(nextVal) || 0);
                           const currentExp = Math.max(
                             0,
-                            Number(caissePromptExpected) || Math.round(Number(caissePromptBooking.finalTotalMAD) || 0)
+                            Number(caissePromptExpected) || baseExpectedFallback
                           );
                           if (nextVal !== '' && nextPaidNum < currentExp) {
                             setCaissePromptHasCredit(true);
@@ -7088,6 +7415,164 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </form>
         </div>
+        </ModalPortal>
+      )}
+
+      {/* Appointment Advance Deposit ("تسبيق") Modal */}
+      {advancePromptBooking && (
+        <ModalPortal>
+          <div
+            dir={isRtl ? 'rtl' : 'ltr'}
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 sb-modal-backdrop"
+          >
+            <form
+              onSubmit={handleConfirmAdvanceDeposit}
+              className="bg-white dark:bg-[#141720] border-2 border-amber-400 dark:border-amber-500/50 rounded-2xl p-5 sm:p-6 max-w-md w-full space-y-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 font-black text-sm">
+                  <Coins className="w-5 h-5" />
+                  <span>
+                    {pickLang(lang, {
+                      ar: 'تسجيل تسبيق موعد في لاكيس',
+                      fr: 'Enregistrer un acompte en Caisse',
+                      amz: 'ⵣⵎⵎⴻⵎ ⵜⴰⵣⵡⴰⵔⴰ ⴳ ⵍⴰⴽⵉⵙ',
+                      en: 'Record Appointment Deposit to Caisse',
+                      es: 'Registrar anticipo en Caja',
+                    })}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!advancePromptBusy) setAdvancePromptBooking(null);
+                  }}
+                  className="p-1.5 rounded-lg text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {(() => {
+                const { totalMAD, advancePaidMAD, remainingDueMAD } =
+                  getBookingPaymentBreakdown(advancePromptBooking);
+                return (
+                  <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs space-y-1">
+                    <div className="flex justify-between">
+                      <span className="font-black text-zinc-900 dark:text-white">
+                        {advancePromptBooking.clientName}
+                      </span>
+                      <span className="font-mono text-amber-700 dark:text-amber-300">
+                        {advancePromptBooking.ticketNumber}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
+                      <span>
+                        {advancePromptBooking.date} ·{' '}
+                        {advancePromptBooking.timeSlot === 'FLEXIBLE'
+                          ? 'مرن'
+                          : advancePromptBooking.timeSlot}
+                      </span>
+                      <span dir="ltr" className="font-mono">
+                        {advancePromptBooking.clientPhone}
+                      </span>
+                    </div>
+                    <div className="pt-1 border-t border-zinc-200 dark:border-zinc-800 flex justify-between font-bold text-zinc-800 dark:text-zinc-200">
+                      <span>ثمن الموعد الإجمالي:</span>
+                      <span className="font-mono text-amber-700 dark:text-amber-300">
+                        {totalMAD} MAD
+                      </span>
+                    </div>
+                    {advancePaidMAD > 0 && (
+                      <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-300">
+                        <span>تسبيق مدفوع سابقاً:</span>
+                        <span className="font-mono">-{advancePaidMAD} MAD</span>
+                      </div>
+                    )}
+                    {totalMAD > 0 && (
+                      <div className="flex justify-between font-black text-zinc-900 dark:text-white">
+                        <span>الباقي قبل هذا التسبيق:</span>
+                        <span className="font-mono">{remainingDueMAD} MAD</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-black text-zinc-700 dark:text-zinc-300 mb-1">
+                    مبلغ التسبيق (MAD) *
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50000}
+                    autoFocus
+                    required
+                    value={advancePromptAmount}
+                    onChange={(e) => setAdvancePromptAmount(e.target.value)}
+                    placeholder="مثال: 50"
+                    className="w-full bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 focus:border-amber-500 rounded-xl px-3 py-2 text-sm font-mono font-bold text-zinc-900 dark:text-white outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                    الحساب المستلم في لاكيس
+                  </label>
+                  <select
+                    value={advancePromptBarberId}
+                    onChange={(e) => setAdvancePromptBarberId(e.target.value)}
+                    disabled={session?.role === 'barber'}
+                    className="w-full bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2 font-bold text-zinc-900 dark:text-white disabled:opacity-70"
+                  >
+                    {barberRoster.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {getCaisseBarberMeta(b.id, barberRoster).arName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                    بيان التسبيق (يظهر في سجل لاكيس)
+                  </label>
+                  <input
+                    type="text"
+                    value={advancePromptNote}
+                    onChange={(e) => setAdvancePromptNote(e.target.value)}
+                    className="w-full bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="submit"
+                  disabled={advancePromptBusy}
+                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {advancePromptBusy ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>تأكيد وتسجيل التسبيق</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!advancePromptBusy) setAdvancePromptBooking(null);
+                  }}
+                  className="px-4 min-h-[42px] rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-bold cursor-pointer"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          </div>
         </ModalPortal>
       )}
 
@@ -7422,19 +7907,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               )}
 
                             {!booking.caisseLoggedAt &&
-                              !['cancelled', 'rejected'].includes(booking.status) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setBookingKpiModal(null);
-                                  openCaissePromptForBooking(booking);
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Wallet className="w-3 h-3" />
-                                <span>للاكيس</span>
-                              </button>
-                            )}
+                              !['cancelled', 'rejected'].includes(booking.status) && (() => {
+                              const { advancePaidMAD: kpiAdv, remainingDueMAD: kpiRem } =
+                                getBookingPaymentBreakdown(booking);
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setBookingKpiModal(null);
+                                      openAdvancePromptForBooking(booking);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Coins className="w-3 h-3" />
+                                    <span>تسبيق</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setBookingKpiModal(null);
+                                      openCaissePromptForBooking(booking);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Wallet className="w-3 h-3" />
+                                    <span>
+                                      {kpiAdv > 0 ? `الباقي (${kpiRem})` : 'للاكيس'}
+                                    </span>
+                                  </button>
+                                </>
+                              );
+                            })()}
 
                             <button
                               type="button"

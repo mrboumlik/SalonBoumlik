@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
+  ArrowRightLeft,
   BarChart3,
   Calculator,
   Calendar,
@@ -367,25 +368,35 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   };
   const amountsVisible = isBoxVisible();
 
-  const handleToggleGlobalCaisseAmounts = () => {
-    const currentlyShowing =
-      activeBarberId === 'hassan'
-        ? hassanPinVerifiedInCaisse && showCaisseAmounts
-        : showCaisseAmounts;
-    if (currentlyShowing) {
+  const revealAmountsForBarber = (
+    targetBarberId: CaisseBarberId,
+    mode: 'toggle' | 'reveal' = 'toggle'
+  ) => {
+    const isTargetHassan = targetBarberId === 'hassan';
+    const currentlyShowing = isTargetHassan
+      ? hassanPinVerifiedInCaisse && showCaisseAmounts
+      : showCaisseAmounts;
+
+    if (mode === 'toggle' && currentlyShowing) {
       setShowCaisseAmounts(false);
       setRevealedCards({});
       setHassanPinVerifiedInCaisse(false);
       return;
     }
-    if (activeBarberId === 'hassan' && !hassanPinVerifiedInCaisse) {
+
+    if (isTargetHassan && !hassanPinVerifiedInCaisse) {
       setHassanPinInput('');
       setHassanPinError('');
       setHassanPinModalOpen('global');
       return;
     }
+
     setShowCaisseAmounts(true);
     setRevealedCards({});
+  };
+
+  const handleToggleGlobalCaisseAmounts = () => {
+    revealAmountsForBarber(activeBarberId, 'toggle');
   };
 
   const toggleBoxReveal = (boxKey: string, e: React.MouseEvent) => {
@@ -502,6 +513,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   useEffect(() => {
     if (autoTimerSecondsLeft === null) return;
     if (autoTimerSecondsLeft <= 0) {
+      pendingBarberKeyRef.current = null;
       setAutoTimerSecondsLeft(null);
       setOpenForm('none');
       setDrillModal(null);
@@ -642,6 +654,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [editBusy, setEditBusy] = useState<boolean>(false);
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState<CaisseEntry | null>(null);
   const [deleteEntryBusy, setDeleteEntryBusy] = useState<boolean>(false);
+  const [transferEntry, setTransferEntry] = useState<CaisseEntry | null>(null);
+  const [transferTargetBarberId, setTransferTargetBarberId] = useState<CaisseBarberId>('');
+  const [transferNoteInput, setTransferNoteInput] = useState<string>('');
+  const [transferAppendTag, setTransferAppendTag] = useState<boolean>(true);
+  const [transferBusy, setTransferBusy] = useState<boolean>(false);
   const [confirmDeleteCycle, setConfirmDeleteCycle] =
     useState<import('../types').CaisseCycleSettlement | null>(null);
   const [deleteCycleBusy, setDeleteCycleBusy] = useState<boolean>(false);
@@ -1807,6 +1824,21 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     setEditRepayDate(entry.expectedRepaymentDate || '');
     setEditDate(entry.date);
     setEditNote(entry.note || '');
+  };
+
+  const canTransferEntry = (entry: CaisseEntry): boolean =>
+    sessionRole === 'master' && !isFloatEntryType(entry.type);
+
+  const openTransferModalForEntry = (entry: CaisseEntry) => {
+    if (!canTransferEntry(entry)) return;
+    const fromMeta = getCaisseBarberMeta(entry.barberId, roster);
+    const candidate =
+      activeCaisseBarbers.find((b) => b.id !== fromMeta.id) ||
+      allCaisseBarbers.find((b) => b.id !== fromMeta.id);
+    setTransferEntry(entry);
+    setTransferTargetBarberId(candidate?.id || '');
+    setTransferNoteInput(entry.note || '');
+    setTransferAppendTag(true);
   };
 
   // Computed live remaining credit in income form
@@ -3275,6 +3307,67 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     }
   };
 
+  const handleConfirmTransferEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sessionRole !== 'master' || !transferEntry || !transferTargetBarberId) return;
+    if (isFloatEntryType(transferEntry.type)) return;
+
+    const fromMeta = getCaisseBarberMeta(transferEntry.barberId, roster);
+    const toMeta = getCaisseBarberMeta(transferTargetBarberId, roster);
+    if (fromMeta.id === toMeta.id) {
+      setTransferEntry(null);
+      return;
+    }
+
+    const baseNote = transferNoteInput.trim();
+    const transferTag = `[ترونسفير من ${fromMeta.arName} ← ${toMeta.arName}]`;
+    const finalNote = transferAppendTag
+      ? (baseNote ? `${baseNote} · ${transferTag}` : transferTag).slice(0, 400)
+      : baseNote.slice(0, 400);
+
+    const movedEntry = transferEntry;
+    setTransferBusy(true);
+    try {
+      await updateCaisseEntry(movedEntry.id, {
+        barberId: toMeta.id,
+        barberName: toMeta.name,
+        type: movedEntry.type,
+        note: finalNote,
+      });
+      await resyncBarberDayArchiveAndSettlement({
+        barberId: fromMeta.id,
+        date: movedEntry.date,
+        settingsMap,
+        settlementsMap,
+        rosterMembers: roster,
+        currentBusinessDate: businessTodayStr,
+      });
+      await resyncBarberDayArchiveAndSettlement({
+        barberId: toMeta.id,
+        date: movedEntry.date,
+        settingsMap,
+        settlementsMap,
+        rosterMembers: roster,
+        currentBusinessDate: businessTodayStr,
+      });
+      setTransferEntry(null);
+      if (editingEntry?.id === movedEntry.id) setEditingEntry(null);
+      if (selectedDrillEntry?.id === movedEntry.id) setSelectedDrillEntry(null);
+
+      const badge = formatEntryTypeBadge(movedEntry.type, movedEntry.adjustmentDirection);
+      showToast(
+        `تم تحويل العملية إلى ${toMeta.arName} ✓`,
+        `${badge.label} (${movedEntry.amountPaidMAD} MAD): من ${fromMeta.arName} إلى ${toMeta.arName}.`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to transfer entry:', err);
+      showToast('تعذر تحويل العملية', 'يرجى المحاولة مرة أخرى.', 'warning');
+    } finally {
+      setTransferBusy(false);
+    }
+  };
+
   const handleConfirmDeleteCycle = async () => {
     if (sessionRole !== 'master' || !confirmDeleteCycle) return;
     setDeleteCycleBusy(true);
@@ -3369,6 +3462,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   };
 
   // Global Caisse Keyboard Shortcuts (Win 7 / Supermium / QWERTY / AZERTY / Arabic-friendly)
+  const pendingBarberKeyRef = useRef<{ barberId: CaisseBarberId; expiresAt: number } | null>(null);
   const caisseKeyDownRef = useRef<(e: KeyboardEvent) => void>(() => {});
   caisseKeyDownRef.current = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -3387,6 +3481,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
     // 1. Escape closes the topmost open Caisse sub-modal cleanly first
     if (rawKey === 'Escape' || rawKey === 'Esc') {
+      pendingBarberKeyRef.current = null;
       if (e.repeat) {
         e.preventDefault();
         e.stopPropagation();
@@ -3439,6 +3534,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         e.preventDefault();
         e.stopPropagation();
         if (!deleteCycleBusy) setConfirmDeleteCycle(null);
+        return;
+      }
+      if (sessionRole === 'master' && transferEntry) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!transferBusy) setTransferEntry(null);
         return;
       }
       if (
@@ -3501,12 +3602,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       return;
     }
 
-    // 2. Single-key shortcuts (only when NOT typing in an input/textarea/select and NO sub-modal open)
-    if (e.repeat || isEditableFocused) return;
+    // 2. Single-key & two-key sequence shortcuts (when NOT typing in an input/textarea/select and NO sub-modal open)
+    if (e.repeat || isEditableFocused) {
+      pendingBarberKeyRef.current = null;
+      return;
+    }
 
     const hasOpenCaisseSubModal = Boolean(
       inspectOriginEntry ||
         (sessionRole === 'master' && confirmDeleteEntry) ||
+        (sessionRole === 'master' && transferEntry) ||
         (sessionRole === 'master' && confirmDeletePeriodReport) ||
         (sessionRole === 'master' && annualSettleModalOpen) ||
         (sessionRole === 'master' && negativePayoutPrompt) ||
@@ -3522,12 +3627,23 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         drillModal ||
         dayDetailTarget
     );
-    if (hasOpenCaisseSubModal) return;
+    if (hasOpenCaisseSubModal) {
+      pendingBarberKeyRef.current = null;
+      return;
+    }
 
     // Do not fire Caisse shortcuts if any sub-modal is open above /admin
-    if (document.querySelectorAll('body > .sb-modal-backdrop').length > 0) return;
+    if (document.querySelectorAll('body > .sb-modal-backdrop').length > 0) {
+      pendingBarberKeyRef.current = null;
+      return;
+    }
 
     const lowerKey = rawKey.toLowerCase();
+    const nowMs = Date.now();
+    const activePending =
+      pendingBarberKeyRef.current && pendingBarberKeyRef.current.expiresAt >= nowMs
+        ? pendingBarberKeyRef.current
+        : null;
 
     // Ordered barbers: 1, 2, 3, 4 (supports QWERTY, Shift-free AZERTY Digit1..4, and Numpad1..4)
     const barberKeyIndex: Record<string, number> = {
@@ -3559,6 +3675,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         e.preventDefault();
         setAutoTimerSecondsLeft(null);
         setSelectedBarberId(targetBarber.id);
+        pendingBarberKeyRef.current = {
+          barberId: targetBarber.id,
+          expiresAt: nowMs + 950,
+        };
       }
       return;
     }
@@ -3569,34 +3689,74 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       (sessionRole === 'caisse' || sessionRole === 'master')
     ) {
       e.preventDefault();
+      pendingBarberKeyRef.current = null;
       setAutoTimerSecondsLeft(null);
       setSelectedBarberId('');
       return;
     }
 
-    // a (or optional NumpadAdd / +) -> opens "غانحط في المجر"
+    const targetBarberForAction = activePending?.barberId || activeBarberId;
+
+    // z (standalone or [barberKey] -> z): toggle/reveal masked figures ("إظهار")
+    const isRevealShortcut =
+      lowerKey === 'z' || (code === 'KeyZ' && lowerKey !== 'w');
+    if (isRevealShortcut) {
+      pendingBarberKeyRef.current = null;
+      if (canToggleCaissePrivacy) {
+        e.preventDefault();
+        if (activePending) {
+          revealAmountsForBarber(activePending.barberId, 'reveal');
+        } else {
+          revealAmountsForBarber(activeBarberId, 'toggle');
+        }
+      }
+      return;
+    }
+
+    // e (standalone or [barberKey] -> e): open/focus change ("الصرف")
+    const isFloatShortcut =
+      lowerKey === 'e' || (code === 'KeyE' && rawKey === 'ث');
+    if (isFloatShortcut) {
+      pendingBarberKeyRef.current = null;
+      if (
+        sessionRole === 'caisse' ||
+        sessionRole === 'master' ||
+        targetBarberForAction === 'hassan'
+      ) {
+        e.preventDefault();
+        openFloatModal('add');
+      }
+      return;
+    }
+
+    // a (standalone or [barberKey] -> a, or optional NumpadAdd / +): opens "غانحط في المجر"
     const isIncomeShortcut =
       lowerKey === 'a' ||
       (code === 'KeyA' && rawKey === 'ش') ||
       code === 'NumpadAdd' ||
       rawKey === '+';
-    if (isIncomeShortcut && Boolean(activeBarberId)) {
+    if (isIncomeShortcut && Boolean(targetBarberForAction)) {
+      pendingBarberKeyRef.current = null;
       e.preventDefault();
       openQuickIncomeForm(false);
       return;
     }
 
-    // r (or optional NumpadSubtract / -) -> opens "غانهز من المجر"
+    // r (standalone or [barberKey] -> r, or optional NumpadSubtract / -): opens "غانهز من المجر"
     const isExpenseShortcut =
       lowerKey === 'r' ||
       (code === 'KeyR' && rawKey === 'ق') ||
       code === 'NumpadSubtract' ||
       rawKey === '-';
-    if (isExpenseShortcut && Boolean(activeBarberId)) {
+    if (isExpenseShortcut && Boolean(targetBarberForAction)) {
+      pendingBarberKeyRef.current = null;
       e.preventDefault();
       setDuplicateWarning(null);
       setOpenForm('expense');
+      return;
     }
+
+    pendingBarberKeyRef.current = null;
   };
 
   useEffect(() => {
@@ -3606,84 +3766,6 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
-
-  const shortcutBarbers = activeCaisseBarbers.slice(0, 4);
-  const shortcutLegendStripNode = (
-    <div
-      dir="rtl"
-      className="pt-2.5 border-t border-zinc-200/70 dark:border-zinc-800/80 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300"
-    >
-      <span className="font-black text-zinc-800 dark:text-zinc-200 shrink-0">
-        ⌨️ اختصارات الكلافيي:
-      </span>
-      {(sessionRole === 'caisse' || sessionRole === 'master') &&
-        shortcutBarbers.length > 0 && (
-          <>
-            <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
-              {shortcutBarbers.map((b, idx) => {
-                const firstWord = (b.arName || b.name || '').trim().split(/\s+/)[0] || b.id;
-                return (
-                  <React.Fragment key={b.id}>
-                    {idx > 0 && <span className="text-zinc-400">•</span>}
-                    <span className="inline-flex items-center gap-1">
-                      <kbd
-                        dir="ltr"
-                        className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-mono text-[10px] font-black text-zinc-900 dark:text-zinc-100"
-                      >
-                        [{idx + 1}]
-                      </kbd>
-                      <span>{firstWord}</span>
-                    </span>
-                  </React.Fragment>
-                );
-              })}
-            </span>
-            <span className="text-zinc-300 dark:text-zinc-700">|</span>
-            <span className="inline-flex items-center gap-1">
-              <kbd
-                dir="ltr"
-                className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-mono text-[10px] font-black text-zinc-900 dark:text-zinc-100"
-              >
-                [0]
-              </kbd>
-              <span>القائمة</span>
-            </span>
-            <span className="text-zinc-300 dark:text-zinc-700">|</span>
-          </>
-        )}
-      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <span className="inline-flex items-center gap-1">
-          <kbd
-            dir="ltr"
-            className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-500/40 font-mono text-[10px] font-black text-emerald-800 dark:text-emerald-300"
-          >
-            [a]
-          </kbd>
-          <span>غانحط</span>
-        </span>
-        <span className="text-zinc-400">•</span>
-        <span className="inline-flex items-center gap-1">
-          <kbd
-            dir="ltr"
-            className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 font-mono text-[10px] font-black text-rose-800 dark:text-rose-300"
-          >
-            [r]
-          </kbd>
-          <span>غانهز</span>
-        </span>
-      </span>
-      <span className="text-zinc-300 dark:text-zinc-700">|</span>
-      <span className="inline-flex items-center gap-1">
-        <kbd
-          dir="ltr"
-          className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-mono text-[10px] font-black text-zinc-900 dark:text-zinc-100"
-        >
-          [Esc]
-        </kbd>
-        <span>إغلاق</span>
-      </span>
-    </div>
-  );
 
   const drawerBreakdownModalNode =
     (sessionRole === 'master' || sessionRole === 'caisse') && drawerModalOpen ? (
@@ -4781,20 +4863,20 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const hasMainCaisseOverdrawn =
       selectorDrawerSummary.netTotalMAD < 0 || overdrawnMainRows.length > 0;
     return (
-      <div className="space-y-4 pb-28">
+      <div className="space-y-3 pb-24">
         {offlineAndClockStatusBannerNode}
-        <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-sm space-y-3.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
-                <Wallet className="w-5 h-5" />
+        <div className="px-3.5 py-3 sm:px-4 sm:py-3.5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-sm space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                <Wallet className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-base font-black text-zinc-900 dark:text-white">
+                <h3 className="text-sm sm:text-base font-black text-zinc-900 dark:text-white leading-tight">
                   لاكيس الصالون — اختر الحلاق
                 </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  اضغط على اسم الحلاق لتسجيل المداخيل، السحوبات، أو خلاص الكريدي الخاص به ليوم{' '}
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight mt-0.5">
+                  اضغط على اسم الحلاق لتسجيل المداخيل، السحوبات، أو خلاص الكريدي ليوم{' '}
                   <span className="font-mono font-bold">{businessTodayStr}</span>.
                 </p>
               </div>
@@ -4878,7 +4960,6 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </div>
             )}
           </div>
-          {shortcutLegendStripNode}
         </div>
 
         {/* Main Caisse Overdrawn / Exceeded Funds Alert */}
@@ -4908,9 +4989,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {gridBarbers.map((b) => {
             const bTone = getBarberIdentityTokens(b.id, b.arName);
+            const barberNumIdx = activeCaisseBarbers.findIndex((ab) => ab.id === b.id);
+            const barberNumLabel =
+              barberNumIdx >= 0 && barberNumIdx < 4 ? `${barberNumIdx + 1} • ` : '';
             const barberDrawerRow = selectorDrawerSummary.byBarber.find(
               (r) => r.barberId === b.id
             );
@@ -4928,30 +5012,33 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   setAutoTimerSecondsLeft(null);
                   setSelectedBarberId(b.id);
                 }}
-                className={`p-5 rounded-2xl border text-start transition-all shadow-sm hover:shadow-md cursor-pointer space-y-2.5 ${
+                className={`p-3.5 sm:p-4 rounded-2xl border text-start transition-all shadow-sm hover:shadow-md cursor-pointer space-y-1.5 ${
                   isOverdrawn
                     ? `bg-rose-50 dark:bg-[#2B141A] border-rose-400 dark:border-rose-500/60 ${bTone.topAccentClass} ${bTone.borderLeftClass}`
                     : `${bTone.cardSurfaceClass} ${bTone.topAccentClass} ${bTone.borderLeftClass} hover:brightness-98`
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-black border inline-flex items-center gap-1.5 ${bTone.badgeClass}`}>
-                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${bTone.dotClass}`} />
+                  <span className={`px-2 py-0.5 rounded-lg text-[11px] font-black border inline-flex items-center gap-1.5 ${bTone.badgeClass}`}>
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${bTone.dotClass}`} />
                     <span>{bTone.shortLabelAr}</span>
                   </span>
                   <span className="text-[11px] font-mono font-bold text-zinc-600 dark:text-zinc-300">
                     {openCount} عملية مفتوحة
                   </span>
                 </div>
-                <div className="text-base font-black text-zinc-900 dark:text-white flex items-center justify-between gap-1.5">
-                  <span>{b.arName}</span>
+                <div className="text-sm sm:text-base font-black text-zinc-900 dark:text-white flex items-center justify-between gap-1.5">
+                  <span>
+                    {barberNumLabel}
+                    {b.arName}
+                  </span>
                   {isOverdrawn && (
                     <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-[10px] font-black shrink-0">
                       تجاوز الصندوق
                     </span>
                   )}
                 </div>
-                <div className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{b.name}</div>
+                <div className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">{b.name}</div>
               </button>
             );
           })}
@@ -4974,20 +5061,20 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         cycleBalance.drawerCashMAD < 0;
 
   return (
-    <div className="space-y-5 pb-28">
+    <div className="space-y-2.5 sm:space-y-3 pb-24">
       {offlineAndClockStatusBannerNode}
       {/* Top Header + Barber Switcher (Master / Caisse) + Date Picker */}
       <div
-        className={`p-5 sm:p-6 rounded-2xl border shadow-sm space-y-4 ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
+        className={`px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl border shadow-sm space-y-2 ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${activeTone.iconBoxClass}`}>
-              <Wallet className="w-5 h-5" />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${activeTone.iconBoxClass}`}>
+              <Wallet className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base font-black text-zinc-900 dark:text-white">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className="text-sm sm:text-base font-black text-zinc-900 dark:text-white leading-tight">
                   {sessionRole === 'barber'
                     ? 'لاكيس والحسابات ديالي'
                     : sessionRole === 'caisse'
@@ -5000,7 +5087,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         es: 'Caja y Contabilidad',
                       })}
                 </h3>
-                <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-black border inline-flex items-center gap-1.5 ${activeTone.badgeClass}`}>
+                <span className={`px-2 py-0.5 rounded-lg text-[11px] font-black border inline-flex items-center gap-1.5 ${activeTone.badgeClass}`}>
                   <span className={`w-2 h-2 rounded-full ${activeTone.dotClass}`} />
                   <span>{activeBarberMeta.arName}</span>
                 </span>
@@ -5011,13 +5098,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       setAutoTimerSecondsLeft(null);
                       setSelectedBarberId('');
                     }}
-                    className="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 cursor-pointer"
                   >
                     قائمة الحلاقين
                   </button>
                 )}
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono tabular-nums">
+              <p className="text-[10.5px] text-zinc-500 dark:text-zinc-400 leading-tight mt-0.5 font-mono tabular-nums">
                 {sessionRole === 'caisse'
                   ? `تاريخ اليوم: ${businessTodayStr} · التصفية يدوياً فقط`
                   : pickLang(lang, {
@@ -5031,7 +5118,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(sessionRole === 'master' || sessionRole === 'caisse') && (
               <div
                 role="button"
@@ -5047,7 +5134,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     setDrawerModalOpen(true);
                   }
                 }}
-                className="min-h-[36px] px-3 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-500/45 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[32px] px-2.5 py-1 rounded-xl border border-emerald-300 dark:border-emerald-500/45 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-200 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors"
                 title={
                   sessionRole === 'caisse'
                     ? 'عرض المجموع والتفريق فـ المجر للدورة اليومية المفتوحة'
@@ -5073,7 +5160,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 onClick={() => setCalculatorOpen(true)}
                 title="فتح الحاسبة السريعة"
                 aria-label="فتح الحاسبة"
-                className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-white border border-slate-700 dark:border-zinc-600 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                className="min-h-[32px] px-3 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-white border border-slate-700 dark:border-zinc-600 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
               >
                 <Calculator className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>الحاسبة</span>
@@ -5086,7 +5173,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 onClick={handleToggleGlobalCaisseAmounts}
                 title={amountsVisible ? 'إخفاء الأرقام' : 'إظهار الأرقام'}
                 aria-label={amountsVisible ? 'إخفاء الأرقام' : 'إظهار الأرقام'}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-xl border text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors ${
+                className={`min-h-[32px] px-3 py-1 rounded-xl border text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors ${
                   amountsVisible
                     ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-300'
                     : 'bg-zinc-900 dark:bg-amber-500 border-zinc-900 dark:border-amber-400 text-white dark:text-zinc-950 shadow-xs'
@@ -5103,7 +5190,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </button>
             )}
 
-            <div className="flex items-center gap-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2.5 py-1.5">
+            <div className="flex items-center gap-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-2 py-1">
               <Calendar className="w-3.5 h-3.5 text-zinc-400" />
               <input
                 type="date"
@@ -5128,7 +5215,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedDate(businessTodayStr)}
-                className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs font-bold cursor-pointer"
+                className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs font-bold cursor-pointer"
               >
                 {pickLang(lang, {
                   ar: 'الرجوع لليوم',
@@ -5144,24 +5231,30 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
         {/* Master Admin & Caisse: Barber Selector (+ Master Commission Control) */}
         {(sessionRole === 'master' || sessionRole === 'caisse') && (
-          <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {(sessionRole === 'master' ? allCaisseBarbers : activeCaisseBarbers).map((b) => {
                 const bTone = getBarberIdentityTokens(b.id, b.arName);
                 const isSelected = activeBarberId === b.id;
+                const barberNumIdx = activeCaisseBarbers.findIndex((ab) => ab.id === b.id);
+                const barberNumPrefix =
+                  barberNumIdx >= 0 && barberNumIdx < 4 ? `${barberNumIdx + 1} • ` : '';
                 return (
                   <button
                     key={b.id}
                     type="button"
                     onClick={() => setSelectedBarberId(b.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-black border flex items-center gap-1.5 transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-xl text-xs font-black border flex items-center gap-1.5 transition-all cursor-pointer ${
                       isSelected
                         ? `${bTone.activeTabClass} shadow-xs`
                         : bTone.softButtonClass
                     }`}
                   >
-                    <span className={`w-2.5 h-2.5 rounded-full ${isSelected ? 'bg-current' : bTone.dotClass}`} />
-                    <span>{b.arName}</span>
+                    <span className={`w-2 h-2 rounded-full ${isSelected ? 'bg-current' : bTone.dotClass}`} />
+                    <span>
+                      {barberNumPrefix}
+                      {b.arName}
+                    </span>
                   </button>
                 );
               })}
@@ -5306,15 +5399,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           </div>
         )}
 
-        {shortcutLegendStripNode}
       </div>
 
       {/* Req #1 & #2: "تصفية الحساب اليومي (جمع حساب اليوم)" + "تصفية الحساب الشهري" Side by Side ABOVE "غانحط في المجر" & "غانهز من المجر" */}
       {sessionRole === 'master' && (
-        <div className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-2.5 text-xs">
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4" />
+        <div className="px-3 py-2 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 text-xs">
+            <div className="w-7 h-7 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <Lock className="w-3.5 h-3.5" />
             </div>
             <div>
               <div className="font-black text-zinc-900 dark:text-white flex items-center gap-2 flex-wrap">
@@ -5331,12 +5423,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               disabled={dailyIntakeCloseBusy}
               onClick={handleCloseDayIntake}
-              className={`min-h-[42px] px-4 py-2 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border transition-colors ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border transition-colors ${
                 displayedDayIntakeStats.isIntakeClosed
                   ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-600 text-white'
                   : 'bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-zinc-900 dark:border-zinc-700 text-white'
@@ -5357,7 +5449,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               disabled={dailyIntakeCloseBusy}
               onClick={handleCloseAllBarbersDayIntake}
               title="تصفية وتصفير الحساب اليومي لجميع الحلاقين معاً"
-              className="min-h-[42px] px-3 py-2 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/35 dark:hover:bg-emerald-900/50 text-emerald-900 dark:text-emerald-200 transition-colors"
+              className="min-h-[36px] px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/35 dark:hover:bg-emerald-900/50 text-emerald-900 dark:text-emerald-200 transition-colors"
             >
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span>تصفية اليوم للجميع</span>
@@ -5370,7 +5462,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 setPayoutScope('full_open');
                 setPayoutConfirmOpen((p) => !p);
               }}
-              className={`min-h-[42px] px-4 py-2 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border transition-colors ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border transition-colors ${
                 payoutConfirmOpen
                   ? 'bg-amber-600 hover:bg-amber-500 border-amber-600 text-white shadow-sm'
                   : 'bg-amber-500 hover:bg-amber-400 border-amber-500 text-zinc-950 shadow-xs'
@@ -5389,7 +5481,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             <button
               type="button"
               onClick={() => setAnnualSettleModalOpen(true)}
-              className="min-h-[42px] px-3.5 py-2 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border border-indigo-300 dark:border-indigo-500/40 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/35 dark:hover:bg-indigo-900/50 text-indigo-900 dark:text-indigo-200 transition-colors"
+              className="min-h-[36px] px-3 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border border-indigo-300 dark:border-indigo-500/40 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/35 dark:hover:bg-indigo-900/50 text-indigo-900 dark:text-indigo-200 transition-colors"
             >
               <BarChart3 className="w-3.5 h-3.5 shrink-0" />
               <span>
@@ -5598,11 +5690,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       )}
 
       {/* Quick Darija Action Buttons Directly Above Countdown Banner & Account Cards */}
-      <div className={`grid gap-2.5 sm:gap-3 ${activeBarberId === 'hassan' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+      <div className={`grid gap-2 ${activeBarberId === 'hassan' ? 'grid-cols-3' : 'grid-cols-2'}`}>
         <button
           type="button"
           onClick={() => openQuickIncomeForm(false)}
-          className={`min-h-[48px] px-3 sm:px-4 py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 border transition-all cursor-pointer shadow-xs ${
+          className={`min-h-[40px] px-3 py-2 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 border transition-all cursor-pointer shadow-xs ${
             openForm === 'income'
               ? 'bg-emerald-600 text-white border-emerald-600 shadow-md'
               : 'bg-white dark:bg-zinc-900 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/35 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
@@ -5618,7 +5710,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             setDuplicateWarning(null);
             setOpenForm('expense');
           }}
-          className={`min-h-[48px] px-3 sm:px-4 py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 border transition-all cursor-pointer shadow-xs ${
+          className={`min-h-[40px] px-3 py-2 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 border transition-all cursor-pointer shadow-xs ${
             openForm === 'expense'
               ? 'bg-rose-600 text-white border-rose-600 shadow-md'
               : 'bg-white dark:bg-zinc-900 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/35 hover:bg-rose-50 dark:hover:bg-rose-950/30'
@@ -5632,7 +5724,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           <button
             type="button"
             onClick={() => openFloatModal('add')}
-            className={`min-h-[48px] px-3 sm:px-4 py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 border transition-all cursor-pointer shadow-xs ${
+            className={`min-h-[40px] px-3 py-2 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 border transition-all cursor-pointer shadow-xs ${
               openForm === 'float'
                 ? 'bg-amber-600 text-white border-amber-600 shadow-md'
                 : 'bg-white dark:bg-zinc-900 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/35 hover:bg-amber-50 dark:hover:bg-amber-950/30'
@@ -5646,13 +5738,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
       {/* Hassan-Selected Daily Settlement Action Button inside لاكيس الصالون */}
       {isHassanSelectedInCaisse && (
-        <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">
+        <div className="px-3 py-2 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 shadow-xs">
           <div className="flex items-center gap-2 text-xs min-w-0">
             <span className="w-7 h-7 rounded-xl bg-zinc-900 dark:bg-amber-500/20 text-white dark:text-amber-300 flex items-center justify-center shrink-0">
               <Lock className="w-3.5 h-3.5" />
             </span>
             <div className="min-w-0">
-              <span className="font-black text-zinc-900 dark:text-white block">
+              <span className="font-black text-zinc-900 dark:text-white block leading-tight">
                 تصفية الحساب اليومي
               </span>
               <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block truncate">
@@ -5664,7 +5756,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             type="button"
             disabled={dailyIntakeCloseBusy}
             onClick={openDailySettlePickerModal}
-            className="min-h-[40px] w-full sm:w-auto px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-zinc-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-2xs shrink-0 disabled:opacity-60"
+            className="min-h-[36px] w-full sm:w-auto px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-zinc-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-2xs shrink-0 disabled:opacity-60"
           >
             <Lock className="w-3.5 h-3.5 shrink-0" />
             <span>{dailyIntakeCloseBusy ? 'جاري التصفية...' : 'تصفية الحساب اليومي'}</span>
@@ -5762,7 +5854,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
       {/* Req #3 (Swapped Up): Monthly/Cumulative Balance & Recent Days Summary Block */}
       {sessionRole !== 'caisse' && activeBarberId && (
-        <div className={`p-4 rounded-2xl border space-y-3 text-xs shadow-xs ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}>
+        <div className={`p-3 rounded-2xl border space-y-2 text-xs shadow-xs ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="font-black text-zinc-900 dark:text-white flex items-center gap-2 flex-wrap">
               <Calendar className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
@@ -5839,19 +5931,19 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
           {/* Open Monthly/Cycle Breakdown Strip (Remains intact across daily closes; resets only on "تصفية الحساب الشهري") */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="px-2.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
+            <div className="px-2.5 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
               <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">مداخيل الدورة المفتوحة</span>
               <span dir="ltr" className="font-mono font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
                 {formatMAD(cycleBalance.incomeMAD, 'kpi_net')}
               </span>
             </div>
-            <div className="px-2.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
+            <div className="px-2.5 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
               <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">سحوبات الدورة المفتوحة</span>
               <span dir="ltr" className="font-mono font-black text-rose-600 dark:text-rose-400 tabular-nums">
                 {formatMAD(cycleBalance.expensesMAD, 'kpi_net')}
               </span>
             </div>
-            <div className="px-2.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
+            <div className="px-2.5 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
               <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">
                 حصة الحلاق ({cycleBalance.commissionPercent}%)
               </span>
@@ -5859,7 +5951,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 {formatMAD(cycleBalance.barberGrossShareMAD, 'kpi_net')}
               </span>
             </div>
-            <div className="px-2.5 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
+            <div className="px-2.5 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
               <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">
                 {sessionRole === 'master' ? 'حصة المحل بالدورة' : 'صافي الرصيد التراكمي'}
               </span>
@@ -5888,7 +5980,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     key={row.date}
                     type="button"
                     onClick={() => openDayDetailModal(activeBarberId, row.date)}
-                    className={`p-2.5 rounded-xl border text-start transition-all cursor-pointer space-y-1 hover:shadow-sm ${
+                    className={`p-2 rounded-xl border text-start transition-all cursor-pointer space-y-0.5 hover:shadow-sm ${
                       dayDetailTarget?.date === row.date && dayDetailTarget?.barberId === activeBarberId
                         ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-400 dark:border-amber-400'
                         : row.date === selectedDate
@@ -5930,7 +6022,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
       {/* Interactive Darija KPI Cards + Quick '+' Actions Inside Each Card */}
       <div
-        className={`grid gap-3 ${
+        className={`grid gap-2.5 ${
           isHassanSelectedInCaisse
             ? 'grid-cols-1 lg:grid-cols-4 items-start'
             : 'grid-cols-2 lg:grid-cols-4'
@@ -5948,7 +6040,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 openDrillModal('income_day');
               }
             }}
-            className={`p-4 rounded-2xl border hover:border-emerald-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs space-y-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
+            className={`p-3 sm:p-3.5 rounded-2xl border hover:border-emerald-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs space-y-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
           >
             <div className="flex items-center justify-between gap-1">
               <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block">
@@ -6083,8 +6175,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </div>
 
         {/* Columns 2–4: Top 3 Cards + Compact Other-3-Barbers Summary Block Below */}
-        <div className={isHassanSelectedInCaisse ? 'lg:col-span-3 flex flex-col gap-2.5' : 'contents'}>
-          <div className={isHassanSelectedInCaisse ? 'grid grid-cols-1 sm:grid-cols-3 gap-3' : 'contents'}>
+        <div className={isHassanSelectedInCaisse ? 'lg:col-span-3 flex flex-col gap-2' : 'contents'}>
+          <div className={isHassanSelectedInCaisse ? 'grid grid-cols-1 sm:grid-cols-3 gap-2.5' : 'contents'}>
             {/* 2. شحال هز (الدورة اليومية المفتوحة -> يتصفر إلى 0 بعد التصفية اليومية، مع بقاء التراكمي الشهري محفوظاً) */}
         <div
           role="button"
@@ -6096,7 +6188,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               openDrillModal('expenses');
             }
           }}
-          className={`p-4 rounded-2xl border hover:border-rose-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs space-y-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
+          className={`p-3 sm:p-3.5 rounded-2xl border hover:border-rose-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs space-y-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block">
@@ -6160,7 +6252,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   openDrillModal('net_balance');
                 }
               }}
-              className={`p-4 rounded-2xl border shadow-xs hover:shadow-md hover:border-emerald-500 active:scale-[0.99] transition-all text-start space-y-1 cursor-pointer group ${
+              className={`p-3 sm:p-3.5 rounded-2xl border shadow-xs hover:shadow-md hover:border-emerald-500 active:scale-[0.99] transition-all text-start space-y-1 cursor-pointer group ${
                 displayedDayIntakeStats.displayedDrawerCashMAD < 0
                   ? `bg-rose-50 dark:bg-[#2B141A] border-rose-400 dark:border-rose-500/60 ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
                   : `${activeTone.softSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
@@ -6216,7 +6308,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   openDrillModal('net_balance');
                 }
               }}
-              className={`p-4 rounded-2xl border shadow-xs hover:shadow-md hover:border-amber-500 active:scale-[0.99] transition-all text-start space-y-1 cursor-pointer group ${
+              className={`p-3 sm:p-3.5 rounded-2xl border shadow-xs hover:shadow-md hover:border-amber-500 active:scale-[0.99] transition-all text-start space-y-1 cursor-pointer group ${
                 cycleBalance.barberNetOwedMAD < 0
                   ? `bg-rose-50 dark:bg-[#2B141A] border-rose-400 dark:border-rose-500/60 ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
                   : `${activeTone.softSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
@@ -6277,7 +6369,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 openDrillModal('net_balance');
               }
             }}
-            className={`p-4 rounded-2xl border shadow-xs hover:shadow-md hover:border-amber-500 active:scale-[0.99] transition-all text-start space-y-1 cursor-pointer group ${
+            className={`p-3 sm:p-3.5 rounded-2xl border shadow-xs hover:shadow-md hover:border-amber-500 active:scale-[0.99] transition-all text-start space-y-1 cursor-pointer group ${
               cycleBalance.barberNetOwedMAD < 0
                 ? `bg-rose-50 dark:bg-[#2B141A] border-rose-400 dark:border-rose-500/60 ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
                 : `${activeTone.softSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
@@ -6353,7 +6445,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               openDrillModal('credits_all');
             }
           }}
-          className={`p-4 rounded-2xl border hover:border-orange-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs space-y-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
+          className={`p-3 sm:p-3.5 rounded-2xl border hover:border-orange-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs space-y-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block">
@@ -8009,6 +8101,20 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      {canTransferEntry(entry) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openTransferModalForEntry(entry);
+                          }}
+                          className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-[10px] font-bold cursor-pointer"
+                          title="تحويل العملية (ترونسفير) لحلاق آخر"
+                        >
+                          <ArrowRightLeft className="w-3 h-3" />
+                          <span>ترونسفير</span>
+                        </button>
+                      )}
                       <span
                         dir="ltr"
                         className={`text-xs sm:text-sm font-black font-mono tabular-nums ${
@@ -8095,6 +8201,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             <Edit3 className="w-3 h-3" />
                             <span>تعديل</span>
                           </button>
+                          {canTransferEntry(entry) && (
+                            <button
+                              type="button"
+                              onClick={() => openTransferModalForEntry(entry)}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 font-bold flex items-center gap-1 cursor-pointer hover:bg-indigo-100"
+                            >
+                              <ArrowRightLeft className="w-3 h-3" />
+                              <span>تحويل / ترونسفير</span>
+                            </button>
+                          )}
                           {sessionRole === 'master' && (
                             <button
                               type="button"
@@ -9436,6 +9552,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               <span>تعديل العملية</span>
                             </button>
                           )}
+                          {canTransferEntry(selectedDrillEntry) && (
+                            <button
+                              type="button"
+                              onClick={() => openTransferModalForEntry(selectedDrillEntry)}
+                              className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 font-black inline-flex items-center gap-1.5 cursor-pointer hover:bg-indigo-100"
+                            >
+                              <ArrowRightLeft className="w-3.5 h-3.5" />
+                              <span>تحويل / ترونسفير</span>
+                            </button>
+                          )}
                           {sessionRole === 'master' && (
                             <button
                               type="button"
@@ -9697,6 +9823,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         )}
                         {sessionRole === 'master' && (
                           <>
+                            {canTransferEntry(item) && (
+                              <button
+                                type="button"
+                                onClick={() => openTransferModalForEntry(item)}
+                                className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 shrink-0 cursor-pointer"
+                                title="تحويل العملية (ترونسفير) لحلاق آخر"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {
@@ -10799,6 +10935,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                   </span>
                                   {sessionRole === 'master' && (
                                     <>
+                                      {canTransferEntry(item) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openTransferModalForEntry(item)}
+                                          className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+                                          title="تحويل العملية (ترونسفير) لحلاق آخر"
+                                        >
+                                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => openEditModalForEntry(item)}
@@ -10882,6 +11028,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                   </span>
                                   {sessionRole === 'master' && (
                                     <>
+                                      {canTransferEntry(item) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => openTransferModalForEntry(item)}
+                                          className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+                                          title="تحويل العملية (ترونسفير) لحلاق آخر"
+                                        >
+                                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => openEditModalForEntry(item)}
@@ -10967,6 +11123,155 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           </div>
         </ModalPortal>
       )}
+
+      {/* Admin-Only Solid Modal: Transfer Operation Between Barber Accounts ("ترونسفير") */}
+      {sessionRole === 'master' && transferEntry && !isFloatEntryType(transferEntry.type) && (() => {
+        const fromMeta = getCaisseBarberMeta(transferEntry.barberId, roster);
+        const fromTone = getBarberIdentityTokens(fromMeta.id, fromMeta.arName);
+        const entryBadge = formatEntryTypeBadge(
+          transferEntry.type,
+          transferEntry.adjustmentDirection
+        );
+        const destinationBarbers = allCaisseBarbers.filter((b) => b.id !== fromMeta.id);
+
+        return (
+          <ModalPortal>
+            <div
+              className="fixed inset-0 z-[120] flex items-center justify-center p-4 sb-modal-backdrop"
+              onClick={() => !transferBusy && setTransferEntry(null)}
+            >
+              <form
+                onSubmit={handleConfirmTransferEntry}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141720] border-2 border-indigo-400 dark:border-indigo-500/50 p-5 space-y-4 shadow-2xl text-xs"
+              >
+                <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                  <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300 font-black text-sm">
+                    <ArrowRightLeft className="w-4 h-4" />
+                    <span>تحويل العملية (ترونسفير) لحساب حلاق آخر</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={transferBusy}
+                    onClick={() => setTransferEntry(null)}
+                    className="p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${entryBadge.cls}`}>
+                      {entryBadge.label}
+                    </span>
+                    <span dir="ltr" className="font-mono font-black text-sm text-zinc-900 dark:text-white">
+                      {entryBadge.sign}
+                      {transferEntry.amountPaidMAD} MAD
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-300">
+                    <span className="inline-flex items-center gap-1.5 font-bold">
+                      <span>الحساب الحالي:</span>
+                      <span className={`w-2 h-2 rounded-full ${fromTone.dotClass}`} />
+                      <strong className="text-zinc-900 dark:text-white">{fromMeta.arName}</strong>
+                    </span>
+                    <span className="font-mono">{transferEntry.date}</span>
+                  </div>
+                  {(transferEntry.clientName || transferEntry.note) && (
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      {transferEntry.clientName ? `${transferEntry.clientName} · ` : ''}
+                      {transferEntry.note || ''}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block font-black text-zinc-700 dark:text-zinc-300">
+                    اختر الحساب المستلم للتحويل إليه:
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {destinationBarbers.map((dest) => {
+                      const destTone = getBarberIdentityTokens(dest.id, dest.arName);
+                      const isSelected = transferTargetBarberId === dest.id;
+                      const destCfg = settingsMap[dest.id];
+                      const pct =
+                        typeof destCfg?.commissionPercent === 'number'
+                          ? destCfg.commissionPercent
+                          : dest.isOwner
+                          ? 100
+                          : 50;
+                      return (
+                        <button
+                          key={dest.id}
+                          type="button"
+                          onClick={() => setTransferTargetBarberId(dest.id)}
+                          className={`p-2.5 rounded-xl border text-start flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 ring-1 ring-indigo-500/40'
+                              : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${destTone.dotClass}`} />
+                            <span className="font-bold text-zinc-900 dark:text-white truncate">
+                              {dest.arName}
+                            </span>
+                          </span>
+                          <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                            {pct}%
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block font-bold text-zinc-700 dark:text-zinc-300">
+                    ملاحظة العملية
+                  </label>
+                  <input
+                    type="text"
+                    value={transferNoteInput}
+                    onChange={(e) => setTransferNoteInput(e.target.value)}
+                    placeholder="ملاحظة اختيارية..."
+                    className="w-full bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+                  />
+                  <label className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={transferAppendTag}
+                      onChange={(e) => setTransferAppendTag(e.target.checked)}
+                      className="rounded border-zinc-300 dark:border-zinc-700"
+                    />
+                    <span>إضافة توضيح التحويل في الملاحظة (ترونسفير)</span>
+                  </label>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={transferBusy}
+                    onClick={() => setTransferEntry(null)}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={transferBusy || !transferTargetBarberId}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                    <span>{transferBusy ? 'جاري التحويل...' : 'تأكيد التحويل ✓'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </ModalPortal>
+        );
+      })()}
 
       {/* Solid Confirmation Modal: Delete Cycle Settlement (Master Admin) */}
       {sessionRole === 'master' && confirmDeleteCycle && (

@@ -222,6 +222,9 @@ export interface AppointmentBooking {
   checkedInAt?: string;
   caisseLoggedAt?: string;
   caisseEntryId?: string;
+  advancePaidMAD?: number;
+  advancePaidAt?: string;
+  advanceCaisseEntryId?: string;
   deviceFingerprint?: string;
   clientIpHash?: string;
   isAdminWalkIn?: boolean;

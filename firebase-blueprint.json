@@ -185,6 +185,21 @@
           "description": "Linked CaisseEntry document ID created after attendance confirmation",
           "maxLength": 128
         },
+        "advancePaidMAD": {
+          "type": "number",
+          "description": "Cumulative advance deposit amount in MAD already posted to Caisse"
+        },
+        "advancePaidAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp of most recent advance deposit",
+          "maxLength": 64
+        },
+        "advanceCaisseEntryId": {
+          "type": "string",
+          "description": "Linked CaisseEntry document ID for the advance deposit",
+          "maxLength": 128
+        },
         "deviceFingerprint": {
           "type": "string",
           "description": "Privacy-safe browser device token used to cap duplicate spam bookings",
