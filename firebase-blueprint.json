@@ -255,6 +255,22 @@
           "type": "array",
           "description": "Specific YYYY-MM-DD@HH:MM blocked slots"
         },
+        "dateSlotBreaks": {
+          "type": "array",
+          "description": "Specific YYYY-MM-DD@HH:MM date-level break slots"
+        },
+        "customWeekdayHours": {
+          "type": "object",
+          "description": "Optional per-weekday custom working hour arrays keyed 0..6"
+        },
+        "customDateHours": {
+          "type": "object",
+          "description": "Optional per-date custom working hour arrays keyed YYYY-MM-DD"
+        },
+        "bookingHorizonDays": {
+          "type": "number",
+          "description": "Optional barber-specific booking horizon in days (1..60)"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -453,6 +469,10 @@
         "additionalPhones": {
           "type": "array",
           "description": "Optional secondary public salon phone numbers"
+        },
+        "bookingHorizonDays": {
+          "type": "number",
+          "description": "Global salon booking advance limit in days (default 5, range 1..60)"
         },
         "updatedAt": {
           "type": "string",

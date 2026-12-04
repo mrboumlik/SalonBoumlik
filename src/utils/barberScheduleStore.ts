@@ -11,6 +11,7 @@ import {
   AppointmentBooking,
   BarberBreakRange,
   BarberScheduleConfig,
+  SalonProfileSettings,
 } from '../types';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -19,10 +20,19 @@ import {
   resetResilientRetry,
   scheduleResilientRetry,
 } from './realtimeSync';
+import {
+  formatMoroccoCalendarDate,
+  formatMoroccoClockTime,
+  getTrustedNowDate,
+} from './trustedTime';
 
 const BARBER_SCHEDULES_COLLECTION = 'barber_schedules';
 
-// Strict 1-hour slots across standard week & Friday
+export const DEFAULT_BOOKING_HORIZON_DAYS = 5;
+export const MIN_BOOKING_HORIZON_DAYS = 1;
+export const MAX_BOOKING_HORIZON_DAYS = 60;
+
+// Standard default 1-hour slots (freely customizable per barber/weekday/date)
 export const STANDARD_DAY_SLOTS = [
   '11:00',
   '12:00',
@@ -45,8 +55,12 @@ export const FRIDAY_DAY_SLOTS = [
 ];
 
 export const ALL_SALON_CONFIGURABLE_HOURS = [
+  '09:00',
+  '10:00',
   '11:00',
   '12:00',
+  '13:00',
+  '14:00',
   '15:00',
   '16:00',
   '17:00',
@@ -54,43 +68,73 @@ export const ALL_SALON_CONFIGURABLE_HOURS = [
   '19:00',
   '20:00',
   '21:00',
+  '22:00',
 ];
+
+export function clampBookingHorizonDays(
+  value: unknown,
+  fallback = DEFAULT_BOOKING_HORIZON_DAYS
+): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return fallback;
+  return Math.max(MIN_BOOKING_HORIZON_DAYS, Math.min(MAX_BOOKING_HORIZON_DAYS, Math.round(num)));
+}
+
+export function resolveEffectiveBookingHorizonDays(
+  salonSettings?: Pick<SalonProfileSettings, 'bookingHorizonDays'> | null,
+  barberSchedule?: Pick<BarberScheduleConfig, 'bookingHorizonDays'> | null
+): number {
+  if (
+    barberSchedule?.bookingHorizonDays !== undefined &&
+    Number(barberSchedule.bookingHorizonDays) >= MIN_BOOKING_HORIZON_DAYS
+  ) {
+    return clampBookingHorizonDays(barberSchedule.bookingHorizonDays);
+  }
+  if (
+    salonSettings?.bookingHorizonDays !== undefined &&
+    Number(salonSettings.bookingHorizonDays) >= MIN_BOOKING_HORIZON_DAYS
+  ) {
+    return clampBookingHorizonDays(salonSettings.bookingHorizonDays);
+  }
+  return DEFAULT_BOOKING_HORIZON_DAYS;
+}
+
+export function addDaysYmd(baseYmd: string, days: number): string {
+  const parts = String(baseYmd || '').split('-').map(Number);
+  const dt =
+    parts.length === 3 && parts.every((n) => Number.isFinite(n))
+      ? new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0)
+      : new Date();
+  dt.setDate(dt.getDate() + days);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getMaxBookingDateStr(todayStr: string, horizonDays: number): string {
+  return addDaysYmd(todayStr, clampBookingHorizonDays(horizonDays));
+}
+
+export function isDateWithinBookingHorizon(
+  dateStr: string,
+  todayStr: string,
+  horizonDays: number
+): boolean {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const maxDate = getMaxBookingDateStr(todayStr, horizonDays);
+  return dateStr >= todayStr && dateStr <= maxDate;
+}
 
 export function parseDateWeekday(dateStr: string): number {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    return new Date().getDay();
+    return getTrustedNowDate().getDay();
   }
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d, 12, 0, 0).getDay();
 }
 
-/**
- * Strict Salon Boumlik Working Hours:
- * - Monday (day 1): OFF / Closed
- * - Friday (day 5): 15:00 - 22:00 (1-hour slots: 15:00..21:00)
- * - Tue, Wed, Thu, Sat, Sun: 11:00 - 13:00 & 16:00 - 22:00 (1-hour slots: 11:00, 12:00, 16:00..21:00)
- */
-export function getSalonSlotsForDate(dateStr: string): string[] {
-  const day = parseDateWeekday(dateStr);
-  if (day === 1) return []; // Monday OFF
-  if (day === 5) return [...FRIDAY_DAY_SLOTS]; // Friday 15-22
-  return [...STANDARD_DAY_SLOTS]; // 11-13 & 16-22
-}
-
-export function getDefaultBarberSchedule(barberId: string): BarberScheduleConfig {
-  return {
-    id: barberId,
-    barberId,
-    offWeekdays: [1], // Monday off by default
-    offDates: [],
-    breakSlots: [],
-    breakRanges: [],
-    dateSlotBlocks: [],
-    updatedAt: '',
-  };
-}
-
-function parseSlotMinutes(hhmm: string): number {
+export function parseSlotMinutes(hhmm: string): number {
   const clean = (hhmm || '').trim();
   const match = clean.match(/^(\d{1,2}):(\d{2})$/);
   if (!match) return -1;
@@ -98,6 +142,80 @@ function parseSlotMinutes(hhmm: string): number {
   const m = Number(match[2]);
   if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
   return h * 60 + m;
+}
+
+function normalizeHourList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const valid = raw
+    .map((item) => String(item || '').trim())
+    .filter((s) => {
+      const mins = parseSlotMinutes(s);
+      return mins >= 0;
+    })
+    .map((s) => {
+      const mins = parseSlotMinutes(s);
+      return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+    });
+  return Array.from(new Set(valid))
+    .sort((a, b) => parseSlotMinutes(a) - parseSlotMinutes(b))
+    .slice(0, 24);
+}
+
+function sanitizeCustomHoursMap(
+  raw: unknown,
+  keyRegex: RegExp,
+  maxEntries: number
+): Record<string, string[]> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const result: Record<string, string[]> = {};
+  Object.entries(raw as Record<string, unknown>).forEach(([key, val]) => {
+    const cleanKey = String(key || '').trim();
+    if (!keyRegex.test(cleanKey)) return;
+    if (!Array.isArray(val)) return;
+    if (Object.keys(result).length >= maxEntries) return;
+    result[cleanKey] = normalizeHourList(val);
+  });
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/**
+ * Default & Custom Working Hours (unrestricted — Monday has standard working slots
+ * unless configured off or customized per weekday/date in the barber schedule).
+ */
+export function getSalonSlotsForDate(
+  dateStr: string,
+  schedule?: Pick<BarberScheduleConfig, 'customWeekdayHours' | 'customDateHours'>
+): string[] {
+  if (
+    schedule?.customDateHours &&
+    Object.prototype.hasOwnProperty.call(schedule.customDateHours, dateStr)
+  ) {
+    return [...(schedule.customDateHours[dateStr] || [])];
+  }
+  const day = parseDateWeekday(dateStr);
+  const weekdayKey = String(day);
+  if (
+    schedule?.customWeekdayHours &&
+    Object.prototype.hasOwnProperty.call(schedule.customWeekdayHours, weekdayKey)
+  ) {
+    return [...(schedule.customWeekdayHours[weekdayKey] || [])];
+  }
+  if (day === 5) return [...FRIDAY_DAY_SLOTS];
+  return [...STANDARD_DAY_SLOTS];
+}
+
+export function getDefaultBarberSchedule(barberId: string): BarberScheduleConfig {
+  return {
+    id: barberId,
+    barberId,
+    offWeekdays: [1],
+    offDates: [],
+    breakSlots: [],
+    breakRanges: [],
+    dateSlotBlocks: [],
+    dateSlotBreaks: [],
+    updatedAt: '',
+  };
 }
 
 function sanitizeBreakRanges(raw: unknown): BarberBreakRange[] {
@@ -168,6 +286,7 @@ function parseScheduleDocs(
   docs.forEach((docSnap) => {
     const raw = docSnap.data() as Partial<BarberScheduleConfig>;
     const id = raw.barberId || raw.id || docSnap.id;
+    const parsedHorizon = Number(raw.bookingHorizonDays);
     next[id] = {
       id,
       barberId: id,
@@ -176,6 +295,13 @@ function parseScheduleDocs(
       breakSlots: Array.isArray(raw.breakSlots) ? raw.breakSlots : [],
       breakRanges: sanitizeBreakRanges(raw.breakRanges),
       dateSlotBlocks: Array.isArray(raw.dateSlotBlocks) ? raw.dateSlotBlocks : [],
+      dateSlotBreaks: Array.isArray(raw.dateSlotBreaks) ? raw.dateSlotBreaks : [],
+      customWeekdayHours: sanitizeCustomHoursMap(raw.customWeekdayHours, /^[0-6]$/, 7),
+      customDateHours: sanitizeCustomHoursMap(raw.customDateHours, /^\d{4}-\d{2}-\d{2}$/, 60),
+      bookingHorizonDays:
+        Number.isFinite(parsedHorizon) && parsedHorizon >= MIN_BOOKING_HORIZON_DAYS
+          ? clampBookingHorizonDays(parsedHorizon)
+          : undefined,
       updatedAt: raw.updatedAt || '',
     };
   });
@@ -274,6 +400,16 @@ export async function saveBarberSchedule(
 ): Promise<BarberScheduleConfig> {
   const cleanId = config.barberId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
   const path = `${BARBER_SCHEDULES_COLLECTION}/${cleanId}`;
+
+  const cleanDateSlotBreaks = Array.isArray(config.dateSlotBreaks)
+    ? Array.from(
+        new Set(config.dateSlotBreaks.map((s) => s.trim().slice(0, 32)).filter(Boolean))
+      ).slice(0, 100)
+    : undefined;
+  const cleanWeekdayHours = sanitizeCustomHoursMap(config.customWeekdayHours, /^[0-6]$/, 7);
+  const cleanDateHours = sanitizeCustomHoursMap(config.customDateHours, /^\d{4}-\d{2}-\d{2}$/, 60);
+  const parsedHorizon = Number(config.bookingHorizonDays);
+
   const payload: BarberScheduleConfig = {
     id: cleanId,
     barberId: cleanId,
@@ -282,6 +418,14 @@ export async function saveBarberSchedule(
     breakSlots: Array.from(new Set(config.breakSlots.map((s) => s.trim().slice(0, 16)).filter(Boolean))).slice(0, 20),
     breakRanges: sanitizeBreakRanges(config.breakRanges),
     dateSlotBlocks: Array.from(new Set(config.dateSlotBlocks.map((s) => s.trim().slice(0, 32)).filter(Boolean))).slice(0, 100),
+    ...(cleanDateSlotBreaks && cleanDateSlotBreaks.length > 0
+      ? { dateSlotBreaks: cleanDateSlotBreaks }
+      : {}),
+    ...(cleanWeekdayHours ? { customWeekdayHours: cleanWeekdayHours } : {}),
+    ...(cleanDateHours ? { customDateHours: cleanDateHours } : {}),
+    ...(Number.isFinite(parsedHorizon) && parsedHorizon >= MIN_BOOKING_HORIZON_DAYS
+      ? { bookingHorizonDays: clampBookingHorizonDays(parsedHorizon) }
+      : {}),
     updatedAt: new Date().toISOString().slice(0, 64),
   };
 
@@ -297,24 +441,38 @@ export async function saveBarberSchedule(
 export interface EvaluatedSlot {
   time: string;
   available: boolean;
-  reason?: 'booked' | 'break' | 'blocked' | 'past';
+  reason?: 'booked' | 'break' | 'blocked';
 }
 
 export interface DayAvailabilitySummary {
   weekday: number;
   isSalonClosedDay: boolean;
   isBarberOffDay: boolean;
+  isPastDay?: boolean;
   baseSlots: string[];
   slots: EvaluatedSlot[];
   availableSlots: string[];
   isFullyBooked: boolean;
 }
 
-function getLocalTodayString(refDate = new Date()): string {
+export function getLocalTodayString(refDate = getTrustedNowDate()): string {
+  const formatted = formatMoroccoCalendarDate(refDate);
+  if (formatted) return formatted;
   const yyyy = refDate.getFullYear();
   const mm = String(refDate.getMonth() + 1).padStart(2, '0');
   const dd = String(refDate.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+export function getMoroccoNowMinutes(refDate = getTrustedNowDate()): number {
+  const hhmm = formatMoroccoClockTime(refDate);
+  const parts = hhmm.split(':');
+  const h = Number(parts[0]);
+  const m = Number(parts[1]);
+  if (Number.isFinite(h) && Number.isFinite(m) && h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+    return h * 60 + m;
+  }
+  return refDate.getHours() * 60 + refDate.getMinutes();
 }
 
 export function evaluateBarberDayAvailability(
@@ -325,10 +483,27 @@ export function evaluateBarberDayAvailability(
   candidateDurationMinutes = 30
 ): DayAvailabilitySummary {
   const weekday = parseDateWeekday(dateStr);
-  const baseSlots = getSalonSlotsForDate(dateStr);
-  const isSalonClosedDay = weekday === 1 || baseSlots.length === 0;
+  const now = getTrustedNowDate();
+  const todayLocalStr = getLocalTodayString(now);
+
+  // Never surface past calendar days or past slots
+  if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) && dateStr < todayLocalStr) {
+    return {
+      weekday,
+      isSalonClosedDay: false,
+      isBarberOffDay: false,
+      isPastDay: true,
+      baseSlots: [],
+      slots: [],
+      availableSlots: [],
+      isFullyBooked: true,
+    };
+  }
 
   const schedule = schedulesMap[barberId] || getDefaultBarberSchedule(barberId);
+  const baseSlots = getSalonSlotsForDate(dateStr, schedule);
+  const isSalonClosedDay = baseSlots.length === 0;
+
   const isBarberOffDay =
     !isSalonClosedDay &&
     (schedule.offWeekdays.includes(weekday) || schedule.offDates.includes(dateStr));
@@ -338,6 +513,7 @@ export function evaluateBarberDayAvailability(
       weekday,
       isSalonClosedDay,
       isBarberOffDay,
+      isPastDay: false,
       baseSlots,
       slots: [],
       availableSlots: [],
@@ -345,10 +521,13 @@ export function evaluateBarberDayAvailability(
     };
   }
 
-  const now = new Date();
-  const todayLocalStr = getLocalTodayString(now);
   const isToday = dateStr === todayLocalStr;
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const nowMinutes = getMoroccoNowMinutes(now);
+
+  // Exclude already elapsed slots on the current day
+  const activeCandidateSlots = isToday
+    ? baseSlots.filter((time) => parseSlotMinutes(time) > nowMinutes)
+    : baseSlots;
 
   // Build occupied [startMin, endMin) intervals from existing non-cancelled bookings
   const bookingIntervals = bookings
@@ -374,22 +553,21 @@ export function evaluateBarberDayAvailability(
 
   const breakSet = new Set(schedule.breakSlots);
   const breakRanges = sanitizeBreakRanges(schedule.breakRanges);
+  const specificBreakSet = new Set(schedule.dateSlotBreaks || []);
   const specificBlockSet = new Set(schedule.dateSlotBlocks);
-  const baseSlotMinutesSet = new Set(baseSlots.map(parseSlotMinutes));
+  const baseSlotMinutesSet = new Set(activeCandidateSlots.map(parseSlotMinutes));
 
   const getSingleSlotBlockReason = (
     slotMin: number,
     slotTime: string
-  ): 'booked' | 'break' | 'blocked' | 'past' | null => {
-    if (isToday && slotMin <= nowMinutes) {
-      return 'past';
-    }
+  ): 'booked' | 'break' | 'blocked' | null => {
     const slotEnd = slotMin + 60;
     const hasBookingOverlap = bookingIntervals.some(
       (iv) => iv.startMin < slotEnd && iv.endMin > slotMin
     );
     if (hasBookingOverlap) return 'booked';
     if (breakSet.has(slotTime)) return 'break';
+    if (specificBreakSet.has(`${dateStr}@${slotTime}`)) return 'break';
     if (
       breakRanges.some((r) => {
         const rStart = parseSlotMinutes(r.start);
@@ -403,10 +581,9 @@ export function evaluateBarberDayAvailability(
     return null;
   };
 
-  // Number of consecutive 1-hour slots required for the candidate duration
   const neededSlots = Math.max(1, Math.ceil((candidateDurationMinutes || 30) / 60));
 
-  const slots: EvaluatedSlot[] = baseSlots.map((time) => {
+  const slots: EvaluatedSlot[] = activeCandidateSlots.map((time) => {
     const startMin = parseSlotMinutes(time);
     const directReason = getSingleSlotBlockReason(startMin, time);
     if (directReason) {
@@ -414,12 +591,6 @@ export function evaluateBarberDayAvailability(
     }
 
     if (neededSlots > 1) {
-      // Morning block closes at 13:00 (780); evening closes at 22:00 (1320)
-      const sessionCutoff = startMin < 13 * 60 ? 13 * 60 : 22 * 60;
-      if (startMin + neededSlots * 60 > sessionCutoff) {
-        return { time, available: false, reason: 'booked' };
-      }
-
       for (let k = 1; k < neededSlots; k++) {
         const nextMin = startMin + k * 60;
         const nextHourStr = `${String(Math.floor(nextMin / 60)).padStart(2, '0')}:00`;
@@ -442,30 +613,47 @@ export function evaluateBarberDayAvailability(
     weekday,
     isSalonClosedDay: false,
     isBarberOffDay: false,
-    baseSlots,
+    isPastDay: false,
+    baseSlots: activeCandidateSlots,
     slots,
     availableSlots,
-    isFullyBooked: slots.length > 0 && availableSlots.length === 0,
+    isFullyBooked: availableSlots.length === 0,
   };
 }
 
 /**
- * Finds today's date or next open working date (skips Monday and skips today once past 21:00).
+ * Finds today's date or the next open working date within the horizon
+ * using live schedules and remaining future slots.
  */
-export function getInitialBookingDate(): string {
-  const d = new Date();
-  if (d.getHours() >= 21) {
-    d.setDate(d.getDate() + 1);
+export function getInitialBookingDate(
+  horizonDays = DEFAULT_BOOKING_HORIZON_DAYS,
+  schedulesMap: Record<string, BarberScheduleConfig> = cachedSchedules,
+  bookings: AppointmentBooking[] = [],
+  barberId?: string
+): string {
+  const todayStr = getLocalTodayString(getTrustedNowDate());
+  const limit = clampBookingHorizonDays(horizonDays);
+  const candidateBarberIds = barberId
+    ? [barberId]
+    : Object.keys(schedulesMap).length > 0
+    ? Object.keys(schedulesMap)
+    : ['hassan'];
+
+  for (let offset = 0; offset <= limit; offset++) {
+    const dStr = addDaysYmd(todayStr, offset);
+    const anyOpen = candidateBarberIds.some((bId) => {
+      const avail = evaluateBarberDayAvailability(bId, dStr, schedulesMap, bookings, 30);
+      return !avail.isSalonClosedDay && !avail.isBarberOffDay && avail.availableSlots.length > 0;
+    });
+    if (anyOpen) return dStr;
   }
-  if (d.getDay() === 1) {
-    d.setDate(d.getDate() + 1);
-  }
-  return getLocalTodayString(d);
+
+  return todayStr;
 }
 
 /**
- * Computes open slots ranked closest to an optional preferred hour hint (e.g. '17:00')
- * for a given barber across the chosen date or next open working days, respecting duration.
+ * Computes open future slots ranked closest to an optional preferred hour hint
+ * for a given barber across the chosen date or next open working days.
  */
 export function getRankedAvailableSlotsForBarber(
   barberId: string,
@@ -473,7 +661,8 @@ export function getRankedAvailableSlotsForBarber(
   preferredTimeHint: string | undefined,
   schedulesMap: Record<string, BarberScheduleConfig>,
   bookings: AppointmentBooking[],
-  candidateDurationMinutes = 30
+  candidateDurationMinutes = 30,
+  horizonDays = DEFAULT_BOOKING_HORIZON_DAYS
 ): { date: string; time: string; isSameDay: boolean }[] {
   const results: { date: string; time: string; isSameDay: boolean }[] = [];
   const parseMinutes = (hhmm?: string) => {
@@ -483,16 +672,16 @@ export function getRankedAvailableSlotsForBarber(
   };
   const targetMin = parseMinutes(preferredTimeHint);
 
-  const todayStr = getLocalTodayString(new Date());
-  const parsedStart =
+  const todayStr = getLocalTodayString(getTrustedNowDate());
+  const startStr =
     preferredDate && /^\d{4}-\d{2}-\d{2}$/.test(preferredDate) && preferredDate >= todayStr
-      ? new Date(`${preferredDate}T12:00:00`)
-      : new Date();
+      ? preferredDate
+      : todayStr;
+  const maxOffset = Math.min(14, clampBookingHorizonDays(horizonDays));
 
-  for (let offset = 0; offset < 5 && results.length < 10; offset++) {
-    const cursor = new Date(parsedStart);
-    cursor.setDate(parsedStart.getDate() + offset);
-    const dStr = getLocalTodayString(cursor);
+  for (let offset = 0; offset <= maxOffset && results.length < 10; offset++) {
+    const dStr = addDaysYmd(startStr, offset);
+    if (!isDateWithinBookingHorizon(dStr, todayStr, Math.max(maxOffset, 60))) continue;
 
     const avail = evaluateBarberDayAvailability(
       barberId,

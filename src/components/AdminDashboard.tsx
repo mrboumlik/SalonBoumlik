@@ -95,6 +95,8 @@ import {
 import {
   useBarberSchedules,
   getRankedAvailableSlotsForBarber,
+  clampBookingHorizonDays,
+  DEFAULT_BOOKING_HORIZON_DAYS,
 } from '../utils/barberScheduleStore';
 import {
   useCrmClients,
@@ -490,6 +492,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [additionalPhonesText, setAdditionalPhonesText] = useState(
     (salonSettings.additionalPhones || []).join('\n')
   );
+  const [bookingHorizonInput, setBookingHorizonInput] = useState<string>(
+    String(salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS)
+  );
   const [savingProfileLinks, setSavingProfileLinks] = useState(false);
   const [profileLinksSaved, setProfileLinksSaved] = useState(false);
   const [profileLinksError, setProfileLinksError] = useState<string | null>(null);
@@ -508,12 +513,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setSalonPhoneInput(salonSettings.salonPhone || SALON_INFO.phone);
     setSalonWhatsappInput(salonSettings.salonWhatsapp || SALON_INFO.whatsappNumber);
     setAdditionalPhonesText((salonSettings.additionalPhones || []).join('\n'));
+    setBookingHorizonInput(
+      String(salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS)
+    );
   }, [
     salonSettings.googleMapsUrl,
     salonSettings.googleReviewUrl,
     salonSettings.salonPhone,
     salonSettings.salonWhatsapp,
     salonSettings.additionalPhones,
+    salonSettings.bookingHorizonDays,
   ]);
 
   const trustedTimeMeta = useTrustedTimeStatus();
@@ -2248,6 +2257,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         salonPhone: salonPhoneInput.trim() || SALON_INFO.phone,
         salonWhatsapp: salonWhatsappInput.trim() || SALON_INFO.whatsappNumber,
         additionalPhones: parsedAdditionalPhones,
+        bookingHorizonDays: clampBookingHorizonDays(
+          bookingHorizonInput,
+          DEFAULT_BOOKING_HORIZON_DAYS
+        ),
       });
       setProfileLinksSaved(true);
       setTimeout(() => setProfileLinksSaved(false), 2500);
@@ -3651,6 +3664,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         placeholder="+212 600 000 000"
                         className="w-full bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white font-mono text-[11px] disabled:opacity-60"
                       />
+                    </div>
+
+                    <div className="pt-2 border-t border-stone-200 dark:border-zinc-800/80 space-y-1.5">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-zinc-300">
+                        {pickLang(lang, {
+                          ar: 'الحد الأقصى للأيام المتاحة للحجز المسبق (الافتراضي: 5 أيام)',
+                          fr: 'Horizon maximum de réservation à l’avance (défaut : 5 jours)',
+                          amz: 'ⴰⵏⴰⵡ ⴰⵎⴰⵜⴰⵢ ⵏ ⵓⵙⵔⵓⵙ (5 ⵓⵙⵙⴰⵏ)',
+                          en: 'Maximum Advance Booking Horizon (Default: 5 days)',
+                          es: 'Límite máximo de reserva anticipada (Defecto: 5 días)',
+                        })}
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={60}
+                          dir="ltr"
+                          disabled={session.role !== 'master'}
+                          value={bookingHorizonInput}
+                          onChange={(e) => setBookingHorizonInput(e.target.value)}
+                          className="w-24 bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg px-3 py-1.5 text-slate-900 dark:text-white font-mono text-xs font-bold disabled:opacity-60"
+                        />
+                        {[3, 5, 7, 14, 30].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            disabled={session.role !== 'master'}
+                            onClick={() => setBookingHorizonInput(String(preset))}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer disabled:opacity-60 ${
+                              Number(bookingHorizonInput) === preset
+                                ? 'bg-blue-600 text-white border-blue-600'
+                                : 'bg-white dark:bg-zinc-900 border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300'
+                            }`}
+                          >
+                            {preset}d
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     {profileLinksError && (
@@ -6345,6 +6397,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <input
                     type="date"
                     value={newDate}
+                    min={todayStr}
                     onChange={(e) => setNewDate(e.target.value)}
                     required
                     className="w-full bg-stone-50 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"

@@ -95,7 +95,10 @@ service cloud.firestore {
 
     function isValidSalonSettings(data) {
       return data.keys().hasAll(['googleMapsUrl', 'googleReviewUrl', 'updatedAt'])
-      && data.keys().hasOnly(['googleMapsUrl', 'googleReviewUrl', 'salonPhone', 'salonWhatsapp', 'additionalPhones', 'updatedAt'])
+      && data.keys().hasOnly([
+        'googleMapsUrl', 'googleReviewUrl', 'salonPhone', 'salonWhatsapp',
+        'additionalPhones', 'bookingHorizonDays', 'updatedAt'
+      ])
       && data.googleMapsUrl is string && data.googleMapsUrl.size() >= 10 && data.googleMapsUrl.size() <= 500
       && data.googleMapsUrl.matches('^https://.*$')
       && data.googleReviewUrl is string && data.googleReviewUrl.size() >= 10 && data.googleReviewUrl.size() <= 500
@@ -103,6 +106,7 @@ service cloud.firestore {
       && (!('salonPhone' in data) || (data.salonPhone is string && data.salonPhone.size() <= 40))
       && (!('salonWhatsapp' in data) || (data.salonWhatsapp is string && data.salonWhatsapp.size() <= 40))
       && (!('additionalPhones' in data) || (data.additionalPhones is list && data.additionalPhones.size() <= 10))
+      && (!('bookingHorizonDays' in data) || (data.bookingHorizonDays is number && data.bookingHorizonDays >= 1 && data.bookingHorizonDays <= 60))
       && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
     }
 
@@ -113,7 +117,9 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'id', 'barberId', 'offWeekdays', 'offDates',
-        'breakSlots', 'breakRanges', 'dateSlotBlocks', 'updatedAt'
+        'breakSlots', 'breakRanges', 'dateSlotBlocks', 'dateSlotBreaks',
+        'customWeekdayHours', 'customDateHours', 'bookingHorizonDays',
+        'updatedAt'
       ])
       && isValidId(data.id)
       && isValidBarberSlug(data.barberId)
@@ -122,6 +128,14 @@ service cloud.firestore {
       && data.breakSlots is list && data.breakSlots.size() <= 20
       && (!('breakRanges' in data) || (data.breakRanges is list && data.breakRanges.size() <= 20))
       && data.dateSlotBlocks is list && data.dateSlotBlocks.size() <= 100
+      && (!('dateSlotBreaks' in data) || (
+        data.dateSlotBreaks is list
+        && data.dateSlotBreaks.size() <= 100
+        && (data.dateSlotBreaks.size() == 0 || (data.dateSlotBreaks[0] is string && data.dateSlotBreaks[0].size() <= 32))
+      ))
+      && (!('customWeekdayHours' in data) || (data.customWeekdayHours is map && data.customWeekdayHours.size() <= 7))
+      && (!('customDateHours' in data) || (data.customDateHours is map && data.customDateHours.size() <= 60))
+      && (!('bookingHorizonDays' in data) || (data.bookingHorizonDays is number && data.bookingHorizonDays >= 0 && data.bookingHorizonDays <= 60))
       && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
     }
 

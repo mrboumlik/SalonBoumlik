@@ -54,11 +54,19 @@ import {
 import { INITIAL_REVIEWS } from '../data/barbershopData';
 import {
   ALL_SALON_CONFIGURABLE_HOURS,
+  addDaysYmd,
+  clampBookingHorizonDays,
+  DEFAULT_BOOKING_HORIZON_DAYS,
   getDefaultBarberSchedule,
+  getLocalTodayString,
+  getMoroccoNowMinutes,
   getSalonSlotsForDate,
   isTimeSlotInBreakRanges,
+  parseSlotMinutes,
+  resolveEffectiveBookingHorizonDays,
   saveBarberSchedule,
 } from '../utils/barberScheduleStore';
+import { useSalonProfileSettings } from '../utils/salonSettingsStore';
 import {
   adjustClientLoyaltyPoints,
   AggregatedCrmClient,
@@ -1043,7 +1051,7 @@ export const FinancialAnalyticsPanel: React.FC<{
  * ========================================================================== */
 const WEEKDAY_LABELS: Record<number, Record<Language, string>> = {
   0: { ar: 'الأحد', fr: 'Dimanche', amz: 'ⴰⵙⴰⵎⴰⵙ', en: 'Sunday', es: 'Domingo' },
-  1: { ar: 'الإثنين (عطلة الصالون)', fr: 'Lundi (Fermé)', amz: 'ⴰⵢⵏⴰⵙ (ⵉⵇⵇⵏ)', en: 'Monday (Closed)', es: 'Lunes (Cerrado)' },
+  1: { ar: 'الإثنين', fr: 'Lundi', amz: 'ⴰⵢⵏⴰⵙ', en: 'Monday', es: 'Lunes' },
   2: { ar: 'الثلاثاء', fr: 'Mardi', amz: 'ⴰⵙⵉⵏⴰⵙ', en: 'Tuesday', es: 'Martes' },
   3: { ar: 'الأربعاء', fr: 'Mercredi', amz: 'ⴰⴽⵕⴰⵙ', en: 'Wednesday', es: 'Miércoles' },
   4: { ar: 'الخميس', fr: 'Jeudi', amz: 'ⴰⴽⵡⴰⵙ', en: 'Thursday', es: 'Jueves' },
@@ -1051,30 +1059,15 @@ const WEEKDAY_LABELS: Record<number, Record<Language, string>> = {
   6: { ar: 'السبت', fr: 'Samedi', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Saturday', es: 'Sábado' },
 };
 
-const CALENDAR_WEEK_DAYS: Record<Language, string>[] = [
-  { ar: 'الإثنين', fr: 'Lun', amz: 'ⴰⵢⵏⴰⵙ', en: 'Mon', es: 'Lun' },
-  { ar: 'الثلاثاء', fr: 'Mar', amz: 'ⴰⵙⵉⵏⴰⵙ', en: 'Tue', es: 'Mar' },
-  { ar: 'الأربعاء', fr: 'Mer', amz: 'ⴰⴽⵕⴰⵙ', en: 'Wed', es: 'Mié' },
-  { ar: 'الخميس', fr: 'Jeu', amz: 'ⴰⴽⵡⴰⵙ', en: 'Thu', es: 'Jue' },
-  { ar: 'الجمعة', fr: 'Ven', amz: 'ⴰⵙⵉⵎⵡⴰⵙ', en: 'Fri', es: 'Vie' },
-  { ar: 'السبت', fr: 'Sam', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Sat', es: 'Sáb' },
-  { ar: 'الأحد', fr: 'Dim', amz: 'ⴰⵙⴰⵎⴰⵙ', en: 'Sun', es: 'Dom' },
-];
-
-function formatDateYMD(d: Date): string {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function getMondayOfWeekOffset(weekOffset: number): Date {
-  const now = new Date();
-  const day = now.getDay(); // 0=Sun, 1=Mon, ...
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday + weekOffset * 7, 12, 0, 0);
-  return monday;
-}
+const WEEKDAY_SHORT_BY_DOW: Record<number, Record<Language, string>> = {
+  0: { ar: 'الأحد', fr: 'Dim', amz: 'ⴰⵙⴰⵎⴰⵙ', en: 'Sun', es: 'Dom' },
+  1: { ar: 'الإثنين', fr: 'Lun', amz: 'ⴰⵢⵏⴰⵙ', en: 'Mon', es: 'Lun' },
+  2: { ar: 'الثلاثاء', fr: 'Mar', amz: 'ⴰⵙⵉⵏⴰⵙ', en: 'Tue', es: 'Mar' },
+  3: { ar: 'الأربعاء', fr: 'Mer', amz: 'ⴰⴽⵕⴰⵙ', en: 'Wed', es: 'Mié' },
+  4: { ar: 'الخميس', fr: 'Jeu', amz: 'ⴰⴽⵡⴰⵙ', en: 'Thu', es: 'Jue' },
+  5: { ar: 'الجمعة', fr: 'Ven', amz: 'ⴰⵙⵉⵎⵡⴰⵙ', en: 'Fri', es: 'Vie' },
+  6: { ar: 'السبت', fr: 'Sam', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Sat', es: 'Sáb' },
+};
 
 export const BarberSchedulePanel: React.FC<{
   schedules: Record<string, BarberScheduleConfig>;
@@ -1085,6 +1078,7 @@ export const BarberSchedulePanel: React.FC<{
   const { lang } = useLanguage();
   const roster = useBarberRoster();
   const profilesMap = useBarberProfiles();
+  const salonSettings = useSalonProfileSettings();
   const mergedBarbers = getMergedBarbers(profilesMap, roster);
   const selectableBarbers =
     role === 'master'
@@ -1095,32 +1089,57 @@ export const BarberSchedulePanel: React.FC<{
     selectableBarbers[0]?.id || 'hassan'
   );
   const [weekOffset, setWeekOffset] = useState<number>(0);
+  const [slotActionMode, setSlotActionMode] = useState<'toggle' | 'available' | 'blocked' | 'break'>('toggle');
   const [newOffDate, setNewOffDate] = useState('');
   const [breakStartInput, setBreakStartInput] = useState('13:00');
   const [breakEndInput, setBreakEndInput] = useState('15:00');
+  const [customHoursScope, setCustomHoursScope] = useState<'weekday' | 'date'>('weekday');
+  const [customWeekdayTarget, setCustomWeekdayTarget] = useState<number>(1);
+  const [customDateTarget, setCustomDateTarget] = useState<string>(() => getLocalTodayString());
+  const [barberHorizonInput, setBarberHorizonInput] = useState<string>('');
   const [saving, setSaving] = useState(false);
 
-  const todayStr = formatDateYMD(new Date());
+  const todayStr = getLocalTodayString();
+  const nowMinutes = getMoroccoNowMinutes();
   const activeConfig =
     schedules[selectedBarberId] || getDefaultBarberSchedule(selectedBarberId);
 
+  useEffect(() => {
+    setBarberHorizonInput(
+      typeof activeConfig.bookingHorizonDays === 'number'
+        ? String(activeConfig.bookingHorizonDays)
+        : ''
+    );
+  }, [selectedBarberId, activeConfig.bookingHorizonDays]);
+
+  const effectiveHorizonDays = resolveEffectiveBookingHorizonDays(salonSettings, activeConfig);
+
   const weekDays = (() => {
-    const startMonday = getMondayOfWeekOffset(weekOffset);
+    const safeOffset = Math.max(0, weekOffset);
     return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(startMonday);
-      d.setDate(startMonday.getDate() + i);
-      const dateStr = formatDateYMD(d);
+      const dateStr = addDaysYmd(todayStr, safeOffset * 7 + i);
+      const [yy, mm, dd] = dateStr.split('-').map(Number);
+      const d = new Date(yy, mm - 1, dd, 12, 0, 0);
       const weekday = d.getDay();
-      const shortDate = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const shortDate = `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}`;
       return {
         dateStr,
         weekday,
         shortDate,
-        label: CALENDAR_WEEK_DAYS[i],
-        salonSlots: getSalonSlotsForDate(dateStr),
+        label: WEEKDAY_SHORT_BY_DOW[weekday] || WEEKDAY_SHORT_BY_DOW[0],
+        salonSlots: getSalonSlotsForDate(dateStr, activeConfig),
       };
     });
   })();
+
+  const visibleGridHours = ALL_SALON_CONFIGURABLE_HOURS.filter((slot) => {
+    const slotMins = parseSlotMinutes(slot);
+    return weekDays.some((day) => {
+      if (!day.salonSlots.includes(slot)) return false;
+      if (day.dateStr === todayStr && slotMins <= nowMinutes) return false;
+      return true;
+    });
+  });
 
   const ui = {
     updatedTitle: pickLang(lang, {
@@ -1145,37 +1164,37 @@ export const BarberSchedulePanel: React.FC<{
       es: 'Verifica la conexión e inténtalo de nuevo.',
     }),
     headerTitle: pickLang(lang, {
-      ar: 'التقويم الأسبوعي المرئي لتوفر الحلاقين والاستراحات',
-      fr: 'Calendrier Hebdomadaire des Disponibilités & Pauses',
+      ar: 'التقويم الأسبوعي لتوفر الحلاقين والاستراحات وساعات العمل',
+      fr: 'Calendrier Hebdomadaire des Disponibilités, Pauses & Horaires',
       amz: 'ⴰⵙⵖⵉⵡⵙ ⵏ ⵉⵎⴰⵍⴰⵙⵙ ⵉ ⵜⵍⴻⵍⵍⵉ ⴷ ⵉⵙⵓⵏⴼⵓⵜⵏ',
-      en: 'Visual Weekly Barber Availability & Break Calendar',
-      es: 'Calendario Semanal de Disponibilidad y Pausas',
+      en: 'Weekly Barber Availability, Breaks & Custom Hours',
+      es: 'Calendario Semanal de Disponibilidad, Pausas y Horarios',
     }),
     headerSub: pickLang(lang, {
-      ar: 'اضغط على أي ساعة في التقويم لحجبها (استراحة/غداء) أو إعادة فتحها فوراً في نظام الحجز.',
-      fr: 'Cliquez sur un créneau pour le bloquer (pause/déjeuner) ou le rouvrir instantanément.',
-      amz: 'ⴰⴷⵔ ⵖⴼ ⴽⵓ ⵜⴰⵙⵔⴰⴳⵜ ⵉ ⵓⵙⵇⵏ ⵏⵖ ⴰⵔⵥⵥⵓⵎ ⵉ ⵓⵙⵔⵓⵙ.',
-      en: 'Click any slot in the grid to block (break/lunch) or reopen it in real time.',
-      es: 'Pulsa cualquier hora para bloquearla (pausa) o reabrirla al instante.',
+      ar: 'تحكم كامل وحر في جميع الأيام (بما فيها الإثنين) والساعات القادمة: متاح / غير متاح / استراحة / عطلة.',
+      fr: 'Contrôle libre de tous les jours (y compris lundi) et créneaux à venir : disponible / bloqué / pause / congé.',
+      amz: 'ⴰⵙⵡⵓⴷⴷⵓ ⵓⵙⵔⵉⴷ ⵏ ⵓⵙⵙⴰⵏ ⴰⴽⴽⵯ (ⴷ ⴰⵢⵏⴰⵙ) ⴷ ⵜⵙⵔⴰⴳⵉⵏ.',
+      en: 'Unrestricted control over every upcoming day (including Monday) & slot: open / blocked / break / holiday.',
+      es: 'Control total de todos los días (incluido lunes) y franjas próximas: libre / bloqueado / pausa / festivo.',
     }),
     prevWeek: pickLang(lang, { ar: 'الأسبوع السابق', fr: 'Semaine préc.', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⵉⵣⵔⵉⵏ', en: 'Prev Week', es: 'Sem. anterior' }),
     currWeek: pickLang(lang, { ar: 'الأسبوع الحالي', fr: 'Cette semaine', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴰⴷ', en: 'This Week', es: 'Esta semana' }),
     nextWeek: pickLang(lang, { ar: 'الأسبوع التالي', fr: 'Semaine suiv.', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴷ ⵉⴷⴷⴰⵏ', en: 'Next Week', es: 'Sem. siguiente' }),
     saving: pickLang(lang, { ar: 'جاري الحفظ...', fr: 'Enregistrement...', amz: 'ⴰⵃⵟⵟⵓ...', en: 'Saving...', es: 'Guardando...' }),
     quickLunchLabel: pickLang(lang, {
-      ar: 'حجب سريع للاستراحة في هذا الأسبوع:',
-      fr: 'Blocage rapide de pause cette semaine :',
-      amz: 'ⴰⵙⵇⵏ ⵉⵣⵔⴱⵏ ⵏ ⵓⵙⵓⵏⴼⵓ ⴳ ⵉⵎⴰⵍⴰⵙⵙ ⴰ:',
-      en: 'Quick weekly break toggle:',
-      es: 'Bloqueo rápido de pausa esta semana:',
+      ar: 'تعديل سريع لساعة في هذا الأسبوع:',
+      fr: 'Action rapide cette semaine :',
+      amz: 'ⴰⵙⵏⴼⵍ ⵉⵣⵔⴱⵏ ⴳ ⵉⵎⴰⵍⴰⵙⵙ ⴰ:',
+      en: 'Quick weekly slot toggle:',
+      es: 'Ajuste rápido semanal:',
     }),
     unblockWeek: (p: string) =>
       pickLang(lang, {
-        ar: `✓ ${p} (إلغاء حجب الأسبوع)`,
-        fr: `✓ ${p} (Débloquer semaine)`,
+        ar: `✓ ${p} (فتح الأسبوع)`,
+        fr: `✓ ${p} (Ouvrir semaine)`,
         amz: `✓ ${p} (ⵔⵥⵎ ⵉⵎⴰⵍⴰⵙⵙ)`,
-        en: `✓ ${p} (Unblock week)`,
-        es: `✓ ${p} (Desbloquear sem.)`,
+        en: `✓ ${p} (Open week)`,
+        es: `✓ ${p} (Abrir sem.)`,
       }),
     blockWeek: (p: string) =>
       pickLang(lang, {
@@ -1186,19 +1205,19 @@ export const BarberSchedulePanel: React.FC<{
         es: `⏸ Bloquear ${p} toda la sem.`,
       }),
     legendAvail: pickLang(lang, { ar: 'متاح', fr: 'Disponible', amz: 'ⵉⵍⵍⴰ', en: 'Available', es: 'Disponible' }),
-    legendBreak: pickLang(lang, { ar: 'استراحة / محجوب', fr: 'Pause / Bloqué', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Break / Blocked', es: 'Pausa / Bloqueado' }),
+    legendBlocked: pickLang(lang, { ar: 'غير متاح / محجوب', fr: 'Bloqué / Indisp.', amz: 'ⵉⵇⵇⵏ', en: 'Blocked', es: 'Bloqueado' }),
+    legendBreak: pickLang(lang, { ar: 'استراحة', fr: 'Pause', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Break', es: 'Pausa' }),
     legendBooked: pickLang(lang, { ar: 'موعد زبون محجوز', fr: 'Client réservé', amz: 'ⵉⵜⵜⵓⵃⵊⵣ', en: 'Booked Client', es: 'Cita reservada' }),
-    legendOff: pickLang(lang, { ar: 'عطلة / خارج الدوام', fr: 'Fermé / Repos', amz: 'ⵉⵇⵇⵏ / ⵜⴰⵏⴼⵓⵙⵜ', en: 'Off / Closed', es: 'Cerrado / Libre' }),
+    legendOff: pickLang(lang, { ar: 'عطلة / خارج الدوام', fr: 'Congé / Hors horaire', amz: 'ⴰⵙⵓⵏⴼⵓ / ⴱⵕⵕⴰ', en: 'Holiday / Off Hours', es: 'Festivo / Fuera horario' }),
     timeCol: pickLang(lang, { ar: 'التوقيت', fr: 'Heure', amz: 'ⵜⴰⵙⵔⴰⴳⵜ', en: 'Time', es: 'Hora' }),
     todayTag: pickLang(lang, { ar: 'اليوم', fr: 'Auj.', amz: 'ⴰⵙⵙ ⴰ', en: 'Today', es: 'Hoy' }),
-    salonClosedMon: pickLang(lang, { ar: 'عطلة الصالون', fr: 'Salon fermé', amz: 'ⵉⵇⵇⵏ ⵓⵙⴰⵍⵓⵏ', en: 'Salon Closed', es: 'Salón cerrado' }),
-    barberOffBtn: pickLang(lang, { ar: 'عطلة الحلاق ✕', fr: 'Repos barbier ✕', amz: 'ⴰⵙⵓⵏⴼⵓ ✕', en: 'Barber Off ✕', es: 'Libre ✕' }),
-    barberOnBtn: pickLang(lang, { ar: 'متاح للعمل ✓', fr: 'En service ✓', amz: 'ⵉⵜⵜⴰⵡⵓⵔⵉ ✓', en: 'Working ✓', es: 'Trabajando ✓' }),
-    closedCell: pickLang(lang, { ar: 'مغلق', fr: 'Fermé', amz: 'ⵉⵇⵇⵏ', en: 'Closed', es: 'Cerrado' }),
+    barberOffBtn: pickLang(lang, { ar: 'عطلة 🏖️ (اضغط للفتح)', fr: 'Congé 🏖️ (Ouvrir)', amz: 'ⴰⵙⵓⵏⴼⵓ 🏖️', en: 'Holiday 🏖️ (Open)', es: 'Festivo 🏖️' }),
+    barberOnBtn: pickLang(lang, { ar: 'يوم عمل ✓ (اضغط للعطلة)', fr: 'Ouvert ✓ (Congé)', amz: 'ⵜⴰⵡⵓⵔⵉ ✓', en: 'Working ✓ (Set Off)', es: 'Activo ✓' }),
     outOfHoursCell: pickLang(lang, { ar: 'خارج الدوام', fr: 'Hors horaire', amz: 'ⴱⵕⵕⴰ ⵏ ⵜⵡⵓⵔⵉ', en: 'Off Hours', es: 'Fuera horario' }),
-    dayOffCell: pickLang(lang, { ar: 'يوم عطلة', fr: 'Jour de repos', amz: 'ⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ', en: 'Day Off', es: 'Día libre' }),
-    dailyBreakCell: pickLang(lang, { ar: '⏸ استراحة يومية', fr: '⏸ Pause quot.', amz: '⏸ ⴰⵙⵓⵏⴼⵓ ⵏ ⴽⵓ ⴰⵙⵙ', en: '⏸ Daily Break', es: '⏸ Pausa diaria' }),
-    breakCell: pickLang(lang, { ar: '⏸ استراحة', fr: '⏸ Bloqué', amz: '⏸ ⵉⵇⵇⵏ', en: '⏸ Blocked', es: '⏸ Bloqueado' }),
+    dayOffCell: pickLang(lang, { ar: 'عطلة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Holiday', es: 'Festivo' }),
+    dailyBreakCell: pickLang(lang, { ar: '☕ استراحة يومية', fr: '☕ Pause quot.', amz: '☕ ⴰⵙⵓⵏⴼⵓ', en: '☕ Daily Break', es: '☕ Pausa diaria' }),
+    dateBreakCell: pickLang(lang, { ar: '☕ استراحة', fr: '☕ Pause', amz: '☕ ⴰⵙⵓⵏⴼⵓ', en: '☕ Break', es: '☕ Pausa' }),
+    blockedCell: pickLang(lang, { ar: '⛔ محجوب', fr: '⛔ Bloqué', amz: '⛔ ⵉⵇⵇⵏ', en: '⛔ Blocked', es: '⛔ Bloqueado' }),
     availCell: pickLang(lang, { ar: '✓ متاح', fr: '✓ Libre', amz: '✓ ⵉⵍⵍⴰ', en: '✓ Open', es: '✓ Libre' }),
     dailyBreaksTitle: pickLang(lang, {
       ar: 'ساعات الاستراحة الدائمة كل يوم (Daily Break)',
@@ -1208,13 +1227,13 @@ export const BarberSchedulePanel: React.FC<{
       es: 'Horas de pausa diaria recurrente',
     }),
     weeklyOffTitle: pickLang(lang, {
-      ar: 'أيام العطلة الأسبوعية المتكررة',
-      fr: 'Jours de repos hebdomadaires récurrents',
-      amz: 'ⵓⵙⵙⴰⵏ ⵏ ⵓⵙⵓⵏⴼⵓ ⵏ ⴽⵓ ⵉⵎⴰⵍⴰⵙⵙ',
-      en: 'Recurring Weekly Off-Days',
-      es: 'Días libres semanales',
+      ar: 'أيام الأسبوع المتكررة (عمل / عطلة بحرية تامة)',
+      fr: 'Jours de la semaine (travail / congé libre)',
+      amz: 'ⵓⵙⵙⴰⵏ ⵏ ⵉⵎⴰⵍⴰⵙⵙ (ⵜⴰⵡⵓⵔⵉ / ⴰⵙⵓⵏⴼⵓ)',
+      en: 'Recurring Weekdays (Work / Holiday)',
+      es: 'Días semanales (trabajo / libre)',
     }),
-    offBadge: pickLang(lang, { ar: 'عطلة', fr: 'Repos', amz: 'ⵉⵇⵇⵏ', en: 'Off', es: 'Libre' }),
+    offBadge: pickLang(lang, { ar: 'عطلة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Holiday', es: 'Libre' }),
     workBadge: pickLang(lang, { ar: 'عمل', fr: 'Travail', amz: 'ⵜⴰⵡⵓⵔⵉ', en: 'Work', es: 'Activo' }),
     customOffTitle: pickLang(lang, {
       ar: 'إضافة تاريخ عطلة مخصص',
@@ -1236,14 +1255,11 @@ export const BarberSchedulePanel: React.FC<{
   const persistUpdate = async (next: BarberScheduleConfig, successMsg: string) => {
     setSaving(true);
     try {
-      const cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - 14);
-      const cutoffStr = formatDateYMD(cutoff);
-
       const cleaned: BarberScheduleConfig = {
         ...next,
-        offDates: next.offDates.filter((d) => d >= cutoffStr),
-        dateSlotBlocks: next.dateSlotBlocks.filter((entry) => entry.split('@')[0] >= cutoffStr),
+        offDates: (next.offDates || []).filter((d) => d >= todayStr),
+        dateSlotBlocks: (next.dateSlotBlocks || []).filter((entry) => entry.split('@')[0] >= todayStr),
+        dateSlotBreaks: (next.dateSlotBreaks || []).filter((entry) => entry.split('@')[0] >= todayStr),
       };
 
       await saveBarberSchedule(cleaned);
@@ -1264,7 +1280,6 @@ export const BarberSchedulePanel: React.FC<{
   };
 
   const handleToggleDateAvailability = (dateStr: string, weekday: number) => {
-    if (weekday === 1) return;
     const isRecurringOff = activeConfig.offWeekdays.includes(weekday);
     if (isRecurringOff) {
       const nextWeekdays = activeConfig.offWeekdays.filter((d) => d !== weekday);
@@ -1296,21 +1311,88 @@ export const BarberSchedulePanel: React.FC<{
             es: `Reservas reabiertas para ${dateStr}.`,
           })
         : pickLang(lang, {
-            ar: `تم إغلاق يوم ${dateStr} (عطلة للحلاق).`,
-            fr: `Journée du ${dateStr} marquée comme repos.`,
+            ar: `تم تعيين يوم ${dateStr} كعطلة للحلاق.`,
+            fr: `Journée du ${dateStr} marquée comme congé.`,
             amz: `ⵉⵇⵇⵏ ⴰⵙⵙ ⵏ ${dateStr}.`,
-            en: `Marked ${dateStr} as barber day off.`,
-            es: `Día ${dateStr} marcado como libre.`,
+            en: `Marked ${dateStr} as holiday / off.`,
+            es: `Día ${dateStr} marcado como festivo.`,
           })
     );
   };
 
   const handleToggleCalendarCell = (dateStr: string, slot: string) => {
     const key = `${dateStr}@${slot}`;
+    const existingDateBreaks = activeConfig.dateSlotBreaks || [];
     const isSpecificBlocked = activeConfig.dateSlotBlocks.includes(key);
+    const isSpecificBreak = existingDateBreaks.includes(key);
     const isRecurringBreak = activeConfig.breakSlots.includes(slot);
 
-    if (isRecurringBreak && !isSpecificBlocked) {
+    if (slotActionMode === 'available') {
+      const nextBlocks = activeConfig.dateSlotBlocks.filter((b) => b !== key);
+      const nextDateBreaks = existingDateBreaks.filter((b) => b !== key);
+      const nextBreakSlots = isRecurringBreak
+        ? activeConfig.breakSlots.filter((s) => s !== slot)
+        : activeConfig.breakSlots;
+      persistUpdate(
+        {
+          ...activeConfig,
+          dateSlotBlocks: nextBlocks,
+          dateSlotBreaks: nextDateBreaks,
+          breakSlots: nextBreakSlots,
+        },
+        pickLang(lang, {
+          ar: `تم فتح الساعة ${slot} (${dateStr}) كـ «متاح».`,
+          fr: `Créneau ${slot} (${dateStr}) défini comme disponible.`,
+          amz: `ⵉⵜⵜⵓⵔⵥⵎ ${slot} ⴳ ${dateStr}.`,
+          en: `Set ${slot} (${dateStr}) as available.`,
+          es: `Franja ${slot} (${dateStr}) disponible.`,
+        })
+      );
+      return;
+    }
+
+    if (slotActionMode === 'blocked') {
+      const nextBlocks = Array.from(new Set([...activeConfig.dateSlotBlocks, key])).sort();
+      const nextDateBreaks = existingDateBreaks.filter((b) => b !== key);
+      persistUpdate(
+        {
+          ...activeConfig,
+          dateSlotBlocks: nextBlocks,
+          dateSlotBreaks: nextDateBreaks,
+        },
+        pickLang(lang, {
+          ar: `تم تعيين الساعة ${slot} (${dateStr}) كـ «غير متاح / محجوب».`,
+          fr: `Créneau ${slot} (${dateStr}) bloqué.`,
+          amz: `ⵉⵇⵇⵏ ${slot} ⴳ ${dateStr}.`,
+          en: `Marked ${slot} (${dateStr}) as blocked.`,
+          es: `Franja ${slot} (${dateStr}) bloqueada.`,
+        })
+      );
+      return;
+    }
+
+    if (slotActionMode === 'break') {
+      const nextDateBreaks = Array.from(new Set([...existingDateBreaks, key])).sort();
+      const nextBlocks = activeConfig.dateSlotBlocks.filter((b) => b !== key);
+      persistUpdate(
+        {
+          ...activeConfig,
+          dateSlotBlocks: nextBlocks,
+          dateSlotBreaks: nextDateBreaks,
+        },
+        pickLang(lang, {
+          ar: `تم تعيين الساعة ${slot} (${dateStr}) كـ «استراحة».`,
+          fr: `Créneau ${slot} (${dateStr}) marqué en pause.`,
+          amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ${slot} ⴳ ${dateStr} ⵉ ⵓⵙⵓⵏⴼⵓ.`,
+          en: `Marked ${slot} (${dateStr}) as break.`,
+          es: `Franja ${slot} (${dateStr}) en pausa.`,
+        })
+      );
+      return;
+    }
+
+    // Default quick toggle: cycle or flip state cleanly
+    if (isRecurringBreak && !isSpecificBlocked && !isSpecificBreak) {
       const nextBreaks = activeConfig.breakSlots.filter((s) => s !== slot);
       persistUpdate(
         { ...activeConfig, breakSlots: nextBreaks },
@@ -1325,33 +1407,43 @@ export const BarberSchedulePanel: React.FC<{
       return;
     }
 
-    const nextBlocks = isSpecificBlocked
-      ? activeConfig.dateSlotBlocks.filter((b) => b !== key)
-      : [...activeConfig.dateSlotBlocks, key].sort();
+    if (isSpecificBreak || isSpecificBlocked) {
+      const nextBlocks = activeConfig.dateSlotBlocks.filter((b) => b !== key);
+      const nextDateBreaks = existingDateBreaks.filter((b) => b !== key);
+      persistUpdate(
+        { ...activeConfig, dateSlotBlocks: nextBlocks, dateSlotBreaks: nextDateBreaks },
+        pickLang(lang, {
+          ar: `تمت إعادة فتح الساعة ${slot} بتاريخ ${dateStr}.`,
+          fr: `Créneau ${slot} rouvert le ${dateStr}.`,
+          amz: `ⵉⵜⵜⵓⵔⵥⵎ ${slot} ⴳ ${dateStr}.`,
+          en: `Reopened ${slot} on ${dateStr}.`,
+          es: `Reabierto ${slot} el ${dateStr}.`,
+        })
+      );
+      return;
+    }
 
+    const nextBlocks = [...activeConfig.dateSlotBlocks, key].sort();
     persistUpdate(
       { ...activeConfig, dateSlotBlocks: nextBlocks },
-      isSpecificBlocked
-        ? pickLang(lang, {
-            ar: `تمت إعادة فتح الساعة ${slot} بتاريخ ${dateStr}.`,
-            fr: `Créneau ${slot} rouvert le ${dateStr}.`,
-            amz: `ⵉⵜⵜⵓⵔⵥⵎ ${slot} ⴳ ${dateStr}.`,
-            en: `Reopened ${slot} on ${dateStr}.`,
-            es: `Reabierto ${slot} el ${dateStr}.`,
-          })
-        : pickLang(lang, {
-            ar: `تم حجب الساعة ${slot} (استراحة/غداء) بتاريخ ${dateStr}.`,
-            fr: `Créneau ${slot} bloqué (pause) le ${dateStr}.`,
-            amz: `ⵉⵇⵇⵏ ${slot} ⴳ ${dateStr}.`,
-            en: `Blocked ${slot} (break) on ${dateStr}.`,
-            es: `Bloqueado ${slot} (pausa) el ${dateStr}.`,
-          })
+      pickLang(lang, {
+        ar: `تم حجب الساعة ${slot} بتاريخ ${dateStr}.`,
+        fr: `Créneau ${slot} bloqué le ${dateStr}.`,
+        amz: `ⵉⵇⵇⵏ ${slot} ⴳ ${dateStr}.`,
+        en: `Blocked ${slot} on ${dateStr}.`,
+        es: `Bloqueado ${slot} el ${dateStr}.`,
+      })
     );
   };
 
   const handleToggleWeekLunchPreset = (slot: string) => {
+    const slotMins = parseSlotMinutes(slot);
     const openKeys = weekDays
-      .filter((day) => day.weekday !== 1 && day.salonSlots.includes(slot))
+      .filter(
+        (day) =>
+          day.salonSlots.includes(slot) &&
+          !(day.dateStr === todayStr && slotMins <= nowMinutes)
+      )
       .map((day) => `${day.dateStr}@${slot}`);
 
     const allBlocked =
@@ -1373,7 +1465,7 @@ export const BarberSchedulePanel: React.FC<{
             es: `Reabierto ${slot} toda la semana.`,
           })
         : pickLang(lang, {
-            ar: `تم حجب الساعة ${slot} للاستراحة طوال الأسبوع المحدد.`,
+            ar: `تم حجب الساعة ${slot} طوال الأسبوع المحدد.`,
             fr: `Créneau ${slot} bloqué toute la semaine.`,
             amz: `ⵉⵇⵇⵏ ${slot} ⵉ ⵉⵎⴰⵍⴰⵙⵙ ⴰⴽⴽⵯ.`,
             en: `Blocked ${slot} for the whole selected week.`,
@@ -1390,11 +1482,139 @@ export const BarberSchedulePanel: React.FC<{
     persistUpdate(
       { ...activeConfig, offWeekdays: nextDays },
       pickLang(lang, {
-        ar: 'تم تحديث أيام العطلة الأسبوعية المتكررة للحلاق.',
+        ar: 'تم تحديث أيام العطلة الأسبوعية للحلاق.',
         fr: 'Jours de repos hebdomadaires mis à jour.',
         amz: 'ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵓⵙⵙⴰⵏ ⵏ ⵓⵙⵓⵏⴼⵓ.',
         en: 'Updated recurring weekly off-days.',
         es: 'Días libres semanales actualizados.',
+      })
+    );
+  };
+
+  const activeCustomSlots: string[] =
+    customHoursScope === 'weekday'
+      ? (activeConfig.customWeekdayHours?.[String(customWeekdayTarget)] ??
+          getSalonSlotsForDate(
+            addDaysYmd(todayStr, ((customWeekdayTarget - new Date().getDay() + 7) % 7)),
+            { ...activeConfig, customDateHours: undefined }
+          ))
+      : (activeConfig.customDateHours?.[customDateTarget] ??
+          getSalonSlotsForDate(customDateTarget, activeConfig));
+
+  const handleToggleCustomHour = (slot: string) => {
+    const currentSet = new Set(activeCustomSlots);
+    if (currentSet.has(slot)) {
+      currentSet.delete(slot);
+    } else {
+      currentSet.add(slot);
+    }
+    const updatedHours = Array.from(currentSet).sort(
+      (a, b) => parseSlotMinutes(a) - parseSlotMinutes(b)
+    );
+
+    if (customHoursScope === 'weekday') {
+      const nextMap = { ...(activeConfig.customWeekdayHours || {}) };
+      nextMap[String(customWeekdayTarget)] = updatedHours;
+      const nextOffWeekdays =
+        updatedHours.length > 0
+          ? activeConfig.offWeekdays.filter((d) => d !== customWeekdayTarget)
+          : activeConfig.offWeekdays;
+      persistUpdate(
+        {
+          ...activeConfig,
+          customWeekdayHours: nextMap,
+          offWeekdays: nextOffWeekdays,
+        },
+        pickLang(lang, {
+          ar: `تم تحديث ساعات العمل ليوم ${WEEKDAY_LABELS[customWeekdayTarget]?.[lang] || ''}.`,
+          fr: `Horaires personnalisés mis à jour pour ${WEEKDAY_LABELS[customWeekdayTarget]?.fr || ''}.`,
+          amz: 'ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵏ ⵜⵡⵓⵔⵉ.',
+          en: `Updated custom hours for ${WEEKDAY_LABELS[customWeekdayTarget]?.en || ''}.`,
+          es: 'Horario personalizado actualizado.',
+        })
+      );
+      return;
+    }
+
+    if (!customDateTarget) return;
+    const nextDateMap = { ...(activeConfig.customDateHours || {}) };
+    nextDateMap[customDateTarget] = updatedHours;
+    const nextOffDates =
+      updatedHours.length > 0
+        ? activeConfig.offDates.filter((d) => d !== customDateTarget)
+        : activeConfig.offDates;
+    persistUpdate(
+      {
+        ...activeConfig,
+        customDateHours: nextDateMap,
+        offDates: nextOffDates,
+      },
+      pickLang(lang, {
+        ar: `تم تحديث ساعات العمل لتاريخ ${customDateTarget}.`,
+        fr: `Horaires personnalisés enregistrés pour le ${customDateTarget}.`,
+        amz: `ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵉ ${customDateTarget}.`,
+        en: `Saved custom working hours for ${customDateTarget}.`,
+        es: `Horario guardado para ${customDateTarget}.`,
+      })
+    );
+  };
+
+  const handleResetCustomHours = () => {
+    if (customHoursScope === 'weekday') {
+      const nextMap = { ...(activeConfig.customWeekdayHours || {}) };
+      delete nextMap[String(customWeekdayTarget)];
+      persistUpdate(
+        { ...activeConfig, customWeekdayHours: nextMap },
+        pickLang(lang, {
+          ar: 'تمت استعادة ساعات العمل الافتراضية لهذا اليوم.',
+          fr: 'Horaires par défaut restaurés pour ce jour.',
+          amz: 'ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵜⵉⵎⵣⵡⵓⵔⴰ.',
+          en: 'Restored default hours for this weekday.',
+          es: 'Horario predeterminado restaurado.',
+        })
+      );
+      return;
+    }
+    if (!customDateTarget) return;
+    const nextDateMap = { ...(activeConfig.customDateHours || {}) };
+    delete nextDateMap[customDateTarget];
+    persistUpdate(
+      { ...activeConfig, customDateHours: nextDateMap },
+      pickLang(lang, {
+        ar: `تمت استعادة الساعات الافتراضية لتاريخ ${customDateTarget}.`,
+        fr: `Horaires par défaut restaurés pour le ${customDateTarget}.`,
+        amz: `ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵉ ${customDateTarget}.`,
+        en: `Restored default hours for ${customDateTarget}.`,
+        es: `Horario predeterminado restaurado para ${customDateTarget}.`,
+      })
+    );
+  };
+
+  const handleSaveBarberHorizon = (overrideVal?: number) => {
+    if (overrideVal === undefined) {
+      const next = { ...activeConfig };
+      delete next.bookingHorizonDays;
+      persistUpdate(
+        next,
+        pickLang(lang, {
+          ar: `سيستخدم هذا الحلاق الإعداد العام للصالون (${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS} أيام).`,
+          fr: `Ce barbier utilisera la limite globale (${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS} jours).`,
+          amz: 'ⴰⴷ ⵉⵙⵙⵎⵔⵙ ⴰⵏⴰⵡ ⴰⵎⴰⵜⴰⵢ.',
+          en: `Using global salon booking horizon (${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS} days).`,
+          es: 'Usará el límite general del salón.',
+        })
+      );
+      return;
+    }
+    const clamped = clampBookingHorizonDays(overrideVal, DEFAULT_BOOKING_HORIZON_DAYS);
+    persistUpdate(
+      { ...activeConfig, bookingHorizonDays: clamped },
+      pickLang(lang, {
+        ar: `تم تحديد أفق الحجز لهذا الحلاق إلى ${clamped} أيام.`,
+        fr: `Limite de réservation pour ce barbier fixée à ${clamped} jours.`,
+        amz: `ⴰⵏⴰⵡ ⵏ ⵓⵙⵔⵓⵙ: ${clamped} ⵓⵙⵙⴰⵏ.`,
+        en: `Barber booking horizon set to ${clamped} days.`,
+        es: `Límite de reserva del barbero fijado en ${clamped} días.`,
       })
     );
   };
@@ -1548,8 +1768,9 @@ export const BarberSchedulePanel: React.FC<{
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setWeekOffset((w) => w - 1)}
-              className="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-950 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 font-bold flex items-center gap-1 cursor-pointer"
+              disabled={weekOffset <= 0}
+              onClick={() => setWeekOffset((w) => Math.max(0, w - 1))}
+              className="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-950 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 font-bold flex items-center gap-1 cursor-pointer"
             >
               <ChevronRight className="w-3.5 h-3.5 rtl:rotate-0 ltr:rotate-180" />
               <span>{ui.prevWeek}</span>
@@ -1584,16 +1805,91 @@ export const BarberSchedulePanel: React.FC<{
         </div>
       </div>
 
-      {/* Quick Weekly Break Bar & Legend */}
-      <div className="p-3.5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-wrap items-center justify-between gap-3">
+      {/* Slot Click Brush Mode + Quick Weekly Break Bar & Legend */}
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-200 dark:border-zinc-800/70">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-black text-slate-700 dark:text-zinc-200 me-1">
+              {pickLang(lang, {
+                ar: 'وضع الضغط على الساعة:',
+                fr: 'Action au clic :',
+                amz: 'ⴰⵙⵏⴼⵍ ⵙ ⵡⴰⴷⵔ:',
+                en: 'Click mode:',
+                es: 'Modo al pulsar:',
+              })}
+            </span>
+            {(
+              [
+                {
+                  id: 'toggle',
+                  label: pickLang(lang, { ar: 'تبديل تلقائي', fr: 'Basculer', amz: 'ⴰⵙⵏⴼⵍ', en: 'Quick Toggle', es: 'Alternar' }),
+                },
+                {
+                  id: 'available',
+                  label: `✓ ${ui.legendAvail}`,
+                },
+                {
+                  id: 'blocked',
+                  label: `⛔ ${ui.legendBlocked}`,
+                },
+                {
+                  id: 'break',
+                  label: `☕ ${ui.legendBreak}`,
+                },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setSlotActionMode(m.id)}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                  slotActionMode === m.id
+                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-amber-500 dark:text-black dark:border-amber-400'
+                    : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[10px]">
+            <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
+              <span className="w-2.5 h-2.5 rounded bg-emerald-100 dark:bg-emerald-600/40 border border-emerald-400 dark:border-emerald-500/60 inline-block" />
+              {ui.legendAvail}
+            </span>
+            <span className="flex items-center gap-1 text-red-700 dark:text-red-300 font-semibold">
+              <span className="w-2.5 h-2.5 rounded bg-red-100 dark:bg-red-900/60 border border-red-400 dark:border-red-500/60 inline-block" />
+              {ui.legendBlocked}
+            </span>
+            <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300 font-semibold">
+              <span className="w-2.5 h-2.5 rounded bg-amber-100 dark:bg-amber-500/30 border border-amber-400 dark:border-amber-500/60 inline-block" />
+              {ui.legendBreak}
+            </span>
+            <span className="flex items-center gap-1 text-blue-700 dark:text-blue-300 font-semibold">
+              <span className="w-2.5 h-2.5 rounded bg-blue-100 dark:bg-blue-900/60 border border-blue-400 dark:border-blue-500/60 inline-block" />
+              {ui.legendBooked}
+            </span>
+            <span className="flex items-center gap-1 text-slate-500 dark:text-zinc-400 font-semibold">
+              <span className="w-2.5 h-2.5 rounded bg-stone-200 dark:bg-zinc-800 border border-stone-300 dark:border-zinc-700 inline-block" />
+              {ui.legendOff}
+            </span>
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
             <Coffee className="w-3.5 h-3.5" />
             <span>{ui.quickLunchLabel}</span>
           </span>
           {['12:00', '16:00', '17:00'].map((preset) => {
+            const slotMins = parseSlotMinutes(preset);
             const openKeys = weekDays
-              .filter((day) => day.weekday !== 1 && day.salonSlots.includes(preset))
+              .filter(
+                (day) =>
+                  day.salonSlots.includes(preset) &&
+                  !(day.dateStr === todayStr && slotMins <= nowMinutes)
+              )
               .map((day) => `${day.dateStr}@${preset}`);
             const allBlocked =
               openKeys.length > 0 &&
@@ -1615,28 +1911,9 @@ export const BarberSchedulePanel: React.FC<{
             );
           })}
         </div>
-
-        <div className="flex flex-wrap items-center gap-3 text-[10px]">
-          <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
-            <span className="w-2.5 h-2.5 rounded bg-emerald-100 dark:bg-emerald-600/40 border border-emerald-400 dark:border-emerald-500/60 inline-block" />
-            {ui.legendAvail}
-          </span>
-          <span className="flex items-center gap-1 text-red-700 dark:text-red-300 font-semibold">
-            <span className="w-2.5 h-2.5 rounded bg-red-100 dark:bg-red-900/60 border border-red-400 dark:border-red-500/60 inline-block" />
-            {ui.legendBreak}
-          </span>
-          <span className="flex items-center gap-1 text-blue-700 dark:text-blue-300 font-semibold">
-            <span className="w-2.5 h-2.5 rounded bg-blue-100 dark:bg-blue-900/60 border border-blue-400 dark:border-blue-500/60 inline-block" />
-            {ui.legendBooked}
-          </span>
-          <span className="flex items-center gap-1 text-slate-500 dark:text-zinc-400 font-semibold">
-            <span className="w-2.5 h-2.5 rounded bg-stone-200 dark:bg-zinc-800 border border-stone-300 dark:border-zinc-700 inline-block" />
-            {ui.legendOff}
-          </span>
-        </div>
       </div>
 
-      {/* Interactive 7-Day Weekly Calendar Grid */}
+      {/* Interactive 7-Day Upcoming Calendar Grid (Zero Past Days / Zero Elapsed Today Slots) */}
       <div className="rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] border-collapse text-center">
@@ -1646,10 +1923,9 @@ export const BarberSchedulePanel: React.FC<{
                   {ui.timeCol}
                 </th>
                 {weekDays.map((day) => {
-                  const isMondayClosed = day.weekday === 1;
                   const isRecurringOff = activeConfig.offWeekdays.includes(day.weekday);
                   const isDateOff = activeConfig.offDates.includes(day.dateStr);
-                  const isBarberOff = !isMondayClosed && (isRecurringOff || isDateOff);
+                  const isBarberOff = isRecurringOff || isDateOff || day.salonSlots.length === 0;
                   const isToday = day.dateStr === todayStr;
 
                   return (
@@ -1674,24 +1950,18 @@ export const BarberSchedulePanel: React.FC<{
                           {day.shortDate}
                         </div>
 
-                        {isMondayClosed ? (
-                          <div className="py-1 px-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400 text-[10px] font-bold">
-                            {ui.salonClosedMon}
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => handleToggleDateAvailability(day.dateStr, day.weekday)}
-                            className={`w-full py-1 px-2 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
-                              isBarberOff
-                                ? 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-500/30'
-                                : 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
-                            }`}
-                          >
-                            {isBarberOff ? ui.barberOffBtn : ui.barberOnBtn}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleToggleDateAvailability(day.dateStr, day.weekday)}
+                          className={`w-full py-1 px-2 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                            isBarberOff
+                              ? 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500 text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-500/30'
+                              : 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                          }`}
+                        >
+                          {isBarberOff ? ui.barberOffBtn : ui.barberOnBtn}
+                        </button>
                       </div>
                     </th>
                   );
@@ -1700,98 +1970,108 @@ export const BarberSchedulePanel: React.FC<{
             </thead>
 
             <tbody>
-              {ALL_SALON_CONFIGURABLE_HOURS.map((slot) => (
-                <tr key={slot} className="border-b border-stone-200 dark:border-zinc-800/60 last:border-b-0 hover:bg-stone-50 dark:hover:bg-zinc-900/40">
-                  <td
-                    dir="ltr"
-                    className="p-2.5 font-mono font-black text-xs text-slate-700 dark:text-zinc-300 bg-stone-50 dark:bg-zinc-950/70 border-e border-stone-200 dark:border-zinc-800/80 tabular-nums"
-                  >
-                    {slot}
-                  </td>
+              {visibleGridHours.map((slot) => {
+                const slotMins = parseSlotMinutes(slot);
+                return (
+                  <tr key={slot} className="border-b border-stone-200 dark:border-zinc-800/60 last:border-b-0 hover:bg-stone-50 dark:hover:bg-zinc-900/40">
+                    <td
+                      dir="ltr"
+                      className="p-2.5 font-mono font-black text-xs text-slate-700 dark:text-zinc-300 bg-stone-50 dark:bg-zinc-950/70 border-e border-stone-200 dark:border-zinc-800/80 tabular-nums"
+                    >
+                      {slot}
+                    </td>
 
-                  {weekDays.map((day) => {
-                    const isMonday = day.weekday === 1;
-                    const inSalonHours = day.salonSlots.includes(slot);
-                    const isDayOff =
-                      isMonday ||
-                      activeConfig.offWeekdays.includes(day.weekday) ||
-                      activeConfig.offDates.includes(day.dateStr);
+                    {weekDays.map((day) => {
+                      const isPastTodaySlot = day.dateStr === todayStr && slotMins <= nowMinutes;
+                      if (isPastTodaySlot) {
+                        return (
+                          <td
+                            key={`${day.dateStr}-${slot}`}
+                            className="p-1.5 border-e border-stone-200 dark:border-zinc-800/60 bg-stone-100/40 dark:bg-zinc-950/25"
+                          >
+                            <div className="py-2 rounded-lg text-[10px] text-slate-300 dark:text-zinc-700 select-none">
+                              —
+                            </div>
+                          </td>
+                        );
+                      }
 
-                    if (!inSalonHours || isDayOff) {
-                      return (
-                        <td
-                          key={`${day.dateStr}-${slot}`}
-                          className="p-1.5 border-e border-stone-200 dark:border-zinc-800/60 bg-stone-100/70 dark:bg-zinc-950/40"
-                        >
-                          <div className="py-2 rounded-lg text-[10px] text-slate-400 dark:text-zinc-600 font-medium">
-                            {isMonday
-                              ? ui.closedCell
-                              : !inSalonHours
-                              ? ui.outOfHoursCell
-                              : ui.dayOffCell}
-                          </div>
-                        </td>
-                      );
-                    }
+                      const inSalonHours = day.salonSlots.includes(slot);
+                      const isDayOff =
+                        activeConfig.offWeekdays.includes(day.weekday) ||
+                        activeConfig.offDates.includes(day.dateStr);
 
-                    const bookedItem = barberBookingsMap.get(`${day.dateStr}@${slot}`);
-                    const key = `${day.dateStr}@${slot}`;
-                    const isSpecificBlock = activeConfig.dateSlotBlocks.includes(key);
-                    const isRangeBreak = isTimeSlotInBreakRanges(slot, activeConfig.breakRanges || []);
-                    const isRecurringBreak = activeConfig.breakSlots.includes(slot) || isRangeBreak;
-                    const isBlocked = isSpecificBlock || isRecurringBreak;
+                      if (!inSalonHours || isDayOff) {
+                        return (
+                          <td
+                            key={`${day.dateStr}-${slot}`}
+                            className="p-1.5 border-e border-stone-200 dark:border-zinc-800/60 bg-stone-100/70 dark:bg-zinc-950/40"
+                          >
+                            <div className="py-2 rounded-lg text-[10px] text-slate-400 dark:text-zinc-600 font-medium">
+                              {!inSalonHours ? ui.outOfHoursCell : ui.dayOffCell}
+                            </div>
+                          </td>
+                        );
+                      }
 
-                    if (bookedItem) {
+                      const bookedItem = barberBookingsMap.get(`${day.dateStr}@${slot}`);
+                      const key = `${day.dateStr}@${slot}`;
+                      const isSpecificBlock = activeConfig.dateSlotBlocks.includes(key);
+                      const isDateBreak = (activeConfig.dateSlotBreaks || []).includes(key);
+                      const isRangeBreak = isTimeSlotInBreakRanges(slot, activeConfig.breakRanges || []);
+                      const isRecurringBreak = activeConfig.breakSlots.includes(slot) || isRangeBreak;
+
+                      if (bookedItem) {
+                        return (
+                          <td
+                            key={`${day.dateStr}-${slot}`}
+                            className="p-1.5 border-e border-stone-200 dark:border-zinc-800/60"
+                          >
+                            <div
+                              className="py-2 px-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/70 border border-blue-300 dark:border-blue-500/50 text-blue-800 dark:text-blue-200 text-[10px] font-bold truncate"
+                              title={`${bookedItem.ticketNumber} — ${bookedItem.clientName} (${bookedItem.clientPhone})`}
+                            >
+                              📅 {bookedItem.clientName.split(' ')[0]}
+                            </div>
+                          </td>
+                        );
+                      }
+
+                      const barberDisp = activeBarber.name[lang] || activeBarber.name.ar || activeBarber.name.fr;
+                      const isAnyBreak = isDateBreak || isRecurringBreak;
+
                       return (
                         <td
                           key={`${day.dateStr}-${slot}`}
                           className="p-1.5 border-e border-stone-200 dark:border-zinc-800/60"
                         >
-                          <div
-                            className="py-2 px-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/70 border border-blue-300 dark:border-blue-500/50 text-blue-800 dark:text-blue-200 text-[10px] font-bold truncate"
-                            title={`${bookedItem.ticketNumber} — ${bookedItem.clientName} (${bookedItem.clientPhone})`}
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => handleToggleCalendarCell(day.dateStr, slot)}
+                            className={`w-full py-2 px-1.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${
+                              isSpecificBlock
+                                ? 'bg-red-50 hover:bg-red-100 border-red-300 text-red-700 dark:bg-red-950/70 dark:hover:bg-red-900/70 dark:border-red-500/60 dark:text-red-200'
+                                : isAnyBreak
+                                ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 dark:border-amber-500/60 dark:text-amber-200'
+                                : 'bg-emerald-50 hover:bg-amber-50 border-emerald-300 hover:border-amber-400 text-emerald-700 hover:text-amber-800 dark:bg-emerald-950/35 dark:hover:bg-amber-500/20 dark:border-emerald-500/35 dark:hover:border-amber-500/60 dark:text-emerald-300 dark:hover:text-amber-200'
+                            }`}
+                            title={`${barberDisp} — ${day.dateStr} ${slot}`}
                           >
-                            📅 {bookedItem.clientName.split(' ')[0]}
-                          </div>
+                            {isSpecificBlock
+                              ? ui.blockedCell
+                              : isRecurringBreak
+                              ? ui.dailyBreakCell
+                              : isDateBreak
+                              ? ui.dateBreakCell
+                              : ui.availCell}
+                          </button>
                         </td>
                       );
-                    }
-
-                    const barberDisp = activeBarber.name[lang] || activeBarber.name.ar || activeBarber.name.fr;
-
-                    return (
-                      <td
-                        key={`${day.dateStr}-${slot}`}
-                        className="p-1.5 border-e border-stone-200 dark:border-zinc-800/60"
-                      >
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => handleToggleCalendarCell(day.dateStr, slot)}
-                          className={`w-full py-2 px-1.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${
-                            isBlocked
-                              ? 'bg-red-50 hover:bg-red-100 border-red-300 text-red-700 dark:bg-red-950/70 dark:hover:bg-red-900/70 dark:border-red-500/60 dark:text-red-200'
-                              : 'bg-emerald-50 hover:bg-amber-50 border-emerald-300 hover:border-amber-400 text-emerald-700 hover:text-amber-800 dark:bg-emerald-950/35 dark:hover:bg-amber-500/20 dark:border-emerald-500/35 dark:hover:border-amber-500/60 dark:text-emerald-300 dark:hover:text-amber-200'
-                          }`}
-                          title={
-                            isRecurringBreak
-                              ? `${slot}`
-                              : isSpecificBlock
-                              ? `${slot} (${day.dateStr})`
-                              : `${barberDisp} — ${slot}`
-                          }
-                        >
-                          {isBlocked
-                            ? isRecurringBreak
-                              ? ui.dailyBreakCell
-                              : ui.breakCell
-                            : ui.availCell}
-                        </button>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1853,7 +2133,7 @@ export const BarberSchedulePanel: React.FC<{
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5 max-h-48 overflow-y-auto">
             {ALL_SALON_CONFIGURABLE_HOURS.map((slot) => {
               const isBlocked = activeConfig.breakSlots.includes(slot);
               return (
@@ -1879,19 +2159,17 @@ export const BarberSchedulePanel: React.FC<{
           <div className="font-bold text-amber-700 dark:text-amber-300">{ui.weeklyOffTitle}</div>
           <div className="grid grid-cols-2 gap-1.5">
             {[0, 1, 2, 3, 4, 5, 6].map((dayIdx) => {
-              const isOff = activeConfig.offWeekdays.includes(dayIdx) || dayIdx === 1;
+              const isOff = activeConfig.offWeekdays.includes(dayIdx);
               return (
                 <button
                   key={dayIdx}
                   type="button"
-                  disabled={dayIdx === 1 || saving}
+                  disabled={saving}
                   onClick={() => handleToggleWeekday(dayIdx)}
-                  className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-between transition-all ${
-                    dayIdx === 1
-                      ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-500/40 text-red-600 dark:text-red-400 cursor-not-allowed opacity-80'
-                      : isOff
-                      ? 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500 text-amber-800 dark:text-amber-300 cursor-pointer'
-                      : 'bg-stone-50 dark:bg-[#191D28] border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-stone-300 dark:hover:border-zinc-600 cursor-pointer'
+                  className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-between transition-all cursor-pointer ${
+                    isOff
+                      ? 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500 text-amber-800 dark:text-amber-300'
+                      : 'bg-stone-50 dark:bg-[#191D28] border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-stone-300 dark:hover:border-zinc-600'
                   }`}
                 >
                   <span className="truncate">{WEEKDAY_LABELS[dayIdx]?.[lang] || WEEKDAY_LABELS[dayIdx]?.ar}</span>
@@ -1900,9 +2178,61 @@ export const BarberSchedulePanel: React.FC<{
               );
             })}
           </div>
+
+          {/* Per-Barber Booking Horizon Override */}
+          <div className="pt-3 border-t border-stone-200 dark:border-zinc-800 space-y-2">
+            <div className="text-[11px] font-bold text-slate-800 dark:text-zinc-200">
+              {pickLang(lang, {
+                ar: 'حد أيام الحجز المسبق لهذا الحلاق:',
+                fr: 'Limite de réservation (jours) :',
+                amz: 'ⴰⵏⴰⵡ ⵏ ⵓⵙⵔⵓⵙ (ⵓⵙⵙⴰⵏ):',
+                en: 'Barber Booking Horizon (Days):',
+                es: 'Límite de reserva (días):',
+              })}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="number"
+                min={1}
+                max={60}
+                dir="ltr"
+                value={barberHorizonInput}
+                onChange={(e) => setBarberHorizonInput(e.target.value)}
+                placeholder={String(salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS)}
+                className="w-20 bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-white"
+              />
+              <button
+                type="button"
+                disabled={saving || !barberHorizonInput}
+                onClick={() => handleSaveBarberHorizon(Number(barberHorizonInput))}
+                className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black font-bold text-[11px] cursor-pointer"
+              >
+                {pickLang(lang, { ar: 'حفظ', fr: 'Appliquer', amz: 'ⵃⴹⵓ', en: 'Save', es: 'Guardar' })}
+              </button>
+              {typeof activeConfig.bookingHorizonDays === 'number' && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSaveBarberHorizon(undefined)}
+                  className="px-2 py-1.5 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-[10px] font-bold cursor-pointer"
+                >
+                  {pickLang(lang, { ar: 'عام الصالون', fr: 'Global', amz: 'ⴰⵎⴰⵜⴰⵢ', en: 'Use Global', es: 'Global' })}
+                </button>
+              )}
+            </div>
+            <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+              {pickLang(lang, {
+                ar: `المفعّل حالياً: ${effectiveHorizonDays} أيام قادمة (الافتراضي العام للصالون: ${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS}).`,
+                fr: `Actif : ${effectiveHorizonDays} jours (Global salon : ${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS}).`,
+                amz: `ⵉⵜⵜⵓⵙⵎⵔⵙ: ${effectiveHorizonDays} ⵓⵙⵙⴰⵏ.`,
+                en: `Active limit: ${effectiveHorizonDays} days ahead (Salon global: ${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS}).`,
+                es: `Límite activo: ${effectiveHorizonDays} días (Global: ${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS}).`,
+              })}
+            </p>
+          </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-xs space-y-2.5">
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-xs space-y-3">
           <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <CalendarOff className="w-4 h-4 text-red-600 dark:text-red-400" />
             <span>{ui.customOffTitle}</span>
@@ -1945,6 +2275,97 @@ export const BarberSchedulePanel: React.FC<{
                 </span>
               ))
             )}
+          </div>
+
+          {/* Custom Working Hours Editor per Weekday or Date */}
+          <div className="pt-3 border-t border-stone-200 dark:border-zinc-800 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-blue-700 dark:text-blue-300 text-[11px]">
+                {pickLang(lang, {
+                  ar: 'تخصيص ساعات العمل (أسبوعي أو لتاريخ):',
+                  fr: 'Horaires personnalisés (jour/date) :',
+                  amz: 'ⵜⵉⵙⵔⴰⴳⵉⵏ ⵏ ⵜⵡⵓⵔⵉ :',
+                  en: 'Custom Working Hours:',
+                  es: 'Horario personalizado:',
+                })}
+              </span>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleResetCustomHours}
+                className="text-[10px] font-bold text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white underline cursor-pointer"
+              >
+                {pickLang(lang, { ar: 'افتراضي', fr: 'Défaut', amz: 'ⴰⵎⵣⵡⴰⵔⵓ', en: 'Reset', es: 'Defecto' })}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCustomHoursScope('weekday')}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                  customHoursScope === 'weekday'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300'
+                }`}
+              >
+                {pickLang(lang, { ar: 'حسب اليوم', fr: 'Par jour', amz: 'ⵙ ⵡⴰⵙⵙ', en: 'By Weekday', es: 'Por día' })}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomHoursScope('date')}
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                  customHoursScope === 'date'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300'
+                }`}
+              >
+                {pickLang(lang, { ar: 'تاريخ محدد', fr: 'Date précise', amz: 'ⴰⵙⴰⴽⵓⴷ', en: 'Specific Date', es: 'Fecha exacta' })}
+              </button>
+
+              {customHoursScope === 'weekday' ? (
+                <select
+                  value={customWeekdayTarget}
+                  onChange={(e) => setCustomWeekdayTarget(Number(e.target.value))}
+                  className="flex-1 bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-900 dark:text-white"
+                >
+                  {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                    <option key={d} value={d}>
+                      {WEEKDAY_LABELS[d]?.[lang] || WEEKDAY_LABELS[d]?.ar}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="date"
+                  min={todayStr}
+                  value={customDateTarget}
+                  onChange={(e) => setCustomDateTarget(e.target.value)}
+                  className="flex-1 bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-900 dark:text-white"
+                />
+              )}
+            </div>
+
+            <div className="grid grid-cols-4 gap-1 max-h-36 overflow-y-auto pt-1">
+              {ALL_SALON_CONFIGURABLE_HOURS.map((slot) => {
+                const enabled = activeCustomSlots.includes(slot);
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleToggleCustomHour(slot)}
+                    className={`py-1 px-1 rounded border font-mono text-[10px] font-bold transition-all cursor-pointer ${
+                      enabled
+                        ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-400 dark:border-blue-500/60 text-blue-800 dark:text-blue-200'
+                        : 'bg-stone-50 dark:bg-zinc-950 border-stone-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-500'
+                    }`}
+                  >
+                    {slot}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

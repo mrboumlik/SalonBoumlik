@@ -910,10 +910,10 @@ function buildCrowdPublicSummaryReply(
   const allClosed = targetRows.every((r) => r.status === 'closed_day');
   if (allClosed) {
     return lang === 'fr'
-      ? `📅 Le salon est fermé aujourd’hui (repos hebdomadaire du lundi).\n🕒 Réouverture mardi à 11:00 — ${publicContext.shop.hoursSummary}`
+      ? `📅 Le salon est fermé sur ce jour selon le planning.\n🕒 Horaires : ${publicContext.shop.hoursSummary}`
       : lang === 'en'
-      ? `📅 Salon Boumlik is closed today (Monday weekly rest).\n🕒 We reopen Tuesday at 11:00 — ${publicContext.shop.hoursSummary}`
-      : `📅 الصالون مسدود اليوم الإثنين (عطلة أسبوعية)، وكيفتح إن شاء الله غداً الثلاثاء ابتداءً من 11:00.`;
+      ? `📅 Salon Boumlik is closed on this day per the active schedule.\n🕒 Hours: ${publicContext.shop.hoursSummary}`
+      : `📅 الصالون مسدود فهاد النهار حسب جدول العمل.\n🕒 التوقيت: ${publicContext.shop.hoursSummary}`;
   }
 
   const lines = targetRows.map((row) => {

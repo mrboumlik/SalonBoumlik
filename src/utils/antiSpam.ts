@@ -1,8 +1,14 @@
 import { AppointmentBooking, BookingStatus } from '../types';
 import { normalizeMoroccanPhoneDigits } from './bookingStore';
 import { safeStorageGet, safeStorageSet } from './safeBrowser';
+import {
+  formatMoroccoCalendarDate,
+  formatMoroccoClockTime,
+  getTrustedNowDate,
+} from './trustedTime';
 
-export const MAX_ACTIVE_BOOKINGS_PER_CLIENT = 2;
+export const MAX_ACTIVE_BOOKINGS_PER_CLIENT = 1;
+export const MAX_ACTIVE_BOOKINGS_PER_PHONE = 1;
 
 export const ACTIVE_UPCOMING_BOOKING_STATUSES: BookingStatus[] = [
   'pending',
@@ -34,10 +40,34 @@ function hashStringFnv1a(input: string): string {
 }
 
 export function getLocalTodayStr(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-    d.getDate()
-  ).padStart(2, '0')}`;
+  const now = getTrustedNowDate();
+  return (
+    formatMoroccoCalendarDate(now) ||
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`
+  );
+}
+
+function getCurrentMoroccoMinutes(): number {
+  const now = getTrustedNowDate();
+  const hhmm = formatMoroccoClockTime(now);
+  const parts = hhmm.split(':');
+  const h = Number(parts[0]);
+  const m = Number(parts[1]);
+  if (Number.isFinite(h) && Number.isFinite(m) && h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+    return h * 60 + m;
+  }
+  return now.getHours() * 60 + now.getMinutes();
+}
+
+function parseSlotStartMins(slot?: string): number {
+  const match = String(slot || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return -1;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
+  return h * 60 + m;
 }
 
 /**
@@ -128,8 +158,47 @@ export async function prefetchClientIpHash(): Promise<string | undefined> {
 }
 
 /**
+ * Returns active upcoming bookings strictly matching a normalized Moroccan phone number
+ * (excluding terminal statuses completed/cancelled/rejected/no_show and past/elapsed bookings).
+ */
+export function getPhoneActiveUpcomingBookings(params: {
+  bookings: AppointmentBooking[];
+  todayStr?: string;
+  clientPhone?: string;
+  excludeBookingId?: string;
+}): AppointmentBooking[] {
+  const today = params.todayStr || getLocalTodayStr();
+  const nowMins = getCurrentMoroccoMinutes();
+  const cleanPhone = params.clientPhone
+    ? normalizeMoroccanPhoneDigits(params.clientPhone)
+    : '';
+
+  if (cleanPhone.length < 9) return [];
+
+  return params.bookings.filter((b) => {
+    if (params.excludeBookingId && b.id === params.excludeBookingId) return false;
+    if (b.isAdminWalkIn) return false;
+    if (!ACTIVE_UPCOMING_BOOKING_STATUSES.includes(b.status)) return false;
+
+    const effectiveDate = (b.rescheduledTo?.date || b.date || '').trim();
+    if (!effectiveDate || effectiveDate < today) return false;
+
+    if (effectiveDate === today) {
+      const effectiveTime = (b.rescheduledTo?.time || b.timeSlot || '').trim();
+      const slotMins = parseSlotStartMins(effectiveTime);
+      if (slotMins >= 0 && slotMins <= nowMins) {
+        return false;
+      }
+    }
+
+    const bPhone = normalizeMoroccanPhoneDigits(b.clientPhone || '');
+    return bPhone.length >= 9 && bPhone === cleanPhone;
+  });
+}
+
+/**
  * Returns active upcoming bookings (excluding Master Admin walk-ins) belonging to this
- * browser device, network IP hash, or normalized phone number.
+ * normalized phone number (enforcing 1 active upcoming booking per phone number).
  */
 export function getClientActiveUpcomingBookings(params: {
   bookings: AppointmentBooking[];
@@ -137,28 +206,12 @@ export function getClientActiveUpcomingBookings(params: {
   deviceFingerprint?: string;
   clientIpHash?: string;
   clientPhone?: string;
+  excludeBookingId?: string;
 }): AppointmentBooking[] {
-  const today = params.todayStr || getLocalTodayStr();
-  const fp = params.deviceFingerprint?.trim() || '';
-  const ipHash = params.clientIpHash?.trim() || '';
-  const cleanPhone = params.clientPhone
-    ? normalizeMoroccanPhoneDigits(params.clientPhone)
-    : '';
-
-  if (!fp && !ipHash && cleanPhone.length < 6) return [];
-
-  return params.bookings.filter((b) => {
-    if (b.isAdminWalkIn) return false;
-    if (!ACTIVE_UPCOMING_BOOKING_STATUSES.includes(b.status)) return false;
-
-    const effectiveDate = (b.rescheduledTo?.date || b.date || '').trim();
-    if (effectiveDate && effectiveDate < today) return false;
-
-    const matchesFp = Boolean(fp && b.deviceFingerprint && b.deviceFingerprint === fp);
-    const matchesIp = Boolean(ipHash && b.clientIpHash && b.clientIpHash === ipHash);
-    const bPhone = normalizeMoroccanPhoneDigits(b.clientPhone || '');
-    const matchesPhone = Boolean(cleanPhone.length >= 6 && bPhone === cleanPhone);
-
-    return matchesFp || matchesIp || matchesPhone;
+  return getPhoneActiveUpcomingBookings({
+    bookings: params.bookings,
+    todayStr: params.todayStr,
+    clientPhone: params.clientPhone,
+    excludeBookingId: params.excludeBookingId,
   });
 }

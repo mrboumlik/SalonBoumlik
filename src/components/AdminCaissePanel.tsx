@@ -32,6 +32,7 @@ import {
   Timer,
   Trash2,
   User,
+  Users,
   Wallet,
   WifiOff,
   X,
@@ -344,6 +345,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         boxKey === 'drawer_income' ||
         boxKey === 'drawer_expenses' ||
         boxKey === 'drawer_net_total' ||
+        boxKey === 'other_barbers_summary' ||
         boxKey.startsWith('caisse_cum_') ||
         boxKey.startsWith('shop_barber_day_') ||
         boxKey.startsWith('monthly_barber_') ||
@@ -5927,7 +5929,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       )}
 
       {/* Interactive Darija KPI Cards + Quick '+' Actions Inside Each Card */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <div
+        className={`grid gap-3 ${
+          isHassanSelectedInCaisse
+            ? 'grid-cols-1 lg:grid-cols-4 items-start'
+            : 'grid-cols-2 lg:grid-cols-4'
+        }`}
+      >
         {/* 1. شحال حط (الدورة اليومية المفتوحة / التاريخ المحدد) */}
         <div className={isHassanSelectedInCaisse ? 'flex flex-col gap-2' : 'contents'}>
           <div
@@ -6074,7 +6082,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           })()}
         </div>
 
-        {/* 2. شحال هز (الدورة اليومية المفتوحة -> يتصفر إلى 0 بعد التصفية اليومية، مع بقاء التراكمي الشهري محفوظاً) */}
+        {/* Columns 2–4: Top 3 Cards + Compact Other-3-Barbers Summary Block Below */}
+        <div className={isHassanSelectedInCaisse ? 'lg:col-span-3 flex flex-col gap-2.5' : 'contents'}>
+          <div className={isHassanSelectedInCaisse ? 'grid grid-cols-1 sm:grid-cols-3 gap-3' : 'contents'}>
+            {/* 2. شحال هز (الدورة اليومية المفتوحة -> يتصفر إلى 0 بعد التصفية اليومية، مع بقاء التراكمي الشهري محفوظاً) */}
         <div
           role="button"
           tabIndex={0}
@@ -6371,6 +6382,245 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           <span className="text-[10px] text-zinc-400 dark:text-zinc-500 block font-mono tabular-nums">
             {combinedOpenCreditsCount} كريدي مفتوح · اضغط للتفاصيل
           </span>
+        </div>
+          </div>
+
+          {isHassanSelectedInCaisse && (() => {
+            const summarySource = isLiveOpenDailyView
+              ? liveOpenDailyDrawerSummary
+              : selectedDayDrawerSummary;
+            const otherBarbers = activeCaisseBarbers.filter(
+              (b) => b.id !== 'hassan' && !b.isOwner
+            );
+            if (otherBarbers.length === 0) return null;
+
+            const barberBreakdownRows = otherBarbers.map((b) => {
+              const row = summarySource.byBarber.find((r) => r.barberId === b.id);
+              const tone = getBarberIdentityTokens(b.id, b.arName);
+              const incomeMAD = Math.round(row?.incomeMAD ?? 0);
+              const shopShareMAD = Math.round(row?.shopShareMAD ?? 0);
+              const expensesMAD = Math.round(row?.expensesMAD ?? 0);
+              const remainingDrawerMAD = Math.round(row?.netDrawerContributionMAD ?? 0);
+              return {
+                barber: b,
+                tone,
+                incomeMAD,
+                shopShareMAD,
+                expensesMAD,
+                remainingDrawerMAD,
+              };
+            });
+
+            const combinedIncomeMAD = barberBreakdownRows.reduce(
+              (sum, r) => sum + r.incomeMAD,
+              0
+            );
+            const combinedExpensesMAD = barberBreakdownRows.reduce(
+              (sum, r) => sum + r.expensesMAD,
+              0
+            );
+            const combinedShopShareMAD = barberBreakdownRows.reduce(
+              (sum, r) => sum + r.shopShareMAD,
+              0
+            );
+            const combinedRemainingMAD = Math.round(combinedIncomeMAD - combinedExpensesMAD);
+            const boxKey = 'other_barbers_summary';
+
+            return (
+              <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-zinc-900/95 border border-stone-200 dark:border-zinc-800 shadow-2xs space-y-2">
+                {/* Compact Header */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                  <div className="flex items-center gap-1.5 font-black text-zinc-900 dark:text-white">
+                    <Users className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-300 shrink-0" />
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'حساب باقي الحلاقين (بدون حسن)',
+                        fr: 'Récapitulatif des 3 autres barbiers',
+                        amz: 'ⴰⵙⵉⴹⵏ ⵏ 3 ⵉⵎⵣⵣⴰⴳⵏ ⵢⴰⴹⵏⵉⵏ',
+                        en: 'Other 3 Barbers Summary',
+                        es: 'Resumen de los otros 3 barberos',
+                      })}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-[10px] font-mono font-bold text-zinc-600 dark:text-zinc-300">
+                      {isLiveOpenDailyView
+                        ? pickLang(lang, {
+                            ar: 'الدورة المفتوحة',
+                            fr: 'En cours',
+                            amz: 'ⵉⵕⵥⵎ',
+                            en: 'Open shift',
+                            es: 'Abierto',
+                          })
+                        : selectedDate}
+                    </span>
+                    {renderBoxEyeButton(boxKey, true)}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-sky-800 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-500/35 px-2 py-0.5 rounded-lg">
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'مجموع فلوس المحل:',
+                        fr: 'Part salon :',
+                        amz: 'ⴰⵎⵓⵔ ⵏ ⵓⵙⴰⵍⵓⵏ :',
+                        en: 'Shop share:',
+                        es: 'Parte salón:',
+                      })}
+                    </span>
+                    <span dir="ltr" className="font-mono font-black tabular-nums">
+                      {formatMAD(combinedShopShareMAD, boxKey)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Per-Barber Compact Grid (Anouar, Lahcen, Hamza) */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {barberBreakdownRows.map((item) => (
+                    <button
+                      key={item.barber.id}
+                      type="button"
+                      onClick={() => {
+                        setAutoTimerSecondsLeft(null);
+                        setSelectedBarberId(item.barber.id);
+                      }}
+                      className={`p-2 rounded-xl border text-start transition-all hover:shadow-xs cursor-pointer space-y-1 ${item.tone.cardSurfaceClass} ${item.tone.borderLeftClass}`}
+                    >
+                      <div className="flex items-center justify-between gap-1 pb-1 border-b border-black/5 dark:border-white/10">
+                        <span className="font-black text-[11px] text-zinc-900 dark:text-white flex items-center gap-1.5 truncate">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${item.tone.dotClass}`} />
+                          <span className="truncate">
+                            {lang === 'ar' || lang === 'amz'
+                              ? item.barber.arName
+                              : item.barber.name}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div className="space-y-0.5 text-[10.5px]">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-zinc-600 dark:text-zinc-400 font-bold">
+                            {pickLang(lang, {
+                              ar: 'شحال دخل',
+                              fr: 'Entrées',
+                              amz: 'ⵎⴰⵏⵛⴽ ⵉⴽⵛⵎ',
+                              en: 'Brought in',
+                              es: 'Ingresos',
+                            })}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className="font-mono font-black tabular-nums text-emerald-700 dark:text-emerald-400"
+                          >
+                            {formatMAD(item.incomeMAD, boxKey)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-zinc-600 dark:text-zinc-400 font-bold">
+                            {pickLang(lang, {
+                              ar: 'فلوس المحل',
+                              fr: 'Part salon',
+                              amz: 'ⴰⵎⵓⵔ ⵏ ⵓⵙⴰⵍⵓⵏ',
+                              en: 'Shop share',
+                              es: 'Parte salón',
+                            })}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className="font-mono font-black tabular-nums text-sky-700 dark:text-sky-300"
+                          >
+                            {formatMAD(item.shopShareMAD, boxKey)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1 pt-0.5 border-t border-black/5 dark:border-white/10">
+                          <span className="text-zinc-800 dark:text-zinc-200 font-black">
+                            {pickLang(lang, {
+                              ar: 'شحال بقى في المجر',
+                              fr: 'Reste caisse',
+                              amz: 'ⵎⴰⵏⵛⴽ ⵉⵇⵇⵉⵎⵏ',
+                              en: 'In drawer',
+                              es: 'En caja',
+                            })}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className={`font-mono font-black tabular-nums ${
+                              item.remainingDrawerMAD < 0
+                                ? 'text-rose-700 dark:text-rose-400'
+                                : 'text-zinc-900 dark:text-white'
+                            }`}
+                          >
+                            {formatMAD(item.remainingDrawerMAD, boxKey)}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Combined 3-Barber Total − Withdrawn = Remaining in Drawer */}
+                <div className="px-2.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5 font-bold">
+                    <span className="text-zinc-700 dark:text-zinc-300">
+                      {pickLang(lang, {
+                        ar: 'مجموع التلاتة:',
+                        fr: 'Total des 3 :',
+                        amz: 'ⴰⵖⵔⵓⴷ (3) :',
+                        en: '3-barber total:',
+                        es: 'Total (3):',
+                      })}
+                    </span>
+                    <span
+                      dir="ltr"
+                      className="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35 font-mono font-black tabular-nums"
+                    >
+                      {formatMAD(combinedIncomeMAD, boxKey)}
+                    </span>
+
+                    <span className="text-zinc-400 font-black">−</span>
+
+                    <span className="text-zinc-700 dark:text-zinc-300">
+                      {pickLang(lang, {
+                        ar: 'ناقص شحال هزو:',
+                        fr: 'Moins retraits :',
+                        amz: 'ⵏⴰⵇⵉⵚ ⵎⴰⵏⵛⴽ ⴽⴽⵙⵏ :',
+                        en: 'Minus withdrawn:',
+                        es: 'Menos retiros:',
+                      })}
+                    </span>
+                    <span
+                      dir="ltr"
+                      className="px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35 font-mono font-black tabular-nums"
+                    >
+                      {formatMAD(combinedExpensesMAD, boxKey)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 font-black">
+                    <span className="text-zinc-500 dark:text-zinc-400">=</span>
+                    <span className="text-zinc-900 dark:text-white">
+                      {pickLang(lang, {
+                        ar: 'شحال بقى ليهم في المجر:',
+                        fr: 'Reste pour eux en caisse :',
+                        amz: 'ⵎⴰⵏⵛⴽ ⴰⵙⵏ ⵉⵇⵇⵉⵎⵏ ⴳ ⵜⵙⵏⴷⵓⵇⵜ :',
+                        en: 'Left for them in drawer:',
+                        es: 'Les queda en caja:',
+                      })}
+                    </span>
+                    <span
+                      dir="ltr"
+                      className={`px-2 py-0.5 rounded-md border font-mono font-black tabular-nums ${
+                        combinedRemainingMAD < 0
+                          ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-500/40'
+                          : 'bg-sky-100 dark:bg-sky-500/20 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40'
+                      }`}
+                    >
+                      {formatMAD(combinedRemainingMAD, boxKey)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

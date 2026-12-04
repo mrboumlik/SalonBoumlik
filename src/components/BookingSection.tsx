@@ -78,6 +78,10 @@ import {
   useBarberSchedules,
   evaluateBarberDayAvailability,
   getInitialBookingDate,
+  getLocalTodayString,
+  getMaxBookingDateStr,
+  isDateWithinBookingHorizon,
+  resolveEffectiveBookingHorizonDays,
 } from '../utils/barberScheduleStore';
 import {
   useBarberProfiles,
@@ -111,8 +115,10 @@ import { getBarberIdentityTokens } from '../utils/barberIdentity';
 import {
   useCrmClients,
   getCrmDocId,
+  findCrmProfileByPhone,
   redeemLoyaltyPointsForDiscount,
   consumeClientDiscountOnBooking,
+  upsertEarlyClientDirectoryEntry,
 } from '../utils/crmStore';
 import { addToWaitlist } from '../utils/waitlistStore';
 import {
@@ -221,9 +227,9 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const [waitlistSubmitting, setWaitlistSubmitting] = useState(false);
   const [waitlistSuccess, setWaitlistSuccess] = useState(false);
 
-  // 6-Step Progressive Disclosure Wizard:
-  // 1: Client Status, 2: Barber Selection, 3: Client Info, 4: Date & Time, 5: Services & Live Prices, 6: Confirmation & CIH
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(allowAdminBypass ? 2 : 1);
+  // 5-Step Client-First Progressive Disclosure Wizard:
+  // 1: Client Info & Auto-Recognition, 2: Barber Selection, 3: Date & Time, 4: Services & Live Prices, 5: Confirmation & CIH
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [stepDirection, setStepDirection] = useState<'next' | 'prev'>('next');
 
   // Ticket modal state
@@ -244,11 +250,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const [notifSubscribedForTicket, setNotifSubscribedForTicket] = useState(false);
   const [ticketNotifResult, setTicketNotifResult] = useState<ResilientNotificationResult | null>(null);
 
-  // Returning Client Quick Recognition Flow
+  // Returning Client Quick Recognition & Immediate CRM Sync Refs
   const [clientMode, setClientMode] = useState<'first_time' | 'returning'>('first_time');
   const [isReturningLookupOpen, setIsReturningLookupOpen] = useState(false);
   const [recognizedClient, setRecognizedClient] = useState<RecognizedClientData | null>(null);
   const [showRecognizedHistory, setShowRecognizedHistory] = useState(false);
+  const hasManuallyEditedNameRef = useRef(false);
+  const lastAutoRecognizedPhoneRef = useRef('');
+  const lastEarlySavedKeyRef = useRef('');
 
   // Smart Cross-Barber Suggestion & Barber-Assigned Flexible Time State
   const [inspectedBusySlot, setInspectedBusySlot] = useState<string | null>(null);
@@ -312,14 +321,18 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   }, [lang]);
 
   const handleAutoSessionRefresh = React.useCallback(() => {
-    setDate(getInitialBookingDate());
+    const horizon = resolveEffectiveBookingHorizonDays(
+      salonSettings,
+      barberSchedules[selectedBarberId]
+    );
+    setDate(getInitialBookingDate(horizon, barberSchedules, liveBookings, selectedBarberId));
     setTimeSlot('FLEXIBLE');
     setIsFlexibleBarberTime(true);
     setTimeOptionMode('flexible');
     setShowManualDateTime(false);
     setInspectedBusySlot(null);
     setFieldErrors({});
-    setCurrentStep(allowAdminBypass ? 2 : 1);
+    setCurrentStep(1);
     sessionDeadlineRef.current = Date.now() + BOOKING_SESSION_DURATION_SECONDS * 1000;
     setSessionSecondsLeft(BOOKING_SESSION_DURATION_SECONDS);
     void fetchAllBookingsOnce()
@@ -336,7 +349,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       '',
       'info'
     );
-  }, [allowAdminBypass, lang]);
+  }, [salonSettings, barberSchedules, selectedBarberId, liveBookings, lang]);
 
   const autoSessionRefreshRef = useRef(handleAutoSessionRefresh);
   autoSessionRefreshRef.current = handleAutoSessionRefresh;
@@ -466,7 +479,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         } else {
           onToggleServiceId(configuredComboGiftId);
         }
-        if (currentStep === 5) {
+        if (currentStep === 4) {
           const giftDef = BASE_SERVICES.find((s) => s.id === configuredComboGiftId);
           const giftTitle = giftDef ? giftDef.name[lang] || giftDef.name.ar : configuredComboGiftId;
           showToast(
@@ -577,7 +590,12 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     barberExtraServices,
   ]);
 
-  // Strict Duration-Aware Availability Evaluation (Mon OFF, 11-13 / 16-22, Fri 15-22 + Barber breaks + multi-hour spans)
+  // Effective booking horizon & unrestricted duration-aware availability evaluation
+  const effectiveHorizonDays = resolveEffectiveBookingHorizonDays(
+    salonSettings,
+    barberSchedules[selectedBarber.id]
+  );
+
   const dayAvailability = evaluateBarberDayAvailability(
     selectedBarber.id,
     date,
@@ -586,7 +604,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     totalSelectedMinutes
   );
 
-  // Evaluate availability for all barbers on the chosen date (used for Step 2 open counters & Step 4 cross-barber suggestions)
+  // Evaluate availability for all barbers on the chosen date (used for Step 2 open counters & Step 3 cross-barber suggestions)
   const allBarbersAvailability = React.useMemo(() => {
     const map: Record<string, ReturnType<typeof evaluateBarberDayAvailability>> = {};
     mergedTeam.forEach((b) => {
@@ -601,17 +619,16 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     return map;
   }, [date, barberSchedules, liveBookings, totalSelectedMinutes, mergedTeam]);
 
-  // Clear inspected busy slot when date changes or day is salon closed
+  // Clear inspected busy slot when date changes or barber changes
   useEffect(() => {
     setInspectedBusySlot(null);
   }, [date, selectedBarber.id]);
 
-  // Synchronize selected date & slot strictly with salon working hours, barber off-days/breaks, and live bookings.
-  // In Smart Queue default mode (isFlexibleBarberTime === true), timeSlot stays 'FLEXIBLE' (never pre-assigning a fixed hour)
-  // while the target working date automatically aligns to the barber's nearest open working day.
+  // Synchronize selected date & slot strictly with salon working hours, barber off-days/breaks,
+  // configured booking horizon, and remaining future slots.
   useEffect(() => {
     const findNearestOpenWorkingDay = (preferredStartDate?: string): { dateStr: string; firstSlot: string } | null => {
-      const todayStr = getLocalTodayStr();
+      const todayStr = getLocalTodayString();
       const startDateStr =
         preferredStartDate && preferredStartDate >= todayStr ? preferredStartDate : todayStr;
       const [sy, sm, sd] = startDateStr.split('-').map(Number);
@@ -620,11 +637,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
           ? new Date(sy, sm - 1, sd, 12, 0, 0)
           : new Date();
 
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i <= effectiveHorizonDays; i++) {
         const y = baseCursor.getFullYear();
         const m = String(baseCursor.getMonth() + 1).padStart(2, '0');
         const d = String(baseCursor.getDate()).padStart(2, '0');
         const candStr = `${y}-${m}-${d}`;
+        if (!isDateWithinBookingHorizon(candStr, todayStr, effectiveHorizonDays)) {
+          break;
+        }
         const candAvail = evaluateBarberDayAvailability(
           selectedBarber.id,
           candStr,
@@ -633,6 +653,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
           totalSelectedMinutes
         );
         if (
+          !candAvail.isPastDay &&
           !candAvail.isSalonClosedDay &&
           !candAvail.isBarberOffDay &&
           candAvail.availableSlots.length > 0
@@ -644,14 +665,17 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       return null;
     };
 
+    const todayStr = getLocalTodayString();
+    const isWithinHorizon = isDateWithinBookingHorizon(date, todayStr, effectiveHorizonDays);
+
     if (isFlexibleBarberTime) {
       if (timeSlot !== 'FLEXIBLE') {
         setTimeSlot('FLEXIBLE');
       }
       if (!showManualDateTime && timeOptionMode !== 'waitlist') {
-        const todayStr = getLocalTodayStr();
         const isCurrentDateOpen =
-          date >= todayStr &&
+          isWithinHorizon &&
+          !dayAvailability.isPastDay &&
           !dayAvailability.isSalonClosedDay &&
           !dayAvailability.isBarberOffDay &&
           dayAvailability.availableSlots.length > 0;
@@ -665,7 +689,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       return;
     }
 
-    if (dayAvailability.availableSlots.length > 0) {
+    if (isWithinHorizon && dayAvailability.availableSlots.length > 0) {
       if (!dayAvailability.availableSlots.includes(timeSlot)) {
         setTimeSlot(dayAvailability.availableSlots[0]);
       }
@@ -673,7 +697,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     }
 
     if (!showManualDateTime && timeOptionMode !== 'waitlist') {
-      const nearest = findNearestOpenWorkingDay(getLocalTodayStr());
+      const nearest = findNearestOpenWorkingDay(todayStr);
       if (nearest) {
         if (nearest.dateStr !== date) setDate(nearest.dateStr);
         if (timeSlot !== nearest.firstSlot) setTimeSlot(nearest.firstSlot);
@@ -686,6 +710,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   }, [
     date,
     selectedBarber.id,
+    effectiveHorizonDays,
+    dayAvailability.isPastDay,
     dayAvailability.isSalonClosedDay,
     dayAvailability.isBarberOffDay,
     dayAvailability.availableSlots.join(','),
@@ -1135,26 +1161,136 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       </div>
     );
   };
-  const crmProfile = cleanDigits.length >= 6 ? crmClientsMap[getCrmDocId(clientPhone)] : undefined;
+  const crmProfile =
+    cleanDigits.length >= 9 ? findCrmProfileByPhone(clientPhone, crmClientsMap) : undefined;
   const clientBookingsForPhone =
-    cleanDigits.length >= 6
+    cleanDigits.length >= 9
       ? liveBookings.filter((b) => normalizeMoroccanPhoneDigits(b.clientPhone) === cleanDigits)
       : [];
   const pastVisitsCount =
-    cleanDigits.length >= 6 ? getVerifiedVisitsCount(clientBookingsForPhone, crmProfile) : 0;
+    cleanDigits.length >= 9 ? getVerifiedVisitsCount(clientBookingsForPhone, crmProfile) : 0;
   const pointsSummary =
-    cleanDigits.length >= 6
+    cleanDigits.length >= 9
       ? computeClientPointsSummary(pastVisitsCount, crmProfile, clientBookingsForPhone)
       : null;
   const isClientBanned = Boolean(crmProfile?.isBanned);
   const nextVisitNumber = pastVisitsCount + 1;
   const isFreeWashEligible =
-    cleanDigits.length >= 6 &&
+    cleanDigits.length >= 9 &&
     pastVisitsCount > 0 &&
     Math.floor(pastVisitsCount / 5) > (crmProfile?.freeWashesRedeemed ?? 0);
 
-  // Anti-spam active upcoming bookings cap (max 2 per device/IP/client unless Master Admin bypass)
-  const todayLocalStr = getLocalTodayStr();
+  // Automatic Returning-Client Recognition in Step 1 whenever a 9+ digit phone matches CRM or past bookings
+  useEffect(() => {
+    if (cleanDigits.length < 9) {
+      lastAutoRecognizedPhoneRef.current = '';
+      if (!cleanDigits && recognizedClient) {
+        setRecognizedClient(null);
+        setClientMode('first_time');
+      }
+      return;
+    }
+    if (lastAutoRecognizedPhoneRef.current === cleanDigits) return;
+
+    const sortedPast = [...clientBookingsForPhone].sort((a, b) =>
+      String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    );
+    const latestBooking = sortedPast[0];
+
+    if (!crmProfile && !latestBooking) {
+      return;
+    }
+
+    lastAutoRecognizedPhoneRef.current = cleanDigits;
+
+    const matchedName =
+      crmProfile?.clientName?.trim() || latestBooking?.clientName?.trim() || '';
+    if (!hasManuallyEditedNameRef.current && !clientName.trim() && matchedName) {
+      setClientName(matchedName);
+    }
+    if (!clientEmail.trim() && latestBooking?.clientEmail) {
+      setClientEmail(latestBooking.clientEmail);
+    }
+
+    const nonCancelled = sortedPast.filter(
+      (b) => b.status !== 'cancelled' && b.status !== 'rejected'
+    );
+    const preferredBarberId =
+      nonCancelled[0]?.barberId || latestBooking?.barberId;
+
+    const autoProfile: RecognizedClientData = {
+      clientName: clientName.trim() || matchedName || 'Client',
+      clientPhone: clientPhone.trim() || crmProfile?.phoneDisplay || latestBooking?.clientPhone || '',
+      clientEmail: clientEmail.trim() || latestBooking?.clientEmail,
+      preferredBarberId,
+      verifiedVisits: Math.max(pastVisitsCount, crmProfile?.verifiedVisits ?? 0),
+      loyaltyPoints: pointsSummary?.pointsBalance ?? crmProfile?.loyaltyPoints ?? 0,
+      isVip: Boolean(crmProfile?.isVip),
+      isBanned: Boolean(crmProfile?.isBanned),
+      customDiscountMAD: crmProfile?.customDiscountMAD ?? 0,
+      pastBookings: sortedPast,
+    };
+
+    setRecognizedClient(autoProfile);
+    setClientMode('returning');
+    if (
+      preferredBarberId &&
+      mergedTeam.some((b) => b.id === preferredBarberId) &&
+      !recognizedClient
+    ) {
+      onSelectBarberId(preferredBarberId);
+    }
+    if (onClientIdentified && autoProfile.clientPhone) {
+      onClientIdentified(autoProfile.clientPhone);
+    }
+  }, [
+    cleanDigits,
+    crmProfile,
+    clientBookingsForPhone,
+    pastVisitsCount,
+    pointsSummary,
+    clientName,
+    clientEmail,
+    clientPhone,
+    mergedTeam,
+    onSelectBarberId,
+    onClientIdentified,
+    recognizedClient,
+  ]);
+
+  const flushEarlyClientSave = React.useCallback(
+    (overrideName?: string, overridePhone?: string) => {
+      const targetName = String(overrideName ?? clientName).trim();
+      const targetPhone = String(overridePhone ?? clientPhone).trim();
+      const digits = normalizeMoroccanPhoneDigits(targetPhone);
+      if (targetName.length < 2 || digits.length < 9) return;
+      const dedupeKey = `${digits}|${targetName.toLowerCase()}`;
+      if (lastEarlySavedKeyRef.current === dedupeKey) return;
+      lastEarlySavedKeyRef.current = dedupeKey;
+      void upsertEarlyClientDirectoryEntry({
+        phone: targetPhone,
+        clientName: targetName,
+        crmMap: crmClientsMap,
+      }).catch(() => {
+        lastEarlySavedKeyRef.current = '';
+      });
+    },
+    [clientName, clientPhone, crmClientsMap]
+  );
+
+  // Immediately persist valid client name & phone into Firestore CRM directory (debounced while typing)
+  useEffect(() => {
+    const trimmedName = clientName.trim();
+    if (trimmedName.length < 2 || cleanDigits.length < 9) return;
+    const timer = window.setTimeout(() => {
+      flushEarlyClientSave(trimmedName, clientPhone);
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [clientName, clientPhone, cleanDigits, flushEarlyClientSave]);
+
+  // Anti-spam active upcoming bookings cap (strictly max 1 active booking per phone unless Master Admin bypass)
+  const todayLocalStr = getLocalTodayString();
+  const maxBookingDateStr = getMaxBookingDateStr(todayLocalStr, effectiveHorizonDays);
   const activeClientUpcomingBookings = React.useMemo(
     () =>
       allowAdminBypass
@@ -1280,8 +1416,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     const hasValidName = Boolean(
       (sourceBooking.clientName && sourceBooking.clientName.trim()) || clientName.trim()
     );
-    const digitsAfter = (sourceBooking.clientPhone || clientPhone).replace(/\D/g, '');
-    const targetStep = hasValidName && digitsAfter.length >= 9 ? 4 : 3;
+    const digitsAfter = normalizeMoroccanPhoneDigits(sourceBooking.clientPhone || clientPhone);
+    const targetStep: 1 | 3 = hasValidName && digitsAfter.length >= 9 ? 3 : 1;
 
     setStepDirection('next');
     setCurrentStep(targetStep);
@@ -1301,20 +1437,20 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
           <div className="space-y-1 min-w-0">
             <div className="font-black">
               {pickLang(lang, {
-                ar: `عذراً، لديك حالياً ${activeClientUpcomingBookings.length} مواعيد نشطة (الحد الأقصى ${MAX_ACTIVE_BOOKINGS_PER_CLIENT} مواعيد في نفس الوقت)`,
-                fr: `Limite atteinte : vous avez déjà ${activeClientUpcomingBookings.length} rendez-vous actifs (max ${MAX_ACTIVE_BOOKINGS_PER_CLIENT} à la fois)`,
-                amz: `ⵜⵍⴽⵎⴷ ⴰⵡⵜⵜⵓ: ⵜⵍⴰⴷ ${activeClientUpcomingBookings.length} ⵉⵙⵉⵀⴰⵔⵏ ⵉⵕⵥⵎⵏ (ⴰⵡⵜⵜⵓ ${MAX_ACTIVE_BOOKINGS_PER_CLIENT})`,
-                en: `Booking limit reached: you already have ${activeClientUpcomingBookings.length} active upcoming bookings (max ${MAX_ACTIVE_BOOKINGS_PER_CLIENT} at once)`,
-                es: `Límite alcanzado: ya tienes ${activeClientUpcomingBookings.length} reservas activas (máximo ${MAX_ACTIVE_BOOKINGS_PER_CLIENT} a la vez)`,
+                ar: 'لديك حالياً موعد نشط مسجل على هذا الرقم (الحد المسموح: موعد واحد نشط في كل مرة)',
+                fr: 'Vous avez déjà 1 rendez-vous actif sur ce numéro (maximum 1 à la fois)',
+                amz: 'ⵜⵍⴰⴷ ⵢⴰⴷ 1 ⵓⵙⵉⵀⴰⵔ ⵉⵕⵥⵎⵏ ⵖⴼ ⵓⵟⵟⵓⵏ ⴰⴷ (ⴰⵡⵜⵜⵓ: 1 ⴽⵓ ⵜⵉⴽⴽⵍⵜ)',
+                en: 'You already have an active appointment on this phone (limit: 1 active booking at a time)',
+                es: 'Ya tienes 1 cita activa con este teléfono (máximo 1 a la vez)',
               })}
             </div>
             <p className="text-[11px] font-medium opacity-90 leading-relaxed">
               {pickLang(lang, {
-                ar: 'لتفادي الحجوزات المكررة وضمان المواعيد للجميع، يمكنك إتمام موعدك الحالي أو إلغاء أحد المواعيد السابقة من صفحة التتبع قبل حجز موعد جديد.',
-                fr: 'Pour éviter les doublons, veuillez honorer ou annuler l’une de vos réservations actives avant d’en créer une nouvelle.',
-                amz: 'ⴰⴼⴰⴷ ⴰⴷ ⵓⵔ ⵉⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉⵜⵜⵓⵄⴰⵡⴷⵏ, ⴽⵎⵎⵍ ⵏⵖ ⵙⵔ ⵢⴰⵏ ⵓⵙⵉⵀⴰⵔ.',
-                en: 'To prevent duplicate bookings, please complete or cancel an existing active appointment in Ticket Tracking before booking another.',
-                es: 'Para evitar reservas duplicadas, completa o cancela una reserva activa antes de crear otra.',
+                ar: 'لتفادي الحجوزات المكررة وضمان المواعيد للجميع، يمكنك إتمام موعدك الحالي أو إلغاؤه من صفحة التتبع قبل حجز موعد جديد.',
+                fr: 'Pour éviter les doublons, veuillez honorer ou annuler votre réservation active depuis le suivi avant d’en créer une nouvelle.',
+                amz: 'ⴰⴼⴰⴷ ⴰⴷ ⵓⵔ ⵉⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉⵜⵜⵓⵄⴰⵡⴷⵏ, ⴽⵎⵎⵍ ⵏⵖ ⵙⵔ ⴰⵙⵉⵀⴰⵔ ⵏⵏⴽ ⵉⵍⵍⴰⵏ.',
+                en: 'To prevent duplicate bookings, please complete or cancel your existing active appointment in Ticket Tracking before booking another.',
+                es: 'Para evitar reservas duplicadas, completa o cancela tu cita activa antes de crear otra.',
               })}
             </p>
             {ticketsList && (
@@ -1452,9 +1588,9 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       setDate(foundDay.dateStr);
       setInspectedBusySlot(null);
       setFieldErrors((prev) => ({ ...prev, date: undefined, timeSlot: undefined }));
-      if (currentStep !== 4) {
+      if (currentStep !== 3) {
         setStepDirection('prev');
-        setCurrentStep(4);
+        setCurrentStep(3);
       }
       showToast(
         pickLang(lang, {
@@ -1490,9 +1626,9 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
 
   const handleChooseAnotherDay = () => {
     setShowManualDateTime(true);
-    if (currentStep !== 4) {
+    if (currentStep !== 3) {
       setStepDirection('prev');
-      setCurrentStep(4);
+      setCurrentStep(3);
     }
     setTimeout(() => {
       dateInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1619,6 +1755,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     }
 
     setFieldErrors((prev) => ({ ...prev, clientName: undefined, clientPhone: undefined }));
+    flushEarlyClientSave();
     return true;
   };
 
@@ -1642,13 +1779,30 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const validateDateTimeStep = () => {
     const errors: { date?: string; timeSlot?: string } = {};
 
-    if (dayAvailability.isSalonClosedDay) {
+    if (!isDateWithinBookingHorizon(date, todayLocalStr, effectiveHorizonDays)) {
+      errors.date =
+        date < todayLocalStr
+          ? pickLang(lang, {
+              ar: 'لا يمكن حجز موعد في تاريخ ماضٍ. يرجى اختيار اليوم أو تاريخ قادم.',
+              fr: 'Impossible de réserver une date passée. Veuillez choisir aujourd’hui ou un jour à venir.',
+              amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⵙⵔⵓⵙ ⴳ ⵡⴰⵙⵙ ⵉⵣⵔⵉⵏ. ⴼⵔⵏ ⴰⵙⵙ ⴰⴷ ⵏⵖ ⵉⴷⴷⴰⵏ.',
+              en: 'Cannot book a past date. Please select today or an upcoming day.',
+              es: 'No se puede reservar en una fecha pasada.',
+            })
+          : pickLang(lang, {
+              ar: `الحجز متاح فقط خلال ${effectiveHorizonDays} أيام القادمة (حتى ${maxBookingDateStr}).`,
+              fr: `Réservation limitée aux ${effectiveHorizonDays} prochains jours (jusqu’au ${maxBookingDateStr}).`,
+              amz: `ⴰⵙⵔⵓⵙ ⵉⵕⵥⵎ ⵖⴰⵙ ⴳ ${effectiveHorizonDays} ⵓⵙⵙⴰⵏ ⵉⴷⴷⴰⵏ.`,
+              en: `Booking is open only within the next ${effectiveHorizonDays} days (up to ${maxBookingDateStr}).`,
+              es: `Reserva permitida solo dentro de los próximos ${effectiveHorizonDays} días.`,
+            });
+    } else if (dayAvailability.isSalonClosedDay) {
       errors.date = pickLang(lang, {
-        ar: 'الصالون مغلق يوم الإثنين (العطلة الأسبوعية). يرجى اختيار يوم آخر.',
-        fr: 'Le salon est fermé le lundi (jour de repos). Veuillez choisir un autre jour.',
-        amz: 'ⴰⵙⴰⵍⵓⵏ ⵉⵇⵇⵏ ⴰⵙⵙ ⵏ ⵓⵢⵏⴰⵙ. ⴼⵔⵏ ⴰⵙⵙ ⵢⴰⴹⵏ.',
-        en: 'The salon is closed on Monday. Please choose another date.',
-        es: 'El salón cierra los lunes. Por favor elige otro día.',
+        ar: 'هذا اليوم مغلق أو غير متاح حسب إعدادات الجدول. يرجى اختيار يوم آخر.',
+        fr: 'Ce jour est fermé selon le planning. Veuillez choisir un autre jour.',
+        amz: 'ⴰⵙⵙ ⴰⴷ ⵉⵇⵇⵏ ⴳ ⵓⵙⵖⵉⵡⵙ. ⴼⵔⵏ ⴰⵙⵙ ⵢⴰⴹⵏ.',
+        en: 'This day is unavailable in the schedule. Please choose another date.',
+        es: 'Este día no está disponible en el horario. Elige otro.',
       });
     } else if (timeOptionMode === 'waitlist') {
       errors.timeSlot = pickLang(lang, {
@@ -1696,7 +1850,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     return true;
   };
 
-  const handleGoToStep = (targetStep: 1 | 2 | 3 | 4 | 5 | 6) => {
+  const handleGoToStep = (targetStep: 1 | 2 | 3 | 4 | 5) => {
     if (targetStep === currentStep) return;
     if (targetStep < currentStep) {
       setStepDirection('prev');
@@ -1704,19 +1858,19 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       scrollToWizardTop();
       return;
     }
-    if (targetStep >= 4 && !validateClientInfoStep()) {
+    if (targetStep >= 2 && !validateClientInfoStep()) {
+      setStepDirection('next');
+      setCurrentStep(1);
+      return;
+    }
+    if (targetStep >= 4 && !validateDateTimeStep()) {
       setStepDirection('next');
       setCurrentStep(3);
       return;
     }
-    if (targetStep >= 5 && !validateDateTimeStep()) {
+    if (targetStep >= 5 && !validateServicesStep()) {
       setStepDirection('next');
       setCurrentStep(4);
-      return;
-    }
-    if (targetStep >= 6 && !validateServicesStep()) {
-      setStepDirection('next');
-      setCurrentStep(5);
       return;
     }
     setStepDirection('next');
@@ -1726,29 +1880,25 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
 
   const handleNextStep = () => {
     if (currentStep === 1) {
-      setStepDirection('next');
-      setCurrentStep(2);
-      scrollToWizardTop();
+      if (validateClientInfoStep()) {
+        setStepDirection('next');
+        setCurrentStep(2);
+        scrollToWizardTop();
+      }
     } else if (currentStep === 2) {
       setStepDirection('next');
       setCurrentStep(3);
       scrollToWizardTop();
     } else if (currentStep === 3) {
-      if (validateClientInfoStep()) {
+      if (validateDateTimeStep()) {
         setStepDirection('next');
         setCurrentStep(4);
         scrollToWizardTop();
       }
     } else if (currentStep === 4) {
-      if (validateDateTimeStep()) {
-        setStepDirection('next');
-        setCurrentStep(5);
-        scrollToWizardTop();
-      }
-    } else if (currentStep === 5) {
       if (validateServicesStep()) {
         setStepDirection('next');
-        setCurrentStep(6);
+        setCurrentStep(5);
         scrollToWizardTop();
       }
     }
@@ -1757,24 +1907,35 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const handlePrevStep = () => {
     if (currentStep > 1) {
       setStepDirection('prev');
-      setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5 | 6);
+      setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5);
       scrollToWizardTop();
     }
   };
 
-  // Upcoming 6 open days (skipping Mondays) for 1-tap date quick-pick
+  // Upcoming open days within configured horizon (unrestricted weekdays, including Monday if active)
   const quickPickDates = React.useMemo(() => {
     const days: { dateStr: string; dayShort: string; dayNum: string }[] = [];
-    const cursor = new Date();
     const locale = lang === 'ar' ? 'ar-MA' : lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'fr-FR';
-    let guard = 0;
-    while (days.length < 6 && guard < 18) {
+    const [sy, sm, sd] = todayLocalStr.split('-').map(Number);
+    const cursor =
+      Number.isFinite(sy) && Number.isFinite(sm) && Number.isFinite(sd)
+        ? new Date(sy, sm - 1, sd, 12, 0, 0)
+        : new Date();
+
+    for (let offset = 0; offset <= effectiveHorizonDays && days.length < 6; offset++) {
       const y = cursor.getFullYear();
       const m = String(cursor.getMonth() + 1).padStart(2, '0');
       const d = String(cursor.getDate()).padStart(2, '0');
       const dateStr = `${y}-${m}-${d}`;
-      if (cursor.getDay() !== 1) {
-        const isToday = guard === 0;
+      const avail = evaluateBarberDayAvailability(
+        selectedBarber.id,
+        dateStr,
+        barberSchedules,
+        liveBookings,
+        totalSelectedMinutes
+      );
+      if (!avail.isPastDay && !avail.isSalonClosedDay) {
+        const isToday = offset === 0;
         const dayShort = isToday
           ? pickLang(lang, {
               ar: 'اليوم',
@@ -1791,10 +1952,9 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         });
       }
       cursor.setDate(cursor.getDate() + 1);
-      guard++;
     }
     return days;
-  }, [lang]);
+  }, [lang, todayLocalStr, effectiveHorizonDays, selectedBarber.id, barberSchedules, liveBookings, totalSelectedMinutes]);
 
   const validateForm = () => {
     const errors: {
@@ -1815,13 +1975,30 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       });
     }
 
-    if (dayAvailability.isSalonClosedDay) {
+    if (!isDateWithinBookingHorizon(date, todayLocalStr, effectiveHorizonDays)) {
+      errors.date =
+        date < todayLocalStr
+          ? pickLang(lang, {
+              ar: 'لا يمكن حجز موعد في تاريخ ماضٍ. يرجى اختيار اليوم أو تاريخ قادم.',
+              fr: 'Impossible de réserver une date passée. Veuillez choisir aujourd’hui ou un jour à venir.',
+              amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⵙⵔⵓⵙ ⴳ ⵡⴰⵙⵙ ⵉⵣⵔⵉⵏ.',
+              en: 'Cannot book a past date. Please pick today or an upcoming date.',
+              es: 'No se puede reservar en una fecha pasada.',
+            })
+          : pickLang(lang, {
+              ar: `الحجز متاح فقط خلال ${effectiveHorizonDays} أيام القادمة (حتى ${maxBookingDateStr}).`,
+              fr: `Réservation limitée aux ${effectiveHorizonDays} prochains jours (jusqu’au ${maxBookingDateStr}).`,
+              amz: `ⴰⵙⵔⵓⵙ ⵉⵕⵥⵎ ⵖⴰⵙ ⴳ ${effectiveHorizonDays} ⵓⵙⵙⴰⵏ ⵉⴷⴷⴰⵏ.`,
+              en: `Booking is allowed only within the next ${effectiveHorizonDays} days (up to ${maxBookingDateStr}).`,
+              es: `Reserva limitada a los próximos ${effectiveHorizonDays} días.`,
+            });
+    } else if (dayAvailability.isSalonClosedDay) {
       errors.date = pickLang(lang, {
-        ar: 'الصالون مغلق يوم الإثنين (العطلة الأسبوعية). يرجى اختيار يوم آخر.',
-        fr: 'Le salon est fermé le lundi (jour de repos). Veuillez choisir un autre jour.',
-        amz: 'ⴰⵙⴰⵍⵓⵏ ⵉⵇⵇⵏ ⴰⵙⵙ ⵏ ⵓⵢⵏⴰⵙ. ⴼⵔⵏ ⴰⵙⵙ ⵢⴰⴹⵏ.',
-        en: 'The salon is closed on Monday. Please choose another date.',
-        es: 'El salón cierra los lunes. Por favor elige otro día.',
+        ar: 'هذا اليوم غير متاح أو مغلق حسب جدول الصالون. يرجى اختيار يوم آخر.',
+        fr: 'Ce jour est fermé selon le planning. Veuillez choisir un autre jour.',
+        amz: 'ⴰⵙⵙ ⴰⴷ ⵉⵇⵇⵏ ⴳ ⵓⵙⵖⵉⵡⵙ. ⴼⵔⵏ ⴰⵙⵙ ⵢⴰⴹⵏ.',
+        en: 'This day is closed in the schedule. Please choose another date.',
+        es: 'Este día está cerrado en el horario. Elige otra fecha.',
       });
     } else if (!isFlexibleBarberTime) {
       if (dayAvailability.isBarberOffDay || dayAvailability.availableSlots.length === 0) {
@@ -1877,35 +2054,36 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     const hasErrors = Object.keys(errors).length > 0;
     if (hasErrors) {
       if (errors.clientName) {
-        setCurrentStep(3);
+        setCurrentStep(1);
         setTimeout(() => {
           nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           nameInputRef.current?.focus();
         }, 50);
       } else if (errors.clientPhone) {
-        setCurrentStep(3);
+        setCurrentStep(1);
         setTimeout(() => {
           phoneInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           phoneInputRef.current?.focus();
         }, 50);
       } else if (errors.date) {
         setShowManualDateTime(true);
-        setCurrentStep(4);
+        setCurrentStep(3);
         setTimeout(() => {
           dateInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           dateInputRef.current?.focus();
         }, 90);
       } else if (errors.timeSlot) {
         setShowManualDateTime(true);
-        setCurrentStep(4);
+        setCurrentStep(3);
         setTimeout(() => timeSlotSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 90);
       } else if (errors.services) {
-        setCurrentStep(5);
+        setCurrentStep(4);
         setTimeout(() => servicesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
       }
       return false;
     }
 
+    flushEarlyClientSave();
     return true;
   };
 
@@ -1916,10 +2094,21 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     if (!validateForm()) return;
 
     if (!allowAdminBypass) {
-      const latestBookings = liveBookings.length >= getAllBookings().length ? liveBookings : getAllBookings();
+      let latestBookings =
+        liveBookings.length >= getAllBookings().length ? liveBookings : getAllBookings();
+      try {
+        const freshServerBookings = await fetchAllBookingsOnce();
+        if (freshServerBookings.length > 0) {
+          latestBookings = freshServerBookings;
+          setLiveBookings(freshServerBookings);
+        }
+      } catch {
+        // Fallback to live snapshot cache if offline
+      }
+
       const currentActive = getClientActiveUpcomingBookings({
         bookings: latestBookings,
-        todayStr: getLocalTodayStr(),
+        todayStr: getLocalTodayString(),
         deviceFingerprint,
         clientIpHash,
         clientPhone,
@@ -1928,11 +2117,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         setFieldErrors((prev) => ({
           ...prev,
           submit: pickLang(lang, {
-            ar: `عذراً، لا يمكن حجز أكثر من موعدين نشطين في نفس الوقت (${currentActive.map((b) => b.ticketNumber).join(' • ')}). يرجى إلغاء موعد حالي أولاً أو انتظار موعدك.`,
-            fr: `Maximum ${MAX_ACTIVE_BOOKINGS_PER_CLIENT} rendez-vous actifs autorisés simultanément (${currentActive.map((b) => b.ticketNumber).join(' • ')}).`,
-            amz: `ⴰⵡⵜⵜⵓ: 2 ⵉⵙⵉⵀⴰⵔⵏ ⵉⵕⵥⵎⵏ (${currentActive.map((b) => b.ticketNumber).join(' • ')}).`,
-            en: `Limit of ${MAX_ACTIVE_BOOKINGS_PER_CLIENT} active upcoming bookings reached (${currentActive.map((b) => b.ticketNumber).join(' • ')}). Please cancel one first.`,
-            es: `Límite de ${MAX_ACTIVE_BOOKINGS_PER_CLIENT} reservas activas alcanzado (${currentActive.map((b) => b.ticketNumber).join(' • ')}).`,
+            ar: `عذراً، لا يمكن حجز أكثر من موعد واحد نشط بنفس رقم الهاتف (${currentActive.map((b) => b.ticketNumber).join(' • ')}). يرجى إلغاء الموعد الحالي أولاً أو انتظار موعدك.`,
+            fr: `Un seul rendez-vous actif est autorisé par numéro de téléphone (${currentActive.map((b) => b.ticketNumber).join(' • ')}). Veuillez annuler votre RDV actuel d’abord.`,
+            amz: `ⴰⵡⵜⵜⵓ: 1 ⵓⵙⵉⵀⴰⵔ ⵉⵕⵥⵎⵏ ⵉ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ (${currentActive.map((b) => b.ticketNumber).join(' • ')}).`,
+            en: `Only 1 active upcoming booking is allowed per phone number (${currentActive.map((b) => b.ticketNumber).join(' • ')}). Please cancel your active booking first.`,
+            es: `Solo se permite 1 reserva activa por número de teléfono (${currentActive.map((b) => b.ticketNumber).join(' • ')}).`,
           }),
         }));
         return;
@@ -2271,12 +2460,12 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       es: 'Solicitud de Cita y Presupuesto',
     }[lang] || 'طلب موعد وتسعيرة',
     subtitle: {
-      ar: 'اختر الحلاق، أدخل معلوماتك، حدد اليوم والوقت ثم اختر الخدمات بالثمن المباشر لذلك اليوم.',
-      fr: 'Choisissez le barbier, saisissez vos infos, la date/heure puis vos prestations au tarif du jour.',
-      en: 'Pick your barber, enter your details, choose date & time, then view live service prices for that day.',
-      amz: 'ⴼⵔⵏ ⴰⵎⴽⵔⴰⴹ, ⵙⵙⴽⵛⵎ ⵉⵏⵖⵎⵉⵙⵏ ⵏⵏⴽ, ⴰⵙⴰⴽⵓⴷ ⴷ ⵜⵡⵓⵔⵉⵡⵉⵏ.',
-      es: 'Elige barbero, ingresa tus datos, fecha/hora y revisa los precios del día.',
-    }[lang] || 'اختر الحلاق ومعلوماتك والتاريخ ثم الخدمات',
+      ar: 'أدخل اسمك ورقم هاتفك أولاً، ثم اختر الحلاق، اليوم والوقت، والخدمات بالتسعيرة المباشرة.',
+      fr: 'Saisissez vos infos d’abord, puis choisissez le barbier, la date/heure et vos prestations.',
+      en: 'Enter your name & phone first, then choose your barber, date/time, and live service prices.',
+      amz: 'ⵙⵙⴽⵛⵎ ⵉⵙⵎ ⴷ ⵓⵟⵟⵓⵏ ⵏⵏⴽ ⵜⴰⵣⵡⴰⵔⴰ, ⴼⵔⵏ ⴰⵎⴽⵔⴰⴹ ⴷ ⵜⵡⵓⵔⵉⵡⵉⵏ.',
+      es: 'Ingresa tus datos primero, luego elige barbero, fecha/hora y servicios.',
+    }[lang] || 'أدخل معلوماتك ثم اختر الحلاق والتاريخ والخدمات',
     waitingTitle: {
       ar: 'دون الحاجة للانتظار (+10 درهم)',
       fr: 'Sans attente / Coupe-File (+10 MAD)',
@@ -2285,12 +2474,12 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       es: 'Sin Espera (+10 MAD)',
     }[lang] || 'دون الحاجة للانتظار (+10 درهم)',
     step1: {
-      ar: '1. حالة الزبون',
-      fr: '1. Statut Client',
-      en: '1. Client Status',
-      amz: '1. ⴰⴷⴷⴰⴷ ⵏ ⵓⵎⵙⴰⵖ',
-      es: '1. Estado Cliente',
-    }[lang] || '1. حالة الزبون',
+      ar: '1. معلوماتك الشخصية ورقم الهاتف *',
+      fr: '1. Vos coordonnées & profil *',
+      en: '1. Your Name, Phone & Notes *',
+      amz: '1. ⵉⵏⵖⵎⵉⵙⵏ ⵏⵏⴽ ⴷ ⵜⵉⵍⵉⴼⵓⵏ *',
+      es: '1. Tu nombre, teléfono y notas *',
+    }[lang] || '1. معلوماتك ورقم الهاتف *',
     step2: {
       ar: '2. اختر الحلاق المفضل *',
       fr: '2. Choisissez votre barbier favori *',
@@ -2299,26 +2488,19 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       es: '2. Elige tu barbero preferido *',
     }[lang] || '2. اختر الحلاق المفضل *',
     step3: {
-      ar: '3. معلوماتك وملاحظات الحلاقة *',
-      fr: '3. Vos coordonnées & préférences *',
-      en: '3. Your Info & Grooming Notes *',
-      amz: '3. ⵉⵏⵖⵎⵉⵙⵏ ⵏⵏⴽ *',
-      es: '3. Tus datos y notas *',
-    }[lang] || '3. معلوماتك',
-    step4: {
-      ar: '4. تاريخ الموعد والتوقيت الذكي',
-      fr: '4. Date & créneau horaire intelligent',
-      en: '4. Smart Date & Time Slot',
-      amz: '4. ⴰⵙⴰⴽⵓⴷ ⴷ ⵓⴽⵓⴷ',
-      es: '4. Fecha y hora inteligente',
-    }[lang] || '4. تاريخ الموعد',
-    step5Services: {
-      ar: `5. اختر الخدمات والباقات (${effectiveSelectedCount})`,
-      fr: `5. Prestations & tarifs du ${date} (${effectiveSelectedCount})`,
-      en: `5. Services & Live Prices for ${date} (${effectiveSelectedCount})`,
-      amz: `5. ⵜⵉⵡⵓⵔⵉⵡⵉⵏ (${effectiveSelectedCount})`,
-      es: `5. Servicios y tarifas (${effectiveSelectedCount})`,
-    }[lang] || '5. اختر الخدمات',
+      ar: '3. تاريخ الموعد والتوقيت الذكي',
+      fr: '3. Date & créneau horaire intelligent',
+      en: '3. Smart Date & Time Slot',
+      amz: '3. ⴰⵙⴰⴽⵓⴷ ⴷ ⵓⴽⵓⴷ',
+      es: '3. Fecha y hora inteligente',
+    }[lang] || '3. تاريخ الموعد والتوقيت',
+    step4Services: {
+      ar: `4. اختر الخدمات والباقات (${effectiveSelectedCount})`,
+      fr: `4. Prestations & tarifs du ${date} (${effectiveSelectedCount})`,
+      en: `4. Services & Live Prices for ${date} (${effectiveSelectedCount})`,
+      amz: `4. ⵜⵉⵡⵓⵔⵉⵡⵉⵏ (${effectiveSelectedCount})`,
+      es: `4. Servicios y tarifas (${effectiveSelectedCount})`,
+    }[lang] || '4. اختر الخدمات',
     btnSubmit: {
       ar: 'تأكيد الحجز واستخراج التذكرة',
       fr: 'Confirmer la Réservation & Obtenir mon Ticket',
@@ -2349,14 +2531,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       step: 1 as const,
       label:
         lang === 'ar'
-          ? 'الحالة'
+          ? 'معلوماتك'
           : lang === 'en'
-          ? 'Status'
+          ? 'Info'
           : lang === 'amz'
-          ? 'ⴰⴷⴷⴰⴷ'
+          ? 'ⵉⵏⵖⵎⵉⵙⵏ'
           : lang === 'es'
-          ? 'Estado'
-          : 'Profil',
+          ? 'Datos'
+          : 'Infos',
     },
     {
       step: 2 as const,
@@ -2375,19 +2557,6 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       step: 3 as const,
       label:
         lang === 'ar'
-          ? 'معلوماتك'
-          : lang === 'en'
-          ? 'Info'
-          : lang === 'amz'
-          ? 'ⵉⵏⵖⵎⵉⵙⵏ'
-          : lang === 'es'
-          ? 'Datos'
-          : 'Infos',
-    },
-    {
-      step: 4 as const,
-      label:
-        lang === 'ar'
           ? 'الوقت'
           : lang === 'en'
           ? 'Time'
@@ -2398,7 +2567,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
           : 'Horaire',
     },
     {
-      step: 5 as const,
+      step: 4 as const,
       label:
         lang === 'ar'
           ? 'الخدمات'
@@ -2411,7 +2580,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
           : 'Services',
     },
     {
-      step: 6 as const,
+      step: 5 as const,
       label:
         lang === 'ar'
           ? 'التأكيد'
@@ -2512,6 +2681,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   };
 
   const handleClientRecognized = (profile: RecognizedClientData) => {
+    hasManuallyEditedNameRef.current = false;
+    lastAutoRecognizedPhoneRef.current = normalizeMoroccanPhoneDigits(profile.clientPhone);
     setRecognizedClient(profile);
     setClientMode('returning');
     setClientName(profile.clientName);
@@ -2526,6 +2697,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       onClientIdentified(profile.clientPhone);
     }
     setFieldErrors((prev) => ({ ...prev, clientName: undefined, clientPhone: undefined }));
+    flushEarlyClientSave(profile.clientName, profile.clientPhone);
   };
 
   const handleSelectFirstTime = () => {
@@ -2533,7 +2705,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     setRecognizedClient(null);
     setShowRecognizedHistory(false);
     setStepDirection('next');
-    setCurrentStep(2);
+    setCurrentStep(1);
     scrollToWizardTop();
   };
 
@@ -2610,18 +2782,18 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
             </div>
           )}
 
-          {/* 6-Step Visual Progress Bar & Interactive Stepper */}
+          {/* 5-Step Visual Progress Bar & Interactive Stepper */}
           <div className="space-y-2.5" role="region" aria-label="Booking Progress">
             {/* Numeric Progress Header + Full-Width Bar */}
             <div className="space-y-1 px-0.5">
               <div className="flex items-center justify-between text-[11px] font-bold">
                 <span className="text-zinc-700 dark:text-zinc-200">
                   {pickLang(lang, {
-                    ar: `الخطوة ${currentStep} من 6 — ${activeStepMeta.label}`,
-                    fr: `Étape ${currentStep} sur 6 — ${activeStepMeta.label}`,
-                    amz: `ⴰⵙⵓⵔⵉⴼ ${currentStep} ⵙⴳ 6 — ${activeStepMeta.label}`,
-                    en: `Step ${currentStep} of 6 — ${activeStepMeta.label}`,
-                    es: `Paso ${currentStep} de 6 — ${activeStepMeta.label}`,
+                    ar: `الخطوة ${currentStep} من 5 — ${activeStepMeta.label}`,
+                    fr: `Étape ${currentStep} sur 5 — ${activeStepMeta.label}`,
+                    amz: `ⴰⵙⵓⵔⵉⴼ ${currentStep} ⵙⴳ 5 — ${activeStepMeta.label}`,
+                    en: `Step ${currentStep} of 5 — ${activeStepMeta.label}`,
+                    es: `Paso ${currentStep} de 5 — ${activeStepMeta.label}`,
                   })}
                 </span>
                 <div className="flex items-center gap-2">
@@ -2657,7 +2829,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
               <div className="absolute top-3.5 inset-x-4 sm:inset-x-6 h-0.5 bg-stone-200 dark:bg-zinc-800 rounded-full overflow-hidden flex justify-start">
                 <div
                   className="h-full bg-amber-500 transition-all duration-300 ease-out"
-                  style={{ width: `${((currentStep - 1) / 5) * 100}%` }}
+                  style={{ width: `${((currentStep - 1) / 4) * 100}%` }}
                 />
               </div>
 
@@ -2703,21 +2875,20 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
             {currentStep >= 2 && (
               <div className="px-3 py-2 rounded-xl bg-stone-50 dark:bg-[#12141B] border border-stone-200 dark:border-zinc-800/90 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  {clientName.trim() && (
+                    <span className="text-zinc-800 dark:text-zinc-200 font-bold truncate max-w-[120px]">
+                      {clientName.trim()}
+                    </span>
+                  )}
+
+                  {clientName.trim() && <span className="text-zinc-300 dark:text-zinc-700">•</span>}
+
                   <span className="inline-flex items-center gap-1.5 font-bold text-zinc-900 dark:text-white">
                     <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" />
                     <span className="truncate">{barberNameLocalized}</span>
                   </span>
 
-                  {currentStep >= 4 && clientName.trim() && (
-                    <>
-                      <span className="text-zinc-300 dark:text-zinc-700">•</span>
-                      <span className="text-zinc-700 dark:text-zinc-300 font-semibold truncate max-w-[110px]">
-                        {clientName.trim()}
-                      </span>
-                    </>
-                  )}
-
-                  {currentStep >= 4 && (
+                  {currentStep >= 3 && (
                     <>
                       <span className="text-zinc-300 dark:text-zinc-700">•</span>
                       <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400 font-bold" dir="ltr">
@@ -2726,7 +2897,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </>
                   )}
 
-                  {currentStep >= 5 && (
+                  {currentStep >= 4 && (
                     <>
                       <span className="text-zinc-300 dark:text-zinc-700">•</span>
                       <span className="text-zinc-600 dark:text-zinc-400 font-medium">
@@ -2750,7 +2921,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   )}
                 </div>
 
-                {currentStep >= 5 && (
+                {currentStep >= 4 && (
                   <span className="font-mono font-black text-sm text-amber-600 dark:text-amber-400 tabular-nums">
                     {grandTotal} MAD
                   </span>
@@ -2762,7 +2933,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
           <MotionConfig reducedMotion="user">
             <AnimatePresence mode="wait" initial={false}>
               {/* ========================================================= */}
-              {/* STEP 1: THE GATEWAY / CLIENT STATUS ONLY                  */}
+              {/* STEP 1: CLIENT INFO FIRST, AUTO-RECOGNITION & CRM SAVE    */}
               {/* ========================================================= */}
               {currentStep === 1 && (
                 <motion.div
@@ -2773,246 +2944,441 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                   className="space-y-3 pt-0.5"
                 >
-                  <div className="pt-1 space-y-3.5">
-                    {renderBookingCapBanner()}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
+                      <User className="w-4 h-4 text-amber-500" />
+                      <span>{ui.step1}</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIsReturningLookupOpen(true)}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-[11px] font-black inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <QrCode className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>
+                        {pickLang(lang, {
+                          ar: 'استرجاع بـ QR / السجل',
+                          fr: 'Récupérer via QR',
+                          amz: 'ⵔⴰⵔⴷ ⵙ QR',
+                          en: 'Restore via QR',
+                          es: 'Recuperar con QR',
+                        })}
+                      </span>
+                    </button>
+                  </div>
 
-                    <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-amber-500/12 border border-amber-500/25 flex items-center justify-center flex-shrink-0">
-                        <UserCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                      </div>
-                      <div className="space-y-0.5 min-w-0">
-                        <h3 className="text-sm sm:text-base font-black text-zinc-900 dark:text-white leading-snug">
+                  {/* Coordinates: Name, Phone (WhatsApp), and Optional Email */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1 flex items-center gap-1">
+                        <User className={`w-3 h-3 ${fieldErrors.clientName ? 'text-red-500' : 'text-zinc-400'}`} />
+                        <span className={fieldErrors.clientName ? 'text-red-600 dark:text-red-400 font-bold' : ''}>
                           {pickLang(lang, {
-                            ar: 'واش هادي أول مرة كتحجز عندنا؟',
-                            fr: 'Est-ce votre première réservation chez nous ?',
-                            amz: 'ⵉⵙ ⵜⴳⴰ ⵜⵉⴽⴽⵍⵜ ⵜⴰⵎⵣⵡⴰⵔⵓⵜ ⵏⵏⴽ ⴷⴰ ?',
-                            en: 'Is this your first time booking with us?',
-                            es: '¿Es tu primera vez reservando con nosotros?',
+                            ar: 'الاسم الكامل *',
+                            fr: 'Nom complet *',
+                            amz: 'ⵉⵙⵎ ⵓⵎⵎⵉⴷ *',
+                            en: 'Full Name *',
+                            es: 'Nombre completo *',
                           })}
-                        </h3>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-snug">
-                          {pickLang(lang, {
-                            ar: 'اختر باش تكمل مباشرة أو تسترجع بياناتك ونقاط الولاء بسرعة.',
-                            fr: 'Commencez rapidement ou retrouvez vos infos et points de fidélité.',
-                            amz: 'ⵙⵙⵏⵜⵉ ⵙ ⵜⵣⵣⵉⴳⵣⵜ ⵏⵖ ⵔⴰⵔⴷ ⵉⵙⵎ ⵏⵏⴽ ⴷ ⵜⵏⵇⵇⵉⴹⵉⵏ.',
-                            en: 'Start a quick booking or restore your saved details & loyalty points.',
-                            es: 'Comienza rápido o recupera tus datos y puntos de fidelidad.',
-                          })}
+                        </span>
+                      </label>
+                      <input
+                        ref={nameInputRef}
+                        type="text"
+                        value={clientName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          hasManuallyEditedNameRef.current = val.trim().length > 0;
+                          setClientName(val);
+                          if (fieldErrors.clientName && val.trim()) {
+                            setFieldErrors((prev) => ({ ...prev, clientName: undefined }));
+                          }
+                        }}
+                        onBlur={() => flushEarlyClientSave()}
+                        placeholder={pickLang(lang, {
+                          ar: 'مثال: يوسف الإدريسي',
+                          fr: 'Ex: Youssef El Idrissi',
+                          amz: 'ⴰⵎⴷⵢⴰ: ⵢⵓⵙⴼ',
+                          en: 'e.g. Youssef El Idrissi',
+                          es: 'Ej: Youssef El Idrissi',
+                        })}
+                        aria-invalid={Boolean(fieldErrors.clientName)}
+                        required
+                        className={`w-full min-h-[42px] bg-stone-50 dark:bg-[#12141B] border rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none transition-colors ${
+                          fieldErrors.clientName
+                            ? 'border-red-500 dark:border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                            : 'border-stone-200 dark:border-zinc-800 focus:border-amber-500'
+                        }`}
+                      />
+                      {fieldErrors.clientName && (
+                        <p role="alert" className="mt-1 text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>{fieldErrors.clientName}</span>
                         </p>
-                      </div>
+                      )}
                     </div>
 
-                {/* Two Touch-Friendly Gateway Options */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleSelectFirstTime}
-                    className={`min-h-[48px] py-2.5 px-4 rounded-xl border text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] ${
-                      clientMode === 'first_time' && !recognizedClient
-                        ? 'bg-zinc-900 dark:bg-white text-white dark:text-black border-zinc-900 dark:border-white shadow-sm'
-                        : 'bg-white dark:bg-black/40 text-zinc-800 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:border-amber-500/60'
-                    }`}
-                  >
-                    <UserPlus className="w-4 h-4 flex-shrink-0 text-amber-500" />
-                    <span>
-                      {pickLang(lang, {
-                        ar: 'أول مرة',
-                        fr: 'Première fois',
-                        amz: 'ⵜⵉⴽⴽⵍⵜ ⵜⴰⵎⵣⵡⴰⵔⵓⵜ',
-                        en: 'First Time',
-                        es: 'Primera vez',
-                      })}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsReturningLookupOpen(true)}
-                    className={`min-h-[48px] py-2.5 px-4 rounded-xl border text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] ${
-                      recognizedClient
-                        ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500 shadow-sm'
-                        : 'bg-amber-500 hover:bg-amber-400 text-black border-amber-400 shadow-sm shadow-amber-500/20'
-                    }`}
-                  >
-                    <QrCode className="w-4 h-4 flex-shrink-0" />
-                    <span>
-                      {pickLang(lang, {
-                        ar: 'سبق ليا حجزت / استرجاع البيانات',
-                        fr: 'Déjà venu / Récupérer mes infos',
-                        amz: 'ⵔⵣⵉⵖ ⵢⴰⴷ / ⵔⴰⵔⴷ ⵉⵙⵎ ⵉⵏⵓ',
-                        en: 'Booked Before / Restore Details',
-                        es: 'Ya reservé / Recuperar mis datos',
-                      })}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Returning Customer Loyalty Progress & Next Free Haircut Card */}
-                {recognizedClient && (
-                  <div className="space-y-3 pt-1">
-                    <ReturningLoyaltyStatusCard
-                      clientName={recognizedClient.clientName}
-                      clientPhone={recognizedClient.clientPhone}
-                      verifiedVisits={recognizedClient.verifiedVisits}
-                      crmProfile={crmProfile}
-                      loyaltyProgress={computeLoyaltyProgress(recognizedClient.verifiedVisits, lang)}
-                      pointsSummary={computeClientPointsSummary(
-                        recognizedClient.verifiedVisits,
-                        crmProfile,
-                        recognizedClient.pastBookings
+                    <div>
+                      <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1 flex items-center gap-1">
+                        <Phone className={`w-3 h-3 ${fieldErrors.clientPhone ? 'text-red-500' : 'text-zinc-400'}`} />
+                        <span className={fieldErrors.clientPhone ? 'text-red-600 dark:text-red-400 font-bold' : ''}>
+                          {pickLang(lang, {
+                            ar: 'رقم الهاتف (واتساب) *',
+                            fr: 'Numéro WhatsApp *',
+                            amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ *',
+                            en: 'Phone (WhatsApp) *',
+                            es: 'Teléfono WhatsApp *',
+                          })}
+                        </span>
+                      </label>
+                      <input
+                        ref={phoneInputRef}
+                        type="tel"
+                        dir="ltr"
+                        value={clientPhone}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setClientPhone(val);
+                          if (fieldErrors.clientPhone && val.replace(/\D/g, '').length >= 9 && !isClientBanned) {
+                            setFieldErrors((prev) => ({ ...prev, clientPhone: undefined }));
+                          }
+                        }}
+                        onBlur={() => flushEarlyClientSave()}
+                        placeholder="06 35 39 25 03"
+                        aria-invalid={Boolean(fieldErrors.clientPhone)}
+                        required
+                        className={`w-full min-h-[42px] bg-stone-50 dark:bg-[#12141B] border rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white font-mono placeholder-zinc-400 focus:outline-none transition-colors ${
+                          fieldErrors.clientPhone
+                            ? 'border-red-500 dark:border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                            : 'border-stone-200 dark:border-zinc-800 focus:border-amber-500'
+                        }`}
+                      />
+                      {fieldErrors.clientPhone && (
+                        <p role="alert" className="mt-1 text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span>{fieldErrors.clientPhone}</span>
+                        </p>
                       )}
-                      isVip={recognizedClient.isVip}
-                      customDiscountMAD={recognizedClient.customDiscountMAD}
-                      lang={lang}
-                      redeemingTierId={redeemingPointsTierId}
-                      onRedeemTier={handleRedeemPointsTier}
-                    />
+                    </div>
 
-                    {renderClientCreditAlertCard(true)}
+                    <div>
+                      <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1 flex items-center gap-1">
+                        <Mail className="w-3 h-3 text-zinc-400" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'الإيميل (اختياري)',
+                            fr: 'Email (Optionnel)',
+                            amz: 'ⵉⵎⴰⵢⵍ (ⴰⴼⵔⴰⵏ)',
+                            en: 'Email (Optional)',
+                            es: 'Correo (Opcional)',
+                          })}
+                        </span>
+                      </label>
+                      <input
+                        type="email"
+                        dir="ltr"
+                        value={clientEmail}
+                        onChange={(e) => setClientEmail(e.target.value)}
+                        placeholder="nom@exemple.com"
+                        className="w-full min-h-[42px] bg-stone-50 dark:bg-[#12141B] border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
 
-                    {/* Preferred Barber + Past History Quick Controls */}
-                    {(recognizedClient.preferredBarberId || recognizedClient.pastBookings.length > 0) && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                        {recognizedClient.preferredBarberId && (
-                          <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5">
-                            <SparklesIcon className="w-3.5 h-3.5 text-amber-500" />
-                            <span>
-                              {pickLang(lang, {
-                                ar: 'حلاقك المعتاد:',
-                                fr: 'Barbier habituel :',
-                                amz: 'ⴰⵎⵥⵥⴰⵡ ⵏⵏⴽ:',
-                                en: 'Usual barber:',
-                                es: 'Barbero habitual:',
-                              })}{' '}
-                              {(() => {
-                                const m = mergedTeam.find((tm) => tm.id === recognizedClient.preferredBarberId);
-                                return m ? m.name[lang] || m.name.ar : '';
-                              })()}
-                            </span>
-                          </span>
-                        )}
+                  {/* Subtle Automatic Directory Registration Feedback */}
+                  {clientName.trim().length >= 2 && cleanDigits.length >= 9 && !isClientBanned && (
+                    <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-500/30 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                      <span>
+                        {pickLang(lang, {
+                          ar: 'تم حفظ بياناتك وتفعيل التعرف التلقائي في سجل الزبناء ✓',
+                          fr: 'Coordonnées enregistrées et reconnaissance automatique activée ✓',
+                          amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵉⵍⵖ ⵏⵏⴽ ⵙ ⵜⵡⵓⵔⵎⴰⵏⵜ ✓',
+                          en: 'Your contact details are saved for automatic recognition ✓',
+                          es: 'Datos guardados para reconocimiento automático ✓',
+                        })}
+                      </span>
+                    </div>
+                  )}
 
-                        {recognizedClient.pastBookings.length > 0 && (
+                  {/* Active Appointment Cap Banner (1 active appointment per phone) */}
+                  {renderBookingCapBanner()}
+
+                  {/* Automatic Credit Alert Across All Barbers + Who Is Owed + Dispute/Inquiry */}
+                  {renderClientCreditAlertCard(false)}
+
+                  {/* Real-Time CRM Ban Notice */}
+                  {isClientBanned && (
+                    <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-500/50 text-red-700 dark:text-red-300 text-xs flex items-start gap-2 font-semibold">
+                      <Ban className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+                      <span>
+                        {pickLang(lang, {
+                          ar: `عذراً، تم تقييد هذا الرقم مؤقتاً بسبب تكرار عدم الحضور (No-Show). يرجى الاتصال بالصالون مباشرة على ${liveSalonDisplayPhone}.`,
+                          fr: `Ce numéro est restreint suite à plusieurs absences (No-Show). Contactez le salon au ${liveSalonDisplayPhone}.`,
+                          amz: `ⵓⵟⵟⵓⵏ ⴰⴷ ⵉⵜⵜⵓⴳⴷⵍ. ⵏⵢⴰⵍⴽⴰⵎ ⴷ ⵓⵙⴰⵍⵓⵏ ${liveSalonDisplayPhone}.`,
+                          en: `This phone number is restricted due to repeated no-shows. Please call the salon at ${liveSalonDisplayPhone}.`,
+                          es: `Este número está restringido por ausencias repetidas. Llama al salón: ${liveSalonDisplayPhone}.`,
+                        })}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Automatic Returning Client Loyalty, History & 1-Tap Repeat Haircut */}
+                  {!isClientBanned &&
+                    (recognizedClient ||
+                      (cleanDigits.length >= 9 &&
+                        (pastVisitsCount > 0 ||
+                          (pointsSummary && pointsSummary.pointsBalance > 0) ||
+                          crmProfile?.isVip ||
+                          crmCustomDiscount > 0))) && (
+                      <div className="space-y-2">
+                        <ReturningLoyaltyStatusCard
+                          compact
+                          clientName={
+                            clientName.trim() ||
+                            recognizedClient?.clientName ||
+                            crmProfile?.clientName ||
+                            'Client'
+                          }
+                          clientPhone={clientPhone.trim() || recognizedClient?.clientPhone}
+                          verifiedVisits={Math.max(
+                            pastVisitsCount,
+                            recognizedClient?.verifiedVisits ?? 0
+                          )}
+                          crmProfile={crmProfile}
+                          loyaltyProgress={computeLoyaltyProgress(
+                            Math.max(pastVisitsCount, recognizedClient?.verifiedVisits ?? 0),
+                            lang
+                          )}
+                          pointsSummary={
+                            pointsSummary ||
+                            (recognizedClient
+                              ? computeClientPointsSummary(
+                                  recognizedClient.verifiedVisits,
+                                  crmProfile,
+                                  recognizedClient.pastBookings
+                                )
+                              : undefined)
+                          }
+                          isVip={Boolean(crmProfile?.isVip ?? recognizedClient?.isVip)}
+                          customDiscountMAD={crmCustomDiscount}
+                          lang={lang}
+                          redeemingTierId={redeemingPointsTierId}
+                          onRedeemTier={handleRedeemPointsTier}
+                        />
+
+                        {recognizedClient &&
+                          (recognizedClient.preferredBarberId ||
+                            recognizedClient.pastBookings.length > 0) && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                              {recognizedClient.preferredBarberId && (
+                                <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5">
+                                  <SparklesIcon className="w-3.5 h-3.5 text-amber-500" />
+                                  <span>
+                                    {pickLang(lang, {
+                                      ar: 'حلاقك المعتاد:',
+                                      fr: 'Barbier habituel :',
+                                      amz: 'ⴰⵎⵥⵥⴰⵡ ⵏⵏⴽ:',
+                                      en: 'Usual barber:',
+                                      es: 'Barbero habitual:',
+                                    })}{' '}
+                                    {(() => {
+                                      const m = mergedTeam.find(
+                                        (tm) => tm.id === recognizedClient.preferredBarberId
+                                      );
+                                      return m ? m.name[lang] || m.name.ar : '';
+                                    })()}
+                                  </span>
+                                </span>
+                              )}
+
+                              {recognizedClient.pastBookings.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowRecognizedHistory((prev) => !prev)}
+                                  className="text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:underline flex items-center gap-1 cursor-pointer min-h-[34px]"
+                                >
+                                  <History className="w-3.5 h-3.5" />
+                                  <span>
+                                    {pickLang(lang, {
+                                      ar: `سجل زياراتك السابقة (${recognizedClient.pastBookings.length})`,
+                                      fr: `Historique (${recognizedClient.pastBookings.length})`,
+                                      amz: `ⴰⵎⵣⵔⵓⵢ (${recognizedClient.pastBookings.length})`,
+                                      en: `Past visits (${recognizedClient.pastBookings.length})`,
+                                      es: `Historial (${recognizedClient.pastBookings.length})`,
+                                    })}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                        <AnimatePresence initial={false}>
+                          {recognizedClient &&
+                            showRecognizedHistory &&
+                            recognizedClient.pastBookings.length > 0 && (
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.2 }}
+                                className="overflow-hidden"
+                              >
+                                <div className="space-y-1.5 max-h-32 overflow-y-auto px-1">
+                                  {recognizedClient.pastBookings.slice(0, 4).map((pb) => (
+                                    <div
+                                      key={pb.id}
+                                      className="px-2.5 py-2 rounded-xl bg-white dark:bg-black/40 border border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-[11px]"
+                                    >
+                                      <span className="font-mono text-zinc-700 dark:text-zinc-300 truncate">
+                                        {pb.ticketNumber} · {pb.barberName}
+                                      </span>
+                                      <span
+                                        className="font-mono text-zinc-500 dark:text-zinc-400 flex-shrink-0"
+                                        dir="ltr"
+                                      >
+                                        {pb.date} ·{' '}
+                                        {pb.timeSlot === 'FLEXIBLE'
+                                          ? pickLang(lang, {
+                                              ar: 'مرن',
+                                              fr: 'Flex',
+                                              amz: 'ⴰⵍⵡⵡⴰⵖ',
+                                              en: 'Flex',
+                                              es: 'Flex',
+                                            })
+                                          : pb.timeSlot}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </motion.div>
+                            )}
+                        </AnimatePresence>
+
+                        {lastRebookableBooking && (
                           <button
                             type="button"
-                            onClick={() => setShowRecognizedHistory((prev) => !prev)}
-                            className="text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:underline flex items-center gap-1 cursor-pointer min-h-[36px]"
+                            onClick={() => handleQuickRebook(lastRebookableBooking)}
+                            className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-between gap-2 shadow-sm transition-colors cursor-pointer"
                           >
-                            <History className="w-3.5 h-3.5" />
-                            <span>
-                              {pickLang(lang, {
-                                ar: `سجل زياراتك السابقة (${recognizedClient.pastBookings.length})`,
-                                fr: `Historique (${recognizedClient.pastBookings.length})`,
-                                amz: `ⴰⵎⵣⵔⵓⵢ (${recognizedClient.pastBookings.length})`,
-                                en: `Past visits (${recognizedClient.pastBookings.length})`,
-                                es: `Historial (${recognizedClient.pastBookings.length})`,
-                              })}
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <RotateCcw className="w-3.5 h-3.5 flex-shrink-0" />
+                              <span className="truncate">
+                                {pickLang(lang, {
+                                  ar: 'عاود نفس الحلاقة / نفس الحلاق',
+                                  fr: 'Refaire la même coupe & barbier',
+                                  amz: 'ⵄⴰⵡⴷ ⵜⴰⴽⵔⴹⴰ ⴷ ⵓⵎⴽⵕⴰⴹ',
+                                  en: 'Repeat Last Haircut & Barber',
+                                  es: 'Repetir mismo corte y barbero',
+                                })}
+                              </span>
+                            </span>
+                            <span className="px-2 py-0.5 rounded-lg bg-black/20 text-[10px] font-bold truncate max-w-[140px] flex-shrink-0">
+                              {lastRebookableBooking.barberName}
                             </span>
                           </button>
                         )}
                       </div>
                     )}
 
-                    <AnimatePresence initial={false}>
-                      {showRecognizedHistory && recognizedClient.pastBookings.length > 0 && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: 'auto', opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.2 }}
-                          className="overflow-hidden"
-                        >
-                          <div className="space-y-1.5 max-h-32 overflow-y-auto px-1">
-                            {recognizedClient.pastBookings.slice(0, 4).map((pb) => (
-                              <div
-                                key={pb.id}
-                                className="px-2.5 py-2 rounded-xl bg-white dark:bg-black/40 border border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-[11px]"
-                              >
-                                <span className="font-mono text-zinc-700 dark:text-zinc-300 truncate">
-                                  {pb.ticketNumber} · {pb.barberName}
-                                </span>
-                                <span className="font-mono text-zinc-500 dark:text-zinc-400 flex-shrink-0" dir="ltr">
-                                  {pb.date} ·{' '}
-                                  {pb.timeSlot === 'FLEXIBLE'
-                                    ? pickLang(lang, {
-                                        ar: 'مرن',
-                                        fr: 'Flex',
-                                        amz: 'ⴰⵍⵡⵡⴰⵖ',
-                                        en: 'Flex',
-                                        es: 'Flex',
-                                      })
-                                    : pb.timeSlot}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    {/* 1-Tap Quick Rebook ("عاود نفس الحلاقة / نفس الحلاق") + Continue CTA */}
-                    <div className="space-y-2">
-                      {lastRebookableBooking && (
-                        <button
-                          type="button"
-                          onClick={() => handleQuickRebook(lastRebookableBooking)}
-                          className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm flex items-center justify-between gap-2 shadow-sm active:scale-[0.99] transition-all cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <RotateCcw className="w-4 h-4 flex-shrink-0" />
-                            <span className="truncate">
-                              {pickLang(lang, {
-                                ar: 'عاود نفس الحلاقة / نفس الحلاق',
-                                fr: 'Refaire la même coupe & barbier',
-                                amz: 'ⵄⴰⵡⴷ ⵜⴰⴽⵔⴹⴰ ⴷ ⵓⵎⴽⵕⴰⴹ',
-                                en: 'Repeat Last Haircut & Barber',
-                                es: 'Repetir mismo corte y barbero',
-                              })}
-                            </span>
-                          </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-black/20 text-[10px] font-bold truncate max-w-[140px] flex-shrink-0">
-                            {lastRebookableBooking.barberName}
-                          </span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={handleNextStep}
-                        className="w-full min-h-[48px] py-3 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all cursor-pointer"
+                  {/* Optional Client Notes Text Area */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="booking-client-notes"
+                        className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5"
                       >
+                        <Pencil className="w-3 h-3 text-amber-500" />
                         <span>
                           {pickLang(lang, {
-                            ar: 'متابعة لاختيار الحلاق',
-                            fr: 'Continuer : Choisir le Barbier',
-                            amz: 'ⴽⵎⵎⵍ ⵖⵔ ⵓⵎⴽⵕⴰⴹ',
-                            en: 'Continue to Choose Barber',
-                            es: 'Continuar: Elegir Barbero',
+                            ar: 'ملاحظات الزبون (اختياري)',
+                            fr: 'Notes Client (Optionnel)',
+                            amz: 'ⵜⵉⵏⵏⴰⵢⵉⵏ ⵏ ⵓⵎⵙⴰⵖ (ⵓⵔ ⵉⴱⵣⵣⵉⵣ)',
+                            en: 'Client Notes (Optional)',
+                            es: 'Notas del Cliente (Opcional)',
                           })}
                         </span>
-                        {isRtl ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                      </button>
+                      </label>
+                      <span className="text-[10px] font-mono text-zinc-400 tabular-nums">
+                        {notes.length}/400
+                      </span>
+                    </div>
+
+                    <textarea
+                      id="booking-client-notes"
+                      rows={2}
+                      maxLength={400}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder={pickLang(lang, {
+                        ar: 'مثال: تدرج منخفض، الحفاظ على الطول من الأعلى، تحديد اللحية...',
+                        fr: 'Ex: dégradé bas, garder longueur au-dessus, contour barbe...',
+                        amz: 'ⴰⵔⴰ ⵜⵉⵏⵏⴰⵢⵉⵏ ⵏⵏⴽ ⵉ ⵓⵎⵥⵥⴰⵡ...',
+                        en: 'e.g., low fade, keep length on top, sharp beard line...',
+                        es: 'Ej: degradado bajo, mantener largo arriba, perfilado barba...',
+                      })}
+                      className="w-full min-h-[56px] resize-y bg-stone-50 dark:bg-[#12141B] border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-amber-500 transition-colors leading-relaxed"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(lang === 'ar'
+                        ? ['تدرج منخفض', 'تدرج متوسط', 'الحفاظ على الطول', 'تحديد اللحية بالموس']
+                        : lang === 'en'
+                        ? ['Low Fade', 'Mid Fade', 'Keep length on top', 'Sharp beard line']
+                        : lang === 'amz'
+                        ? ['ⴰⵙⵓⴷⴷⵎ ⵉⵣⴷⴰⵔ', 'ⴰⵙⵓⴷⴷⵎ ⴰⵏⴰⵎⵎⴰⵙ', 'ⴰⵊⵊ ⵜⵉⵖⵣⵉ', 'ⵜⴰⵎⴰⵔⵜ ⵙ ⵓⵎⵙⴰⵍ']
+                        : lang === 'es'
+                        ? ['Degradado bajo', 'Degradado medio', 'Mantener largo arriba', 'Perfilado barba']
+                        : ['Dégradé bas', 'Taper fade', 'Garder longueur', 'Contours barbe']
+                      ).map((preset) => {
+                        const alreadyIncluded = notes.includes(preset);
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              if (alreadyIncluded) return;
+                              const next = notes.trim() ? `${notes.trim()}، ${preset}` : preset;
+                              setNotes(next.slice(0, 400));
+                            }}
+                            disabled={alreadyIncluded}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
+                              alreadyIncluded
+                                ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 cursor-default'
+                                : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-stone-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer'
+                            }`}
+                          >
+                            + {preset}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                )}
 
-                {!recognizedClient && (
-                  <div className="text-center pt-0.5">
+                  {/* Step 1 Sticky Next CTA */}
+                  <div
+                    className={
+                      isEmbeddedModal
+                        ? 'sticky bottom-0 z-30 p-2 rounded-2xl bg-white dark:bg-[#0D0F14] border border-stone-200 dark:border-zinc-800 shadow-lg'
+                        : 'sticky bottom-[76px] sm:bottom-3 z-30 p-2 rounded-2xl bg-white dark:bg-[#0D0F14] border border-zinc-200 dark:border-zinc-800 shadow-lg'
+                    }
+                  >
                     <button
                       type="button"
                       onClick={handleNextStep}
-                      className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 hover:text-amber-600 dark:hover:text-amber-400 underline underline-offset-4 cursor-pointer min-h-[36px] px-3"
+                      className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all cursor-pointer"
                     >
-                      {pickLang(lang, {
-                        ar: 'تخطي والمتابعة مباشرة لاختيار الحلاق',
-                        fr: 'Passer et choisir directement le barbier',
-                        amz: 'ⵣⵔⵉ ⴷ ⴼⵔⵏ ⴰⵎⵥⵥⴰⵡ ⵙ ⵓⵙⵔⵉⴷ',
-                        en: 'Skip and choose barber directly',
-                        es: 'Omitir y elegir barbero directamente',
-                      })}
+                      <span>
+                        {pickLang(lang, {
+                          ar: 'التالي: اختيار الحلاق',
+                          fr: 'Suivant : Choisir le Barbier',
+                          amz: 'ⵉⴷⴷⴰⵏ: ⴼⵔⵏ ⴰⵎⴽⵔⴰⴹ',
+                          en: 'Next: Choose Barber',
+                          es: 'Siguiente: Elegir Barbero',
+                        })}
+                      </span>
+                      {isRtl ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                     </button>
-                  </div>
-                )}
                   </div>
                 </motion.div>
               )}
@@ -3179,309 +3545,6 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     >
                       <span>
                         {pickLang(lang, {
-                          ar: 'التالي: معلوماتك',
-                          fr: 'Suivant : Vos coordonnées',
-                          amz: 'ⵉⴷⴷⴰⵏ: ⵉⵏⵖⵎⵉⵙⵏ ⵏⵏⴽ',
-                          en: 'Next: Your Info',
-                          es: 'Siguiente: Tus datos',
-                        })}
-                      </span>
-                      {isRtl ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-
-              {/* ========================================================= */}
-              {/* STEP 3: CLIENT INFO, CREDIT CHECK, LOYALTY & NOTES        */}
-              {/* ========================================================= */}
-              {currentStep === 3 && (
-                <motion.div
-                  key="step-3"
-                  initial={{ opacity: 0, x: stepOffsetX }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -stepOffsetX }}
-                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                  className="space-y-3 pt-0.5"
-                >
-                  <label className="block text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
-                    <User className="w-4 h-4 text-amber-500" />
-                    <span>{ui.step3}</span>
-                  </label>
-
-                  {/* Coordinates: Name, Phone (WhatsApp), and Optional Email */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1 flex items-center gap-1">
-                        <User className={`w-3 h-3 ${fieldErrors.clientName ? 'text-red-500' : 'text-zinc-400'}`} />
-                        <span className={fieldErrors.clientName ? 'text-red-600 dark:text-red-400 font-bold' : ''}>
-                          {pickLang(lang, {
-                            ar: 'الاسم الكامل *',
-                            fr: 'Nom complet *',
-                            amz: 'ⵉⵙⵎ ⵓⵎⵎⵉⴷ *',
-                            en: 'Full Name *',
-                            es: 'Nombre completo *',
-                          })}
-                        </span>
-                      </label>
-                      <input
-                        ref={nameInputRef}
-                        type="text"
-                        value={clientName}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setClientName(val);
-                          if (fieldErrors.clientName && val.trim()) {
-                            setFieldErrors((prev) => ({ ...prev, clientName: undefined }));
-                          }
-                        }}
-                        placeholder={pickLang(lang, {
-                          ar: 'مثال: يوسف الإدريسي',
-                          fr: 'Ex: Youssef El Idrissi',
-                          amz: 'ⴰⵎⴷⵢⴰ: ⵢⵓⵙⴼ',
-                          en: 'e.g. Youssef El Idrissi',
-                          es: 'Ej: Youssef El Idrissi',
-                        })}
-                        aria-invalid={Boolean(fieldErrors.clientName)}
-                        required
-                        className={`w-full min-h-[42px] bg-stone-50 dark:bg-[#12141B] border rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none transition-colors ${
-                          fieldErrors.clientName
-                            ? 'border-red-500 dark:border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                            : 'border-stone-200 dark:border-zinc-800 focus:border-amber-500'
-                        }`}
-                      />
-                      {fieldErrors.clientName && (
-                        <p role="alert" className="mt-1 text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                          <span>{fieldErrors.clientName}</span>
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1 flex items-center gap-1">
-                        <Phone className={`w-3 h-3 ${fieldErrors.clientPhone ? 'text-red-500' : 'text-zinc-400'}`} />
-                        <span className={fieldErrors.clientPhone ? 'text-red-600 dark:text-red-400 font-bold' : ''}>
-                          {pickLang(lang, {
-                            ar: 'رقم الهاتف (واتساب) *',
-                            fr: 'Numéro WhatsApp *',
-                            amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ *',
-                            en: 'Phone (WhatsApp) *',
-                            es: 'Teléfono WhatsApp *',
-                          })}
-                        </span>
-                      </label>
-                      <input
-                        ref={phoneInputRef}
-                        type="tel"
-                        dir="ltr"
-                        value={clientPhone}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setClientPhone(val);
-                          if (fieldErrors.clientPhone && val.replace(/\D/g, '').length >= 9 && !isClientBanned) {
-                            setFieldErrors((prev) => ({ ...prev, clientPhone: undefined }));
-                          }
-                        }}
-                        placeholder="06 35 39 25 03"
-                        aria-invalid={Boolean(fieldErrors.clientPhone)}
-                        required
-                        className={`w-full min-h-[42px] bg-stone-50 dark:bg-[#12141B] border rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white font-mono placeholder-zinc-400 focus:outline-none transition-colors ${
-                          fieldErrors.clientPhone
-                            ? 'border-red-500 dark:border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                            : 'border-stone-200 dark:border-zinc-800 focus:border-amber-500'
-                        }`}
-                      />
-                      {fieldErrors.clientPhone && (
-                        <p role="alert" className="mt-1 text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
-                          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                          <span>{fieldErrors.clientPhone}</span>
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1 flex items-center gap-1">
-                        <Mail className="w-3 h-3 text-zinc-400" />
-                        <span>
-                          {pickLang(lang, {
-                            ar: 'الإيميل (اختياري)',
-                            fr: 'Email (Optionnel)',
-                            amz: 'ⵉⵎⴰⵢⵍ (ⴰⴼⵔⴰⵏ)',
-                            en: 'Email (Optional)',
-                            es: 'Correo (Opcional)',
-                          })}
-                        </span>
-                      </label>
-                      <input
-                        type="email"
-                        dir="ltr"
-                        value={clientEmail}
-                        onChange={(e) => setClientEmail(e.target.value)}
-                        placeholder="nom@exemple.com"
-                        className="w-full min-h-[42px] bg-stone-50 dark:bg-[#12141B] border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-amber-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Automatic Credit Alert Across All Barbers + Who Is Owed + Dispute/Inquiry (No sensitive aliases/notes shown) */}
-                  {renderClientCreditAlertCard(false)}
-
-                  {/* Real-Time CRM Recognition Banner */}
-                  {isClientBanned && (
-                    <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-500/50 text-red-700 dark:text-red-300 text-xs flex items-start gap-2 font-semibold">
-                      <Ban className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
-                      <span>
-                        {pickLang(lang, {
-                          ar: `عذراً، تم تقييد هذا الرقم مؤقتاً بسبب تكرار عدم الحضور (No-Show). يرجى الاتصال بالصالون مباشرة على ${liveSalonDisplayPhone}.`,
-                          fr: `Ce numéro est restreint suite à plusieurs absences (No-Show). Contactez le salon au ${liveSalonDisplayPhone}.`,
-                          amz: `ⵓⵟⵟⵓⵏ ⴰⴷ ⵉⵜⵜⵓⴳⴷⵍ. ⵏⵢⴰⵍⴽⴰⵎ ⴷ ⵓⵙⴰⵍⵓⵏ ${liveSalonDisplayPhone}.`,
-                          en: `This phone number is restricted due to repeated no-shows. Please call the salon at ${liveSalonDisplayPhone}.`,
-                          es: `Este número está restringido por ausencias repetidas. Llama al salón: ${liveSalonDisplayPhone}.`,
-                        })}
-                      </span>
-                    </div>
-                  )}
-
-                  {!isClientBanned && (recognizedClient || (cleanDigits.length >= 6 && (pastVisitsCount > 0 || (pointsSummary && pointsSummary.pointsBalance > 0) || crmProfile?.isVip || crmCustomDiscount > 0))) && (
-                    <div className="space-y-2">
-                      <ReturningLoyaltyStatusCard
-                        compact
-                        clientName={clientName.trim() || recognizedClient?.clientName || crmProfile?.clientName || 'Client'}
-                        clientPhone={clientPhone.trim() || recognizedClient?.clientPhone}
-                        verifiedVisits={Math.max(pastVisitsCount, recognizedClient?.verifiedVisits ?? 0)}
-                        crmProfile={crmProfile}
-                        isVip={Boolean(crmProfile?.isVip ?? recognizedClient?.isVip)}
-                        customDiscountMAD={crmCustomDiscount}
-                        lang={lang}
-                        redeemingTierId={redeemingPointsTierId}
-                        onRedeemTier={handleRedeemPointsTier}
-                      />
-                      {lastRebookableBooking && (
-                        <button
-                          type="button"
-                          onClick={() => handleQuickRebook(lastRebookableBooking)}
-                          className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/35 dark:hover:bg-emerald-950/55 border border-emerald-200 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 text-xs font-black flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>
-                              {pickLang(lang, {
-                                ar: 'عاود نفس الحلاقة / نفس الحلاق',
-                                fr: 'Refaire la même coupe & barbier',
-                                amz: 'ⵄⴰⵡⴷ ⵜⴰⴽⵔⴹⴰ ⴷ ⵓⵎⴽⵕⴰⴹ',
-                                en: 'Repeat Last Haircut & Barber',
-                                es: 'Repetir mismo corte y barbero',
-                              })}
-                            </span>
-                          </span>
-                          <span className="text-[11px] font-bold opacity-85 truncate max-w-[140px]">
-                            {lastRebookableBooking.barberName}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Optional Client Notes Text Area */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="booking-client-notes"
-                        className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5"
-                      >
-                        <Pencil className="w-3 h-3 text-amber-500" />
-                        <span>
-                          {pickLang(lang, {
-                            ar: 'ملاحظات الزبون (اختياري)',
-                            fr: 'Notes Client (Optionnel)',
-                            amz: 'ⵜⵉⵏⵏⴰⵢⵉⵏ ⵏ ⵓⵎⵙⴰⵖ (ⵓⵔ ⵉⴱⵣⵣⵉⵣ)',
-                            en: 'Client Notes (Optional)',
-                            es: 'Notas del Cliente (Opcional)',
-                          })}
-                        </span>
-                      </label>
-                      <span className="text-[10px] font-mono text-zinc-400 tabular-nums">
-                        {notes.length}/400
-                      </span>
-                    </div>
-
-                    <textarea
-                      id="booking-client-notes"
-                      rows={2}
-                      maxLength={400}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder={pickLang(lang, {
-                        ar: 'مثال: تدرج منخفض، الحفاظ على الطول من الأعلى، تحديد اللحية...',
-                        fr: 'Ex: dégradé bas, garder longueur au-dessus, contour barbe...',
-                        amz: 'ⴰⵔⴰ ⵜⵉⵏⵏⴰⵢⵉⵏ ⵏⵏⴽ ⵉ ⵓⵎⵥⵥⴰⵡ...',
-                        en: 'e.g., low fade, keep length on top, sharp beard line...',
-                        es: 'Ej: degradado bajo, mantener largo arriba, perfilado barba...',
-                      })}
-                      className="w-full min-h-[60px] resize-y bg-stone-50 dark:bg-[#12141B] border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-amber-500 transition-colors leading-relaxed"
-                    />
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(lang === 'ar'
-                        ? ['تدرج منخفض', 'تدرج متوسط', 'الحفاظ على الطول', 'تحديد اللحية بالموس']
-                        : lang === 'en'
-                        ? ['Low Fade', 'Mid Fade', 'Keep length on top', 'Sharp beard line']
-                        : lang === 'amz'
-                        ? ['ⴰⵙⵓⴷⴷⵎ ⵉⵣⴷⴰⵔ', 'ⴰⵙⵓⴷⴷⵎ ⴰⵏⴰⵎⵎⴰⵙ', 'ⴰⵊⵊ ⵜⵉⵖⵣⵉ', 'ⵜⴰⵎⴰⵔⵜ ⵙ ⵓⵎⵙⴰⵍ']
-                        : lang === 'es'
-                        ? ['Degradado bajo', 'Degradado medio', 'Mantener largo arriba', 'Perfilado barba']
-                        : ['Dégradé bas', 'Taper fade', 'Garder longueur', 'Contours barbe']
-                      ).map((preset) => {
-                        const alreadyIncluded = notes.includes(preset);
-                        return (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => {
-                              if (alreadyIncluded) return;
-                              const next = notes.trim() ? `${notes.trim()}، ${preset}` : preset;
-                              setNotes(next.slice(0, 400));
-                            }}
-                            disabled={alreadyIncluded}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
-                              alreadyIncluded
-                                ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 cursor-default'
-                                : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-stone-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer'
-                            }`}
-                          >
-                            + {preset}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Step 3 Sticky Navigation: Prev / Next */}
-                  <div className={stickyNavClass}>
-                    <button
-                      type="button"
-                      onClick={handlePrevStep}
-                      className="col-span-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      {isRtl ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-                      <span>
-                        {pickLang(lang, {
-                          ar: 'السابق',
-                          fr: 'Retour',
-                          amz: 'ⵖⵔ ⴷⴼⴼⵉⵔ',
-                          en: 'Back',
-                          es: 'Atrás',
-                        })}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleNextStep}
-                      className="col-span-2 min-h-[44px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all cursor-pointer"
-                    >
-                      <span>
-                        {pickLang(lang, {
                           ar: 'التالي: التاريخ والوقت',
                           fr: 'Suivant : Date & Heure',
                           amz: 'ⵉⴷⴷⴰⵏ: ⴰⵙⴰⴽⵓⴷ ⴷ ⵓⴽⵓⴷ',
@@ -3496,9 +3559,9 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
               )}
 
               {/* ========================================================= */}
-              {/* STEP 4: SMART QUEUE DEFAULT + COLLAPSIBLE MANUAL OPTIONS  */}
+              {/* STEP 3: SMART QUEUE DEFAULT + COLLAPSIBLE MANUAL OPTIONS  */}
               {/* ========================================================= */}
-              {currentStep === 4 && (() => {
+              {currentStep === 3 && (() => {
                 const activeBarberTone = getBarberIdentityTokens(
                   selectedBarber.id,
                   selectedBarber.name.ar,
@@ -3506,7 +3569,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                 );
                 return (
                   <motion.div
-                    key="step-4"
+                    key="step-3"
                     initial={{ opacity: 0, x: stepOffsetX }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -stepOffsetX }}
@@ -3516,7 +3579,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
                         <Calendar className="w-4 h-4 text-amber-500" />
-                        <span>{ui.step4}</span>
+                        <span>{ui.step3}</span>
                       </label>
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 tabular-nums">
                         <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
@@ -3715,11 +3778,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                           <span>
                             {dayAvailability.isSalonClosedDay
                               ? pickLang(lang, {
-                                  ar: 'الصالون مغلق يوم الإثنين',
-                                  fr: 'Salon fermé le lundi',
-                                  amz: 'ⴰⵙⴰⵍⵓⵏ ⵉⵇⵇⵏ ⴰⵢⵏⴰⵙ',
-                                  en: 'Salon closed Mondays',
-                                  es: 'Cerrado los lunes',
+                                  ar: 'هذا اليوم غير متاح حسب جدول العمل',
+                                  fr: 'Jour fermé selon le planning',
+                                  amz: 'ⴰⵙⵙ ⴰⴷ ⵉⵇⵇⵏ ⴳ ⵓⵙⵖⵉⵡⵙ',
+                                  en: 'Closed on this day',
+                                  es: 'Cerrado este día',
                                 })
                               : dayAvailability.isBarberOffDay
                               ? pickLang(lang, {
@@ -3857,42 +3920,51 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                               })}
                             </div>
 
-                            {/* Compact Exact Date Calendar Input */}
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
-                              <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 flex-shrink-0">
-                                {pickLang(lang, {
-                                  ar: 'أو اختر تاريخاً محدداً:',
-                                  fr: 'Ou date précise :',
-                                  amz: 'ⵏⵖ ⴰⵙⴰⴽⵓⴷ:',
-                                  en: 'Or specific date:',
-                                  es: 'O fecha exacta:',
-                                })}
-                              </label>
-                              <div className="flex-1">
-                                <input
-                                  ref={dateInputRef}
-                                  type="date"
-                                  value={date}
-                                  min={(() => {
-                                    const d = new Date();
-                                    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                                  })()}
-                                  onChange={(e) => {
-                                    setDate(e.target.value);
-                                    setInspectedBusySlot(null);
-                                    if (fieldErrors.date || fieldErrors.timeSlot) {
-                                      setFieldErrors((prev) => ({ ...prev, date: undefined, timeSlot: undefined }));
-                                    }
-                                  }}
-                                  aria-invalid={Boolean(fieldErrors.date)}
-                                  required
-                                  className={`w-full min-h-[42px] bg-stone-50 dark:bg-[#12141B] border rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none transition-colors ${
-                                    fieldErrors.date
-                                      ? 'border-red-500 dark:border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                                      : 'border-stone-200 dark:border-zinc-800 focus:border-amber-500'
-                                  }`}
-                                />
+                            {/* Compact Exact Date Calendar Input (Restricted to Today .. Max Booking Horizon) */}
+                            <div className="space-y-1">
+                              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                                <label className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 flex-shrink-0">
+                                  {pickLang(lang, {
+                                    ar: 'أو اختر تاريخاً محدداً:',
+                                    fr: 'Ou date précise :',
+                                    amz: 'ⵏⵖ ⴰⵙⴰⴽⵓⴷ:',
+                                    en: 'Or specific date:',
+                                    es: 'O fecha exacta:',
+                                  })}
+                                </label>
+                                <div className="flex-1">
+                                  <input
+                                    ref={dateInputRef}
+                                    type="date"
+                                    value={date}
+                                    min={todayLocalStr}
+                                    max={maxBookingDateStr}
+                                    onChange={(e) => {
+                                      setDate(e.target.value);
+                                      setInspectedBusySlot(null);
+                                      if (fieldErrors.date || fieldErrors.timeSlot) {
+                                        setFieldErrors((prev) => ({ ...prev, date: undefined, timeSlot: undefined }));
+                                      }
+                                    }}
+                                    aria-invalid={Boolean(fieldErrors.date)}
+                                    required
+                                    className={`w-full min-h-[42px] bg-stone-50 dark:bg-[#12141B] border rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none transition-colors ${
+                                      fieldErrors.date
+                                        ? 'border-red-500 dark:border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                                        : 'border-stone-200 dark:border-zinc-800 focus:border-amber-500'
+                                    }`}
+                                  />
+                                </div>
                               </div>
+                              <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-medium">
+                                {pickLang(lang, {
+                                  ar: `نطاق الحجز المتاح: خلال ${effectiveHorizonDays} أيام القادمة (من ${todayLocalStr} إلى ${maxBookingDateStr})`,
+                                  fr: `Fenêtre ouverte : ${effectiveHorizonDays} prochains jours (${todayLocalStr} → ${maxBookingDateStr})`,
+                                  amz: `ⴰⵡⵜⵜⵓ ⵏ ⵓⵙⵔⵓⵙ: ${effectiveHorizonDays} ⵓⵙⵙⴰⵏ (${todayLocalStr} → ${maxBookingDateStr})`,
+                                  en: `Open booking window: next ${effectiveHorizonDays} days (${todayLocalStr} → ${maxBookingDateStr})`,
+                                  es: `Ventana abierta: próximos ${effectiveHorizonDays} días (${todayLocalStr} → ${maxBookingDateStr})`,
+                                })}
+                              </p>
                             </div>
                             {fieldErrors.date && (
                               <p role="alert" className="text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
@@ -3912,6 +3984,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                               bookings={liveBookings}
                               lang={lang}
                               candidateDurationMinutes={totalSelectedMinutes}
+                              maxDaysAhead={effectiveHorizonDays}
                               onSelectDateAndSlot={(pickedDate, pickedSlot) => {
                                 setDate(pickedDate);
                                 setTimeOptionMode('specific');
@@ -4082,11 +4155,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                   <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-500" />
                                   <span>
                                     {pickLang(lang, {
-                                      ar: 'الصالون مغلق كل يوم إثنين (العطلة الأسبوعية). يرجى اختيار يوم آخر من الثلاثاء إلى الأحد.',
-                                      fr: 'Le salon est fermé le Lundi (jour de repos hebdomadaire). Veuillez choisir une autre date.',
-                                      amz: 'ⴰⵙⴰⵍⵓⵏ ⵉⵇⵇⵏ ⴰⵙⵙ ⵏ ⵓⵢⵏⴰⵙ. ⴼⵔⵏ ⴰⵙⵙ ⵢⴰⴹⵏ ⵙⴳ ⵓⵙⵉⵏⴰⵙ ⴰⵔ ⴰⵙⴰⵎⴰⵙ.',
-                                      en: 'The salon is closed every Monday (weekly day off). Please choose another day Tuesday–Sunday.',
-                                      es: 'El salón cierra los lunes (día de descanso). Por favor elige de martes a domingo.',
+                                      ar: 'هذا اليوم غير متاح أو مغلق حسب جدول العمل الحالي. يرجى اختيار تاريخ آخر.',
+                                      fr: 'Ce jour est fermé selon le planning actuel. Veuillez choisir une autre date.',
+                                      amz: 'ⴰⵙⵙ ⴰⴷ ⵉⵇⵇⵏ ⴳ ⵓⵙⵖⵉⵡⵙ. ⴼⵔⵏ ⴰⵙⵙ ⵢⴰⴹⵏ.',
+                                      en: 'This date is closed according to the current schedule. Please choose another day.',
+                                      es: 'Este día está cerrado en el horario actual. Por favor elige otra fecha.',
                                     })}
                                   </span>
                                 </motion.div>
@@ -4252,13 +4325,13 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                               </span>
                                               {!slot.available && (
                                                 <span className="text-[9px] font-sans font-semibold text-rose-500 dark:text-rose-400">
-                                                  {slot.reason === 'past'
+                                                  {slot.reason === 'blocked'
                                                     ? pickLang(lang, {
-                                                        ar: 'منتهي',
-                                                        fr: 'Passé',
-                                                        amz: 'ⵉⵣⵔⵉ',
-                                                        en: 'Passed',
-                                                        es: 'Pasado',
+                                                        ar: 'غير متاح',
+                                                        fr: 'Indisponible',
+                                                        amz: 'ⵓⵔ ⵉⵍⵍⵉ',
+                                                        en: 'Blocked',
+                                                        es: 'Bloqueado',
                                                       })
                                                     : slot.reason === 'booked'
                                                     ? pickLang(lang, {
@@ -4625,11 +4698,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
               })()}
 
               {/* ========================================================= */}
-              {/* STEP 5: SERVICES, PACKS & LIVE DATE-BASED PRICING         */}
+              {/* STEP 4: SERVICES, PACKS & LIVE DATE-BASED PRICING         */}
               {/* ========================================================= */}
-              {currentStep === 5 && (
+              {currentStep === 4 && (
                 <motion.div
-                  key="step-5"
+                  key="step-4"
                   ref={servicesSectionRef}
                   initial={{ opacity: 0, x: stepOffsetX }}
                   animate={{ opacity: 1, x: 0 }}
@@ -4640,7 +4713,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   <div className="flex items-center justify-between text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100">
                     <span className="flex items-center gap-1.5">
                       <Scissors className={`w-4 h-4 ${fieldErrors.services ? 'text-red-500' : 'text-amber-500'}`} />
-                      <span className={fieldErrors.services ? 'text-red-600 dark:text-red-400' : ''}>{ui.step5Services}</span>
+                      <span className={fieldErrors.services ? 'text-red-600 dark:text-red-400' : ''}>{ui.step4Services}</span>
                     </span>
                     {effectiveTotalSavings > 0 && (
                       <span className="text-xs text-amber-700 dark:text-amber-400 font-bold tabular-nums">
@@ -4894,11 +4967,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
               )}
 
               {/* ========================================================= */}
-              {/* STEP 6: FINAL CONFIRMATION, CIH & QUEUE AVOIDANCE         */}
+              {/* STEP 5: FINAL CONFIRMATION, CIH & QUEUE AVOIDANCE         */}
               {/* ========================================================= */}
-              {currentStep === 6 && (
+              {currentStep === 5 && (
                 <motion.div
-                  key="step-6"
+                  key="step-5"
                   initial={{ opacity: 0, x: stepOffsetX }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -stepOffsetX }}
@@ -4910,18 +4983,18 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     <span>
                       {isNoWaitOptionEnabled
                         ? pickLang(lang, {
-                            ar: '6. التأكيد النهائي، الدفع عبر CIH وخيار دون انتظار',
-                            fr: '6. Confirmation Finale, CIH & Option Sans Attente',
-                            amz: '6. ⴰⵙⵙⴷⵓ ⴰⵎⴳⴳⴰⵔⵓ ⴷ CIH',
-                            en: '6. Final Confirmation, CIH & No-Wait Option',
-                            es: '6. Confirmación Final, CIH y Sin Espera',
+                            ar: '5. التأكيد النهائي، الدفع عبر CIH وخيار دون انتظار',
+                            fr: '5. Confirmation Finale, CIH & Option Sans Attente',
+                            amz: '5. ⴰⵙⵙⴷⵓ ⴰⵎⴳⴳⴰⵔⵓ ⴷ CIH',
+                            en: '5. Final Confirmation, CIH & No-Wait Option',
+                            es: '5. Confirmación Final, CIH y Sin Espera',
                           })
                         : pickLang(lang, {
-                            ar: '6. التأكيد النهائي والدفع عبر CIH (اختياري)',
-                            fr: '6. Confirmation Finale & Paiement CIH',
-                            amz: '6. ⴰⵙⵙⴷⵓ ⴰⵎⴳⴳⴰⵔⵓ ⴷ CIH',
-                            en: '6. Final Confirmation & CIH Payment',
-                            es: '6. Confirmación Final y Pago CIH',
+                            ar: '5. التأكيد النهائي والدفع عبر CIH (اختياري)',
+                            fr: '5. Confirmation Finale & Paiement CIH',
+                            amz: '5. ⴰⵙⵙⴷⵓ ⴰⵎⴳⴳⴰⵔⵓ ⴷ CIH',
+                            en: '5. Final Confirmation & CIH Payment',
+                            es: '5. Confirmación Final y Pago CIH',
                           })}
                     </span>
                   </label>
@@ -4939,7 +5012,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleGoToStep(3)}
+                      onClick={() => handleGoToStep(1)}
                       className="text-[11px] font-bold text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
                     >
                       {pickLang(lang, {
@@ -5421,6 +5494,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                         isSubmitting ||
                         hasReachedBookingCap ||
                         (isClientBanned && !allowAdminBypass) ||
+                        !isDateWithinBookingHorizon(date, todayLocalStr, effectiveHorizonDays) ||
+                        dayAvailability.isPastDay ||
                         dayAvailability.isSalonClosedDay ||
                         (!isFlexibleBarberTime && dayAvailability.availableSlots.length === 0)
                       }

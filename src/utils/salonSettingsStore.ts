@@ -10,6 +10,11 @@ import {
   scheduleResilientRetry,
 } from './realtimeSync';
 
+import {
+  clampBookingHorizonDays,
+  DEFAULT_BOOKING_HORIZON_DAYS,
+} from './barberScheduleStore';
+
 const SETTINGS_COLLECTION = 'settings';
 const SALON_PROFILE_DOC_ID = 'salon_profile';
 
@@ -19,6 +24,7 @@ export const DEFAULT_SALON_PROFILE_SETTINGS: SalonProfileSettings = {
   salonPhone: SALON_INFO.phone,
   salonWhatsapp: SALON_INFO.whatsappNumber,
   additionalPhones: [],
+  bookingHorizonDays: DEFAULT_BOOKING_HORIZON_DAYS,
   updatedAt: new Date().toISOString(),
 };
 
@@ -83,6 +89,10 @@ function parseSettingsSnapshotData(
     salonPhone: rawData.salonPhone?.trim() || SALON_INFO.phone,
     salonWhatsapp: rawData.salonWhatsapp?.trim() || SALON_INFO.whatsappNumber,
     additionalPhones: sanitizeAdditionalPhones(rawData.additionalPhones),
+    bookingHorizonDays: clampBookingHorizonDays(
+      rawData.bookingHorizonDays,
+      DEFAULT_BOOKING_HORIZON_DAYS
+    ),
     updatedAt: rawData.updatedAt || new Date().toISOString(),
   };
 }
@@ -190,6 +200,7 @@ export async function saveSalonProfileSettings(
     salonPhone?: string;
     salonWhatsapp?: string;
     additionalPhones?: string[];
+    bookingHorizonDays?: number;
   }
 ): Promise<SalonProfileSettings> {
   const cleanMapsUrl = googleMapsUrl.trim();
@@ -219,12 +230,20 @@ export async function saveSalonProfileSettings(
       ? sanitizeAdditionalPhones(contactPatch.additionalPhones)
       : cachedSettings.additionalPhones || [];
 
+  const nextBookingHorizonDays = clampBookingHorizonDays(
+    contactPatch?.bookingHorizonDays !== undefined
+      ? contactPatch.bookingHorizonDays
+      : cachedSettings.bookingHorizonDays,
+    DEFAULT_BOOKING_HORIZON_DAYS
+  );
+
   const payload: SalonProfileSettings = {
     googleMapsUrl: cleanMapsUrl.slice(0, 500),
     googleReviewUrl: cleanReviewUrl.slice(0, 500),
     salonPhone: nextPhone || SALON_INFO.phone,
     salonWhatsapp: nextWhatsapp || SALON_INFO.whatsappNumber,
     additionalPhones: nextAdditional,
+    bookingHorizonDays: nextBookingHorizonDays,
     updatedAt: new Date().toISOString(),
   };
 

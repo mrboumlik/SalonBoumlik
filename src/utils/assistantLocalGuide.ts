@@ -1071,20 +1071,25 @@ function selectTargetGroups(
 function checkSalonOpenStatusNow(
   todayDate: string,
   currentTimeMorocco: string,
-  lang: Language
+  lang: Language,
+  availabilityRows: AssistantPublicAvailabilityRow[] = []
 ): string {
   const weekday = getDateWeekday(todayDate);
   const match = (currentTimeMorocco || '').match(/(\d{1,2}):(\d{2})/);
   const totalMinutes = match ? Number(match[1]) * 60 + Number(match[2]) : -1;
 
-  if (weekday === 1) {
+  const todayRows = availabilityRows.filter((r) => r.date === todayDate);
+  const allClosedBySchedule =
+    todayRows.length > 0 && todayRows.every((r) => r.status === 'closed_day');
+
+  if (allClosedBySchedule) {
     return lang === 'fr'
-      ? '📌 Statut actuel : Le salon est fermé aujourd’hui (repos hebdomadaire du lundi) et rouvre mardi à 11:00.'
+      ? '📌 Statut actuel : Le salon est fermé aujourd’hui selon le planning.'
       : lang === 'en'
-      ? '📌 Current status: Salon Boumlik is closed today (Monday weekly rest) and reopens Tuesday at 11:00.'
+      ? '📌 Current status: Salon Boumlik is closed today per the active schedule.'
       : lang === 'es'
-      ? '📌 Estado actual: Cerrado hoy lunes (descanso semanal). Reabrimos el martes a las 11:00.'
-      : '📌 الحالة الآن: الصالون مسدود اليوم الإثنين (عطلة أسبوعية)، وكيفتح إن شاء الله غداً الثلاثاء ابتداءً من 11:00.';
+      ? '📌 Estado actual: Cerrado hoy según el horario activo.'
+      : '📌 الحالة الآن: الصالون مسدود اليوم حسب جدول العمل.';
   }
 
   if (totalMinutes < 0) return '';
@@ -1222,16 +1227,24 @@ function buildBarberSpecificAvailabilityReply(
 
   const lines: string[] = [];
   const isAskingMonday = dayScope.kind === 'weekday' && dayScope.weekday === 1;
+  const mondayGroupForBarber = isAskingMonday
+    ? grouped.find((g) => isMondayDateStr(g.date))
+    : undefined;
+  const mondayRowForBarber = mondayGroupForBarber
+    ? findBarberRow(mondayGroupForBarber.items)
+    : null;
+  const isMondayClosedForBarber =
+    isAskingMonday && (!mondayRowForBarber || mondayRowForBarber.status === 'closed_day');
 
-  if (isAskingMonday) {
+  if (isMondayClosedForBarber) {
     lines.push(
       lang === 'fr'
-        ? `📅 Lundi est fermé (repos hebdomadaire). Prochain créneau de ${barber.name} :`
+        ? `📅 Lundi est fermé sur le planning actuel. Prochain créneau de ${barber.name} :`
         : lang === 'en'
-        ? `📅 Monday is our closed day. ${barber.name}'s next open schedule:`
+        ? `📅 Monday is closed on the current schedule. ${barber.name}'s next open schedule:`
         : lang === 'es'
-        ? `📅 El lunes está cerrado. Próximo turno de ${barber.name}:`
-        : `📅 يوم الإثنين عطلة أسبوعية (الصالون مسدود). أقرب وقت عند ${barber.name}:`
+        ? `📅 El lunes está cerrado en el horario actual. Próximo turno de ${barber.name}:`
+        : `📅 يوم الإثنين مسدود فالتوقيت الحالي. أقرب وقت عند ${barber.name}:`
     );
   } else {
     const headerVariants =
@@ -1255,7 +1268,7 @@ function buildBarberSpecificAvailabilityReply(
     lines.push(pickVariedTemplate(headerVariants, `${seed}-hdr`, recentAssistantTexts));
   }
 
-  const candidateGroups = isAskingMonday
+  const candidateGroups = isMondayClosedForBarber
     ? selectTargetGroups(grouped, { kind: 'upcoming' }, ctx.todayDate)
     : selectTargetGroups(grouped, dayScope, ctx.todayDate);
   const maxDaysToShow = isMultiDay ? 2 : 1;
@@ -1266,16 +1279,16 @@ function buildBarberSpecificAvailabilityReply(
     const row = findBarberRow(group.items);
     if (!row) return;
 
-    if (row.status === 'closed_day' || isMondayDateStr(group.date)) {
-      if (idx === 0 && !isAskingMonday) {
+    if (row.status === 'closed_day') {
+      if (idx === 0 && !isMondayClosedForBarber) {
         lines.push(
           lang === 'fr'
-            ? `• ${group.dayLabel} (${group.date}) : Salon fermé (repos du lundi).`
+            ? `• ${group.dayLabel} (${group.date}) : Salon fermé sur ce jour.`
             : lang === 'en'
-            ? `• ${group.dayLabel} (${group.date}): Salon closed (Monday rest).`
+            ? `• ${group.dayLabel} (${group.date}): Salon closed on this day.`
             : lang === 'es'
-            ? `• ${group.dayLabel} (${group.date}): Cerrado (lunes de descanso).`
-            : `• ${group.dayLabel} (${group.date}): الصالون مسدود (عطلة الإثنين).`
+            ? `• ${group.dayLabel} (${group.date}): Cerrado este día.`
+            : `• ${group.dayLabel} (${group.date}): الصالون مسدود فهاد النهار حسب التوقيت.`
         );
       }
       return;
@@ -1412,21 +1425,27 @@ function buildAvailabilitySummary(
 
   const grouped = groupAvailabilityByDate(rows);
   const isAskingMonday = dayScope.kind === 'weekday' && dayScope.weekday === 1;
-  const targetGroups = isAskingMonday
+  const mondayGroups = isAskingMonday ? grouped.filter((g) => isMondayDateStr(g.date)) : [];
+  const isMondayActuallyClosed =
+    isAskingMonday &&
+    (mondayGroups.length === 0 ||
+      mondayGroups.every((g) => g.items.every((i) => i.status === 'closed_day')));
+
+  const targetGroups = isMondayActuallyClosed
     ? selectTargetGroups(grouped, { kind: 'upcoming' }, ctx.todayDate)
     : selectTargetGroups(grouped, dayScope, ctx.todayDate);
   const maxOpenDays = isMultiDay ? 2 : 1;
 
   const lines: string[] = [];
-  if (isAskingMonday) {
+  if (isMondayActuallyClosed) {
     lines.push(
       lang === 'fr'
-        ? '📅 Lundi est fermé (repos hebdomadaire). Prochain jour ouvert :'
+        ? '📅 Lundi est fermé sur le planning actuel. Prochain jour ouvert :'
         : lang === 'en'
-        ? '📅 Salon Boumlik is closed Mondays. Next open day:'
+        ? '📅 Monday is closed on the current schedule. Next open day:'
         : lang === 'es'
-        ? '📅 Los lunes está cerrado por descanso semanal. Próximo día disponible:'
-        : '📅 يوم الإثنين عطلة أسبوعية (الصالون مسدود). أقرب نهار مفتوح:'
+        ? '📅 Los lunes están cerrados en el horario actual. Próximo día disponible:'
+        : '📅 يوم الإثنين مسدود فالتوقيت الحالي. أقرب نهار مفتوح:'
     );
   }
 
@@ -1434,17 +1453,17 @@ function buildAvailabilitySummary(
   for (const group of targetGroups) {
     if (openDaysCount >= maxOpenDays) break;
 
-    const allClosed = group.items.every((i) => i.status === 'closed_day') || isMondayDateStr(group.date);
+    const allClosed = group.items.every((i) => i.status === 'closed_day');
     if (allClosed) {
-      if (!isAskingMonday && lines.length === 0) {
+      if (!isMondayActuallyClosed && lines.length === 0) {
         lines.push(
           lang === 'fr'
-            ? `• ${group.dayLabel} (${group.date}) : Salon fermé (repos du lundi).`
+            ? `• ${group.dayLabel} (${group.date}) : Salon fermé sur ce jour.`
             : lang === 'en'
-            ? `• ${group.dayLabel} (${group.date}): Salon closed (Monday rest).`
+            ? `• ${group.dayLabel} (${group.date}): Salon closed on this day.`
             : lang === 'es'
-            ? `• ${group.dayLabel} (${group.date}): Cerrado (descanso semanal del lunes).`
-            : `• ${group.dayLabel} (${group.date}): الصالون مسدود (عطلة الإثنين).`
+            ? `• ${group.dayLabel} (${group.date}): Cerrado este día.`
+            : `• ${group.dayLabel} (${group.date}): الصالون مسدود فهاد النهار.`
         );
       }
       continue;
@@ -1517,25 +1536,31 @@ function buildSameSlotMultiBarberReply(
 
   const grouped = groupAvailabilityByDate(rows);
   const isAskingMonday = dayScope.kind === 'weekday' && dayScope.weekday === 1;
-  const targetGroups = isAskingMonday
+  const mondayGroups = isAskingMonday ? grouped.filter((g) => isMondayDateStr(g.date)) : [];
+  const isMondayActuallyClosed =
+    isAskingMonday &&
+    (mondayGroups.length === 0 ||
+      mondayGroups.every((g) => g.items.every((i) => i.status === 'closed_day')));
+
+  const targetGroups = isMondayActuallyClosed
     ? selectTargetGroups(grouped, { kind: 'upcoming' }, ctx.todayDate)
     : selectTargetGroups(grouped, dayScope, ctx.todayDate);
   const lines: string[] = [];
 
-  if (isAskingMonday) {
+  if (isMondayActuallyClosed) {
     lines.push(
       lang === 'fr'
-        ? '📅 Lundi est fermé (repos hebdomadaire). Voici la disponibilité pour le prochain jour ouvert :'
+        ? '📅 Lundi est fermé sur le planning actuel. Voici la disponibilité pour le prochain jour ouvert :'
         : lang === 'en'
-        ? '📅 Monday is our closed day. Checking the next open day instead:'
+        ? '📅 Monday is closed on the current schedule. Checking the next open day instead:'
         : lang === 'es'
-        ? '📅 Los lunes está cerrado. Consultando el próximo día abierto:'
-        : '📅 يوم الإثنين عطلة أسبوعية (الصالون مسدود). شوف أقرب نهار مفتوح:'
+        ? '📅 Los lunes están cerrados en el horario actual. Consultando el próximo día abierto:'
+        : '📅 يوم الإثنين مسدود فالتوقيت الحالي. شوف أقرب نهار مفتوح:'
     );
   }
 
   const targetGroup = targetGroups.find(
-    (g) => !isMondayDateStr(g.date) && !g.items.every((i) => i.status === 'closed_day')
+    (g) => !g.items.every((i) => i.status === 'closed_day')
   );
   if (!targetGroup) {
     return buildAvailabilitySummary(dayScope, ctx, lang, specificHour, false);
@@ -2712,7 +2737,7 @@ function getNextOpenInfoForBarber(
   let fallbackDay: { dayLabel: string; date: string; nextOpenSlot: string | null } | null = null;
   for (const group of grouped) {
     const row = group.items.find((i) => normalizeAssistantText(i.barberName) === bNorm);
-    if (!row || row.status === 'closed_day' || isMondayDateStr(group.date) || row.status === 'barber_off') {
+    if (!row || row.status === 'closed_day' || row.status === 'barber_off') {
       continue;
     }
     const candidate = {
@@ -2751,7 +2776,7 @@ function buildGuidedStep3Reply(
   for (const group of grouped) {
     if (shownDays >= 2 || (shownDays >= 1 && firstOpenSlot)) break;
     const row = group.items.find((i) => normalizeAssistantText(i.barberName) === bNorm);
-    if (!row || row.status === 'closed_day' || isMondayDateStr(group.date) || row.status === 'barber_off') {
+    if (!row || row.status === 'closed_day' || row.status === 'barber_off') {
       continue;
     }
     shownDays += 1;
@@ -3107,24 +3132,44 @@ export function buildLocalAssistantReply(
   }
 
   if (asksHours && !contextBarber) {
-    const liveStatus = checkSalonOpenStatusNow(ctx.todayDate, ctx.currentTimeMorocco, lang);
+    const liveStatus = checkSalonOpenStatusNow(ctx.todayDate, ctx.currentTimeMorocco, lang, ctx.availability || []);
+    const mondayRows = (ctx.availability || []).filter((r) => isMondayDateStr(r.date));
+    const isMondayOpenBySchedule = mondayRows.some((r) => r.status !== 'closed_day');
+
+    const isMondayExplicitlyClosedBySchedule =
+      mondayRows.length > 0 && mondayRows.every((r) => r.status === 'closed_day');
+
     if (dayScope.kind === 'weekday' && dayScope.weekday === 1) {
-      sections.push(
-        lang === 'fr'
-          ? '📅 Le lundi est fermé (repos hebdomadaire). Le salon ouvre du mardi au dimanche (11:00–13:00 & 16:00–22:00 ; vendredi 15:00–22:00).'
-          : lang === 'en'
-          ? '📅 Monday is our weekly closed day. We are open Tue–Sun (11:00–13:00 & 16:00–22:00; Friday 15:00–22:00).'
-          : '📅 يوم الإثنين الصالون مسدود (عطلة أسبوعية). كنخدمو من الثلاثاء إلى الأحد (11:00–13:00 و 16:00–22:00 | والجمعة 15:00–22:00).'
-      );
+      if (isMondayExplicitlyClosedBySchedule) {
+        sections.push(
+          lang === 'fr'
+            ? `📅 Le lundi est fermé sur le planning actuel. ${ctx.shop.hoursSummary}`
+            : lang === 'en'
+            ? `📅 Monday is currently closed on the schedule. ${ctx.shop.hoursSummary}`
+            : `📅 يوم الإثنين مسدود فالتوقيت الحالي. ${ctx.shop.hoursSummary}`
+        );
+      } else if (isMondayOpenBySchedule) {
+        sections.push(buildAvailabilitySummary(dayScope, ctx, lang, specificHour, false));
+      } else {
+        const timetable =
+          lang === 'fr'
+            ? `🕒 Horaires : ${ctx.shop.hoursSummary}`
+            : lang === 'en'
+            ? `🕒 Hours: ${ctx.shop.hoursSummary}`
+            : lang === 'es'
+            ? `🕒 Horarios: ${ctx.shop.hoursSummary}`
+            : `🕒 التوقيت: ${ctx.shop.hoursSummary}`;
+        sections.push(timetable);
+      }
     } else {
       const timetable =
         lang === 'fr'
-          ? `🕒 Horaires :\n• Lundi : Fermé\n• Mar–Dim (hors ven.) : 11:00–13:00 et 16:00–22:00\n• Vendredi : 15:00–22:00`
+          ? `🕒 Horaires : ${ctx.shop.hoursSummary}`
           : lang === 'en'
-          ? `🕒 Hours:\n• Monday: Closed\n• Tue–Sun (except Fri): 11:00–13:00 & 16:00–22:00\n• Friday: 15:00–22:00`
+          ? `🕒 Hours: ${ctx.shop.hoursSummary}`
           : lang === 'es'
-          ? `🕒 Horarios:\n• Lunes: Cerrado\n• Mar–Dom (exc. vie): 11:00–13:00 y 16:00–22:00\n• Viernes: 15:00–22:00`
-          : `🕒 التوقيت:\n• الإثنين: مسدود (عطلة)\n• الثلاثاء – الأحد (عدا الجمعة): 11:00–13:00 و 16:00–22:00\n• الجمعة: 15:00–22:00`;
+          ? `🕒 Horarios: ${ctx.shop.hoursSummary}`
+          : `🕒 التوقيت: ${ctx.shop.hoursSummary}`;
       sections.push([liveStatus, timetable].filter(Boolean).join('\n\n'));
     }
   }
@@ -3136,7 +3181,7 @@ export function buildLocalAssistantReply(
       const availBlock = buildAvailabilitySummary(dayScope, ctx, lang, specificHour, isMultiDay);
       const liveShopStatus =
         isCrowdQuery && (dayScope.kind === 'today' || dayScope.kind === 'upcoming')
-          ? checkSalonOpenStatusNow(ctx.todayDate, ctx.currentTimeMorocco, lang)
+          ? checkSalonOpenStatusNow(ctx.todayDate, ctx.currentTimeMorocco, lang, ctx.availability || [])
           : '';
       const heading = isCrowdQuery
         ? lang === 'fr'

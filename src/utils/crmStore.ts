@@ -454,6 +454,46 @@ async function persistCrmProfile(profile: CrmClientProfile): Promise<CrmClientPr
   }
 }
 
+/**
+ * Immediately saves or updates a client's name and phone number in the Firestore CRM directory
+ * as soon as they enter valid details in Booking Step 1 (even before booking submission),
+ * strictly preserving existing VIP, loyalty, ban, and discount fields.
+ */
+export async function upsertEarlyClientDirectoryEntry(params: {
+  phone: string;
+  clientName: string;
+  crmMap?: Record<string, CrmClientProfile>;
+}): Promise<CrmClientProfile | null> {
+  const cleanName = String(params.clientName || '').trim().slice(0, 120);
+  const cleanPhone = String(params.phone || '').trim().slice(0, 40);
+  const normalizedDigits = normalizeMoroccanPhoneDigits(cleanPhone);
+  if (normalizedDigits.length < 9 || cleanName.length < 1) {
+    return null;
+  }
+
+  const map = params.crmMap || cachedCrmMap;
+  const existing = findCrmProfileByPhone(cleanPhone, map);
+
+  if (
+    existing &&
+    existing.clientName.trim().toLowerCase() === cleanName.toLowerCase() &&
+    existing.phoneDisplay.trim().length > 0
+  ) {
+    return existing;
+  }
+
+  const profile = buildSanitizedCrmProfile(
+    cleanPhone,
+    cleanName,
+    {
+      clientName: cleanName,
+      phoneDisplay: cleanPhone || existing?.phoneDisplay || normalizedDigits,
+    },
+    existing
+  );
+  return persistCrmProfile(profile);
+}
+
 export async function toggleClientVip(
   phone: string,
   clientName: string,

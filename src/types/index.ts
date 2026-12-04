@@ -345,11 +345,15 @@ export interface BarberBreakRange {
 export interface BarberScheduleConfig {
   id: string; // equals barberId
   barberId: string;
-  offWeekdays: number[]; // 0=Sunday, 1=Monday (default off), ..., 6=Saturday
+  offWeekdays: number[]; // 0=Sunday, 1=Monday, ..., 6=Saturday
   offDates: string[]; // 'YYYY-MM-DD'
   breakSlots: string[]; // recurring daily break slots e.g. ['12:00']
   breakRanges?: BarberBreakRange[]; // start-to-end daily break windows e.g. 12:00 -> 13:30
-  dateSlotBlocks: string[]; // specific 'YYYY-MM-DD@HH:MM' overrides
+  dateSlotBlocks: string[]; // specific 'YYYY-MM-DD@HH:MM' unavailable/blocked slots
+  dateSlotBreaks?: string[]; // specific 'YYYY-MM-DD@HH:MM' break slots
+  customWeekdayHours?: Record<string, string[]>; // optional per-weekday custom hours keyed '0'..'6'
+  customDateHours?: Record<string, string[]>; // optional per-date custom hours keyed 'YYYY-MM-DD'
+  bookingHorizonDays?: number; // optional barber-specific booking horizon (1..60); omitted/0 uses salon default
   updatedAt: string;
 }
 
@@ -393,6 +397,7 @@ export interface SalonProfileSettings {
   salonPhone?: string;
   salonWhatsapp?: string;
   additionalPhones?: string[];
+  bookingHorizonDays?: number; // Default 5 days ahead
   updatedAt: string;
 }
 

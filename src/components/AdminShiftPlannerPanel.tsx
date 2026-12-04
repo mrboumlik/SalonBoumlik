@@ -27,11 +27,13 @@ import { getMergedBarbers, useBarberProfiles } from '../utils/barberProfileStore
 import { useBarberRoster } from '../utils/barberRosterStore';
 import {
   ALL_SALON_CONFIGURABLE_HOURS,
+  addDaysYmd,
   evaluateBarberDayAvailability,
   getDefaultBarberSchedule,
   getInitialBookingDate,
+  getMoroccoNowMinutes,
   getSalonSlotsForDate,
-  parseDateWeekday,
+  parseSlotMinutes,
 } from '../utils/barberScheduleStore';
 import {
   approveShiftRequestAndSyncAvailability,
@@ -63,27 +65,23 @@ const WEEKDAY_LABELS: Record<number, Record<Language, string>> = {
   6: { ar: 'السبت', fr: 'Sam', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Sat', es: 'Sáb' },
 };
 
-function getCalendarWeekDays(weekOffset: number) {
-  const now = new Date();
-  const mondayBase = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0);
-  const currentDay = mondayBase.getDay();
-  const diffToTuesday = currentDay === 1 ? 1 : currentDay === 0 ? -5 : 2 - currentDay;
-  mondayBase.setDate(mondayBase.getDate() + diffToTuesday + weekOffset * 7);
-
+function getCalendarWeekDays(
+  weekOffset: number,
+  todayStr: string,
+  schedule?: BarberScheduleConfig
+) {
+  const safeOffset = Math.max(0, weekOffset);
   return Array.from({ length: 7 }, (_, i) => {
-    const dt = new Date(mondayBase);
-    dt.setDate(mondayBase.getDate() + i);
-    const yyyy = dt.getFullYear();
-    const mm = String(dt.getMonth() + 1).padStart(2, '0');
-    const dd = String(dt.getDate()).padStart(2, '0');
-    const dateStr = `${yyyy}-${mm}-${dd}`;
+    const dateStr = addDaysYmd(todayStr, safeOffset * 7 + i);
+    const [yyyy, mm, dd] = dateStr.split('-').map(Number);
+    const dt = new Date(yyyy, mm - 1, dd, 12, 0, 0);
     const weekday = dt.getDay();
     return {
       dateStr,
-      shortDate: `${dd}/${mm}`,
+      shortDate: `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}`,
       weekday,
       label: WEEKDAY_LABELS[weekday],
-      salonSlots: getSalonSlotsForDate(dateStr),
+      salonSlots: getSalonSlotsForDate(dateStr, schedule),
     };
   });
 }
@@ -197,9 +195,26 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
     schedules[effectiveBarberId] || getDefaultBarberSchedule(effectiveBarberId);
   const colleagueOptions = mergedBarbers.filter((b) => b.id !== effectiveBarberId);
 
-  const weekDays = useMemo(() => getCalendarWeekDays(weekOffset), [weekOffset]);
-  const salonSlotsForTarget = useMemo(() => getSalonSlotsForDate(targetDate), [targetDate]);
-  const isTargetMonday = parseDateWeekday(targetDate) === 1;
+  const nowMinutes = getMoroccoNowMinutes();
+  const weekDays = useMemo(
+    () => getCalendarWeekDays(weekOffset, todayStr, activeSchedule),
+    [weekOffset, todayStr, activeSchedule]
+  );
+  const salonSlotsForTarget = useMemo(() => {
+    const base = getSalonSlotsForDate(targetDate, activeSchedule);
+    if (targetDate !== todayStr) return base;
+    return base.filter((slot) => parseSlotMinutes(slot) > nowMinutes);
+  }, [targetDate, activeSchedule, todayStr, nowMinutes]);
+  const visibleCalendarHours = useMemo(
+    () =>
+      ALL_SALON_CONFIGURABLE_HOURS.filter((slot) => {
+        const mins = parseSlotMinutes(slot);
+        return weekDays.some(
+          (day) => day.salonSlots.includes(slot) && !(day.dateStr === todayStr && mins <= nowMinutes)
+        );
+      }),
+    [weekDays, todayStr, nowMinutes]
+  );
 
   // Map active client bookings for the selected barber in the calendar grid
   const barberBookingsMap = useMemo(() => {
@@ -329,26 +344,16 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
       return;
     }
 
-    if (isTargetMonday) {
+    if (targetDate < todayStr) {
       sendDualAlert(
         pickLang(lang, {
-          ar: 'الصالون مغلق يوم الإثنين',
-          fr: 'Le salon est fermé le lundi',
-          amz: 'ⵜⴰⵃⴰⵏⵓⵜ ⵜⵇⵇⵏ ⴰⵙⵙ ⵏ ⵓⵢⵏⴰⵙ',
-          en: 'The salon is closed on Mondays',
-          es: 'El salón cierra los lunes',
+          ar: 'لا يمكن تحديد تاريخ في الماضي',
+          fr: 'Impossible de sélectionner une date passée',
+          amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵜⵙⵜⵉⴷ ⴰⵙⴰⴽⵓⴷ ⵉⵣⵔⵉⵏ',
+          en: 'Cannot select a past date',
+          es: 'No puedes elegir una fecha pasada',
         }),
-        {
-          body: pickLang(lang, {
-            ar: 'يوم الإثنين هو العطلة الأسبوعية الرسمية للصالون. اختر يوماً آخر.',
-            fr: 'Le lundi est le jour de repos hebdomadaire officiel. Choisissez un autre jour.',
-            amz: 'ⴰⵙⵙ ⵏ ⵓⵢⵏⴰⵙ ⵉⴳⴰ ⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ.',
-            en: 'Monday is the salon’s weekly day off. Please pick another day.',
-            es: 'El lunes es el día de descanso oficial. Elige otro día.',
-          }),
-          type: 'warning',
-          skipSound: true,
-        }
+        { type: 'warning', skipSound: true }
       );
       return;
     }
@@ -689,8 +694,9 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setWeekOffset((w) => w - 1)}
-                className="px-2.5 py-1.5 rounded-lg bg-stone-50 dark:bg-zinc-950 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 font-bold flex items-center gap-1 cursor-pointer"
+                disabled={weekOffset <= 0}
+                onClick={() => setWeekOffset((w) => Math.max(0, w - 1))}
+                className="px-2.5 py-1.5 rounded-lg bg-stone-50 dark:bg-zinc-950 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 font-bold flex items-center gap-1 cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
                 <span>{pickLang(lang, { ar: 'السابق', fr: 'Précédent', amz: 'ⵉⵣⵔⵉⵏ', en: 'Prev', es: 'Anterior' })}</span>
@@ -748,7 +754,6 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                     schedules,
                     bookings
                   );
-                  const isMondayClosed = day.weekday === 1;
                   const isSelectedDay = targetDate === day.dateStr;
                   const dayPending = pendingForCalendar.some(
                     (r) => r.targetDate === day.dateStr && (!r.targetSlots || r.targetSlots.length === 0)
@@ -773,31 +778,25 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                           {day.shortDate}
                         </div>
 
-                        {isMondayClosed ? (
-                          <div className="py-1 px-1.5 rounded-lg bg-stone-200/70 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-800 text-slate-500 dark:text-zinc-500 text-[10px]">
-                            {pickLang(lang, { ar: 'عطلة الصالون', fr: 'Salon fermé', amz: 'ⵉⵇⵇⵏ', en: 'Salon Closed', es: 'Cerrado' })}
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCalendarDayClick(day.dateStr, avail.isBarberOffDay)
-                            }
-                            className={`w-full py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
-                              isSelectedDay && (requestType === 'day_off' || requestType === 'day_open')
-                                ? 'bg-amber-500 text-black border-amber-400'
-                                : avail.isBarberOffDay
-                                ? 'bg-red-50 dark:bg-red-950/60 border-red-300 dark:border-red-500/50 text-red-700 dark:text-red-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-700 dark:hover:text-emerald-200'
-                                : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-amber-50 dark:hover:bg-amber-500/20 hover:text-amber-800 dark:hover:text-amber-200'
-                            }`}
-                          >
-                            {dayPending
-                              ? pickLang(lang, { ar: '⏳ طلب معلق', fr: '⏳ En attente', amz: '⏳ ⵓⵔ ⵜⴰ', en: '⏳ Pending', es: '⏳ Pendiente' })
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCalendarDayClick(day.dateStr, avail.isBarberOffDay)
+                          }
+                          className={`w-full py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                            isSelectedDay && (requestType === 'day_off' || requestType === 'day_open')
+                              ? 'bg-amber-500 text-black border-amber-400'
                               : avail.isBarberOffDay
-                              ? pickLang(lang, { ar: 'إجازة (اطلب فتحاً)', fr: 'Repos (ouvrir)', amz: 'ⴰⵙⵓⵏⴼⵓ (ⵕⵥⵎ)', en: 'Off (Request Open)', es: 'Libre (abrir)' })
-                              : pickLang(lang, { ar: 'يوم عمل (اطلب إجازة)', fr: 'Travail (congé)', amz: 'ⵜⴰⵡⵓⵔⵉ (ⴰⵙⵓⵏⴼⵓ)', en: 'Workday (Req. Off)', es: 'Laboral (pedir libre)' })}
-                          </button>
-                        )}
+                              ? 'bg-red-50 dark:bg-red-950/60 border-red-300 dark:border-red-500/50 text-red-700 dark:text-red-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 hover:text-emerald-700 dark:hover:text-emerald-200'
+                              : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-amber-50 dark:hover:bg-amber-500/20 hover:text-amber-800 dark:hover:text-amber-200'
+                          }`}
+                        >
+                          {dayPending
+                            ? pickLang(lang, { ar: '⏳ طلب معلق', fr: '⏳ En attente', amz: '⏳ ⵓⵔ ⵜⴰ', en: '⏳ Pending', es: '⏳ Pendiente' })
+                            : avail.isBarberOffDay
+                            ? pickLang(lang, { ar: 'عطلة (اطلب فتحاً)', fr: 'Repos (ouvrir)', amz: 'ⴰⵙⵓⵏⴼⵓ (ⵕⵥⵎ)', en: 'Off (Request Open)', es: 'Libre (abrir)' })
+                            : pickLang(lang, { ar: 'يوم عمل (اطلب إجازة)', fr: 'Travail (congé)', amz: 'ⵜⴰⵡⵓⵔⵉ (ⴰⵙⵓⵏⴼⵓ)', en: 'Workday (Req. Off)', es: 'Laboral (pedir libre)' })}
+                        </button>
                       </div>
                     </th>
                   );
@@ -805,7 +804,9 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
               </tr>
             </thead>
             <tbody>
-              {ALL_SALON_CONFIGURABLE_HOURS.map((slot) => (
+              {visibleCalendarHours.map((slot) => {
+                const slotMins = parseSlotMinutes(slot);
+                return (
                 <tr
                   key={slot}
                   className="border-b border-stone-200 dark:border-zinc-800/60 last:border-b-0 hover:bg-stone-50 dark:hover:bg-zinc-900/40"
@@ -818,10 +819,22 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                   </td>
 
                   {weekDays.map((day) => {
-                    const isMonday = day.weekday === 1;
+                    const isPastTodaySlot = day.dateStr === todayStr && slotMins <= nowMinutes;
+                    if (isPastTodaySlot) {
+                      return (
+                        <td
+                          key={`${day.dateStr}-${slot}`}
+                          className="p-1.5 border-l border-stone-200 dark:border-zinc-800/60 bg-stone-100/40 dark:bg-zinc-950/25"
+                        >
+                          <div className="py-1.5 rounded-lg text-[10px] text-slate-300 dark:text-zinc-700 select-none">
+                            —
+                          </div>
+                        </td>
+                      );
+                    }
+
                     const inSalonHours = day.salonSlots.includes(slot);
                     const isDayOff =
-                      isMonday ||
                       activeSchedule.offWeekdays.includes(day.weekday) ||
                       activeSchedule.offDates.includes(day.dateStr);
 
@@ -832,11 +845,9 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                           className="p-1.5 border-l border-stone-200 dark:border-zinc-800/60 bg-stone-100/70 dark:bg-zinc-950/40"
                         >
                           <div className="py-1.5 rounded-lg text-[10px] text-slate-400 dark:text-zinc-600 font-medium">
-                            {isMonday
-                              ? pickLang(lang, { ar: 'مغلق', fr: 'Fermé', amz: 'ⵉⵇⵇⵏ', en: 'Closed', es: 'Cerrado' })
-                              : !inSalonHours
+                            {!inSalonHours
                               ? pickLang(lang, { ar: 'خارج الدوام', fr: 'Hors horaire', amz: 'ⴱⵕⵕⴰ', en: 'Off Hours', es: 'Fuera horario' })
-                              : pickLang(lang, { ar: 'إجازة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Off', es: 'Libre' })}
+                              : pickLang(lang, { ar: 'عطلة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Holiday', es: 'Libre' })}
                           </div>
                         </td>
                       );
@@ -846,6 +857,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                     const key = `${day.dateStr}@${slot}`;
                     const isBlocked =
                       activeSchedule.dateSlotBlocks.includes(key) ||
+                      (activeSchedule.dateSlotBreaks || []).includes(key) ||
                       activeSchedule.breakSlots.includes(slot);
                     const isStaged =
                       targetDate === day.dateStr && selectedSlots.includes(slot);
@@ -903,7 +915,8 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                     );
                   })}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1067,8 +1080,6 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             <span className="text-[11px] text-slate-600 dark:text-zinc-400">
               {selectedSlots.length > 0
                 ? `${pickLang(lang, { ar: 'الساعات المحددة:', fr: 'Créneaux :', amz: 'ⵜⵉⵙⵔⴰⴳⵉⵏ:', en: 'Selected slots:', es: 'Horas:' })} ${selectedSlots.join(' · ')}`
-                : isTargetMonday
-                ? pickLang(lang, { ar: 'يوم الإثنين مغلق رسمياً', fr: 'Fermé le lundi', amz: 'ⵉⵇⵇⵏ ⴰⵙⵙ ⵏ ⵓⵢⵏⴰⵙ', en: 'Salon closed on Mondays', es: 'Cerrado los lunes' })
                 : pickLang(lang, {
                     ar: 'اضغط على خلايا التقويم أعلاه لتحديد أو تعديل الساعات بسهولة.',
                     fr: 'Cliquez sur les cellules du calendrier ci-dessus pour sélectionner vos créneaux.',
@@ -1079,7 +1090,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             </span>
             <button
               type="submit"
-              disabled={submitting || isTargetMonday}
+              disabled={submitting}
               className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               {submitting ? (

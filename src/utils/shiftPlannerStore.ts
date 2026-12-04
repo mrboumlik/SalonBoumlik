@@ -263,10 +263,9 @@ export async function approveShiftRequestAndSyncAvailability(
     const nextOffDates = requesterSchedule.offDates.filter(
       (d) => d !== request.targetDate
     );
-    const nextOffWeekdays =
-      targetWeekday === 1
-        ? requesterSchedule.offWeekdays
-        : requesterSchedule.offWeekdays.filter((w) => w !== targetWeekday);
+    const nextOffWeekdays = requesterSchedule.offWeekdays.filter(
+      (w) => w !== targetWeekday
+    );
     await saveBarberSchedule({
       ...requesterSchedule,
       offDates: nextOffDates,

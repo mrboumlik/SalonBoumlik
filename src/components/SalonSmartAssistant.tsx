@@ -18,7 +18,14 @@ import { SALON_INFO } from '../data/barbershopData';
 import { AppointmentBooking, CaisseBarberId, Language } from '../types';
 import { getMergedBarbers, useBarberProfiles } from '../utils/barberProfileStore';
 import { useBarberRoster } from '../utils/barberRosterStore';
-import { evaluateBarberDayAvailability, useBarberSchedules } from '../utils/barberScheduleStore';
+import {
+  addDaysYmd,
+  evaluateBarberDayAvailability,
+  getLocalTodayString,
+  resolveEffectiveBookingHorizonDays,
+  useBarberSchedules,
+} from '../utils/barberScheduleStore';
+import { getTrustedNowDate } from '../utils/trustedTime';
 import { fetchAllBookingsOnce, subscribeToBookings } from '../utils/bookingStore';
 import { pickLang } from '../utils/i18n';
 import {
@@ -525,12 +532,13 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
 
   // Strictly public, PII-free salon context payload for Gemini
   const publicContext = useMemo(() => {
-    const now = new Date();
-    const todayDate = getLocalTodayStr(now);
-    const currentTimeMorocco = now.toLocaleTimeString('en-GB', {
+    const trustedNow = getTrustedNowDate();
+    const todayDate = getLocalTodayString(trustedNow);
+    const currentTimeMorocco = trustedNow.toLocaleTimeString('en-GB', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
+      timeZone: 'Africa/Casablanca',
     });
 
     const refBarberId = (selectedBarberId || 'hassan') as CaisseBarberId;
@@ -566,7 +574,8 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       }),
     }));
 
-    // Build next 5 calendar days open & booked slots using evaluateBarberDayAvailability (zero client PII)
+    // Build upcoming days up to configured booking horizon using evaluateBarberDayAvailability (zero past slots / zero client PII)
+    const effectiveHorizon = resolveEffectiveBookingHorizonDays(salonSettings);
     const availability: Array<{
       date: string;
       dayLabel: string;
@@ -576,9 +585,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       bookedSlots: string[];
     }> = [];
 
-    for (let offset = 0; offset < 5; offset += 1) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 12, 0, 0);
-      const dateStr = getLocalTodayStr(d);
+    for (let offset = 0; offset <= effectiveHorizon; offset += 1) {
+      const dateStr = addDaysYmd(todayDate, offset);
+      const [yy, mm, dd] = dateStr.split('-').map(Number);
+      const d = new Date(yy, mm - 1, dd, 12, 0, 0);
       const dayLabel = formatDayLabel(d, offset, lang);
 
       activeBarbers.forEach((barber) => {
@@ -616,14 +626,27 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       });
     }
 
+    const mondayHasAnyOpenBarber = activeBarbers.some((b) => {
+      const sched = schedulesMap[b.id];
+      if (!sched) return false;
+      const customMonday = sched.customWeekdayHours?.['1'];
+      if (Array.isArray(customMonday) && customMonday.length > 0 && !sched.offWeekdays.includes(1)) {
+        return true;
+      }
+      return !sched.offWeekdays.includes(1);
+    });
+
+    const dynamicHoursSummary = mondayHasAnyOpenBarber
+      ? 'جميع الأيام حسب التوقيت المفعّل (بما فيها الإثنين للحلاقين المتاحين) | الأيام العادية: 11:00-13:00 و 16:00-22:00 | الجمعة: 15:00-22:00'
+      : 'الإثنين عطلة (إلا إذا تم فتحه في الجدول) | الثلاثاء إلى الخميس والسبت والأحد: 11:00-13:00 و 16:00-22:00 | الجمعة: 15:00-22:00';
+
     return {
       todayDate,
       currentTimeMorocco,
       shop: {
         name: pickLang(lang, SALON_INFO.name),
         address: pickLang(lang, SALON_INFO.address),
-        hoursSummary:
-          'الإثنين مغلق (عطلة) | الثلاثاء إلى الخميس والسبت والأحد: 11:00-13:00 و 16:00-22:00 | الجمعة: 15:00-22:00',
+        hoursSummary: dynamicHoursSummary,
         mapsUrl: salonSettings.googleMapsUrl || SALON_INFO.googleMapsDirectionsUrl,
         publicPhone: formatSalonDisplayPhone(salonSettings.salonPhone),
         instagram: SALON_INFO.social.instagramHandle,
@@ -631,7 +654,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
         loyaltySummary:
           'برنامج الولاء: كل 5 حجوزات مكتملة برقم الهاتف تمنح خصم 50% أو هدية حلاقة/خدمة حسب إعدادات الصالون.',
         bookingFlowSummary:
-          'الحجز عبر الموقع: اختر الحلاق والخدمات واليوم والساعة المتاحة من قسم الحجز، أو اضغط "احجز موعد"، وبعدها تتوصل برقم التذكرة وتقدر تتبع الحالة من زر "تتبع موعدي".',
+          `الحجز عبر الموقع (متاح حتى ${effectiveHorizon} أيام قادمة): أدخل الاسم ورقم الهاتف أولاً، ثم اختر الحلاق والوقت والخدمات واضغط تأكيد، وبعدها تتوصل برقم التذكرة وتقدر تتبع الحالة من زر "تتبع موعدي".`,
       },
       services: visibleServices,
       bundles,
@@ -643,8 +666,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
     bookings,
     lang,
     profilesMap,
-    salonSettings.googleMapsUrl,
-    salonSettings.salonPhone,
+    salonSettings,
     schedulesMap,
     selectedBarberId,
     shopPricingConfig,
