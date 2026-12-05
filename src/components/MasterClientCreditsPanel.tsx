@@ -55,6 +55,8 @@ import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
 import { ModalPortal } from './ModalPortal';
+import { ClearableSearchInput } from './SearchInputBar';
+import { matchesClientSearch } from '../utils/searchMatch';
 import { asDateString, asIsoString, asStr } from '../utils/safeCoerce';
 
 function parseImportedContactText(rawText: string): {
@@ -219,19 +221,14 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
       }
     });
     const list = Array.from(byPhone.values());
-    const q = contactSearch.trim().toLowerCase();
-    const qDigits = q.replace(/\D+/g, '');
-    if (!q) return list.slice(0, 60);
+    if (!contactSearch.trim()) return list.slice(0, 60);
     return list
-      .filter((item) => {
-        const nameMatch = item.name.toLowerCase().includes(q);
-        const allPhones = [item.phone, ...item.extraPhones];
-        const phoneMatch = allPhones.some((p) => {
-          const normItem = p.replace(/\D/g, '');
-          return p.toLowerCase().includes(q) || (qDigits.length >= 2 && normItem.includes(qDigits));
-        });
-        return nameMatch || phoneMatch;
-      })
+      .filter((item) =>
+        matchesClientSearch(contactSearch, {
+          names: [item.name],
+          phones: [item.phone, ...item.extraPhones],
+        })
+      )
       .slice(0, 60);
   }, [bookings, crmMap, manualCredits, contactSearch]);
 
@@ -345,8 +342,6 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
   const grandTotalOwedMAD = Math.round((totalManualOwedMAD + totalCaisseOwedMAD) * 100) / 100;
 
   const filteredManualCredits = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const qDigits = q.replace(/\D+/g, '');
     return manualCredits.filter((rec) => {
       if (
         barberFilter !== 'all' &&
@@ -361,26 +356,21 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
       if (statusFilter === 'paid' && effRem > 0) {
         return false;
       }
-      if (!q) return true;
-      const matchName = asStr(rec.clientName, '').toLowerCase().includes(q);
-      const allPhones = [rec.clientPhone, ...(Array.isArray(rec.additionalPhones) ? rec.additionalPhones : [])]
-        .map((p) => asStr(p, ''))
-        .filter(Boolean);
-      const allNorms = [rec.normalizedPhone, ...(Array.isArray(rec.normalizedAdditionalPhones) ? rec.normalizedAdditionalPhones : [])]
-        .map((p) => asStr(p, ''))
-        .filter(Boolean);
-      const matchPhone =
-        allPhones.some((p) => p.toLowerCase().includes(q)) ||
-        (qDigits.length >= 3 && allNorms.some((np) => np.includes(qDigits)));
-      const matchNote = asStr(rec.note, '').toLowerCase().includes(q);
-      const matchBarber = asStr(rec.barberName, '').toLowerCase().includes(q);
-      return matchName || matchPhone || matchNote || matchBarber;
+      if (!searchQuery.trim()) return true;
+      return matchesClientSearch(searchQuery, {
+        names: [rec.clientName, rec.barberName, rec.createdBy],
+        phones: [
+          rec.clientPhone,
+          rec.normalizedPhone,
+          ...(Array.isArray(rec.additionalPhones) ? rec.additionalPhones : []),
+          ...(Array.isArray(rec.normalizedAdditionalPhones) ? rec.normalizedAdditionalPhones : []),
+        ],
+        extraTexts: [rec.note, rec.creditDate],
+      });
     });
   }, [manualCredits, searchQuery, statusFilter, barberFilter, roster]);
 
   const filteredCaisseCredits = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const qDigits = q.replace(/\D+/g, '');
     return openCaisseCredits.filter((e) => {
       if (
         barberFilter !== 'all' &&
@@ -388,13 +378,12 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
       ) {
         return false;
       }
-      if (!q) return true;
-      const nameMatch = (e.clientName || '').toLowerCase().includes(q);
-      const barberMatch = (e.barberName || '').toLowerCase().includes(q);
-      const phoneMatch =
-        (e.clientPhone || '').toLowerCase().includes(q) ||
-        (qDigits.length >= 3 && (e.clientPhone || '').replace(/\D+/g, '').includes(qDigits));
-      return nameMatch || phoneMatch || barberMatch;
+      if (!searchQuery.trim()) return true;
+      return matchesClientSearch(searchQuery, {
+        names: [e.clientName, e.barberName, e.createdByName],
+        phones: [e.clientPhone],
+        extraTexts: [e.note, e.sourceTicketNumber, e.date, ...(e.serviceNames || [])],
+      });
     });
   }, [openCaisseCredits, searchQuery, barberFilter, roster]);
 
@@ -668,8 +657,20 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
 
       {/* Supervisor Incoming Credit Settlement Requests ("يخلص ولا يفك من الكريدي") */}
       {settlementRequests.length > 0 && (() => {
-        const pendingReqs = settlementRequests.filter((r) => r.status === 'pending');
-        const processedReqs = settlementRequests.filter((r) => r.status !== 'pending');
+        const matchesReqSearch = (r: CreditSettlementRequest) => {
+          if (!searchQuery.trim()) return true;
+          const bLabel =
+            r.barberName ||
+            (r.barberId ? getCaisseBarberMeta(r.barberId, roster).arName : '');
+          return matchesClientSearch(searchQuery, {
+            names: [r.clientName, bLabel, r.submittedBy],
+            phones: [r.clientPhone],
+            extraTexts: [r.note, r.reviewerNote],
+          });
+        };
+        const pendingReqs = settlementRequests.filter((r) => r.status === 'pending' && matchesReqSearch(r));
+        const processedReqs = settlementRequests.filter((r) => r.status !== 'pending' && matchesReqSearch(r));
+        const totalPendingAll = settlementRequests.filter((r) => r.status === 'pending').length;
         const handleConfirmRequest = async (req: CreditSettlementRequest) => {
           const draftStr =
             reqAmountDrafts[req.id] !== undefined
@@ -728,12 +729,17 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                 <span>طلبات خلاص أو فك الكريدي (موافقة المشرف العام)</span>
               </div>
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-bold text-[11px]">
-                {pendingReqs.length} بانتظار القرار
+                {totalPendingAll} بانتظار القرار
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {[...pendingReqs, ...processedReqs.slice(0, 10)].map((req) => {
+              {pendingReqs.length === 0 && processedReqs.length === 0 ? (
+                <div className="py-4 text-center text-zinc-500 dark:text-zinc-400">
+                  لا توجد طلبات تسوية مطابقة للبحث "{searchQuery.trim()}".
+                </div>
+              ) : (
+                [...pendingReqs, ...processedReqs.slice(0, 10)].map((req) => {
                 const isPending = req.status === 'pending';
                 const isPay = req.actionType === 'pay';
                 const barberLabel =
@@ -895,19 +901,30 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                     )}
                   </div>
                 );
-              })}
+              })
+              )}
             </div>
           </div>
         );
       })()}
 
       {/* Incoming Client Credit Disputes / Inquiries */}
-      {creditDisputes.length > 0 && (
+      {creditDisputes.length > 0 && (() => {
+        const filteredDisputes = !searchQuery.trim()
+          ? creditDisputes
+          : creditDisputes.filter((disp) =>
+              matchesClientSearch(searchQuery, {
+                names: [disp.clientName, disp.creditorSummary],
+                phones: [disp.clientPhone, disp.normalizedPhone],
+                extraTexts: [disp.message, disp.staffNote],
+              })
+            );
+        return (
         <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-amber-300 dark:border-amber-500/40 shadow-sm space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 dark:border-zinc-800 pb-2.5">
             <div className="font-black text-sm text-amber-900 dark:text-amber-200 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>اعتراضات واستفسارات الزبناء على الكريدي ({creditDisputes.length})</span>
+              <span>اعتراضات واستفسارات الزبناء على الكريدي ({filteredDisputes.length})</span>
             </div>
             <span className="px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold text-[11px]">
               {creditDisputes.filter((d) => d.status !== 'resolved').length} قيد الانتظار
@@ -915,7 +932,12 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
           </div>
 
           <div className="space-y-2.5">
-            {creditDisputes.map((disp) => {
+            {filteredDisputes.length === 0 ? (
+              <div className="py-4 text-center text-zinc-500 dark:text-zinc-400">
+                لا توجد اعتراضات مطابقة للبحث "{searchQuery.trim()}".
+              </div>
+            ) : (
+            filteredDisputes.map((disp) => {
               const isResolved = disp.status === 'resolved';
               const noteVal =
                 disputeNoteDrafts[disp.id] !== undefined
@@ -1016,10 +1038,12 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                   </div>
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Add Debtor Form */}
       <form
@@ -1260,17 +1284,13 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
 
               {contactPickerTab === 'directory' ? (
                 <>
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-zinc-400 absolute start-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      autoFocus
-                      value={contactSearch}
-                      onChange={(e) => setContactSearch(e.target.value)}
-                      placeholder="ابحث بالاسم أو رقم الهاتف..."
-                      className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl ps-9 pe-3 py-2 text-zinc-900 dark:text-white"
-                    />
-                  </div>
+                  <ClearableSearchInput
+                    value={contactSearch}
+                    onChange={setContactSearch}
+                    autoFocus
+                    placeholder="ابحث بالاسم أو رقم الهاتف (عربي / فرنسي / 06 / +212)..."
+                    inputClassName="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl ps-9 pe-9 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
+                  />
 
                   <div className="overflow-y-auto space-y-1.5 flex-1">
                     {directoryContacts.length === 0 ? (
@@ -1370,16 +1390,12 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
       {/* Search & Filter Toolbar (includes per-barber filter for Supervisor Hassan) */}
       <div className="p-3.5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 space-y-2.5 text-xs">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5">
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-zinc-400 absolute start-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="بحث بالاسم أو الهاتف أو الحلاق..."
-              className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl ps-9 pe-3 py-2 text-xs text-zinc-900 dark:text-white"
-            />
-          </div>
+          <ClearableSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="بحث بالاسم أو الهاتف (06 / +212) أو الحلاق..."
+            className="w-full sm:w-80"
+          />
 
           <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end">
             {(
@@ -1777,8 +1793,21 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
       {/* Manual Credits List */}
       <div className="space-y-2.5">
         {filteredManualCredits.length === 0 ? (
-          <div className="p-8 text-center rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
-            لا توجد سجلات كريدي مطابقة في هذه القائمة حالياً.
+          <div className="p-8 text-center rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
+            <p>
+              {searchQuery.trim()
+                ? `لا توجد سجلات كريدي مطابقة للبحث "${searchQuery.trim()}".`
+                : 'لا توجد سجلات كريدي مطابقة في هذه القائمة حالياً.'}
+            </p>
+            {searchQuery.trim() && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+              >
+                عرض الكل
+              </button>
+            )}
           </div>
         ) : (
           filteredManualCredits.map((rec) => {

@@ -111,6 +111,8 @@ import {
 } from '../utils/creditRegistryStore';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
+import { ClearableSearchInput } from './SearchInputBar';
+import { matchesClientSearch } from '../utils/searchMatch';
 
 /* ============================================================================
  * 1. FINANCIAL & BARBER PERFORMANCE ANALYTICS PANEL
@@ -2473,15 +2475,12 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
     if (filterMode === 'loyalty' && c.verifiedVisits < 5 && c.eligibleFreeWashes === 0) return false;
     if (filterMode === 'banned' && !c.isBanned) return false;
 
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    const digitsQ = q.replace(/\D/g, '');
-    return (
-      c.clientName.toLowerCase().includes(q) ||
-      c.nameAliases.some((a) => a.toLowerCase().includes(q)) ||
-      c.phoneDisplay.toLowerCase().includes(q) ||
-      (digitsQ.length > 0 && c.normalizedPhone.includes(digitsQ))
-    );
+    if (!search.trim()) return true;
+    return matchesClientSearch(search, {
+      names: [c.clientName, ...c.nameAliases],
+      phones: [c.phoneDisplay, c.normalizedPhone],
+      extraTexts: [c.banReason],
+    });
   });
 
   const handleCrmQrDecoded = (rawText: string) => {
@@ -3153,16 +3152,13 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2.5 items-center justify-between">
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute start-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={ui.searchPlaceholder}
-              className="w-full bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-800 rounded-xl ps-9 pe-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
-            />
-          </div>
+          <ClearableSearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder={ui.searchPlaceholder}
+            className="w-full sm:w-80"
+            inputClassName="w-full bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-800 rounded-xl ps-9 pe-9 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
+          />
 
           <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
             {[
@@ -3190,8 +3186,17 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
 
       {/* Compact Client Cards (Click card for Full Details Modal) */}
       {clients.length === 0 ? (
-        <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400">
-          {ui.empty}
+        <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 space-y-2">
+          <p>{ui.empty}</p>
+          {search.trim() && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="px-3 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+            >
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
@@ -4166,9 +4171,19 @@ export const WaitlistManagementPanel: React.FC<{
   ownBarberId: string;
 }> = ({ entries, role, ownBarberId }) => {
   const { lang } = useLanguage();
-  const visible = entries.filter((e) =>
+  const [waitlistSearch, setWaitlistSearch] = useState('');
+  const visibleBase = entries.filter((e) =>
     role === 'master' ? true : e.barberId === ownBarberId
   );
+  const visible = !waitlistSearch.trim()
+    ? visibleBase
+    : visibleBase.filter((e) =>
+        matchesClientSearch(waitlistSearch, {
+          names: [e.clientName, e.barberName],
+          phones: [e.clientPhone],
+          extraTexts: [e.servicesSummary, e.date, e.preferredTime],
+        })
+      );
 
   const ui = {
     title: pickLang(lang, {
@@ -4211,22 +4226,57 @@ export const WaitlistManagementPanel: React.FC<{
 
   return (
     <div className="space-y-4 text-xs">
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <ListPlus className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <span>{ui.title}</span>
-          </h3>
-          <p className="text-[11px] text-slate-600 dark:text-zinc-400 mt-0.5">{ui.subtitle}</p>
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <ListPlus className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span>{ui.title}</span>
+            </h3>
+            <p className="text-[11px] text-slate-600 dark:text-zinc-400 mt-0.5">{ui.subtitle}</p>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-500/20 border border-blue-300 dark:border-blue-500/40 text-blue-700 dark:text-blue-300 font-bold">
+            {ui.waitingBadge(visibleBase.filter((e) => e.status === 'waiting').length)}
+          </span>
         </div>
-        <span className="px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-500/20 border border-blue-300 dark:border-blue-500/40 text-blue-700 dark:text-blue-300 font-bold">
-          {ui.waitingBadge(visible.filter((e) => e.status === 'waiting').length)}
-        </span>
+
+        <ClearableSearchInput
+          value={waitlistSearch}
+          onChange={setWaitlistSearch}
+          placeholder={pickLang(lang, {
+            ar: 'بحث بالاسم أو رقم الهاتف (06 / +212) أو الحلاق...',
+            fr: 'Rechercher par nom, téléphone ou barbier...',
+            amz: 'ⴰⵔⵣⵣⵓ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
+            en: 'Search by name, phone or barber...',
+            es: 'Buscar por nombre, teléfono o barbero...',
+          })}
+          className="w-full sm:w-80"
+          inputClassName="w-full bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-800 rounded-xl ps-9 pe-9 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
+        />
       </div>
 
       {visible.length === 0 ? (
-        <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400">
-          {ui.empty}
+        <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 space-y-2">
+          <p>
+            {waitlistSearch.trim()
+              ? pickLang(lang, {
+                  ar: `لا توجد نتائج مطابقة للبحث "${waitlistSearch.trim()}".`,
+                  fr: `Aucun résultat pour "${waitlistSearch.trim()}".`,
+                  amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵎⵙⴰⵖⵏ ⵉⵎⵙⴰⵙⴰⵏ.',
+                  en: `No waitlist entries matching "${waitlistSearch.trim()}".`,
+                  es: `Sin resultados para "${waitlistSearch.trim()}".`,
+                })
+              : ui.empty}
+          </p>
+          {waitlistSearch.trim() && (
+            <button
+              type="button"
+              onClick={() => setWaitlistSearch('')}
+              className="px-3 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+            >
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -4504,6 +4554,7 @@ export const LiveQueuePanel: React.FC<{
   const profilesMap = useBarberProfiles();
   const mergedBarbers = getMergedBarbers(profilesMap, roster);
   const [barberFilter, setBarberFilter] = useState<string>('all');
+  const [queueSearch, setQueueSearch] = useState<string>('');
   const [nowDate, setNowDate] = useState<Date>(() => new Date());
 
   useEffect(() => {
@@ -4516,13 +4567,22 @@ export const LiveQueuePanel: React.FC<{
     nowDate.getMinutes()
   ).padStart(2, '0')}`;
 
-  const queueItems = getLiveQueueBookings(
+  const allQueueItems = getLiveQueueBookings(
     bookings,
     todayStr,
     role,
     ownBarberId,
     barberFilter
   );
+  const queueItems = !queueSearch.trim()
+    ? allQueueItems
+    : allQueueItems.filter((b) =>
+        matchesClientSearch(queueSearch, {
+          names: [b.clientName, b.barberName],
+          phones: [b.clientPhone],
+          extraTexts: [b.ticketNumber, b.notes, b.clientNotes],
+        })
+      );
 
   const completedTodayCount = bookings.filter((b) => {
     if (b.status !== 'completed') return false;
@@ -4688,6 +4748,20 @@ export const LiveQueuePanel: React.FC<{
             })}
           </div>
         )}
+
+        <ClearableSearchInput
+          value={queueSearch}
+          onChange={setQueueSearch}
+          placeholder={pickLang(lang, {
+            ar: 'بحث في الطابور بالاسم أو رقم الهاتف أو التذكرة #SB...',
+            fr: 'Rechercher dans la file par nom, téléphone ou #SB...',
+            amz: 'ⴰⵔⵣⵣⵓ ⴳ ⵜⴰⵍⴳⴰⵎⵜ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
+            en: 'Search queue by name, phone or #SB...',
+            es: 'Buscar en la cola por nombre, teléfono o #SB...',
+          })}
+          className="w-full sm:w-80"
+          inputClassName="w-full bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-800 rounded-xl ps-9 pe-9 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
+        />
       </div>
 
       {/* Next In Line Spotlight */}
@@ -4794,8 +4868,28 @@ export const LiveQueuePanel: React.FC<{
       {queueItems.length === 0 ? (
         <div className="p-10 text-center rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 space-y-2">
           <Clock className="w-8 h-8 text-slate-400 dark:text-zinc-600 mx-auto" />
-          <p className="text-sm font-bold text-slate-700 dark:text-zinc-300">{ui.emptyTitle}</p>
-          <p className="text-[11px] text-slate-500 dark:text-zinc-500">{ui.emptySub}</p>
+          <p className="text-sm font-bold text-slate-700 dark:text-zinc-300">
+            {queueSearch.trim()
+              ? pickLang(lang, {
+                  ar: `لا توجد مواعيد مطابقة للبحث "${queueSearch.trim()}".`,
+                  fr: `Aucun rendez-vous correspondant à "${queueSearch.trim()}".`,
+                  amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉⵎⵙⴰⵙⴰⵏ.',
+                  en: `No queue entries matching "${queueSearch.trim()}".`,
+                  es: `Sin citas que coincidan con "${queueSearch.trim()}".`,
+                })
+              : ui.emptyTitle}
+          </p>
+          {queueSearch.trim() ? (
+            <button
+              type="button"
+              onClick={() => setQueueSearch('')}
+              className="px-3 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+            >
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+            </button>
+          ) : (
+            <p className="text-[11px] text-slate-500 dark:text-zinc-500">{ui.emptySub}</p>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-xs overflow-hidden divide-y divide-stone-200 dark:divide-zinc-800/80">

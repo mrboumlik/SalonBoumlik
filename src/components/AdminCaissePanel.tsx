@@ -136,6 +136,8 @@ import {
   evaluateAmountExpression,
 } from './CaisseAmountField';
 import { CaisseCalculatorModal } from './CaisseCalculatorModal';
+import { ClearableSearchInput } from './SearchInputBar';
+import { matchesClientSearch } from '../utils/searchMatch';
 
 interface AdminCaissePanelProps {
   sessionRole: StaffRole;
@@ -282,9 +284,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     barberId?: CaisseBarberId;
   } | null>(null);
   const [selectedDrillEntry, setSelectedDrillEntry] = useState<CaisseEntry | null>(null);
+  const [drillSearch, setDrillSearch] = useState<string>('');
 
   const openDrillModal = (kind: CaisseDrillKind, barberId?: CaisseBarberId) => {
     setSelectedDrillEntry(null);
+    setDrillSearch('');
     setDrillModal({ kind, barberId });
   };
 
@@ -579,6 +583,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [txLogExpanded, setTxLogExpanded] = useState<boolean>(
     () => !isHassanSelectedInCaisse
   );
+  const [openCreditsSearch, setOpenCreditsSearch] = useState<string>('');
+  const [txLogSearch, setTxLogSearch] = useState<string>('');
+  const [cycleSearch, setCycleSearch] = useState<string>('');
+  const [archiveSearch, setArchiveSearch] = useState<string>('');
   useEffect(() => {
     setOpenCreditsExpanded(!isHassanSelectedInCaisse);
     setTxLogExpanded(!isHassanSelectedInCaisse);
@@ -668,6 +676,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     barberId: CaisseBarberId;
     date: string;
   } | null>(null);
+  const [dayDetailSearch, setDayDetailSearch] = useState<string>('');
   const [dayModalAddType, setDayModalAddType] = useState<'income' | 'expense' | 'credit_repayment'>('income');
   const [dayModalAddAmount, setDayModalAddAmount] = useState<string>('');
   const [dayModalAddNote, setDayModalAddNote] = useState<string>('');
@@ -1363,6 +1372,54 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     twoMonthsCutoffDate,
   ]);
 
+  const filteredOpenCreditsList = useMemo(() => {
+    if (!openCreditsSearch.trim()) return openCreditsList;
+    return openCreditsList.filter((ce) =>
+      matchesClientSearch(openCreditsSearch, {
+        names: [ce.clientName, ce.barberName, ce.createdByName],
+        phones: [ce.clientPhone],
+        extraTexts: [
+          ce.note,
+          ce.sourceTicketNumber,
+          ce.date,
+          ...(ce.serviceNames || []),
+        ],
+      })
+    );
+  }, [openCreditsList, openCreditsSearch]);
+
+  const filteredOpenManualCreditsForBarber = useMemo(() => {
+    if (!openCreditsSearch.trim()) return openManualCreditsForBarber;
+    return openManualCreditsForBarber.filter((rec) =>
+      matchesClientSearch(openCreditsSearch, {
+        names: [rec.clientName, rec.barberName, rec.createdBy],
+        phones: [
+          rec.clientPhone,
+          rec.normalizedPhone,
+          ...(Array.isArray(rec.additionalPhones) ? rec.additionalPhones : []),
+          ...(Array.isArray(rec.normalizedAdditionalPhones) ? rec.normalizedAdditionalPhones : []),
+        ],
+        extraTexts: [rec.note, rec.creditDate],
+      })
+    );
+  }, [openManualCreditsForBarber, openCreditsSearch]);
+
+  const filteredVisibleEntries = useMemo(() => {
+    if (!txLogSearch.trim()) return visibleEntries;
+    return visibleEntries.filter((entry) =>
+      matchesClientSearch(txLogSearch, {
+        names: [entry.clientName, entry.barberName, entry.createdByName],
+        phones: [entry.clientPhone],
+        extraTexts: [
+          entry.note,
+          entry.sourceTicketNumber,
+          entry.date,
+          ...(entry.serviceNames || []),
+        ],
+      })
+    );
+  }, [visibleEntries, txLogSearch]);
+
   // Daily Archives list sorted descending (Barbers capped at last 2 months)
   const sortedArchives = useMemo(() => {
     return Object.values(archivesMap)
@@ -1732,7 +1789,19 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     };
   }, [dayDetailTarget, entries, settingsMap, settlementsMap, roster]);
 
+  const filteredOpenBarberDisputes = useMemo(() => {
+    if (!openCreditsSearch.trim()) return openBarberDisputes;
+    return openBarberDisputes.filter((disp) =>
+      matchesClientSearch(openCreditsSearch, {
+        names: [disp.clientName, disp.creditorSummary],
+        phones: [disp.clientPhone, disp.normalizedPhone],
+        extraTexts: [disp.message, disp.staffNote],
+      })
+    );
+  }, [openBarberDisputes, openCreditsSearch]);
+
   const openDayDetailModal = (barberId: CaisseBarberId, date: string) => {
+    setDayDetailSearch('');
     setDayDetailTarget({ barberId, date });
     setDayModalAddType('income');
     setDayModalAddAmount('');
@@ -4455,7 +4524,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   ) : null;
 
   const dailySettlePickerModalNode =
-    isHassanSelectedInCaisse && dailySettlePickerOpen ? (
+    (isHassanSelectedInCaisse || sessionRole === 'master') && dailySettlePickerOpen ? (
       <ModalPortal>
         <div
           className="fixed inset-0 z-[105] flex items-center justify-center p-3 sm:p-5 sb-modal-backdrop"
@@ -4917,6 +4986,19 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   {renderBoxEyeButton('drawer_total_chip', true)}
                 </div>
 
+                {sessionRole === 'master' && (
+                  <button
+                    type="button"
+                    disabled={dailyIntakeCloseBusy}
+                    onClick={openDailySettlePickerModal}
+                    title="اختيار الحلاقين لتصفية الحساب اليومي يدوياً إلى 0 MAD"
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-zinc-950 font-black text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs shrink-0 disabled:opacity-60"
+                  >
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{dailyIntakeCloseBusy ? 'جاري التصفية...' : 'تصفية الحساب اليومي'}</span>
+                  </button>
+                )}
+
                 {sessionRole === 'caisse' && (
                   <button
                     type="button"
@@ -5047,6 +5129,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         {drawerBreakdownModalNode}
         {hassanPinModalNode}
         {floatModalNode}
+        {dailySettlePickerModalNode}
         {caisseCalculatorModalNode}
         {inspectOriginModalNode}
       </div>
@@ -5152,6 +5235,19 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </span>
                 {renderBoxEyeButton('drawer_total_chip', true)}
               </div>
+            )}
+
+            {isHassanSelectedInCaisse && (
+              <button
+                type="button"
+                disabled={dailyIntakeCloseBusy}
+                onClick={openDailySettlePickerModal}
+                title="اختيار الحلاقين لتصفية الحساب اليومي يدوياً إلى 0 MAD"
+                className="min-h-[32px] px-3 py-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-zinc-950 font-black text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs shrink-0 disabled:opacity-60"
+              >
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>{dailyIntakeCloseBusy ? 'جاري التصفية...' : 'تصفية الحساب اليومي'}</span>
+              </button>
             )}
 
             {sessionRole === 'caisse' && (
@@ -5403,12 +5499,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
       {/* Req #1 & #2: "تصفية الحساب اليومي (جمع حساب اليوم)" + "تصفية الحساب الشهري" Side by Side ABOVE "غانحط في المجر" & "غانهز من المجر" */}
       {sessionRole === 'master' && (
-        <div className="px-3 py-2 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-          <div className="flex items-center gap-2 text-xs">
+        <div className="px-3 py-2 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 flex flex-col xl:flex-row xl:items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 text-xs min-w-0">
             <div className="w-7 h-7 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
               <Lock className="w-3.5 h-3.5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="font-black text-zinc-900 dark:text-white flex items-center gap-2 flex-wrap">
                 <span>تصفية الحساب اليومي (جمع حساب اليوم) — {activeBarberMeta.arName}</span>
                 {displayedDayIntakeStats.isIntakeClosed && (
@@ -5423,7 +5519,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
               disabled={dailyIntakeCloseBusy}
@@ -5736,34 +5832,6 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         )}
       </div>
 
-      {/* Hassan-Selected Daily Settlement Action Button inside لاكيس الصالون */}
-      {isHassanSelectedInCaisse && (
-        <div className="px-3 py-2 rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-          <div className="flex items-center gap-2 text-xs min-w-0">
-            <span className="w-7 h-7 rounded-xl bg-zinc-900 dark:bg-amber-500/20 text-white dark:text-amber-300 flex items-center justify-center shrink-0">
-              <Lock className="w-3.5 h-3.5" />
-            </span>
-            <div className="min-w-0">
-              <span className="font-black text-zinc-900 dark:text-white block leading-tight">
-                تصفية الحساب اليومي
-              </span>
-              <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block truncate">
-                اختر الحلاقين لتصفية حسابهم اليومي يدوياً إلى 0 MAD
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={dailyIntakeCloseBusy}
-            onClick={openDailySettlePickerModal}
-            className="min-h-[36px] w-full sm:w-auto px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-zinc-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-2xs shrink-0 disabled:opacity-60"
-          >
-            <Lock className="w-3.5 h-3.5 shrink-0" />
-            <span>{dailyIntakeCloseBusy ? 'جاري التصفية...' : 'تصفية الحساب اليومي'}</span>
-          </button>
-        </div>
-      )}
-
       {/* 1-Minute Post-Entry Auto-Return / Barber Auto-Exit Countdown Banner (Positioned below action buttons, above cards) */}
       {autoTimerSecondsLeft !== null && (
         <div
@@ -6022,162 +6090,68 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
       {/* Interactive Darija KPI Cards + Quick '+' Actions Inside Each Card */}
       <div
-        className={`grid gap-2.5 ${
+        className={`grid gap-2.5 items-stretch ${
           isHassanSelectedInCaisse
-            ? 'grid-cols-1 lg:grid-cols-4 items-start'
+            ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
             : 'grid-cols-2 lg:grid-cols-4'
         }`}
       >
         {/* 1. شحال حط (الدورة اليومية المفتوحة / التاريخ المحدد) */}
-        <div className={isHassanSelectedInCaisse ? 'flex flex-col gap-2' : 'contents'}>
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => openDrillModal('income_day')}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                openDrillModal('income_day');
-              }
-            }}
-            className={`p-3 sm:p-3.5 rounded-2xl border hover:border-emerald-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs space-y-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
-          >
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block">
-                {isLiveOpenDailyView
-                  ? isViewingOwnAccount
-                    ? 'شحال حطيت (الدورة اليومية)'
-                    : `شحال حط ${activeBarberMeta.arName} (الدورة اليومية)`
-                  : isViewingOwnAccount
-                  ? `شحال حطيت (${selectedDate})`
-                  : `شحال حط ${activeBarberMeta.arName} (${selectedDate})`}
-              </span>
-              <span className="flex items-center gap-1 shrink-0">
-                {displayedDayIntakeStats.isIntakeClosed && (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-black">
-                    مصفّى ✓
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openQuickIncomeForm(false);
-                  }}
-                  title="إضافة سريعة (غانحط في المجر)"
-                  aria-label="إضافة سريعة في المجر"
-                  className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-                {renderBoxEyeButton('kpi_income', true)}
-              </span>
-            </div>
-            <div className="text-xl sm:text-2xl font-black font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-              {maskNum(displayedDayIntakeStats.displayedIncomeMAD, 'kpi_income')}{' '}
-              <span className="text-xs font-bold">MAD</span>
-            </div>
-            <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block font-mono tabular-nums">
-              {displayedDayIntakeStats.hasAnyDailyClose
-                ? `بعد آخر تصفية (${displayedDayIntakeStats.lastDailyCloseDate}) · ${displayedDayIntakeStats.postCloseEntryCount} عملية مفتوحة`
-                : `${displayedDayIntakeStats.postCloseEntryCount} عملية مفتوحة · اضغط للتفاصيل`}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => openDrillModal('income_day')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openDrillModal('income_day');
+            }
+          }}
+          className={`p-3 sm:p-3.5 rounded-2xl border hover:border-emerald-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs flex flex-col justify-between gap-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block">
+              {isLiveOpenDailyView
+                ? isViewingOwnAccount
+                  ? 'شحال حطيت (الدورة اليومية)'
+                  : `شحال حط ${activeBarberMeta.arName} (الدورة اليومية)`
+                : isViewingOwnAccount
+                ? `شحال حطيت (${selectedDate})`
+                : `شحال حط ${activeBarberMeta.arName} (${selectedDate})`}
+            </span>
+            <span className="flex items-center gap-1 shrink-0">
+              {displayedDayIntakeStats.isIntakeClosed && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-black">
+                  مصفّى ✓
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openQuickIncomeForm(false);
+                }}
+                title="إضافة سريعة (غانحط في المجر)"
+                aria-label="إضافة سريعة في المجر"
+                className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+              {renderBoxEyeButton('kpi_income', true)}
             </span>
           </div>
-
-          {isHassanSelectedInCaisse && (() => {
-            const formulaVisible = isBoxVisible('kpi_income');
-            const incomeVal = Math.round(displayedDayIntakeStats.displayedIncomeMAD);
-            const floatVal = Math.round(displayedDayIntakeStats.displayedFloatMAD);
-            const expenseVal = Math.round(displayedDayIntakeStats.displayedExpensesMAD);
-            const totalVal = incomeVal + floatVal - expenseVal;
-            const halfIncomeVal = incomeVal / 2;
-            const fmtNum = (n: number) =>
-              formulaVisible ? n.toLocaleString('en-US') : '•••';
-            const fmtHalf = (n: number) => {
-              if (!formulaVisible) return '•••';
-              return Number.isInteger(n)
-                ? n.toLocaleString('en-US')
-                : Number(n.toFixed(2)).toLocaleString('en-US', { maximumFractionDigits: 2 });
-            };
-            const floatStr =
-              formulaVisible && floatVal < 0 ? `(${fmtNum(floatVal)})` : fmtNum(floatVal);
-
-            return (
-              <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-zinc-900/95 border border-stone-200 dark:border-zinc-800 shadow-2xs space-y-1.5">
-                <div className="flex flex-wrap items-center gap-1 text-[10px] font-black">
-                  <span className="text-emerald-700 dark:text-emerald-400">حط</span>
-                  <span className="text-zinc-400">+</span>
-                  <span className="text-amber-700 dark:text-amber-300">الصرف</span>
-                  <span className="text-zinc-400">−</span>
-                  <span className="text-rose-700 dark:text-rose-400">هز</span>
-                  <span className="text-zinc-400">=</span>
-                  <span className="text-sky-700 dark:text-sky-300">المجموع</span>
-                  <span className="text-zinc-300 dark:text-zinc-700 mx-0.5">|</span>
-                  <span className="text-emerald-700 dark:text-emerald-400">المداخيل</span>
-                  <span className="text-zinc-400">÷ 2 =</span>
-                  <span className="text-violet-700 dark:text-violet-300">النصف</span>
-                </div>
-
-                <div
-                  dir="ltr"
-                  className="flex items-center flex-wrap gap-1 font-mono font-black text-xs sm:text-[13px] tabular-nums"
-                >
-                  <span
-                    title="حط"
-                    className="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35"
-                  >
-                    {fmtNum(incomeVal)}
-                  </span>
-                  <span className="text-zinc-500 dark:text-zinc-400">+</span>
-                  <span
-                    title="الصرف"
-                    className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/35"
-                  >
-                    {floatStr}
-                  </span>
-                  <span className="text-zinc-500 dark:text-zinc-400">−</span>
-                  <span
-                    title="هز"
-                    className="px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35"
-                  >
-                    {fmtNum(expenseVal)}
-                  </span>
-                  <span className="text-zinc-500 dark:text-zinc-400">=</span>
-                  <span
-                    title="المجموع"
-                    className="px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-500/35"
-                  >
-                    {fmtNum(totalVal)}
-                  </span>
-                </div>
-
-                <div
-                  dir="ltr"
-                  className="flex items-center flex-wrap gap-1 font-mono font-black text-xs sm:text-[13px] tabular-nums pt-0.5 border-t border-zinc-100 dark:border-zinc-800"
-                >
-                  <span
-                    title="المداخيل فقط (حط)"
-                    className="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35"
-                  >
-                    {fmtNum(incomeVal)}
-                  </span>
-                  <span className="text-zinc-500 dark:text-zinc-400">÷ 2 =</span>
-                  <span
-                    title="النصف من المداخيل فقط (÷ 2)"
-                    className="px-2 py-0.5 rounded-md bg-violet-100 dark:bg-violet-500/20 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-500/35"
-                  >
-                    {fmtHalf(halfIncomeVal)} MAD
-                  </span>
-                </div>
-              </div>
-            );
-          })()}
+          <div className="text-xl sm:text-2xl font-black font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+            {maskNum(displayedDayIntakeStats.displayedIncomeMAD, 'kpi_income')}{' '}
+            <span className="text-xs font-bold">MAD</span>
+          </div>
+          <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block font-mono tabular-nums">
+            {displayedDayIntakeStats.hasAnyDailyClose
+              ? `بعد آخر تصفية (${displayedDayIntakeStats.lastDailyCloseDate}) · ${displayedDayIntakeStats.postCloseEntryCount} عملية مفتوحة`
+              : `${displayedDayIntakeStats.postCloseEntryCount} عملية مفتوحة · اضغط للتفاصيل`}
+          </span>
         </div>
 
-        {/* Columns 2–4: Top 3 Cards + Compact Other-3-Barbers Summary Block Below */}
-        <div className={isHassanSelectedInCaisse ? 'lg:col-span-3 flex flex-col gap-2' : 'contents'}>
-          <div className={isHassanSelectedInCaisse ? 'grid grid-cols-1 sm:grid-cols-3 gap-2.5' : 'contents'}>
-            {/* 2. شحال هز (الدورة اليومية المفتوحة -> يتصفر إلى 0 بعد التصفية اليومية، مع بقاء التراكمي الشهري محفوظاً) */}
+        {/* 2. شحال هز (الدورة اليومية المفتوحة -> يتصفر إلى 0 بعد التصفية اليومية، مع بقاء التراكمي الشهري محفوظاً) */}
         <div
           role="button"
           tabIndex={0}
@@ -6188,7 +6162,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               openDrillModal('expenses');
             }
           }}
-          className={`p-3 sm:p-3.5 rounded-2xl border hover:border-rose-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs space-y-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
+          className={`p-3 sm:p-3.5 rounded-2xl border hover:border-rose-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs flex flex-col justify-between gap-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block">
@@ -6252,7 +6226,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   openDrillModal('net_balance');
                 }
               }}
-              className={`p-3 sm:p-3.5 rounded-2xl border shadow-xs hover:shadow-md hover:border-emerald-500 active:scale-[0.99] transition-all text-start space-y-1 cursor-pointer group ${
+              className={`p-3 sm:p-3.5 rounded-2xl border shadow-xs hover:shadow-md hover:border-emerald-500 active:scale-[0.99] transition-all text-start flex flex-col justify-between gap-1 cursor-pointer group ${
                 displayedDayIntakeStats.displayedDrawerCashMAD < 0
                   ? `bg-rose-50 dark:bg-[#2B141A] border-rose-400 dark:border-rose-500/60 ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
                   : `${activeTone.softSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
@@ -6308,7 +6282,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   openDrillModal('net_balance');
                 }
               }}
-              className={`p-3 sm:p-3.5 rounded-2xl border shadow-xs hover:shadow-md hover:border-amber-500 active:scale-[0.99] transition-all text-start space-y-1 cursor-pointer group ${
+              className={`p-3 sm:p-3.5 rounded-2xl border shadow-xs hover:shadow-md hover:border-amber-500 active:scale-[0.99] transition-all text-start flex flex-col justify-between gap-1 cursor-pointer group ${
                 cycleBalance.barberNetOwedMAD < 0
                   ? `bg-rose-50 dark:bg-[#2B141A] border-rose-400 dark:border-rose-500/60 ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
                   : `${activeTone.softSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
@@ -6369,7 +6343,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 openDrillModal('net_balance');
               }
             }}
-            className={`p-3 sm:p-3.5 rounded-2xl border shadow-xs hover:shadow-md hover:border-amber-500 active:scale-[0.99] transition-all text-start space-y-1 cursor-pointer group ${
+            className={`p-3 sm:p-3.5 rounded-2xl border shadow-xs hover:shadow-md hover:border-amber-500 active:scale-[0.99] transition-all text-start flex flex-col justify-between gap-1 cursor-pointer group ${
               cycleBalance.barberNetOwedMAD < 0
                 ? `bg-rose-50 dark:bg-[#2B141A] border-rose-400 dark:border-rose-500/60 ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
                 : `${activeTone.softSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`
@@ -6445,7 +6419,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               openDrillModal('credits_all');
             }
           }}
-          className={`p-3 sm:p-3.5 rounded-2xl border hover:border-orange-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs space-y-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
+          className={`p-3 sm:p-3.5 rounded-2xl border hover:border-orange-500 hover:shadow-md active:scale-[0.99] transition-all text-start shadow-xs flex flex-col justify-between gap-1 cursor-pointer group ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}
         >
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block">
@@ -6475,9 +6449,161 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             {combinedOpenCreditsCount} كريدي مفتوح · اضغط للتفاصيل
           </span>
         </div>
+      </div>
+
+      {/* Lower Balanced Desktop Row (Hassan Caisse): Formula + Float (Col 1) | Other 3 Barbers Summary (Cols 2–4) */}
+      {isHassanSelectedInCaisse && (
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-2.5 items-stretch">
+          <div className="lg:col-span-1 flex flex-col gap-2.5 h-full">
+            {(() => {
+              const formulaVisible = isBoxVisible('kpi_income');
+              const incomeVal = Math.round(displayedDayIntakeStats.displayedIncomeMAD);
+              const floatVal = Math.round(displayedDayIntakeStats.displayedFloatMAD);
+              const expenseVal = Math.round(displayedDayIntakeStats.displayedExpensesMAD);
+              const totalVal = incomeVal + floatVal - expenseVal;
+              const halfIncomeVal = incomeVal / 2;
+              const fmtNum = (n: number) =>
+                formulaVisible ? n.toLocaleString('en-US') : '•••';
+              const fmtHalf = (n: number) => {
+                if (!formulaVisible) return '•••';
+                return Number.isInteger(n)
+                  ? n.toLocaleString('en-US')
+                  : Number(n.toFixed(2)).toLocaleString('en-US', { maximumFractionDigits: 2 });
+              };
+              const floatStr =
+                formulaVisible && floatVal < 0 ? `(${fmtNum(floatVal)})` : fmtNum(floatVal);
+
+              return (
+                <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-zinc-900/95 border border-stone-200 dark:border-zinc-800 shadow-2xs space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1 text-[10px] font-black">
+                    <span className="text-emerald-700 dark:text-emerald-400">حط</span>
+                    <span className="text-zinc-400">+</span>
+                    <span className="text-amber-700 dark:text-amber-300">الصرف</span>
+                    <span className="text-zinc-400">−</span>
+                    <span className="text-rose-700 dark:text-rose-400">هز</span>
+                    <span className="text-zinc-400">=</span>
+                    <span className="text-sky-700 dark:text-sky-300">المجموع</span>
+                    <span className="text-zinc-300 dark:text-zinc-700 mx-0.5">|</span>
+                    <span className="text-emerald-700 dark:text-emerald-400">المداخيل</span>
+                    <span className="text-zinc-400">÷ 2 =</span>
+                    <span className="text-violet-700 dark:text-violet-300">النصف</span>
+                  </div>
+
+                  <div
+                    dir="ltr"
+                    className="flex items-center flex-wrap gap-1 font-mono font-black text-xs sm:text-[13px] tabular-nums"
+                  >
+                    <span
+                      title="حط"
+                      className="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35"
+                    >
+                      {fmtNum(incomeVal)}
+                    </span>
+                    <span className="text-zinc-500 dark:text-zinc-400">+</span>
+                    <span
+                      title="الصرف"
+                      className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/35"
+                    >
+                      {floatStr}
+                    </span>
+                    <span className="text-zinc-500 dark:text-zinc-400">−</span>
+                    <span
+                      title="هز"
+                      className="px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35"
+                    >
+                      {fmtNum(expenseVal)}
+                    </span>
+                    <span className="text-zinc-500 dark:text-zinc-400">=</span>
+                    <span
+                      title="المجموع"
+                      className="px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-500/35"
+                    >
+                      {fmtNum(totalVal)}
+                    </span>
+                  </div>
+
+                  <div
+                    dir="ltr"
+                    className="flex items-center flex-wrap gap-1 font-mono font-black text-xs sm:text-[13px] tabular-nums pt-0.5 border-t border-zinc-100 dark:border-zinc-800"
+                  >
+                    <span
+                      title="المداخيل فقط (حط)"
+                      className="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35"
+                    >
+                      {fmtNum(incomeVal)}
+                    </span>
+                    <span className="text-zinc-500 dark:text-zinc-400">÷ 2 =</span>
+                    <span
+                      title="النصف من المداخيل فقط (÷ 2)"
+                      className="px-2 py-0.5 rounded-md bg-violet-100 dark:bg-violet-500/20 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-500/35"
+                    >
+                      {fmtHalf(halfIncomeVal)} MAD
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Compact Hassan Personal Float ("الصرف") Card Fitted Under Formula to Eliminate Desktop Gap */}
+            <div className="flex-1 p-2.5 sm:p-3 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/35 flex flex-col justify-between gap-2 text-xs shadow-2xs">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => openDrillModal('float_day')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openDrillModal('float_day');
+                  }
+                }}
+                className="cursor-pointer space-y-1"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="font-black text-[11px] text-amber-950 dark:text-amber-200 flex items-center gap-1.5 min-w-0">
+                    <Coins className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" />
+                    <span className="truncate">
+                      {`الصرف — حساب حسن (${isLiveOpenDailyView ? 'المفتوح' : selectedDate})`}
+                    </span>
+                  </span>
+                  {renderBoxEyeButton('float_cycle_card', true)}
+                </div>
+                <div dir="ltr" className="font-mono font-black text-base text-amber-800 dark:text-amber-300 tabular-nums">
+                  {formatMAD(displayedDayIntakeStats.displayedFloatMAD, 'float_cycle_card')}
+                </div>
+                <div className="text-[10.5px] font-mono text-zinc-600 dark:text-zinc-400 flex flex-wrap items-center gap-1.5">
+                  <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                    مضاف +{formatMAD(displayedDayIntakeStats.displayedFloatInMAD, 'float_cycle_card')}
+                  </span>
+                  <span>·</span>
+                  <span className="text-rose-700 dark:text-rose-400 font-bold">
+                    مرجوع −{formatMAD(displayedDayIntakeStats.displayedFloatOutMAD, 'float_cycle_card')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-amber-200/70 dark:border-amber-500/25">
+                <button
+                  type="button"
+                  onClick={() => openFloatModal('add')}
+                  className="min-h-[32px] px-2 py-1 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3 h-3 shrink-0" />
+                  <span>إضافة صرف</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openFloatModal('return')}
+                  className="min-h-[32px] px-2 py-1 rounded-xl bg-white dark:bg-zinc-900 border border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-950/40 font-black text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                >
+                  <MinusCircle className="w-3 h-3 shrink-0" />
+                  <span>إرجاع صرف</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          {isHassanSelectedInCaisse && (() => {
+          <div className="lg:col-span-3 h-full">
+          {(() => {
             const summarySource = isLiveOpenDailyView
               ? liveOpenDailyDrawerSummary
               : selectedDayDrawerSummary;
@@ -6519,7 +6645,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             const boxKey = 'other_barbers_summary';
 
             return (
-              <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-zinc-900/95 border border-stone-200 dark:border-zinc-800 shadow-2xs space-y-2">
+              <div className="h-full p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-zinc-900/95 border border-stone-200 dark:border-zinc-800 shadow-2xs flex flex-col justify-between gap-2">
                 {/* Compact Header */}
                 <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
                   <div className="flex items-center gap-1.5 font-black text-zinc-900 dark:text-white">
@@ -6564,7 +6690,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </div>
 
                 {/* Per-Barber Compact Grid (Anouar, Lahcen, Hamza) */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-stretch">
                   {barberBreakdownRows.map((item) => (
                     <button
                       key={item.barber.id}
@@ -6573,7 +6699,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         setAutoTimerSecondsLeft(null);
                         setSelectedBarberId(item.barber.id);
                       }}
-                      className={`p-2 rounded-xl border text-start transition-all hover:shadow-xs cursor-pointer space-y-1 ${item.tone.cardSurfaceClass} ${item.tone.borderLeftClass}`}
+                      className={`h-full p-2.5 rounded-xl border text-start transition-all hover:shadow-xs cursor-pointer flex flex-col justify-between gap-1.5 ${item.tone.cardSurfaceClass} ${item.tone.borderLeftClass}`}
                     >
                       <div className="flex items-center justify-between gap-1 pb-1 border-b border-black/5 dark:border-white/10">
                         <span className="font-black text-[11px] text-zinc-900 dark:text-white flex items-center gap-1.5 truncate">
@@ -6713,11 +6839,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </div>
             );
           })()}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Dedicated "الصرف (فلوس الفكة في المجر)" Tracking Section — Exclusively for Hassan Ait Boumlik (Daily resets cleanly to 0 on daily close) */}
-      {activeBarberId === 'hassan' && (
+      {/* Dedicated "الصرف (فلوس الفكة في المجر)" Tracking Section — Shown standalone when Master/Barber views Hassan */}
+      {activeBarberId === 'hassan' && !isHassanSelectedInCaisse && (
         <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div
             role="button"
@@ -6791,8 +6918,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
       {/* Master-Only Daily (resets to 0 after daily close) + Cumulative Open Cycle Strip */}
       {sessionRole === 'master' && (
-        <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800">
+          <div
+            className={`grid gap-2 text-xs items-stretch ${
+              activeBarberId === 'hassan'
+                ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+                : 'grid-cols-2 lg:grid-cols-4'
+            }`}
+          >
             <div
               role="button"
               tabIndex={0}
@@ -6803,7 +6936,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   openDrillModal('income_day');
                 }
               }}
-              className="px-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-amber-400 text-start transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-amber-400 text-start transition-colors cursor-pointer flex flex-col justify-between gap-1"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500 dark:text-zinc-400 block text-[11px]">
@@ -6836,7 +6969,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   setDrawerModalOpen(true);
                 }
               }}
-              className="px-3 py-1.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/35 hover:border-emerald-400 text-start transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/35 hover:border-emerald-400 text-start transition-colors cursor-pointer flex flex-col justify-between gap-1"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-emerald-800 dark:text-emerald-300 block text-[11px] font-bold">
@@ -6859,7 +6992,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   openDrillModal('shop_day');
                 }
               }}
-              className="px-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-400 text-start transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-400 text-start transition-colors cursor-pointer flex flex-col justify-between gap-1"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500 dark:text-zinc-400 block text-[11px]">
@@ -6882,7 +7015,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   openDrillModal('shop_cycle');
                 }
               }}
-              className="px-3 py-1.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 hover:border-emerald-400 text-start transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 hover:border-emerald-400 text-start transition-colors cursor-pointer flex flex-col justify-between gap-1"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500 dark:text-zinc-400 block text-[11px]">
@@ -6906,7 +7039,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     openDrillModal('float_cycle');
                   }
                 }}
-                className="px-3 py-1.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 hover:border-amber-400 text-start transition-colors cursor-pointer"
+                className="col-span-2 sm:col-span-1 p-2.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 hover:border-amber-400 text-start transition-colors cursor-pointer flex flex-col justify-between gap-1"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-zinc-500 dark:text-zinc-400 block text-[11px]">
@@ -7500,13 +7633,27 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
           {openCreditsExpanded && (
             <div className="space-y-3 pt-1">
-              {openBarberDisputes.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <ClearableSearchInput
+                  value={openCreditsSearch}
+                  onChange={setOpenCreditsSearch}
+                  placeholder="بحث بالاسم أو رقم الهاتف (عربي / فرنسي / 06 / +212)..."
+                  className="w-full sm:w-80"
+                />
+                {openCreditsSearch.trim() && (
+                  <span className="text-[11px] font-bold text-orange-700 dark:text-orange-300 font-mono tabular-nums">
+                    النتائج: {filteredOpenCreditsList.length + filteredOpenManualCreditsForBarber.length}
+                  </span>
+                )}
+              </div>
+
+              {filteredOpenBarberDisputes.length > 0 && (
             <div className="p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-500/40 space-y-2 text-xs">
               <div className="font-black text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>اعتراضات أو استفسارات زبناء حول الكريدي ({openBarberDisputes.length}):</span>
+                <span>اعتراضات أو استفسارات زبناء حول الكريدي ({filteredOpenBarberDisputes.length}):</span>
               </div>
-              {openBarberDisputes.map((disp) => (
+              {filteredOpenBarberDisputes.map((disp) => (
                 <div
                   key={disp.id}
                   className="p-2.5 rounded-lg bg-white dark:bg-zinc-900/90 border border-amber-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2"
@@ -7538,8 +7685,25 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             </div>
           )}
 
+          {openCreditsSearch.trim() &&
+          filteredOpenCreditsList.length === 0 &&
+          filteredOpenManualCreditsForBarber.length === 0 &&
+          filteredOpenBarberDisputes.length === 0 ? (
+            <div className="py-6 px-4 text-center rounded-xl bg-orange-50/40 dark:bg-zinc-950/60 border border-orange-200/70 dark:border-zinc-800 space-y-2 text-xs">
+              <p className="font-bold text-zinc-700 dark:text-zinc-300">
+                لا توجد ملفات كريدي مطابقة لـ "{openCreditsSearch.trim()}"
+              </p>
+              <button
+                type="button"
+                onClick={() => setOpenCreditsSearch('')}
+                className="px-3 py-1 rounded-lg bg-orange-100 hover:bg-orange-200 dark:bg-orange-500/20 text-orange-800 dark:text-orange-200 font-bold text-[11px] cursor-pointer"
+              >
+                عرض الكل
+              </button>
+            </div>
+          ) : (
           <div className="space-y-2">
-            {openCreditsList.map((ce) => {
+            {filteredOpenCreditsList.map((ce) => {
               const effRem = getEffectiveCaisseCreditRemaining(ce);
               const isRepaying = repayingEntryId === ce.id;
               const isReqOpen = settleReqEntryId === ce.id;
@@ -7757,7 +7921,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               );
             })}
 
-            {openManualCreditsForBarber.map((rec) => {
+            {filteredOpenManualCreditsForBarber.map((rec) => {
               const effRem = getEffectiveManualCreditRemaining(rec);
               const allPhones = [rec.clientPhone, ...(rec.additionalPhones || [])]
                 .map((p) => String(p || '').trim())
@@ -7965,6 +8129,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               );
             })}
           </div>
+          )}
             </div>
           )}
         </div>
@@ -8006,13 +8171,19 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         {txLogExpanded && (
           <div className="space-y-3 pt-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              {sessionRole === 'barber' ? (
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
-                  الأرشيف الشخصي يعرض آخر شهرين فقط (من {twoMonthsCutoffDate}) — الكريدي المفتوح يبقى ظاهراً دائماً حتى الأداء.
-                </p>
-              ) : (
-                <span />
-              )}
+              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+                <ClearableSearchInput
+                  value={txLogSearch}
+                  onChange={setTxLogSearch}
+                  placeholder="بحث في السجل بالاسم أو الهاتف أو الملاحظة..."
+                  className="w-full sm:w-72"
+                />
+                {sessionRole === 'barber' && (
+                  <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                    الأرشيف الشخصي يعرض آخر شهرين فقط (من {twoMonthsCutoffDate}) — الكريدي المفتوح يبقى ظاهراً دائماً حتى الأداء.
+                  </p>
+                )}
+              </div>
 
               <div className="flex flex-wrap items-center gap-1 bg-zinc-100 dark:bg-zinc-950 p-1 rounded-xl text-[11px] font-bold">
                 {(
@@ -8046,13 +8217,26 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </div>
             </div>
 
-            {visibleEntries.length === 0 ? (
-              <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                لا توجد عمليات مسجلة في هذا العرض بعد.
+            {filteredVisibleEntries.length === 0 ? (
+              <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
+                <p>
+                  {txLogSearch.trim()
+                    ? `لا توجد عمليات مطابقة للبحث "${txLogSearch.trim()}".`
+                    : 'لا توجد عمليات مسجلة في هذا العرض بعد.'}
+                </p>
+                {txLogSearch.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setTxLogSearch('')}
+                    className="px-3 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+                  >
+                    إعادة عرض الكل
+                  </button>
+                )}
               </div>
             ) : (
               <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
-            {visibleEntries.map((entry) => {
+            {filteredVisibleEntries.map((entry) => {
               const badge = formatEntryTypeBadge(entry.type, entry.adjustmentDirection);
               const isExpanded = Boolean(expandedEntryIds[entry.id]);
               const primaryLabel =
@@ -8605,32 +8789,32 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </div>
 
                 {/* Open Monthly Totals Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-stretch">
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between">
                     <span className="text-[10px] text-zinc-500 block">إجمالي مداخيل الدورة</span>
                     <strong className="text-sm font-mono font-black text-zinc-900 dark:text-white tabular-nums">
                       {formatMAD(openMonthlyPreview.totalShopIncomeMAD)}
                     </strong>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-500/35">
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-500/35 flex flex-col justify-between">
                     <span className="text-[10px] text-emerald-800 dark:text-emerald-300 block">صافي حصة المحل</span>
                     <strong className="text-sm font-mono font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
                       {formatMAD(openMonthlyPreview.totalShopShareMAD)}
                     </strong>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between">
                     <span className="text-[10px] text-zinc-500 block">مجموع حصص الحلاقين</span>
                     <strong className="text-sm font-mono font-black text-zinc-900 dark:text-white tabular-nums">
                       {formatMAD(openMonthlyPreview.totalBarberSharesMAD)}
                     </strong>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between">
                     <span className="text-[10px] text-zinc-500 block">المصاريف</span>
                     <strong className="text-sm font-mono font-black text-rose-600 dark:text-rose-400 tabular-nums">
                       {formatMAD(openMonthlyPreview.totalExpensesMAD)}
                     </strong>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                  <div className="col-span-2 sm:col-span-1 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between">
                     <span className="text-[10px] text-zinc-500 block">الكريدي المفتوح للناس</span>
                     <strong className="text-sm font-mono font-black text-orange-600 dark:text-orange-400 tabular-nums">
                       {formatMAD(openMonthlyPreview.totalOpenCreditsSnapshotMAD)}
@@ -8639,14 +8823,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </div>
 
                 {/* Per-Barber Open Monthly Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-stretch">
                   {openMonthlyPreview.byBarber.map((row) => {
                     const bTone = getBarberIdentityTokens(row.barberId);
                     const boxKey = `open_monthly_barber_${row.barberId}`;
                     return (
                       <div
                         key={row.barberId}
-                        className={`p-3 rounded-xl border space-y-1.5 ${bTone.cardSurfaceClass} ${bTone.topAccentClass} ${bTone.borderLeftClass}`}
+                        className={`p-3 rounded-xl border flex flex-col justify-between gap-1.5 ${bTone.cardSurfaceClass} ${bTone.topAccentClass} ${bTone.borderLeftClass}`}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
@@ -8817,32 +9001,32 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                          <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-stretch">
+                          <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between">
                             <span className="text-[10px] text-zinc-500 block">إجمالي المحل</span>
                             <strong className="font-mono font-black text-zinc-900 dark:text-white">
                               {formatMAD(activeViewedMonthlyReport.totalShopIncomeMAD)}
                             </strong>
                           </div>
-                          <div className="p-2 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30">
+                          <div className="p-2 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-500/30 flex flex-col justify-between">
                             <span className="text-[10px] text-emerald-800 dark:text-emerald-300 block">حصة المحل</span>
                             <strong className="font-mono font-black text-emerald-700 dark:text-emerald-400">
                               {formatMAD(activeViewedMonthlyReport.totalShopShareMAD)}
                             </strong>
                           </div>
-                          <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                          <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between">
                             <span className="text-[10px] text-zinc-500 block">المدفوع للحلاقين</span>
                             <strong className="font-mono font-black text-zinc-900 dark:text-white">
                               {formatMAD(activeViewedMonthlyReport.totalPaidToBarbersMAD)}
                             </strong>
                           </div>
-                          <div className="p-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-500/30">
+                          <div className="p-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-500/30 flex flex-col justify-between">
                             <span className="text-[10px] text-amber-800 dark:text-amber-300 block">الباقي المرحل</span>
                             <strong dir="ltr" className="font-mono font-black text-amber-800 dark:text-amber-300">
                               {formatMAD(activeViewedMonthlyReport.totalCarryForwardOutMAD)}
                             </strong>
                           </div>
-                          <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                          <div className="col-span-2 sm:col-span-1 p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between">
                             <span className="text-[10px] text-zinc-500 block">المصاريف</span>
                             <strong className="font-mono font-black text-rose-600 dark:text-rose-400">
                               {formatMAD(activeViewedMonthlyReport.totalExpensesMAD)}
@@ -9265,12 +9449,42 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
           {accountantTab === 'cycles' && (
             <div className="space-y-2 text-xs">
-              {cycles.length === 0 ? (
-                <div className="py-6 text-center text-zinc-500">
-                  لا توجد عمليات تصفية حساب مسجلة بعد.
-                </div>
-              ) : (
-                cycles.slice(0, 30).map((cyc) => (
+              <ClearableSearchInput
+                value={cycleSearch}
+                onChange={setCycleSearch}
+                placeholder="بحث باسم الحلاق أو التاريخ أو الملاحظة..."
+                className="w-full sm:w-80"
+              />
+              {(() => {
+                const filteredCycles = cycles.slice(0, 30).filter((cyc) => {
+                  if (!cycleSearch.trim()) return true;
+                  const bMeta = getCaisseBarberMeta(cyc.barberId, roster);
+                  return matchesClientSearch(cycleSearch, {
+                    names: [bMeta.arName, bMeta.name, cyc.barberName],
+                    extraTexts: [cyc.settledThroughDate, cyc.periodStartDate, cyc.periodEndDate, cyc.note],
+                  });
+                });
+                if (filteredCycles.length === 0) {
+                  return (
+                    <div className="py-6 text-center text-zinc-500 space-y-2">
+                      <p>
+                        {cycleSearch.trim()
+                          ? `لا توجد سجلات تصفية مطابقة لـ "${cycleSearch.trim()}".`
+                          : 'لا توجد عمليات تصفية حساب مسجلة بعد.'}
+                      </p>
+                      {cycleSearch.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setCycleSearch('')}
+                          className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+                        >
+                          عرض الكل
+                        </button>
+                      )}
+                    </div>
+                  );
+                }
+                return filteredCycles.map((cyc) => (
                   <div
                     key={cyc.id}
                     className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2"
@@ -9302,8 +9516,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       </button>
                     </div>
                   </div>
-                ))
-              )}
+                ));
+              })()}
             </div>
           )}
 
@@ -9315,12 +9529,42 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   يتم حفظ سجل الأيام للمراجعة فقط دون أي تصفير تلقائي في أي ساعة — التصفير يتم حصراً عند الضغط على تصفية الحساب اليومي أو الشهري.
                 </span>
               </div>
-              {sortedArchives.length === 0 ? (
-                <div className="py-6 text-center text-zinc-500">
-                  لا توجد سجلات مؤرشفة للأيام السابقة بعد.
-                </div>
-              ) : (
-                sortedArchives.map((arc) => (
+              <ClearableSearchInput
+                value={archiveSearch}
+                onChange={setArchiveSearch}
+                placeholder="بحث باسم الحلاق أو التاريخ..."
+                className="w-full sm:w-80"
+              />
+              {(() => {
+                const filteredArchives = sortedArchives.filter((arc) => {
+                  if (!archiveSearch.trim()) return true;
+                  const bMeta = getCaisseBarberMeta(arc.barberId, roster);
+                  return matchesClientSearch(archiveSearch, {
+                    names: [bMeta.arName, bMeta.name],
+                    extraTexts: [arc.date],
+                  });
+                });
+                if (filteredArchives.length === 0) {
+                  return (
+                    <div className="py-6 text-center text-zinc-500 space-y-2">
+                      <p>
+                        {archiveSearch.trim()
+                          ? `لا توجد سجلات أرشيف مطابقة لـ "${archiveSearch.trim()}".`
+                          : 'لا توجد سجلات مؤرشفة للأيام السابقة بعد.'}
+                      </p>
+                      {archiveSearch.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setArchiveSearch('')}
+                          className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+                        >
+                          عرض الكل
+                        </button>
+                      )}
+                    </div>
+                  );
+                }
+                return filteredArchives.map((arc) => (
                   <div
                     key={arc.id}
                     className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2"
@@ -9339,8 +9583,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       <span className="text-rose-600 dark:text-rose-400">-{formatMAD(arc.expensesMAD)}</span>
                     </div>
                   </div>
-                ))
-              )}
+                ));
+              })()}
             </div>
           )}
         </div>
@@ -9706,13 +9950,63 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </div>
                       </div>
                     ))}
-                  {drillViewData.list.length === 0 &&
-                    (!drillViewData.manualList || drillViewData.manualList.length === 0) && (
-                      <div className="py-10 text-center text-zinc-500 dark:text-zinc-400">
-                        لا توجد عمليات مسجلة في هذا البند بعد.
-                      </div>
-                    )}
-                  {drillViewData.list.map((item) => {
+                  <ClearableSearchInput
+                    value={drillSearch}
+                    onChange={setDrillSearch}
+                    placeholder="بحث بالاسم أو رقم الهاتف (06 / +212) أو الخدمة..."
+                    className="w-full"
+                  />
+                  {(() => {
+                    const hasQ = Boolean(drillSearch.trim());
+                    const filteredDrillList = hasQ
+                      ? drillViewData.list.filter((item) =>
+                          matchesClientSearch(drillSearch, {
+                            names: [item.clientName, item.barberName, item.createdByName],
+                            phones: [item.clientPhone],
+                            extraTexts: [
+                              item.note,
+                              item.sourceTicketNumber,
+                              item.date,
+                              ...(item.serviceNames || []),
+                            ],
+                          })
+                        )
+                      : drillViewData.list;
+                    const filteredDrillManualList = hasQ
+                      ? (drillViewData.manualList || []).filter((rec) =>
+                          matchesClientSearch(drillSearch, {
+                            names: [rec.clientName, rec.barberName, rec.createdBy],
+                            phones: [
+                              rec.clientPhone,
+                              rec.normalizedPhone,
+                              ...(Array.isArray(rec.additionalPhones) ? rec.additionalPhones : []),
+                              ...(Array.isArray(rec.normalizedAdditionalPhones) ? rec.normalizedAdditionalPhones : []),
+                            ],
+                            extraTexts: [rec.note, rec.creditDate],
+                          })
+                        )
+                      : drillViewData.manualList || [];
+                    return (
+                      <>
+                        {filteredDrillList.length === 0 && filteredDrillManualList.length === 0 && (
+                          <div className="py-10 text-center text-zinc-500 dark:text-zinc-400 space-y-2">
+                            <p>
+                              {hasQ
+                                ? `لا توجد نتائج مطابقة للبحث "${drillSearch.trim()}".`
+                                : 'لا توجد عمليات مسجلة في هذا البند بعد.'}
+                            </p>
+                            {hasQ && (
+                              <button
+                                type="button"
+                                onClick={() => setDrillSearch('')}
+                                className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+                              >
+                                عرض الكل
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {filteredDrillList.map((item) => {
                     const badge = formatEntryTypeBadge(item.type, item.adjustmentDirection);
                     const effCredRem = getEffectiveCaisseCreditRemaining(item);
                     const itemTime = safeFormatTime(item.createdAt, [], { hour: '2-digit', minute: '2-digit' }, '');
@@ -9858,7 +10152,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     );
                   })}
 
-                  {(drillViewData.manualList || []).map((rec) => {
+                  {filteredDrillManualList.map((rec) => {
                     const effRem = getEffectiveManualCreditRemaining(rec);
                     const allPhones = [rec.clientPhone, ...(rec.additionalPhones || [])]
                       .map((p) => String(p || '').trim())
@@ -9921,6 +10215,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       </div>
                     );
                   })}
+                      </>
+                    );
+                  })()}
                 </>
               )}
             </div>
@@ -10867,26 +11164,60 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   <div className="py-10 text-center text-zinc-500 dark:text-zinc-400">
                     لا توجد عمليات مسجلة لهذا الحلاق في يوم {dayDetailView.date}.
                   </div>
-                ) : (
+                ) : (() => {
+                  const hasDayQ = Boolean(dayDetailSearch.trim());
+                  const filterDayItem = (item: CaisseEntry) =>
+                    !hasDayQ ||
+                    matchesClientSearch(dayDetailSearch, {
+                      names: [item.clientName, item.barberName, item.createdByName],
+                      phones: [item.clientPhone],
+                      extraTexts: [
+                        item.note,
+                        item.sourceTicketNumber,
+                        ...(item.serviceNames || []),
+                      ],
+                    });
+                  const filteredDeposits = dayDetailView.depositEntries.filter(filterDayItem);
+                  const filteredWithdrawals = dayDetailView.withdrawalEntries.filter(filterDayItem);
+                  return (
                   <div className="space-y-4">
+                    <ClearableSearchInput
+                      value={dayDetailSearch}
+                      onChange={setDayDetailSearch}
+                      placeholder="بحث داخل اليوم بالاسم أو الهاتف أو الملاحظة..."
+                      className="w-full"
+                    />
+                    {hasDayQ && filteredDeposits.length === 0 && filteredWithdrawals.length === 0 ? (
+                      <div className="py-8 text-center text-zinc-500 dark:text-zinc-400 space-y-2">
+                        <p>لا توجد عمليات مطابقة للبحث "{dayDetailSearch.trim()}".</p>
+                        <button
+                          type="button"
+                          onClick={() => setDayDetailSearch('')}
+                          className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+                        >
+                          عرض الكل
+                        </button>
+                      </div>
+                    ) : (
+                      <>
                     {/* Deposits ("حط") Section */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <h5 className="font-black text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                           <PlusCircle className="w-4 h-4" />
-                          <span>الإيداعات في المجر — حط ({dayDetailView.depositEntries.length})</span>
+                          <span>الإيداعات في المجر — حط ({filteredDeposits.length})</span>
                         </h5>
                         <span dir="ltr" className="font-mono font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
                           +{formatMAD(dayDetailView.dayStats.incomeMAD, 'kpi_income')}
                         </span>
                       </div>
-                      {dayDetailView.depositEntries.length === 0 ? (
+                      {filteredDeposits.length === 0 ? (
                         <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 text-zinc-500 text-center">
-                          لا توجد إيداعات (حط) في هذا اليوم.
+                          {hasDayQ ? 'لا توجد إيداعات مطابقة للبحث.' : 'لا توجد إيداعات (حط) في هذا اليوم.'}
                         </div>
                       ) : (
                         <div className="space-y-1.5">
-                          {dayDetailView.depositEntries.map((item) => {
+                          {filteredDeposits.map((item) => {
                             const badge = formatEntryTypeBadge(item.type, item.adjustmentDirection);
                             const timePart = safeFormatTime(
                               item.createdAt,
@@ -10976,19 +11307,19 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       <div className="flex items-center justify-between">
                         <h5 className="font-black text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
                           <MinusCircle className="w-4 h-4" />
-                          <span>السحوبات والمصاريف — هز ({dayDetailView.withdrawalEntries.length})</span>
+                          <span>السحوبات والمصاريف — هز ({filteredWithdrawals.length})</span>
                         </h5>
                         <span dir="ltr" className="font-mono font-black text-rose-600 dark:text-rose-400 tabular-nums">
                           -{formatMAD(dayDetailView.dayStats.expensesMAD, 'kpi_expenses')}
                         </span>
                       </div>
-                      {dayDetailView.withdrawalEntries.length === 0 ? (
+                      {filteredWithdrawals.length === 0 ? (
                         <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 text-zinc-500 text-center">
-                          لا توجد سحوبات (هز) في هذا اليوم.
+                          {hasDayQ ? 'لا توجد سحوبات مطابقة للبحث.' : 'لا توجد سحوبات (هز) في هذا اليوم.'}
                         </div>
                       ) : (
                         <div className="space-y-1.5">
-                          {dayDetailView.withdrawalEntries.map((item) => {
+                          {filteredWithdrawals.map((item) => {
                             const badge = formatEntryTypeBadge(item.type, item.adjustmentDirection);
                             const timePart = safeFormatTime(
                               item.createdAt,
@@ -11063,8 +11394,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </div>
                       )}
                     </div>
+                      </>
+                    )}
                   </div>
-                )}
+                  );
+                })()}
               </div>
             </div>
           </div>

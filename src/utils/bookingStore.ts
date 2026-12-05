@@ -30,6 +30,7 @@ import {
   asStr,
   safeCompareDesc,
 } from './safeCoerce';
+import { matchesClientSearch } from './searchMatch';
 
 const BOOKINGS_COLLECTION = 'bookings';
 
@@ -476,29 +477,18 @@ export function matchesUniversalBookingQuery(
     return true;
   }
 
-  // 2. Normalized Moroccan phone matching (06..., +212..., c_<digits>, spaces ignored)
+  // 2 & 3. Normalized Moroccan phone (+212 / 0 / partial digits) & Arabic/Latin/Arabizi Name / Barber / Email / Notes matching
   const phoneLookupQuery = qLower.startsWith('c_') ? q.slice(2) : q;
-  const rawDigits = phoneLookupQuery.replace(/\D/g, '');
-  const canonicalDigits = normalizeMoroccanPhoneDigits(phoneLookupQuery);
-  if (rawDigits.length >= 3) {
-    const phone = asStr(booking.clientPhone, '');
-    const bRawDigits = phone.replace(/\D/g, '');
-    const bCanonical = normalizeMoroccanPhoneDigits(phone);
-    if (
-      bRawDigits.includes(rawDigits) ||
-      (rawDigits.length >= 9 && rawDigits.includes(bRawDigits)) ||
-      (canonicalDigits.length >= 3 && bCanonical.includes(canonicalDigits))
-    ) {
-      return true;
-    }
-  }
-
-  // 3. Name / Barber / Email text matching
-  return (
-    asStr(booking.clientName, '').toLowerCase().includes(qLower) ||
-    asStr(booking.barberName, '').toLowerCase().includes(qLower) ||
-    (booking.clientEmail ? asStr(booking.clientEmail, '').toLowerCase().includes(qLower) : false)
-  );
+  return matchesClientSearch(phoneLookupQuery, {
+    names: [booking.clientName, booking.barberName],
+    phones: [booking.clientPhone],
+    extraTexts: [
+      booking.ticketNumber,
+      booking.clientEmail,
+      booking.notes,
+      booking.clientNotes,
+    ],
+  });
 }
 
 export function findBookingsUniversal(

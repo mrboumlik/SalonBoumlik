@@ -22,6 +22,8 @@ import { LOYALTY_POINT_TIERS, DEFAULT_FALLBACK_POINTS_PER_VISIT } from '../utils
 import { sendDualAlert } from '../utils/notifications';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
+import { ClearableSearchInput } from './SearchInputBar';
+import { matchesClientSearch } from '../utils/searchMatch';
 
 interface LoyaltyPointsAdminPanelProps {
   bookings: AppointmentBooking[];
@@ -77,7 +79,6 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
   }, [allClients]);
 
   const filteredClients = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return allClients.filter((c) => {
       if (filterMode === 'redeemable' && c.loyaltyPoints < LOYALTY_POINT_TIERS[0].pointsCost) {
         return false;
@@ -88,12 +89,11 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
       if (filterMode === 'vip' && !c.isVip) {
         return false;
       }
-      if (!q) return true;
-      return (
-        c.clientName.toLowerCase().includes(q) ||
-        c.phoneDisplay.toLowerCase().includes(q) ||
-        c.normalizedPhone.includes(q.replace(/\D/g, ''))
-      );
+      if (!search.trim()) return true;
+      return matchesClientSearch(search, {
+        names: [c.clientName, ...c.nameAliases],
+        phones: [c.phoneDisplay, c.normalizedPhone],
+      });
     });
   }, [allClients, filterMode, search]);
 
@@ -364,22 +364,19 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
 
       {/* Search & Filter Toolbar */}
       <div className="p-3.5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-2.5">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={pickLang(lang, {
-              ar: 'بحث باسم الزبون أو رقم الهاتف...',
-              fr: 'Rechercher par nom ou téléphone...',
-              amz: 'ⴰⵔⵣⵣⵓ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
-              en: 'Search by client name or phone...',
-              es: 'Buscar por nombre o teléfono...',
-            })}
-            className="w-full bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
-          />
-        </div>
+        <ClearableSearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder={pickLang(lang, {
+            ar: 'بحث باسم الزبون أو رقم الهاتف (06 / +212)...',
+            fr: 'Rechercher par nom ou téléphone...',
+            amz: 'ⴰⵔⵣⵣⵓ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
+            en: 'Search by client name or phone...',
+            es: 'Buscar por nombre o teléfono...',
+          })}
+          className="w-full sm:w-80"
+          inputClassName="w-full bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-xl ps-9 pe-9 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
+        />
 
         <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
           {[
@@ -406,14 +403,25 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
 
       {/* Client Loyalty Points Cards */}
       {filteredClients.length === 0 ? (
-        <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400">
-          {pickLang(lang, {
-            ar: 'لا توجد حسابات زبناء مطابقة للبحث في برنامج النقاط.',
-            fr: 'Aucun profil client correspondant dans le programme de points.',
-            amz: 'ⵓⵔ ⵉⵍⵍⵉ ⵓⵎⵙⴰⵖ ⵉⵎⵙⴰⵙⴰⵏ ⴳ ⵓⵏⴳⵔⴰⵡ ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ.',
-            en: 'No matching client accounts found in the points program.',
-            es: 'No hay cuentas de clientes que coincidan en el programa de puntos.',
-          })}
+        <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 space-y-2">
+          <p>
+            {pickLang(lang, {
+              ar: 'لا توجد حسابات زبناء مطابقة للبحث في برنامج النقاط.',
+              fr: 'Aucun profil client correspondant dans le programme de points.',
+              amz: 'ⵓⵔ ⵉⵍⵍⵉ ⵓⵎⵙⴰⵖ ⵉⵎⵙⴰⵙⴰⵏ ⴳ ⵓⵏⴳⵔⴰⵡ ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ.',
+              en: 'No matching client accounts found in the points program.',
+              es: 'No hay cuentas de clientes que coincidan en el programa de puntos.',
+            })}
+          </p>
+          {search.trim() && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="px-3 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+            >
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">

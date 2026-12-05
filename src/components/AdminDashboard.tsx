@@ -131,6 +131,7 @@ import { MasterShopPricingPanel } from './MasterShopPricingPanel';
 import { MasterTeamAccessPanel } from './MasterTeamAccessPanel';
 import { MasterClientCreditsPanel } from './MasterClientCreditsPanel';
 import { MasterReviewsModerationPanel } from './MasterReviewsModerationPanel';
+import { ClearableSearchInput } from './SearchInputBar';
 import { BookingSection } from './BookingSection';
 import { useShopPricingConfig, resolveEffectiveServicePrices } from '../utils/shopPricingStore';
 import { calculateCartPricing } from '../utils/pricingEngine';
@@ -317,6 +318,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     | 'queue_future'
     | 'queue_done';
   const [bookingKpiModal, setBookingKpiModal] = useState<BookingKpiModalKind | null>(null);
+  const [bookingKpiSearch, setBookingKpiSearch] = useState('');
+  useEffect(() => {
+    setBookingKpiSearch('');
+  }, [bookingKpiModal]);
   const [deleteTargetBooking, setDeleteTargetBooking] = useState<AppointmentBooking | null>(null);
   const [deleteBookingCreditAck, setDeleteBookingCreditAck] = useState(false);
   const [deleteBookingBusy, setDeleteBookingBusy] = useState(false);
@@ -4681,22 +4686,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
                 
                 {/* Search Input */}
-                <div className="relative w-full sm:w-80">
-                  <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute start-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={pickLang(lang, {
-                      ar: 'بحث برقم التذكرة #SB أو الهاتف (06... / +212)...',
-                      fr: 'Rechercher par ticket #SB ou tél (06... / +212)...',
-                      amz: 'ⵔⵣⵓ ⵙ #SB ⵏⵖ ⵓⵟⵟⵓⵏ (06...)...',
-                      en: 'Search by ticket #SB or phone (06... / +212)...',
-                      es: 'Buscar por ticket #SB o teléfono (06...)...',
-                    })}
-                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl ps-9 pe-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
+                <ClearableSearchInput
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  placeholder={pickLang(lang, {
+                    ar: 'بحث بالاسم أو الهاتف (06 / +212) أو التذكرة #SB...',
+                    fr: 'Rechercher par nom, tél (06 / +212) ou ticket #SB...',
+                    amz: 'ⵔⵣⵓ ⵙ ⵢⵉⵙⵎ, ⵓⵟⵟⵓⵏ ⵏⵖ #SB...',
+                    en: 'Search by name, phone (06 / +212) or ticket #SB...',
+                    es: 'Buscar por nombre, teléfono o ticket #SB...',
+                  })}
+                  className="w-full sm:w-80"
+                />
 
                 {/* Highly Visible Status Toggle Tabs */}
                 <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
@@ -7781,16 +7782,54 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               </div>
 
+              <div className="px-3 sm:px-4 pt-3 pb-1 border-b border-zinc-100 dark:border-zinc-800/80">
+                <ClearableSearchInput
+                  value={bookingKpiSearch}
+                  onChange={setBookingKpiSearch}
+                  placeholder={pickLang(lang, {
+                    ar: 'بحث سريع بالاسم أو الهاتف أو رقم التذكرة...',
+                    fr: 'Recherche rapide par nom, tél ou ticket...',
+                    amz: 'ⴰⵔⵣⵣⵓ ⴰⵔⵓⵔⴰⴷ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
+                    en: 'Quick search by name, phone or ticket...',
+                    es: 'Búsqueda rápida por nombre, teléfono o ticket...',
+                  })}
+                  className="w-full"
+                />
+              </div>
+
               <div className="p-3 sm:p-4 overflow-y-auto space-y-2.5 flex-1">
-                {activeCfg.items.length === 0 ? (
+                {(() => {
+                  const filteredKpiItems = !bookingKpiSearch.trim()
+                    ? activeCfg.items
+                    : activeCfg.items.filter((b) =>
+                        matchesUniversalBookingQuery(b, bookingKpiSearch)
+                      );
+                  return filteredKpiItems.length === 0 ? (
                   <div className="py-10 text-center space-y-2">
                     <CalendarDays className="w-8 h-8 text-zinc-300 dark:text-zinc-700 mx-auto" />
                     <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                      لا توجد مواعيد في هذه القائمة حالياً.
+                      {bookingKpiSearch.trim()
+                        ? pickLang(lang, {
+                            ar: `لا توجد مواعيد مطابقة للبحث "${bookingKpiSearch.trim()}".`,
+                            fr: `Aucun rendez-vous correspondant à "${bookingKpiSearch.trim()}".`,
+                            amz: `ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉⵎⵙⴰⵙⴰⵏ.`,
+                            en: `No appointments matching "${bookingKpiSearch.trim()}".`,
+                            es: `No hay citas que coincidan con "${bookingKpiSearch.trim()}".`,
+                          })
+                        : 'لا توجد مواعيد في هذه القائمة حالياً.'}
                     </p>
+                    {bookingKpiSearch.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setBookingKpiSearch('')}
+                        className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+                      >
+                        عرض الكل
+                      </button>
+                    )}
                   </div>
                 ) : (
-                  activeCfg.items.map((booking) => {
+                  filteredKpiItems.map((booking) => {
                     const tone = getBarberIdentityTokens(booking.barberId, booking.barberName);
                     const phoneWa = formatMoroccanWhatsAppNumber(booking.clientPhone);
                     const servicesText =
@@ -7961,7 +8000,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                     );
                   })
-                )}
+                );
+                })()}
               </div>
             </div>
           </div>

@@ -20,6 +20,8 @@ import { useBarberRoster } from '../utils/barberRosterStore';
 import { getMergedBarbers, useBarberProfiles } from '../utils/barberProfileStore';
 import { showToast } from '../utils/notifications';
 import { ModalPortal } from './ModalPortal';
+import { ClearableSearchInput } from './SearchInputBar';
+import { matchesClientSearch } from '../utils/searchMatch';
 
 interface MasterReviewsModerationPanelProps {
   reviews: CustomerReview[];
@@ -59,7 +61,6 @@ export const MasterReviewsModerationPanel: React.FC<
   }, [reviews]);
 
   const filteredReviews = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return reviews.filter((rev) => {
       const isAnon =
         Boolean(rev.isAnonymous) || rev.author.trim() === 'بدون اسم';
@@ -67,7 +68,7 @@ export const MasterReviewsModerationPanel: React.FC<
       if (filterMode === 'low' && rev.rating > 3) return false;
       if (filterMode === 'anonymous' && !isAnon) return false;
 
-      if (!q) return true;
+      if (!searchQuery.trim()) return true;
       const commentStr =
         typeof rev.comment === 'string'
           ? rev.comment
@@ -78,16 +79,10 @@ export const MasterReviewsModerationPanel: React.FC<
         typeof rev.city === 'string'
           ? rev.city
           : [rev.city?.ar, rev.city?.fr].filter(Boolean).join(' ');
-      const barbersStr = [
-        rev.barberName || '',
-        ...(rev.barberNames || []),
-      ].join(' ');
-      return (
-        rev.author.toLowerCase().includes(q) ||
-        commentStr.toLowerCase().includes(q) ||
-        cityStr.toLowerCase().includes(q) ||
-        barbersStr.toLowerCase().includes(q)
-      );
+      return matchesClientSearch(searchQuery, {
+        names: [rev.author, rev.barberName || '', ...(rev.barberNames || [])],
+        extraTexts: [commentStr, cityStr],
+      });
     });
   }, [reviews, searchQuery, filterMode]);
 
@@ -254,22 +249,19 @@ export const MasterReviewsModerationPanel: React.FC<
 
         {/* Search + Filter Controls */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-1">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={pickLang(lang, {
-                ar: 'ابحث في التعليقات، اسم الزبون، أو الحلاق...',
-                fr: 'Rechercher un commentaire, client ou barbier...',
-                amz: 'ⵔⵣⵓ ⴳ ⵜⵏⵏⴰⵢⵉⵏ...',
-                en: 'Search comments, customer, or barber...',
-                es: 'Buscar comentarios, cliente o barbero...',
-              })}
-              className="w-full ps-9 pe-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
-            />
-          </div>
+          <ClearableSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder={pickLang(lang, {
+              ar: 'ابحث في التعليقات، اسم الزبون، أو الحلاق...',
+              fr: 'Rechercher un commentaire, client ou barbier...',
+              amz: 'ⵔⵣⵓ ⴳ ⵜⵏⵏⴰⵢⵉⵏ...',
+              en: 'Search comments, customer, or barber...',
+              es: 'Buscar comentarios, cliente o barbero...',
+            })}
+            className="flex-1"
+            inputClassName="w-full ps-9 pe-9 py-2 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
+          />
 
           <div className="flex flex-wrap items-center gap-1.5">
             {(
@@ -334,6 +326,15 @@ export const MasterReviewsModerationPanel: React.FC<
               es: 'No hay comentarios que coincidan.',
             })}
           </p>
+          {searchQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+            >
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-2.5">
