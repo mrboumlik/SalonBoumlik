@@ -288,7 +288,7 @@ export async function approveShiftRequestAndSyncAvailability(
     const slots =
       request.targetSlots && request.targetSlots.length > 0
         ? request.targetSlots
-        : getSalonSlotsForDate(request.targetDate);
+        : getSalonSlotsForDate(request.targetDate, requesterSchedule);
     const unblockKeySet = new Set(
       slots.map((slot) => `${request.targetDate}@${slot}`)
     );
@@ -302,11 +302,23 @@ export async function approveShiftRequestAndSyncAvailability(
     const nextOffDates = requesterSchedule.offDates.filter(
       (d) => d !== request.targetDate
     );
+    const baseSalonSlots = getSalonSlotsForDate(request.targetDate, requesterSchedule);
+    const missingCustomSlots = slots.filter((s) => !baseSalonSlots.includes(s));
+    const nextCustomDateHours =
+      missingCustomSlots.length > 0
+        ? {
+            ...(requesterSchedule.customDateHours || {}),
+            [request.targetDate]: Array.from(
+              new Set([...baseSalonSlots, ...missingCustomSlots])
+            ).sort((a, b) => a.localeCompare(b)),
+          }
+        : requesterSchedule.customDateHours;
     await saveBarberSchedule({
       ...requesterSchedule,
       offDates: nextOffDates,
       breakSlots: nextBreaks,
       dateSlotBlocks: nextBlocks,
+      ...(nextCustomDateHours ? { customDateHours: nextCustomDateHours } : {}),
     });
   } else if (request.requestType === 'shift_swap') {
     const isSlotLevelSwap = Boolean(

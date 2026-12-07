@@ -1099,6 +1099,7 @@ export const BarberSchedulePanel: React.FC<{
   const [customWeekdayTarget, setCustomWeekdayTarget] = useState<number>(1);
   const [customDateTarget, setCustomDateTarget] = useState<string>(() => getLocalTodayString());
   const [barberHorizonInput, setBarberHorizonInput] = useState<string>('');
+  const [showAllHoursInGrid, setShowAllHoursInGrid] = useState<boolean>(false);
   const [saving, setSaving] = useState(false);
 
   const todayStr = getLocalTodayString();
@@ -1136,6 +1137,9 @@ export const BarberSchedulePanel: React.FC<{
 
   const visibleGridHours = ALL_SALON_CONFIGURABLE_HOURS.filter((slot) => {
     const slotMins = parseSlotMinutes(slot);
+    if (showAllHoursInGrid) {
+      return weekDays.some((day) => !(day.dateStr === todayStr && slotMins <= nowMinutes));
+    }
     return weekDays.some((day) => {
       if (!day.salonSlots.includes(slot)) return false;
       if (day.dateStr === todayStr && slotMins <= nowMinutes) return false;
@@ -1319,6 +1323,39 @@ export const BarberSchedulePanel: React.FC<{
             en: `Marked ${dateStr} as holiday / off.`,
             es: `Día ${dateStr} marcado como festivo.`,
           })
+    );
+  };
+
+  const handleOpenOutOfHoursCell = (dateStr: string, slot: string) => {
+    const key = `${dateStr}@${slot}`;
+    const baseSlots = getSalonSlotsForDate(dateStr, activeConfig);
+    const nextSlots = Array.from(new Set([...baseSlots, slot])).sort(
+      (a, b) => parseSlotMinutes(a) - parseSlotMinutes(b)
+    );
+    const nextCustomDateHours = {
+      ...(activeConfig.customDateHours || {}),
+      [dateStr]: nextSlots,
+    };
+    const nextBlocks = activeConfig.dateSlotBlocks.filter((b) => b !== key);
+    const nextDateBreaks = (activeConfig.dateSlotBreaks || []).filter((b) => b !== key);
+    const nextBreakSlots = activeConfig.breakSlots.includes(slot)
+      ? activeConfig.breakSlots.filter((s) => s !== slot)
+      : activeConfig.breakSlots;
+    persistUpdate(
+      {
+        ...activeConfig,
+        customDateHours: nextCustomDateHours,
+        dateSlotBlocks: nextBlocks,
+        dateSlotBreaks: nextDateBreaks,
+        breakSlots: nextBreakSlots,
+      },
+      pickLang(lang, {
+        ar: `تم فتح الساعة ${slot} (${dateStr}) من خارج الدوام بنجاح.`,
+        fr: `Créneau hors horaire ${slot} (${dateStr}) ouvert.`,
+        amz: `ⵉⵜⵜⵓⵔⵥⵎ ${slot} (${dateStr}).`,
+        en: `Opened off-hours slot ${slot} on ${dateStr}.`,
+        es: `Franja fuera de horario ${slot} (${dateStr}) abierta.`,
+      })
     );
   };
 
@@ -1876,6 +1913,19 @@ export const BarberSchedulePanel: React.FC<{
               <span className="w-2.5 h-2.5 rounded bg-stone-200 dark:bg-zinc-800 border border-stone-300 dark:border-zinc-700 inline-block" />
               {ui.legendOff}
             </span>
+            <button
+              type="button"
+              onClick={() => setShowAllHoursInGrid((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer ${
+                showAllHoursInGrid
+                  ? 'bg-amber-500 text-black border-amber-400'
+                  : 'bg-stone-50 dark:bg-zinc-900 border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:border-amber-500/60'
+              }`}
+            >
+              {showAllHoursInGrid
+                ? pickLang(lang, { ar: 'إخفاء ساعات خارج الدوام', fr: 'Masquer hors horaire', amz: 'ⴼⴼⵔ ⴱⵕⵕⴰ', en: 'Hide Off Hours', es: 'Ocultar fuera horario' })
+                : pickLang(lang, { ar: 'عرض كل الساعات (00:00 – 23:00)', fr: 'Tout afficher (00:00 – 23:00)', amz: 'ⵙⴽⵏ ⴰⴽⴽⵯ (00:00 – 23:00)', en: 'Show All Hours (00:00 – 23:00)', es: 'Ver todas las horas (00:00 – 23:00)' })}
+            </button>
           </div>
         </div>
 
@@ -2003,15 +2053,35 @@ export const BarberSchedulePanel: React.FC<{
                         activeConfig.offWeekdays.includes(day.weekday) ||
                         activeConfig.offDates.includes(day.dateStr);
 
-                      if (!inSalonHours || isDayOff) {
+                      if (isDayOff) {
                         return (
                           <td
                             key={`${day.dateStr}-${slot}`}
                             className="p-1.5 border-e border-stone-200 dark:border-zinc-800/60 bg-stone-100/70 dark:bg-zinc-950/40"
                           >
                             <div className="py-2 rounded-lg text-[10px] text-slate-400 dark:text-zinc-600 font-medium">
-                              {!inSalonHours ? ui.outOfHoursCell : ui.dayOffCell}
+                              {ui.dayOffCell}
                             </div>
+                          </td>
+                        );
+                      }
+
+                      if (!inSalonHours) {
+                        const barberDisp = activeBarber.name[lang] || activeBarber.name.ar || activeBarber.name.fr;
+                        return (
+                          <td
+                            key={`${day.dateStr}-${slot}`}
+                            className="p-1.5 border-e border-stone-200 dark:border-zinc-800/60 bg-stone-50/70 dark:bg-zinc-950/35"
+                          >
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => handleOpenOutOfHoursCell(day.dateStr, slot)}
+                              title={`${barberDisp} — ${day.dateStr} ${slot} (+)`}
+                              className="w-full py-2 px-1.5 rounded-lg border border-dashed border-stone-300 dark:border-zinc-700 text-[10px] font-bold text-slate-500 dark:text-zinc-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/40 dark:hover:border-emerald-500/50 dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                            >
+                              + {ui.outOfHoursCell}
+                            </button>
                           </td>
                         );
                       }

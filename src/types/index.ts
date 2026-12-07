@@ -252,7 +252,8 @@ export type CaisseEntryType =
   | 'float_adjustment'
   | 'float_return'
   | 'credit_repayment'
-  | 'barber_adjustment';
+  | 'barber_adjustment'
+  | 'barber_balance_return';
 
 export type CaisseCreditStatus = 'none' | 'open' | 'partial' | 'paid';
 

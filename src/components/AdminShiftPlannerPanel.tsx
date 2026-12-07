@@ -179,6 +179,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
   });
   const [swapDate, setSwapDate] = useState<string>('');
   const [reason, setReason] = useState<string>('');
+  const [showAllHoursInGrid, setShowAllHoursInGrid] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>(
@@ -201,19 +202,25 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
     [weekOffset, todayStr, activeSchedule]
   );
   const salonSlotsForTarget = useMemo(() => {
-    const base = getSalonSlotsForDate(targetDate, activeSchedule);
+    const base =
+      requestType === 'slot_open' || showAllHoursInGrid
+        ? ALL_SALON_CONFIGURABLE_HOURS
+        : getSalonSlotsForDate(targetDate, activeSchedule);
     if (targetDate !== todayStr) return base;
     return base.filter((slot) => parseSlotMinutes(slot) > nowMinutes);
-  }, [targetDate, activeSchedule, todayStr, nowMinutes]);
+  }, [targetDate, activeSchedule, todayStr, nowMinutes, requestType, showAllHoursInGrid]);
   const visibleCalendarHours = useMemo(
     () =>
       ALL_SALON_CONFIGURABLE_HOURS.filter((slot) => {
         const mins = parseSlotMinutes(slot);
+        if (showAllHoursInGrid) {
+          return weekDays.some((day) => !(day.dateStr === todayStr && mins <= nowMinutes));
+        }
         return weekDays.some(
           (day) => day.salonSlots.includes(slot) && !(day.dateStr === todayStr && mins <= nowMinutes)
         );
       }),
-    [weekDays, todayStr, nowMinutes]
+    [weekDays, todayStr, nowMinutes, showAllHoursInGrid]
   );
 
   // Map active client bookings for the selected barber in the calendar grid
@@ -735,6 +742,19 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                 <span className="w-2.5 h-2.5 rounded bg-amber-100 dark:bg-amber-500/40 border border-amber-400 inline-block" />
                 {pickLang(lang, { ar: 'محدد / طلب معلق', fr: 'Sélectionné / En attente', amz: 'ⵉⵜⵜⵓⵙⵜⵉ / ⵓⵔ ⵜⴰ', en: 'Selected / Pending', es: 'Seleccionado / Pendiente' })}
               </span>
+              <button
+                type="button"
+                onClick={() => setShowAllHoursInGrid((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer ${
+                  showAllHoursInGrid
+                    ? 'bg-amber-500 text-black border-amber-400'
+                    : 'bg-stone-50 dark:bg-zinc-900 border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:border-amber-500/60'
+                }`}
+              >
+                {showAllHoursInGrid
+                  ? pickLang(lang, { ar: 'إخفاء ساعات خارج الدوام', fr: 'Masquer hors horaire', amz: 'ⴼⴼⵔ ⴱⵕⵕⴰ', en: 'Hide Off Hours', es: 'Ocultar fuera horario' })
+                  : pickLang(lang, { ar: 'عرض كل الساعات (00:00 – 23:00)', fr: 'Tout afficher (00:00 – 23:00)', amz: 'ⵙⴽⵏ ⴰⴽⴽⵯ (00:00 – 23:00)', en: 'Show All Hours (00:00 – 23:00)', es: 'Ver todas las horas (00:00 – 23:00)' })}
+              </button>
             </div>
           </div>
         </div>
@@ -838,17 +858,49 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                       activeSchedule.offWeekdays.includes(day.weekday) ||
                       activeSchedule.offDates.includes(day.dateStr);
 
-                    if (!inSalonHours || isDayOff) {
+                    if (isDayOff) {
                       return (
                         <td
                           key={`${day.dateStr}-${slot}`}
                           className="p-1.5 border-l border-stone-200 dark:border-zinc-800/60 bg-stone-100/70 dark:bg-zinc-950/40"
                         >
                           <div className="py-1.5 rounded-lg text-[10px] text-slate-400 dark:text-zinc-600 font-medium">
-                            {!inSalonHours
-                              ? pickLang(lang, { ar: 'خارج الدوام', fr: 'Hors horaire', amz: 'ⴱⵕⵕⴰ', en: 'Off Hours', es: 'Fuera horario' })
-                              : pickLang(lang, { ar: 'عطلة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Holiday', es: 'Libre' })}
+                            {pickLang(lang, { ar: 'عطلة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Holiday', es: 'Libre' })}
                           </div>
+                        </td>
+                      );
+                    }
+
+                    if (!inSalonHours) {
+                      const isStagedOut =
+                        targetDate === day.dateStr && selectedSlots.includes(slot);
+                      const hasPendingOutReq = pendingForCalendar.some(
+                        (r) =>
+                          r.targetDate === day.dateStr &&
+                          r.targetSlots?.includes(slot)
+                      );
+                      return (
+                        <td
+                          key={`${day.dateStr}-${slot}`}
+                          className="p-1.5 border-l border-stone-200 dark:border-zinc-800/60 bg-stone-50/70 dark:bg-zinc-950/35"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleCalendarSlotClick(day.dateStr, slot, true)}
+                            className={`w-full py-1.5 px-1.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${
+                              isStagedOut
+                                ? 'bg-amber-500 text-black border-amber-400 shadow-sm'
+                                : hasPendingOutReq
+                                ? 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-400/60 text-amber-900 dark:text-amber-200'
+                                : 'border-dashed border-stone-300 dark:border-zinc-700 text-slate-500 dark:text-zinc-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/40 dark:hover:border-emerald-500/50 dark:hover:text-emerald-300'
+                            }`}
+                          >
+                            {isStagedOut
+                              ? pickLang(lang, { ar: 'محدد ✓', fr: 'Sélectionné', amz: 'ⵉⵜⵜⵓⵙⵜⵉ', en: 'Selected', es: 'Selec.' })
+                              : hasPendingOutReq
+                              ? pickLang(lang, { ar: '⏳ معلق', fr: '⏳ Attente', amz: '⏳ ⵓⵔ ⵜⴰ', en: '⏳ Pending', es: '⏳ Pend.' })
+                              : `+ ${pickLang(lang, { ar: 'خارج الدوام', fr: 'Hors horaire', amz: 'ⴱⵕⵕⴰ', en: 'Off Hours', es: 'Fuera horario' })}`}
+                          </button>
                         </td>
                       );
                     }

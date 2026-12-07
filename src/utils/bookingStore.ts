@@ -142,7 +142,9 @@ function buildSanitizedBooking(booking: AppointmentBooking): Record<string, unkn
     date: String(booking.date || new Date().toISOString().split('T')[0]).slice(0, 20),
     timeSlot: String(booking.timeSlot || '16:00').slice(0, 16),
     clientName: String(booking.clientName || 'Client').slice(0, 120),
-    clientPhone: String(booking.clientPhone || '0000000000').slice(0, 40),
+    clientPhone: booking.isAdminWalkIn
+      ? String(booking.clientPhone || '').trim().slice(0, 40)
+      : String(booking.clientPhone || '0000000000').slice(0, 40),
     status: booking.status || 'pending',
     createdAt: String(booking.createdAt || new Date().toISOString()).slice(0, 64),
     services: Array.isArray(booking.services) ? stripUndefinedDeep(booking.services.slice(0, 20)) : [],

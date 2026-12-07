@@ -61,8 +61,25 @@ import {
   Eye,
   MoreHorizontal,
   MessageSquare,
-  Home
+  Home,
+  Fingerprint,
+  ScanFace
 } from 'lucide-react';
+import { BarberBiometricSettingsCard } from './BarberBiometricSettingsCard';
+import {
+  BARBER_LATEST_UPDATE_NOTICE,
+  BiometricMethod,
+  detectWebAuthnSupport,
+  dismissBarberBiometricSetup,
+  hasSeenBarberUpdate,
+  markBarberUpdateSeen,
+  registerBarberBiometricCredential,
+  setBarberBiometricMethod,
+  shouldShowBarberFirstTimeBiometricSetup,
+  useBarberBiometrics,
+  verifyBarberBiometricCredential,
+  WebAuthnSupportInfo,
+} from '../utils/barberBiometricStore';
 import { Html5Qrcode } from 'html5-qrcode';
 import { 
   sendDualAlert,
@@ -258,6 +275,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [session, setSession] = useState<StaffSession | null>(initialSessionRef.current);
 
   const [pinError, setPinError] = useState(false);
+  const barberBiometricsMap = useBarberBiometrics();
+  const [webAuthnSupport, setWebAuthnSupport] = useState<WebAuthnSupportInfo | null>(null);
+  const [biometricLoginBusyId, setBiometricLoginBusyId] = useState<string | null>(null);
+  const [biometricLoginError, setBiometricLoginError] = useState<string>('');
+  const [isBarberSecurityModalOpen, setIsBarberSecurityModalOpen] = useState<boolean>(false);
+  const [firstTimeBiometricSetupBarberId, setFirstTimeBiometricSetupBarberId] = useState<string | null>(null);
+  const [firstTimeBiometricSetupBusy, setFirstTimeBiometricSetupBusy] = useState<boolean>(false);
+  const [firstTimeBiometricSetupError, setFirstTimeBiometricSetupError] = useState<string>('');
+  const [barberUpdateNoticeOpen, setBarberUpdateNoticeOpen] = useState<boolean>(false);
+  const evaluatedEntrySessionRef = useRef<string>('');
   const [bookings, setBookings] = useState<AppointmentBooking[]>([]);
   
   // Notification toggle state: stored safely with storage fallback
@@ -1124,7 +1151,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setIsQrGeneratorOpen(false);
       return;
     }
-    if (isWalkInModalOpen && session?.role === 'master') {
+    if (isWalkInModalOpen && (session?.role === 'master' || session?.role === 'barber')) {
       e.preventDefault();
       setIsWalkInModalOpen(false);
       return;
@@ -1157,6 +1184,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (reschedulingBooking) {
       e.preventDefault();
       setReschedulingBooking(null);
+      return;
+    }
+    if (barberUpdateNoticeOpen) {
+      e.preventDefault();
+      setBarberUpdateNoticeOpen(false);
+      return;
+    }
+    if (firstTimeBiometricSetupBarberId) {
+      e.preventDefault();
+      if (!firstTimeBiometricSetupBusy) {
+        closeFirstTimeBiometricSetup();
+      }
+      return;
+    }
+    if (isBarberSecurityModalOpen) {
+      e.preventDefault();
+      setIsBarberSecurityModalOpen(false);
       return;
     }
     if (isScannerOpen) {
@@ -1193,13 +1237,59 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    detectWebAuthnSupport().then((info) => {
+      if (active) setWebAuthnSupport(info);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !session || session.role !== 'barber') {
+      if (!session) {
+        evaluatedEntrySessionRef.current = '';
+      }
+      return;
+    }
+    const effectiveBarberKey = session.memberId || session.barberId;
+    if (!effectiveBarberKey) return;
+    if (evaluatedEntrySessionRef.current === effectiveBarberKey) return;
+    evaluatedEntrySessionRef.current = effectiveBarberKey;
+
+    if (shouldShowBarberFirstTimeBiometricSetup(effectiveBarberKey)) {
+      setFirstTimeBiometricSetupError('');
+      setFirstTimeBiometricSetupBarberId(effectiveBarberKey);
+      return;
+    }
+
+    if (!hasSeenBarberUpdate(effectiveBarberKey, BARBER_LATEST_UPDATE_NOTICE.id)) {
+      markBarberUpdateSeen(effectiveBarberKey, BARBER_LATEST_UPDATE_NOTICE.id);
+      setBarberUpdateNoticeOpen(true);
+    }
+  }, [isOpen, session]);
+
   if (!isOpen) return null;
 
-  // RBAC Authentication via Firestore-backed dynamic roster + emergency recovery
-  const handlePinSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const matched = authenticateStaffPin(pinInput, barberRoster);
+  const closeFirstTimeBiometricSetup = () => {
+    const id = firstTimeBiometricSetupBarberId;
+    if (id) {
+      dismissBarberBiometricSetup(id);
+    }
+    setFirstTimeBiometricSetupBarberId(null);
+    setFirstTimeBiometricSetupError('');
+    if (id && !hasSeenBarberUpdate(id, BARBER_LATEST_UPDATE_NOTICE.id)) {
+      markBarberUpdateSeen(id, BARBER_LATEST_UPDATE_NOTICE.id);
+      setBarberUpdateNoticeOpen(true);
+    }
+  };
 
+  const completeStaffLogin = (
+    matched: ReturnType<typeof authenticateStaffPin>
+  ): boolean => {
     const newSession: StaffSession | null = matched
       ? {
           barberId:
@@ -1218,49 +1308,131 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         }
       : null;
 
-    if (newSession) {
-      // Persist session for 7 days (7 * 24 * 60 * 60 * 1000 ms)
-      const stored: StoredAdminSession = {
-        session: newSession,
-        expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
-      };
-      safeStorageSet(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(stored), 'local');
+    if (!newSession) return false;
 
-      setSession(newSession);
-      setWorkspaceSection(
-        newSession.role === 'barber' || newSession.role === 'caisse'
-          ? 'caisse'
-          : 'bookings'
-      );
-      setPinError(false);
-      setPinInput('');
+    // Persist session for 7 days (7 * 24 * 60 * 60 * 1000 ms)
+    const stored: StoredAdminSession = {
+      session: newSession,
+      expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    };
+    safeStorageSet(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(stored), 'local');
 
-      // Silently register push subscription ONLY if staff already granted permission
-      if (
-        newSession.role !== 'caisse' &&
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        Notification.permission === 'granted'
-      ) {
-        void registerStaffPushSubscription({
-          role: newSession.role,
-          barberId: newSession.barberId,
-          staffName: newSession.name,
-        });
-      }
-      return;
+    setSession(newSession);
+    setWorkspaceSection(
+      newSession.role === 'barber' || newSession.role === 'caisse'
+        ? 'caisse'
+        : 'bookings'
+    );
+    setPinError(false);
+    setPinInput('');
+    setBiometricLoginError('');
+
+    // Silently register push subscription ONLY if staff already granted permission
+    if (
+      newSession.role !== 'caisse' &&
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted'
+    ) {
+      void registerStaffPushSubscription({
+        role: newSession.role,
+        barberId: newSession.barberId,
+        staffName: newSession.name,
+      });
     }
+    return true;
+  };
+
+  // RBAC Authentication via Firestore-backed dynamic roster + emergency recovery
+  const handlePinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const matched = authenticateStaffPin(pinInput, barberRoster);
+    if (completeStaffLogin(matched)) return;
 
     // Invalid PIN
     setPinError(true);
     setPinInput('');
   };
 
+  const handleBiometricBarberSignIn = async (memberId: string) => {
+    const targetMember = barberRoster.find(
+      (m) => m.id === memberId && m.status !== 'archived' && m.role === 'barber'
+    );
+    const rec = barberBiometricsMap[memberId];
+    if (!targetMember || !rec?.credentialIdB64) {
+      setBiometricLoginError(
+        pickLang(lang, {
+          ar: 'الحساب أو البصمة غير متوفرة حالياً، يرجى الدخول برمز PIN.',
+          fr: 'Empreinte/Visage indisponible, connectez-vous avec votre code PIN.',
+          amz: 'ⴰⴽⵛⵓⵎ ⵙ PIN ⵉⵙⵡⵓⵔⵉ.',
+          en: 'Biometric passkey unavailable, please sign in with your PIN.',
+          es: 'Biometría no disponible, entra con tu PIN.',
+        })
+      );
+      return;
+    }
+
+    setBiometricLoginError('');
+    setBiometricLoginBusyId(memberId);
+    try {
+      const res = await verifyBarberBiometricCredential(rec);
+      if (!res.ok) {
+        if (res.errorCode === 'unsupported' || res.errorCode === 'blocked_iframe') {
+          setBiometricLoginError(
+            pickLang(lang, {
+              ar: 'هذا المتصفح لا يدعم التحقق بالبصمة/الوجه — أدخل رمز PIN للدخول الفوري.',
+              fr: 'Navigateur non compatible biométrie — saisissez votre PIN pour entrer.',
+              amz: 'ⵉⵎⵙⵙⵉⴳⴳⵣ ⴰⴷ ⵓⵔ ⵉⵜⵜⴰⵡⵙ ⵜⴰⴱⴰⵚⵎⵜ — ⵙⴽⵛⵎ PIN.',
+              en: 'This browser does not support biometric prompt — enter your PIN to unlock instantly.',
+              es: 'Este navegador no soporta biometría — escribe tu PIN para entrar al instante.',
+            })
+          );
+        } else if (res.errorCode === 'cancelled') {
+          setBiometricLoginError(
+            pickLang(lang, {
+              ar: 'تم إلغاء التحقق. يمكنك إعادة المحاولة أو كتابة رمز PIN.',
+              fr: 'Vérification annulée. Réessayez ou tapez votre PIN.',
+              amz: 'ⵉⵜⵜⵓⵙⵔⵓⵙ ⵓⵙⵏⵜⵎ.',
+              en: 'Verification cancelled. Try again or enter PIN.',
+              es: 'Verificación cancelada. Reintenta o ingresa PIN.',
+            })
+          );
+        } else {
+          setBiometricLoginError(
+            pickLang(lang, {
+              ar: 'تعذر التحقق بالبصمة أو الوجه. استعمل رمز PIN للدخول.',
+              fr: 'Échec de vérification biométrique. Utilisez le code PIN.',
+              amz: 'ⴰⵙⵏⵜⵎ ⵓⵔ ⵉⵎⵓⵔⵙ. ⵙⵎⵔⵙ PIN.',
+              en: 'Biometric verification failed. Please enter your PIN.',
+              es: 'Falló la verificación biométrica. Usa tu PIN.',
+            })
+          );
+        }
+        return;
+      }
+
+      completeStaffLogin({
+        role: 'barber',
+        name: `${targetMember.nameFr} (${targetMember.nameAr})`,
+        barberId: targetMember.id,
+        barberName: targetMember.nameFr,
+        memberId: targetMember.id,
+      });
+    } finally {
+      setBiometricLoginBusyId(null);
+    }
+  };
+
   const handleLogout = () => {
     safeStorageRemove(ADMIN_SESSION_STORAGE_KEY, 'local');
+    evaluatedEntrySessionRef.current = '';
     setSession(null);
     setPinInput('');
     setPinError(false);
+    setBiometricLoginError('');
+    setIsBarberSecurityModalOpen(false);
+    setFirstTimeBiometricSetupBarberId(null);
+    setBarberUpdateNoticeOpen(false);
   };
 
   // Toggle Notifications with explicit user-gesture PushManager subscription & chime
@@ -2768,6 +2940,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="flex items-center gap-2 flex-shrink-0">
+              {session?.role === 'barber' && (() => {
+                const ownId = session.memberId || session.barberId;
+                const activeMethod = barberBiometricsMap[ownId]?.preferredMethod || 'fingerprint';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setIsBarberSecurityModalOpen(true)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/35 text-amber-900 dark:text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title={pickLang(lang, {
+                      ar: 'إعدادات القفل بالبصمة أو الوجه',
+                      fr: 'Sécurité Empreinte / Visage',
+                      amz: 'ⵜⴰⵏⴼⵔⵓⵜ ⵏ ⵜⴱⴰⵚⵎⵜ ⵏⵖ ⵓⴷⵎ',
+                      en: 'Fingerprint / Face ID Settings',
+                      es: 'Ajustes Huella / Facial',
+                    })}
+                  >
+                    {activeMethod === 'face' ? (
+                      <ScanFace className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <Fingerprint className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {pickLang(lang, {
+                        ar: 'القفل والأمان',
+                        fr: 'Sécurité & Biométrie',
+                        amz: 'ⵜⴰⵏⴼⵔⵓⵜ',
+                        en: 'Lock & Security',
+                        es: 'Seguridad',
+                      })}
+                    </span>
+                  </button>
+                );
+              })()}
               {session && (
                 <button
                   type="button"
@@ -2826,11 +3031,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 {pickLang(lang, {
-                  ar: 'دخول مؤمن لفريق صالون بومليك. أدخل رمزك السري (PIN).',
-                  fr: "Accès sécurisé pour l'équipe du Salon Boumlik. Veuillez entrer votre code confidentiel.",
+                  ar: 'دخول مؤمن لفريق صالون بومليك. أدخل رمزك السري (PIN) — حسابات الحلاقين تُفتح فورياً.',
+                  fr: "Accès sécurisé pour l'équipe Salon Boumlik. Entrez votre PIN (ouverture instantanée pour les barbiers).",
                   amz: 'ⴰⴽⵛⵓⵎ ⵉⵜⵜⵓⵃⴹⴰⵏ ⵉ ⵜⵔⴰⴱⴱⵓⵜ ⵏ Salon Boumlik. ⵙⴽⵛⵎ ⵓⵟⵟⵓⵏ ⵏⵏⴽ.',
-                  en: 'Secured access for Salon Boumlik team. Please enter your PIN.',
-                  es: 'Acceso seguro para el equipo de Salon Boumlik. Ingresa tu PIN.',
+                  en: 'Secured access for Salon Boumlik team. Enter your PIN (barbers unlock instantly).',
+                  es: 'Acceso seguro para el equipo de Salon Boumlik. Ingresa tu PIN (apertura inmediata para barberos).',
                 })}
               </p>
             </div>
@@ -2841,8 +3046,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   type="password"
                   value={pinInput}
                   onChange={(e) => {
-                    setPinInput(e.target.value);
+                    const nextVal = e.target.value;
+                    setPinInput(nextVal);
                     setPinError(false);
+                    setBiometricLoginError('');
+
+                    const clean = nextVal.trim();
+                    if (clean.length >= 3) {
+                      const matched = authenticateStaffPin(clean, barberRoster);
+                      if (matched && matched.role === 'barber') {
+                        const hasLongerPinCollision =
+                          barberRoster.some(
+                            (m) =>
+                              m.status !== 'archived' &&
+                              m.id !== matched.memberId &&
+                              Boolean(m.pin) &&
+                              m.pin.length > clean.length &&
+                              m.pin.startsWith(clean)
+                          ) ||
+                          ('0635392503'.startsWith(clean) && clean.length < 10);
+
+                        if (!hasLongerPinCollision) {
+                          completeStaffLogin(matched);
+                        }
+                      }
+                    }
                   }}
                   placeholder="••••"
                   className="w-full text-center text-2xl font-mono tracking-widest bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-xl px-4 py-3 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none focus:border-amber-500"
@@ -2879,6 +3107,128 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 })}
               </button>
             </form>
+
+            {(() => {
+              const enrolledBarbers = barberRoster.filter((member) => {
+                if (member.status === 'archived' || member.role !== 'barber') return false;
+                const rec = barberBiometricsMap[member.id];
+                return Boolean(rec && rec.credentialIdB64 && rec.quickUnlockEnabled !== false);
+              });
+              if (enrolledBarbers.length === 0) return null;
+
+              return (
+                <div className="pt-4 border-t border-stone-200 dark:border-zinc-800 space-y-2.5 text-start">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'الدخول السريع المفعّل على هذا الجهاز:',
+                        fr: 'Accès biométrique activé sur cet appareil :',
+                        amz: 'ⴰⴽⵛⵓⵎ ⴰⵔⵓⵔⴰⴷ ⵉⵙⵡⵓⵔⵉⵏ ⴳ ⵡⴰⵍⵍⴰⵍ :',
+                        en: 'Quick biometric unlock on this device:',
+                        es: 'Desbloqueo biométrico en este dispositivo:',
+                      })}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {enrolledBarbers.map((member) => {
+                      const rec = barberBiometricsMap[member.id];
+                      const activeMethod: BiometricMethod = rec?.preferredMethod || 'fingerprint';
+                      const tone = getBarberIdentityTokens(member.id, member.nameAr);
+                      const isBusy = biometricLoginBusyId === member.id;
+                      const isFace = activeMethod === 'face';
+
+                      return (
+                        <div
+                          key={member.id}
+                          className={`p-2 rounded-xl border flex items-center justify-between gap-2 ${tone.softSurfaceClass}`}
+                        >
+                          <button
+                            type="button"
+                            disabled={biometricLoginBusyId !== null}
+                            onClick={() => handleBiometricBarberSignIn(member.id)}
+                            className="flex-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 hover:border-amber-500 text-zinc-900 dark:text-white font-black text-xs flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60"
+                          >
+                            {isBusy ? (
+                              <RefreshCw className="w-4 h-4 animate-spin text-amber-600" />
+                            ) : isFace ? (
+                              <ScanFace className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                            ) : (
+                              <Fingerprint className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                            )}
+                            <span className="truncate">
+                              {isFace
+                                ? pickLang(lang, {
+                                    ar: `الدخول بالوجه — ${member.nameAr}`,
+                                    fr: `Visage (Face ID) — ${member.nameFr}`,
+                                    amz: `ⴰⴽⴰⵣ ⵏ ⵡⵓⴷⵎ — ${member.nameAr}`,
+                                    en: `Face ID — ${member.nameEn || member.nameFr}`,
+                                    es: `Facial — ${member.nameFr}`,
+                                  })
+                                : pickLang(lang, {
+                                    ar: `الدخول بالبصمة — ${member.nameAr}`,
+                                    fr: `Empreinte — ${member.nameFr}`,
+                                    amz: `ⵜⴰⴱⴰⵚⵎⵜ — ${member.nameAr}`,
+                                    en: `Fingerprint — ${member.nameEn || member.nameFr}`,
+                                    es: `Huella — ${member.nameFr}`,
+                                  })}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBarberBiometricMethod(
+                                member.id,
+                                isFace ? 'fingerprint' : 'face'
+                              )
+                            }
+                            className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                            title={pickLang(lang, {
+                              ar: 'التبديل بين البصمة والتعرف على الوجه',
+                              fr: 'Basculer entre Empreinte et Visage',
+                              amz: 'ⵙⵏⴼⵍ ⴳⵔ ⵜⴱⴰⵚⵎⵜ ⴷ ⵡⵓⴷⵎ',
+                              en: 'Switch between Fingerprint & Face ID',
+                              es: 'Cambiar entre Huella y Facial',
+                            })}
+                          >
+                            {isFace ? (
+                              <Fingerprint className="w-3.5 h-3.5" />
+                            ) : (
+                              <ScanFace className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {isFace
+                                ? pickLang(lang, {
+                                    ar: 'البصمة',
+                                    fr: 'Empreinte',
+                                    amz: 'ⵜⴰⴱⴰⵚⵎⵜ',
+                                    en: 'Finger',
+                                    es: 'Huella',
+                                  })
+                                : pickLang(lang, {
+                                    ar: 'الوجه',
+                                    fr: 'Visage',
+                                    amz: 'ⵓⴷⵎ',
+                                    en: 'Face',
+                                    es: 'Facial',
+                                  })}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {biometricLoginError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-[11px] font-semibold flex items-start gap-1.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{biometricLoginError}</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </main>
       ) : (
@@ -3524,12 +3874,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </span>
                   </button>
 
-                  {session.role === 'master' && (
+                  {(session.role === 'master' || session.role === 'barber') && (
                     <button
                       type="button"
                       onClick={() => {
                         setWalkInBarberId(
-                          masterBarberFilter !== 'all' ? masterBarberFilter : 'hassan'
+                          session.role === 'barber'
+                            ? session.barberId || 'hassan'
+                            : masterBarberFilter !== 'all'
+                            ? masterBarberFilter
+                            : 'hassan'
                         );
                         setIsWalkInModalOpen(true);
                       }}
@@ -4940,13 +5294,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ) : (
               (() => {
                 const renderBookingCard = (booking: AppointmentBooking) => {
-                  const clientPhoneClean = formatMoroccanWhatsAppNumber(booking.clientPhone);
+                  const clientNormalized = normalizeMoroccanPhoneDigits(booking.clientPhone);
+                  const hasValidClientPhone = clientNormalized.length >= 6;
+                  const clientPhoneClean = hasValidClientPhone
+                    ? formatMoroccanWhatsAppNumber(booking.clientPhone)
+                    : '';
                   const isNoteSaved = savedNoteId === booking.id;
                   const barberTone = getBarberIdentityTokens(booking.barberId, booking.barberName);
                   const isCardExpanded = Boolean(expandedBookingIds[booking.id]);
-                  const clientNormalized = normalizeMoroccanPhoneDigits(booking.clientPhone);
-                  const crmProfile = crmClientsMap[getCrmDocId(booking.clientPhone)];
-                  const clientBookingsForPhone = clientNormalized
+                  const crmProfile = hasValidClientPhone
+                    ? crmClientsMap[getCrmDocId(booking.clientPhone)]
+                    : undefined;
+                  const clientBookingsForPhone = hasValidClientPhone
                     ? bookings.filter(
                         (item) =>
                           normalizeMoroccanPhoneDigits(item.clientPhone) === clientNormalized
@@ -4954,12 +5313,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     : [];
                   const verifiedVisitsCount = getVerifiedVisitsCount(clientBookingsForPhone, crmProfile);
                   const loyaltyState = computeLoyaltyProgress(verifiedVisitsCount, lang);
-                  const bookingCredit = computeOutstandingCreditsForPhone(
-                    booking.clientPhone,
-                    caisseEntries,
-                    manualCredits,
-                    barberRoster
-                  );
+                  const bookingCredit: ReturnType<typeof computeOutstandingCreditsForPhone> =
+                    hasValidClientPhone
+                      ? computeOutstandingCreditsForPhone(
+                          booking.clientPhone,
+                          caisseEntries,
+                          manualCredits,
+                          barberRoster
+                        )
+                      : {
+                          hasCredit: false,
+                          normalizedPhone: '',
+                          totalOwedMAD: 0,
+                          caisseCreditMAD: 0,
+                          manualCreditMAD: 0,
+                          caisseItems: [],
+                          manualItems: [],
+                          matchedClientNames: [],
+                          creditDates: [],
+                          creditorBreakdowns: [],
+                        };
                   const durationLabel = booking.totalDurationMinutes
                     ? `${booking.totalDurationMinutes}m`
                     : '60m';
@@ -5056,18 +5429,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                         {/* Quick Single-Line Actions: WhatsApp + حضر */}
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <a
-                            href={`https://wa.me/${clientPhoneClean}?text=${encodeURIComponent(
-                              buildClientTicketWhatsAppMessage(booking)
-                            )}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] inline-flex items-center gap-1"
-                            title="WhatsApp"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">واتساب</span>
-                          </a>
+                          {hasValidClientPhone && (
+                            <a
+                              href={`https://wa.me/${clientPhoneClean}?text=${encodeURIComponent(
+                                buildClientTicketWhatsAppMessage(booking)
+                              )}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] inline-flex items-center gap-1"
+                              title="WhatsApp"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">واتساب</span>
+                            </a>
+                          )}
 
                           {booking.status !== 'completed' &&
                             booking.status !== 'cancelled' &&
@@ -5410,7 +5785,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 <input
                                   type="date"
                                   value={flexCustomDate}
-                                  min={todayStr}
                                   onChange={(e) => setFlexCustomDate(e.target.value)}
                                   className="bg-white dark:bg-black/60 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-2 text-xs text-zinc-900 dark:text-white"
                                 />
@@ -5700,70 +6074,84 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               })}
                             </span>
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span dir="ltr" className="font-mono text-zinc-800 dark:text-zinc-200">{booking.clientPhone}</span>
-                              
-                              {/* Direct WhatsApp Client Button */}
-                              <a
-                                href={`https://wa.me/${clientPhoneClean}?text=${encodeURIComponent(
-                                  buildClientTicketWhatsAppMessage(booking)
-                                )}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition-colors shadow-xs"
-                                title={pickLang(lang, {
-                                  ar: 'مراسلة الزبون عبر واتساب مع تفاصيل التذكرة',
-                                  fr: 'Contacter sur WhatsApp avec récapitulatif',
-                                  amz: 'ⴰⵣⵏ ⵜⵓⵣⵉⵏⵜ ⴳ WhatsApp',
-                                  en: 'Message client on WhatsApp with full summary',
-                                  es: 'Contactar por WhatsApp con resumen',
-                                })}
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" />
-                                <span>
-                                  {pickLang(lang, {
-                                    ar: 'واتساب الزبون',
-                                    fr: 'WhatsApp Client',
-                                    amz: 'WhatsApp',
-                                    en: 'WhatsApp',
-                                    es: 'WhatsApp',
-                                  })}
-                                </span>
-                              </a>
+                              {hasValidClientPhone ? (
+                                <>
+                                  <span dir="ltr" className="font-mono text-zinc-800 dark:text-zinc-200">{booking.clientPhone}</span>
+                                  
+                                  {/* Direct WhatsApp Client Button */}
+                                  <a
+                                    href={`https://wa.me/${clientPhoneClean}?text=${encodeURIComponent(
+                                      buildClientTicketWhatsAppMessage(booking)
+                                    )}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition-colors shadow-xs"
+                                    title={pickLang(lang, {
+                                      ar: 'مراسلة الزبون عبر واتساب مع تفاصيل التذكرة',
+                                      fr: 'Contacter sur WhatsApp avec récapitulatif',
+                                      amz: 'ⴰⵣⵏ ⵜⵓⵣⵉⵏⵜ ⴳ WhatsApp',
+                                      en: 'Message client on WhatsApp with full summary',
+                                      es: 'Contactar por WhatsApp con resumen',
+                                    })}
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" />
+                                    <span>
+                                      {pickLang(lang, {
+                                        ar: 'واتساب الزبون',
+                                        fr: 'WhatsApp Client',
+                                        amz: 'WhatsApp',
+                                        en: 'WhatsApp',
+                                        es: 'WhatsApp',
+                                      })}
+                                    </span>
+                                  </a>
 
-                              {/* Client Profile Unique QR Button */}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setQrTargetClient({
-                                    id: getCrmDocId(booking.clientPhone),
-                                    clientName: booking.clientName,
-                                    phoneDisplay: booking.clientPhone,
-                                    normalizedPhone: normalizeMoroccanPhoneDigits(booking.clientPhone),
-                                    verifiedVisits: loyaltyState.verifiedVisits,
-                                    isVip: crmProfile?.isVip,
-                                    isBanned: crmProfile?.isBanned,
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 font-bold text-[11px] transition-colors cursor-pointer"
-                                title={pickLang(lang, {
-                                  ar: 'عرض رمز QR الخاص بملف هذا الزبون',
-                                  fr: 'Afficher le QR du profil client',
-                                  amz: 'ⵙⴽⵏ QR ⵏ ⵓⵎⵣⴷⴰⵖ',
-                                  en: 'Show client profile QR code',
-                                  es: 'Ver código QR del cliente',
-                                })}
-                              >
-                                <QrCode className="w-3 h-3" />
-                                <span>
+                                  {/* Client Profile Unique QR Button */}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setQrTargetClient({
+                                        id: getCrmDocId(booking.clientPhone),
+                                        clientName: booking.clientName,
+                                        phoneDisplay: booking.clientPhone,
+                                        normalizedPhone: normalizeMoroccanPhoneDigits(booking.clientPhone),
+                                        verifiedVisits: loyaltyState.verifiedVisits,
+                                        isVip: crmProfile?.isVip,
+                                        isBanned: crmProfile?.isBanned,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 font-bold text-[11px] transition-colors cursor-pointer"
+                                    title={pickLang(lang, {
+                                      ar: 'عرض رمز QR الخاص بملف هذا الزبون',
+                                      fr: 'Afficher le QR du profil client',
+                                      amz: 'ⵙⴽⵏ QR ⵏ ⵓⵎⵣⴷⴰⵖ',
+                                      en: 'Show client profile QR code',
+                                      es: 'Ver código QR del cliente',
+                                    })}
+                                  >
+                                    <QrCode className="w-3 h-3" />
+                                    <span>
+                                      {pickLang(lang, {
+                                        ar: 'QR الزبون',
+                                        fr: 'QR Client',
+                                        amz: 'QR',
+                                        en: 'Client QR',
+                                        es: 'QR Cliente',
+                                      })}
+                                    </span>
+                                  </button>
+                                </>
+                              ) : (
+                                <span className="text-[11px] font-semibold text-zinc-400 dark:text-zinc-500">
                                   {pickLang(lang, {
-                                    ar: 'QR الزبون',
-                                    fr: 'QR Client',
-                                    amz: 'QR',
-                                    en: 'Client QR',
-                                    es: 'QR Cliente',
+                                    ar: 'بدون رقم هاتف',
+                                    fr: 'Sans numéro',
+                                    amz: 'ⴱⵍⴰ ⵓⵟⵟⵓⵏ',
+                                    en: 'No phone provided',
+                                    es: 'Sin teléfono',
                                   })}
                                 </span>
-                              </button>
+                              )}
                             </div>
                           </div>
 
@@ -6218,7 +6606,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   </>
                                 )}
 
-                              {booking.status !== 'no_show' && booking.status !== 'completed' && (
+                              {hasValidClientPhone && booking.status !== 'no_show' && booking.status !== 'completed' && (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -6247,57 +6635,59 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 </button>
                               )}
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenBookingActionsId(null);
-                                  toggleClientVip(booking.clientPhone, booking.clientName, crmClientsMap);
-                                }}
-                                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 border cursor-pointer ${
-                                  crmProfile?.isVip
-                                    ? 'bg-amber-500 text-black border-amber-400'
-                                    : 'bg-white hover:bg-stone-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-amber-700 dark:text-amber-300 border-stone-200 dark:border-zinc-700'
-                                }`}
-                              >
-                                <Star className="w-3.5 h-3.5" />
-                                <span>VIP</span>
-                              </button>
+                              {hasValidClientPhone && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenBookingActionsId(null);
+                                      toggleClientVip(booking.clientPhone, booking.clientName, crmClientsMap);
+                                    }}
+                                    className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 border cursor-pointer ${
+                                      crmProfile?.isVip
+                                        ? 'bg-amber-500 text-black border-amber-400'
+                                        : 'bg-white hover:bg-stone-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-amber-700 dark:text-amber-300 border-stone-200 dark:border-zinc-700'
+                                    }`}
+                                  >
+                                    <Star className="w-3.5 h-3.5" />
+                                    <span>VIP</span>
+                                  </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenBookingActionsId(null);
-                                  setClientBanStatus(
-                                    booking.clientPhone,
-                                    booking.clientName,
-                                    !crmProfile?.isBanned,
-                                    !crmProfile?.isBanned
-                                      ? pickLang(lang, {
-                                          ar: 'حظر يدوي من التذكرة',
-                                          fr: 'Blocage manuel depuis le ticket',
-                                          amz: 'ⴰⴳⴷⴰⵍ ⵙ ⵓⴼⵓⵙ',
-                                          en: 'Manual ban from ticket',
-                                          es: 'Bloqueo manual desde el ticket',
-                                        })
-                                      : pickLang(lang, {
-                                          ar: 'رفع الحظر يدوياً',
-                                          fr: 'Déblocage manuel',
-                                          amz: 'ⴽⴽⵙ ⴰⴳⴷⴰⵍ',
-                                          en: 'Manual unban',
-                                          es: 'Desbloqueo manual',
-                                        }),
-                                    crmClientsMap
-                                  );
-                                }}
-                                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 border cursor-pointer ${
-                                  crmProfile?.isBanned
-                                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500'
-                                    : 'bg-white hover:bg-rose-50 dark:bg-zinc-800 dark:hover:bg-red-950 text-zinc-700 dark:text-zinc-300 hover:text-rose-700 dark:hover:text-red-300 border-stone-200 dark:border-zinc-700'
-                                }`}
-                              >
-                                {crmProfile?.isBanned ? (
-                                  <>
-                                    <UserCheck className="w-3.5 h-3.5" />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenBookingActionsId(null);
+                                      setClientBanStatus(
+                                        booking.clientPhone,
+                                        booking.clientName,
+                                        !crmProfile?.isBanned,
+                                        !crmProfile?.isBanned
+                                          ? pickLang(lang, {
+                                              ar: 'حظر يدوي من التذكرة',
+                                              fr: 'Blocage manuel depuis le ticket',
+                                              amz: 'ⴰⴳⴷⴰⵍ ⵙ ⵓⴼⵓⵙ',
+                                              en: 'Manual ban from ticket',
+                                              es: 'Bloqueo manual desde el ticket',
+                                            })
+                                          : pickLang(lang, {
+                                              ar: 'رفع الحظر يدوياً',
+                                              fr: 'Déblocage manuel',
+                                              amz: 'ⴽⴽⵙ ⴰⴳⴷⴰⵍ',
+                                              en: 'Manual unban',
+                                              es: 'Desbloqueo manual',
+                                            }),
+                                        crmClientsMap
+                                      );
+                                    }}
+                                    className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 border cursor-pointer ${
+                                      crmProfile?.isBanned
+                                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500'
+                                        : 'bg-white hover:bg-rose-50 dark:bg-zinc-800 dark:hover:bg-red-950 text-zinc-700 dark:text-zinc-300 hover:text-rose-700 dark:hover:text-red-300 border-stone-200 dark:border-zinc-700'
+                                    }`}
+                                  >
+                                    {crmProfile?.isBanned ? (
+                                      <>
+                                        <UserCheck className="w-3.5 h-3.5" />
                                     <span>
                                       {pickLang(lang, {
                                         ar: 'رفع الحظر',
@@ -6322,7 +6712,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     </span>
                                   </>
                                 )}
-                              </button>
+                                  </button>
+                                </>
+                              )}
 
                               {booking.status !== 'rejected' && (
                                 <button
@@ -6690,7 +7082,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <input
                     type="date"
                     value={newDate}
-                    min={todayStr}
                     onChange={(e) => setNewDate(e.target.value)}
                     required
                     className="w-full bg-stone-50 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
@@ -7030,6 +7421,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {(() => {
+              const promptNormalized = normalizeMoroccanPhoneDigits(caissePromptBooking.clientPhone);
+              if (promptNormalized.length < 6) return null;
               const promptCredit = computeOutstandingCreditsForPhone(
                 caissePromptBooking.clientPhone,
                 caisseEntries,
@@ -7577,8 +7970,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </ModalPortal>
       )}
 
-      {/* Master Admin Direct Walk-In Booking Modal (Bypasses 2-Booking Anti-Spam Limit) */}
-      {isWalkInModalOpen && session?.role === 'master' && (
+      {/* Staff (Master Admin & Barber) Direct Walk-In Booking Modal (Unrestricted) */}
+      {isWalkInModalOpen && (session?.role === 'master' || session?.role === 'barber') && (
         <ModalPortal>
           <div
             dir={isRtl ? 'rtl' : 'ltr'}
@@ -7597,20 +7990,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="min-w-0">
                   <h3 className="text-sm font-black text-zinc-900 dark:text-white truncate">
                     {pickLang(lang, {
-                      ar: 'حجز مباشر بالصالون — صلاحية المشرف العام (بدون حد أقصى)',
-                      fr: 'Réservation directe salon — Accès Patron (sans limite)',
-                      amz: 'ⴰⵙⵉⵀⴰⵔ ⵓⵙⵔⵉⴷ — ⴰⵏⴱⴱⴰⴹ',
-                      en: 'Master Direct Walk-In Booking (Cap Bypassed)',
+                      ar: 'حجز مباشر بالصالون — صلاحية مفتوحة (بدون قيود)',
+                      fr: 'Réservation directe salon — Accès libre (sans limite)',
+                      amz: 'ⴰⵙⵉⵀⴰⵔ ⵓⵙⵔⵉⴷ — ⵡⴰⵔ ⵜⵉⵍⵉⵙⵜ',
+                      en: 'Staff Direct Walk-In Booking (Unrestricted)',
                       es: 'Reserva directa salón — Sin límite',
                     })}
                   </h3>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                     {pickLang(lang, {
-                      ar: 'يُسجل الموعد مباشرة باسم الزبون مع تجاوز حد الحجزين تلقائياً.',
-                      fr: 'Enregistre le RDV sans blocage même si le client a déjà 2 réservations.',
-                      amz: 'ⵉⵣⵎⵎⴻⵎ ⴰⵙⵉⵀⴰⵔ ⵡⴰⵔ ⵜⵉⵍⵉⵙⵜ ⵏ ⵙⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ.',
-                      en: 'Books any client directly without triggering the 2-booking anti-spam limit.',
-                      es: 'Permite reservar sin restricciones aunque tenga 2 citas activas.',
+                      ar: 'حجز حر في أي تاريخ وساعة وبدون إلزامية الهاتف أو قيود الحجز المسبق.',
+                      fr: 'Réservez librement à toute date/heure, téléphone optionnel et sans plafond.',
+                      amz: 'ⵣⵎⵎⴻⵎ ⴳ ⴽⵓ ⴰⵙⴰⴽⵓⴷ ⴷ ⴽⵓ ⵜⵉⵣⵉ ⴱⵍⴰ ⵓⵟⵟⵓⵏ ⵏⵉⵖ ⵜⵉⵍⵉⵙⵜ.',
+                      en: 'Book freely on any date & time with optional phone and zero anti-spam limits.',
+                      es: 'Reserva libremente en cualquier fecha/hora, con teléfono opcional y sin límites.',
                     })}
                   </p>
                 </div>
@@ -7831,7 +8224,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 ) : (
                   filteredKpiItems.map((booking) => {
                     const tone = getBarberIdentityTokens(booking.barberId, booking.barberName);
-                    const phoneWa = formatMoroccanWhatsAppNumber(booking.clientPhone);
+                    const hasPhone = normalizeMoroccanPhoneDigits(booking.clientPhone).length >= 6;
+                    const phoneWa = hasPhone ? formatMoroccanWhatsAppNumber(booking.clientPhone) : '';
                     const servicesText =
                       (booking.cartItemsSummary || []).map((i) => i.name).filter(Boolean).join(' + ') ||
                       (booking.services || [])
@@ -7904,20 +8298,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-zinc-200/70 dark:border-zinc-800">
                           <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400" dir="ltr">
-                            {booking.clientPhone}
+                            {hasPhone
+                              ? booking.clientPhone
+                              : pickLang(lang, {
+                                  ar: 'بدون رقم هاتف',
+                                  fr: 'Sans numéro',
+                                  amz: 'ⴱⵍⴰ ⵓⵟⵟⵓⵏ',
+                                  en: 'No phone',
+                                  es: 'Sin teléfono',
+                                })}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <a
-                              href={`https://wa.me/${phoneWa}?text=${encodeURIComponent(
-                                buildClientTicketWhatsAppMessage(booking)
-                              )}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] inline-flex items-center gap-1"
-                            >
-                              <MessageCircle className="w-3 h-3" />
-                              <span>واتساب</span>
-                            </a>
+                            {hasPhone && (
+                              <a
+                                href={`https://wa.me/${phoneWa}?text=${encodeURIComponent(
+                                  buildClientTicketWhatsAppMessage(booking)
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] inline-flex items-center gap-1"
+                              >
+                                <MessageCircle className="w-3 h-3" />
+                                <span>واتساب</span>
+                              </a>
+                            )}
 
                             {['pending', 'pending_quote'].includes(booking.status) &&
                               session?.role !== 'caisse' && (
@@ -8221,6 +8625,423 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </ModalPortal>
         );
       })()}
+
+      {/* Barber Lock & Biometric Security Settings Modal (Switch Fingerprint <-> Face ID on demand) */}
+      {isBarberSecurityModalOpen && session?.role === 'barber' && (() => {
+        const ownMemberId = session.memberId || session.barberId;
+        return (
+          <ModalPortal>
+            <div
+              dir={isRtl ? 'rtl' : 'ltr'}
+              className="fixed inset-0 z-[115] sb-modal-backdrop flex items-center justify-center p-4"
+              onClick={() => setIsBarberSecurityModalOpen(false)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl overflow-hidden text-xs"
+              >
+                <div className={`px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 ${activeSessionTone.headerBandClass}`}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/40 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
+                      <ShieldCheck className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-black text-zinc-900 dark:text-white truncate">
+                        {pickLang(lang, {
+                          ar: 'إعدادات القفل والأمان (البصمة / الوجه)',
+                          fr: 'Paramètres de verrouillage (Empreinte / Visage)',
+                          amz: 'ⵉⵙⵖⴰⵍⵏ ⵏ ⵓⵇⴼⵍ (ⵜⴰⴱⴰⵚⵎⵜ / ⵓⴷⵎ)',
+                          en: 'Lock & Biometric Security Settings',
+                          es: 'Ajustes de bloqueo (Huella / Facial)',
+                        })}
+                      </h3>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                        {session.name}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsBarberSecurityModalOpen(false)}
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-4 sm:p-5 space-y-4">
+                  <BarberBiometricSettingsCard
+                    barberId={ownMemberId}
+                    barberName={session.name}
+                  />
+
+                  <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsBarberSecurityModalOpen(false);
+                        setWorkspaceSection('profile');
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      <span>
+                        {pickLang(lang, {
+                          ar: 'تغيير رمز PIN الخاص بي',
+                          fr: 'Modifier mon code PIN',
+                          amz: 'ⵙⵏⴼⵍ PIN ⵉⵏⵓ',
+                          en: 'Change My PIN',
+                          es: 'Cambiar mi PIN',
+                        })}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsBarberSecurityModalOpen(false)}
+                      className="px-4 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-black cursor-pointer"
+                    >
+                      {pickLang(lang, {
+                        ar: 'إغلاق',
+                        fr: 'Fermer',
+                        amz: 'ⵇⵇⵏ',
+                        en: 'Close',
+                        es: 'Cerrar',
+                      })}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ModalPortal>
+        );
+      })()}
+
+      {/* First-Time Biometric Setup / Configuration Modal (Shown ONLY ONCE per barber/device) */}
+      {firstTimeBiometricSetupBarberId && session?.role === 'barber' && (() => {
+        const setupId = firstTimeBiometricSetupBarberId;
+        const selectedMethod: BiometricMethod =
+          barberBiometricsMap[setupId]?.preferredMethod || 'fingerprint';
+        const supportsHardwareBiometrics = Boolean(webAuthnSupport?.platformAvailable);
+
+        return (
+          <ModalPortal>
+            <div
+              dir={isRtl ? 'rtl' : 'ltr'}
+              className="fixed inset-0 z-[120] sb-modal-backdrop flex items-center justify-center p-4"
+              onClick={() => {
+                if (!firstTimeBiometricSetupBusy) closeFirstTimeBiometricSetup();
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141720] border-2 border-amber-400 dark:border-amber-500/50 shadow-2xl overflow-hidden text-xs"
+              >
+                <div className={`px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 ${activeSessionTone.headerBandClass}`}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/40 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
+                      {selectedMethod === 'face' ? (
+                        <ScanFace className="w-5 h-5" />
+                      ) : (
+                        <Fingerprint className="w-5 h-5" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-black text-zinc-900 dark:text-white truncate">
+                        {pickLang(lang, {
+                          ar: 'إعداد القفل السريع (مرة واحدة فقط)',
+                          fr: 'Configuration rapide (1ère fois uniquement)',
+                          amz: 'ⴰⵙⵎⵓⵜⵜⴳ ⴰⵔⵓⵔⴰⴷ (ⵢⴰⵜ ⵜⵉⴽⵍⵜ)',
+                          en: 'Quick Biometric Setup (First Time Only)',
+                          es: 'Configuración rápida (solo primera vez)',
+                        })}
+                      </h3>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                        {session.name}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={firstTimeBiometricSetupBusy}
+                    onClick={closeFirstTimeBiometricSetup}
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-4 sm:p-5 space-y-3.5">
+                  <p className="text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                    {pickLang(lang, {
+                      ar: 'اختر واش تبغي تستعمل مستقبلاً: البصمة أو التعرف على الوجه (تقدر تبدل بيناتهم فأي وقت من إعدادات الأمان). هاد النافذة كاتبان غير هاد المرة الأولى.',
+                      fr: 'Choisissez votre méthode préférée entre Empreinte et Reconnaissance faciale (modifiable à tout moment). Cette fenêtre ne s’affiche qu’une seule fois.',
+                      amz: 'ⵙⵜⵉ ⵜⴰⴱⴰⵚⵎⵜ ⵏⵖ ⴰⴽⴰⵣ ⵏ ⵡⵓⴷⵎ. ⵜⴰⵡⵍⴰⴼⵜ ⴰⴷ ⵜⵜⵓⵙⴽⴰⵏ ⵢⴰⵜ ⵜⵉⴽⵍⵜ ⴽⴰ.',
+                      en: 'Choose between Fingerprint or Face ID (you can switch anytime in Lock & Security settings). This setup prompt appears only once.',
+                      es: 'Elige entre Huella o Reconocimiento facial (cambiables en cualquier momento). Este aviso aparece solo una vez.',
+                    })}
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFirstTimeBiometricSetupError('');
+                        setBarberBiometricMethod(setupId, 'fingerprint');
+                      }}
+                      className={`p-3 rounded-xl border-2 text-start flex items-center gap-2 cursor-pointer transition-all ${
+                        selectedMethod === 'fingerprint'
+                          ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-amber-950 dark:text-amber-200'
+                          : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      <Fingerprint className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span className="font-black">
+                        {pickLang(lang, {
+                          ar: 'البصمة',
+                          fr: 'Empreinte',
+                          amz: 'ⵜⴰⴱⴰⵚⵎⵜ',
+                          en: 'Fingerprint',
+                          es: 'Huella',
+                        })}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFirstTimeBiometricSetupError('');
+                        setBarberBiometricMethod(setupId, 'face');
+                      }}
+                      className={`p-3 rounded-xl border-2 text-start flex items-center gap-2 cursor-pointer transition-all ${
+                        selectedMethod === 'face'
+                          ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-amber-950 dark:text-amber-200'
+                          : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      <ScanFace className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span className="font-black">
+                        {pickLang(lang, {
+                          ar: 'التعرف على الوجه',
+                          fr: 'Face ID',
+                          amz: 'ⵓⴷⵎ',
+                          en: 'Face ID',
+                          es: 'Facial',
+                        })}
+                      </span>
+                    </button>
+                  </div>
+
+                  {!supportsHardwareBiometrics && webAuthnSupport && (
+                    <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-[11px] text-zinc-600 dark:text-zinc-300">
+                      {pickLang(lang, {
+                        ar: 'متصفح هذا الجهاز لا يدعم قارئ البصمة/الوجه حالياً — تفضيلك سيبقى محفوظاً والدخول الفوري برمز PIN يشتغل تلقائياً.',
+                        fr: "Ce navigateur ne supporte pas la biométrie — votre préférence est conservée et l'accès instantané par PIN est actif.",
+                        amz: 'ⵉⵎⵙⵙⵉⴳⴳⵣ ⴰⴷ ⵓⵔ ⵉⵜⵜⴰⵡⵙ ⵜⴰⴱⴰⵚⵎⵜ — PIN ⵉⵙⵡⵓⵔⵉ.',
+                        en: 'This browser does not expose biometric hardware — your preference is saved and instant PIN sign-in is active.',
+                        es: 'Este navegador no soporta biometría — tu preferencia queda guardada y el PIN instantáneo está activo.',
+                      })}
+                    </div>
+                  )}
+
+                  {firstTimeBiometricSetupError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-[11px] font-semibold">
+                      {firstTimeBiometricSetupError}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {supportsHardwareBiometrics ? (
+                      <button
+                        type="button"
+                        disabled={firstTimeBiometricSetupBusy}
+                        onClick={async () => {
+                          setFirstTimeBiometricSetupError('');
+                          setFirstTimeBiometricSetupBusy(true);
+                          try {
+                            const res = await registerBarberBiometricCredential({
+                              barberId: setupId,
+                              barberName: session.name,
+                              method: selectedMethod,
+                            });
+                            if (!res.ok) {
+                              setFirstTimeBiometricSetupError(
+                                res.errorCode === 'cancelled'
+                                  ? pickLang(lang, {
+                                      ar: 'تم إلغاء الربط. يمكنك تخطي الآن وتفعيله لاحقاً من إعدادات الأمان.',
+                                      fr: 'Annulé. Vous pouvez passer maintenant et activer plus tard dans Sécurité.',
+                                      amz: 'ⵉⵜⵜⵓⵙⵔⵓⵙ.',
+                                      en: 'Cancelled. You can skip now and enable later in Security settings.',
+                                      es: 'Cancelado. Puedes omitir y activarlo luego.',
+                                    })
+                                  : pickLang(lang, {
+                                      ar: 'تعذر التفعيل في هذا المتصفح. يمكنك المتابعة برمز PIN.',
+                                      fr: 'Impossible sur ce navigateur. Continuez avec votre PIN.',
+                                      amz: 'ⵓⵔ ⵉⵎⵓⵔⵙ. ⵙⵎⵔⵙ PIN.',
+                                      en: 'Unavailable in this browser. Continue with your PIN.',
+                                      es: 'No disponible en este navegador. Continúa con tu PIN.',
+                                    })
+                              );
+                              return;
+                            }
+                            showToast(
+                              pickLang(lang, {
+                                ar: 'تم حفظ الإعداد وتفعيل الدخول السريع ✓',
+                                fr: 'Configuration enregistrée et activée ✓',
+                                amz: 'ⵉⵜⵜⵓⵃⴹⴰ ⵓⵙⵎⵓⵜⵜⴳ ✓',
+                                en: 'Biometric setup saved and enabled ✓',
+                                es: 'Configuración guardada y activada ✓',
+                              }),
+                              '',
+                              'success'
+                            );
+                            closeFirstTimeBiometricSetup();
+                          } finally {
+                            setFirstTimeBiometricSetupBusy(false);
+                          }
+                        }}
+                        className="flex-1 min-h-[40px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {firstTimeBiometricSetupBusy ? (
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-4 h-4" />
+                        )}
+                        <span>
+                          {pickLang(lang, {
+                            ar: selectedMethod === 'face' ? 'تفعيل التعرف على الوجه ✓' : 'تفعيل البصمة ✓',
+                            fr: selectedMethod === 'face' ? 'Activer Face ID ✓' : 'Activer l’empreinte ✓',
+                            amz: 'ⵙⵎⵔ ✓',
+                            en: selectedMethod === 'face' ? 'Enable Face ID ✓' : 'Enable Fingerprint ✓',
+                            es: selectedMethod === 'face' ? 'Activar Facial ✓' : 'Activar Huella ✓',
+                          })}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBarberBiometricMethod(setupId, selectedMethod);
+                          closeFirstTimeBiometricSetup();
+                        }}
+                        className="flex-1 min-h-[40px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'حفظ والمتابعة ✓',
+                            fr: 'Enregistrer & Continuer ✓',
+                            amz: 'ⵃⴹⵓ & ⴽⵎⵎⵍ ✓',
+                            en: 'Save & Continue ✓',
+                            es: 'Guardar y Continuar ✓',
+                          })}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={firstTimeBiometricSetupBusy}
+                      onClick={closeFirstTimeBiometricSetup}
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-bold cursor-pointer"
+                    >
+                      {pickLang(lang, {
+                        ar: 'تخطي الآن',
+                        fr: 'Plus tard',
+                        amz: 'ⵣⵔⵉ',
+                        en: 'Skip for now',
+                        es: 'Omitir',
+                      })}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ModalPortal>
+        );
+      })()}
+
+      {/* One-Time New Update ("ميزاجور") Notice Modal (Shown ONLY on first entry after an update) */}
+      {barberUpdateNoticeOpen && session?.role === 'barber' && (
+        <ModalPortal>
+          <div
+            dir={isRtl ? 'rtl' : 'ltr'}
+            className="fixed inset-0 z-[120] sb-modal-backdrop flex items-center justify-center p-4"
+            onClick={() => setBarberUpdateNoticeOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141720] border-2 border-emerald-400 dark:border-emerald-500/50 shadow-2xl overflow-hidden text-xs"
+            >
+              <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 bg-emerald-50/70 dark:bg-emerald-950/30">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-200 dark:border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                    <Sparkles className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-black text-zinc-900 dark:text-white truncate">
+                      {pickLang(lang, {
+                        ar: BARBER_LATEST_UPDATE_NOTICE.titleAr,
+                        fr: BARBER_LATEST_UPDATE_NOTICE.titleFr,
+                        amz: BARBER_LATEST_UPDATE_NOTICE.titleAmz,
+                        en: BARBER_LATEST_UPDATE_NOTICE.titleEn,
+                        es: BARBER_LATEST_UPDATE_NOTICE.titleEs,
+                      })}
+                    </h3>
+                    <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300">
+                      {BARBER_LATEST_UPDATE_NOTICE.dateLabel}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBarberUpdateNoticeOpen(false)}
+                  className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-3">
+                <ul className="space-y-2 text-zinc-700 dark:text-zinc-200 leading-relaxed">
+                  {(lang === 'fr'
+                    ? BARBER_LATEST_UPDATE_NOTICE.highlightsFr
+                    : lang === 'amz'
+                    ? BARBER_LATEST_UPDATE_NOTICE.highlightsAmz
+                    : lang === 'en'
+                    ? BARBER_LATEST_UPDATE_NOTICE.highlightsEn
+                    : lang === 'es'
+                    ? BARBER_LATEST_UPDATE_NOTICE.highlightsEs
+                    : BARBER_LATEST_UPDATE_NOTICE.highlightsAr
+                  ).map((item, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-800"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <span className="font-semibold">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <button
+                  type="button"
+                  onClick={() => setBarberUpdateNoticeOpen(false)}
+                  className="w-full min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer"
+                >
+                  {pickLang(lang, {
+                    ar: 'فهمت ✓ (لن يظهر مجدداً)',
+                    fr: 'Compris ✓ (ne s’affichera plus)',
+                    amz: 'ⴼⵀⵎⵖ ✓',
+                    en: 'Got it ✓ (shown once)',
+                    es: 'Entendido ✓ (se muestra una vez)',
+                  })}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
 
     </div>
   );

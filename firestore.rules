@@ -55,7 +55,7 @@ service cloud.firestore {
       && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
       && data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 16
       && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
-      && data.clientPhone is string && data.clientPhone.size() >= 6 && data.clientPhone.size() <= 40
+      && data.clientPhone is string && data.clientPhone.size() <= 40 && (data.clientPhone.size() >= 6 || (('isAdminWalkIn' in data) && data.isAdminWalkIn == true))
       && (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 120))
       && (!('clientNotes' in data) || (data.clientNotes is string && data.clientNotes.size() <= 400))
       && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
@@ -314,7 +314,7 @@ service cloud.firestore {
       && isValidId(data.id)
       && isValidBarberSlug(data.barberId)
       && data.barberName is string && data.barberName.size() >= 1 && data.barberName.size() <= 100
-      && data.type in ['income', 'expense', 'float_adjustment', 'float_return', 'credit_repayment', 'barber_adjustment']
+      && data.type in ['income', 'expense', 'float_adjustment', 'float_return', 'credit_repayment', 'barber_adjustment', 'barber_balance_return']
       && (!('adjustmentDirection' in data) || data.adjustmentDirection in ['credit', 'debit'])
       && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
       && (!('serviceIds' in data) || (data.serviceIds is list && data.serviceIds.size() <= 20))

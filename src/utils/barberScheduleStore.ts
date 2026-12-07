@@ -55,6 +55,15 @@ export const FRIDAY_DAY_SLOTS = [
 ];
 
 export const ALL_SALON_CONFIGURABLE_HOURS = [
+  '00:00',
+  '01:00',
+  '02:00',
+  '03:00',
+  '04:00',
+  '05:00',
+  '06:00',
+  '07:00',
+  '08:00',
   '09:00',
   '10:00',
   '11:00',
@@ -69,6 +78,7 @@ export const ALL_SALON_CONFIGURABLE_HOURS = [
   '20:00',
   '21:00',
   '22:00',
+  '23:00',
 ];
 
 export function clampBookingHorizonDays(

@@ -55,8 +55,8 @@
         },
         "clientPhone": {
           "type": "string",
-          "description": "Client phone / WhatsApp number",
-          "minLength": 6,
+          "description": "Client phone / WhatsApp number (optional for internal admin/barber walk-in bookings)",
+          "minLength": 0,
           "maxLength": 40
         },
         "clientEmail": {
@@ -782,7 +782,7 @@
         },
         "type": {
           "type": "string",
-          "enum": ["income", "expense", "float_adjustment", "float_return", "credit_repayment", "barber_adjustment"]
+          "enum": ["income", "expense", "float_adjustment", "float_return", "credit_repayment", "barber_adjustment", "barber_balance_return"]
         },
         "adjustmentDirection": {
           "type": "string",

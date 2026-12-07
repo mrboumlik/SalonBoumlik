@@ -3419,6 +3419,8 @@ export interface BarberDayStats {
   directIncomeMAD: number;
   repaymentIncomeMAD: number;
   creditsIssuedMAD: number;
+  grossExpensesMAD: number;
+  balanceReturnMAD: number;
   expensesMAD: number;
   floatInMAD: number;
   floatOutMAD: number;
@@ -3450,6 +3452,7 @@ export function computeBarberDayStats(
   let repaymentIncomeMAD = 0;
   let creditsIssuedMAD = 0;
   let expensesMAD = 0;
+  let balanceReturnMAD = 0;
   let floatInMAD = 0;
   let floatOutMAD = 0;
   let barberAdjustmentMAD = 0;
@@ -3462,6 +3465,8 @@ export function computeBarberDayStats(
       repaymentIncomeMAD += Number(e.amountPaidMAD) || 0;
     } else if (e.type === 'expense') {
       expensesMAD += Number(e.amountPaidMAD) || 0;
+    } else if (e.type === 'barber_balance_return') {
+      balanceReturnMAD += Number(e.amountPaidMAD) || 0;
     } else if (e.type === 'float_adjustment') {
       floatInMAD += Number(e.amountPaidMAD) || 0;
     } else if (e.type === 'float_return') {
@@ -3478,11 +3483,14 @@ export function computeBarberDayStats(
   const barberGrossShareMAD = Math.round(incomeMAD * (pct / 100));
   const shopShareMAD = Math.max(0, Math.round(incomeMAD - barberGrossShareMAD));
   const roundedAdj = Math.round(barberAdjustmentMAD);
+  const grossExpensesMAD = clampAmount(expensesMAD);
+  const roundedBalanceReturnMAD = clampAmount(balanceReturnMAD);
+  const netExpensesMAD = Math.max(0, Math.round(expensesMAD - balanceReturnMAD));
   const barberNetShareMAD =
     barberId === 'hassan'
-      ? Math.round(barberGrossShareMAD + floatMAD - expensesMAD + roundedAdj)
-      : Math.round(barberGrossShareMAD - expensesMAD + roundedAdj);
-  const drawerCashMAD = Math.round(incomeMAD + floatMAD - expensesMAD);
+      ? Math.round(barberGrossShareMAD + floatMAD - expensesMAD + balanceReturnMAD + roundedAdj)
+      : Math.round(barberGrossShareMAD - expensesMAD + balanceReturnMAD + roundedAdj);
+  const drawerCashMAD = Math.round(incomeMAD + floatMAD - expensesMAD + balanceReturnMAD);
 
   return {
     barberId,
@@ -3491,7 +3499,9 @@ export function computeBarberDayStats(
     directIncomeMAD: clampAmount(directIncomeMAD),
     repaymentIncomeMAD: clampAmount(repaymentIncomeMAD),
     creditsIssuedMAD: clampAmount(creditsIssuedMAD),
-    expensesMAD: clampAmount(expensesMAD),
+    grossExpensesMAD,
+    balanceReturnMAD: roundedBalanceReturnMAD,
+    expensesMAD: netExpensesMAD,
     floatInMAD: clampAmount(floatInMAD),
     floatOutMAD: clampAmount(floatOutMAD),
     floatMAD,
@@ -3694,7 +3704,8 @@ export function computeMonthlyCaisseRollup(
     let incomeMAD = 0;
     let repaymentIncomeMAD = 0;
     let creditsIssuedMAD = 0;
-    let expensesMAD = 0;
+    let grossExpensesMAD = 0;
+    let balanceReturnMAD = 0;
     let floatMAD = 0;
     let barberGrossShareMAD = 0;
     let barberNetShareMAD = 0;
@@ -3707,7 +3718,8 @@ export function computeMonthlyCaisseRollup(
       incomeMAD += ds.incomeMAD;
       repaymentIncomeMAD += ds.repaymentIncomeMAD;
       creditsIssuedMAD += ds.creditsIssuedMAD;
-      expensesMAD += ds.expensesMAD;
+      grossExpensesMAD += ds.grossExpensesMAD;
+      balanceReturnMAD += ds.balanceReturnMAD;
       floatMAD += ds.floatMAD;
       barberGrossShareMAD += ds.barberGrossShareMAD;
       barberNetShareMAD += ds.barberNetShareMAD;
@@ -3727,6 +3739,8 @@ export function computeMonthlyCaisseRollup(
       periods[pIdx].shopShareMAD += ds.shopShareMAD;
       periods[pIdx].barberSharesMAD += ds.barberNetShareMAD;
     }
+
+    const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
 
     const caisseMonthOpenCreditsMAD = barberMonthEntries.reduce(
       (acc, e) => acc + getEffectiveCaisseCreditRemaining(e),
@@ -3820,6 +3834,8 @@ export interface BarberCycleBalance {
   commissionPercent: number;
   openCycleEntries: CaisseEntry[];
   incomeMAD: number;
+  grossExpensesMAD: number;
+  balanceReturnMAD: number;
   expensesMAD: number;
   floatInMAD: number;
   floatOutMAD: number;
@@ -3842,6 +3858,8 @@ export function summarizeBarberEntriesWithSettings(
   rosterMembers?: RosterMemberAccount[]
 ): {
   incomeMAD: number;
+  grossExpensesMAD: number;
+  balanceReturnMAD: number;
   expensesMAD: number;
   floatInMAD: number;
   floatOutMAD: number;
@@ -3856,7 +3874,8 @@ export function summarizeBarberEntriesWithSettings(
 } {
   const uniqueDates = Array.from(new Set(targetEntries.map((e) => e.date))).sort();
   let incomeMAD = 0;
-  let expensesMAD = 0;
+  let grossExpensesMAD = 0;
+  let balanceReturnMAD = 0;
   let floatInMAD = 0;
   let floatOutMAD = 0;
   let floatMAD = 0;
@@ -3871,7 +3890,8 @@ export function summarizeBarberEntriesWithSettings(
     const dayPct = getEffectiveCommissionPercentForDate(barberId, d, settingsMap);
     const ds = computeBarberDayStats(barberId, d, targetEntries, dayPct, rosterMembers);
     incomeMAD += ds.incomeMAD;
-    expensesMAD += ds.expensesMAD;
+    grossExpensesMAD += ds.grossExpensesMAD;
+    balanceReturnMAD += ds.balanceReturnMAD;
     floatInMAD += ds.floatInMAD;
     floatOutMAD += ds.floatOutMAD;
     floatMAD += ds.floatMAD;
@@ -3883,9 +3903,13 @@ export function summarizeBarberEntriesWithSettings(
     shopShareMAD += ds.shopShareMAD;
   }
 
+  const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
+
   return {
     incomeMAD: Math.round(incomeMAD),
-    expensesMAD: Math.round(expensesMAD),
+    grossExpensesMAD: Math.round(grossExpensesMAD),
+    balanceReturnMAD: Math.round(balanceReturnMAD),
+    expensesMAD,
     floatInMAD: Math.round(floatInMAD),
     floatOutMAD: Math.round(floatOutMAD),
     floatMAD: Math.round(floatMAD),
@@ -3956,6 +3980,8 @@ export function computeBarberCycleBalance(
     commissionPercent: summary.commissionPercent,
     openCycleEntries,
     incomeMAD: summary.incomeMAD,
+    grossExpensesMAD: summary.grossExpensesMAD,
+    balanceReturnMAD: summary.balanceReturnMAD,
     expensesMAD: summary.expensesMAD,
     floatInMAD: summary.floatInMAD,
     floatOutMAD: summary.floatOutMAD,
@@ -4051,6 +4077,8 @@ export function computeBarberPeriodSettlementPreview(params: {
       commissionPercent: summary.commissionPercent,
       openCycleEntries: scopedEntries,
       incomeMAD: summary.incomeMAD,
+      grossExpensesMAD: summary.grossExpensesMAD,
+      balanceReturnMAD: summary.balanceReturnMAD,
       expensesMAD: summary.expensesMAD,
       floatInMAD: summary.floatInMAD,
       floatOutMAD: summary.floatOutMAD,
@@ -4282,21 +4310,25 @@ export function computeBarberDailyInOutHistory(
     .map((date) => {
       const dayEntries = byDate.get(date) || [];
       let incomeMAD = 0;
-      let expensesMAD = 0;
+      let grossExpensesMAD = 0;
+      let balanceReturnMAD = 0;
       for (const e of dayEntries) {
         if (e.type === 'income' || e.type === 'credit_repayment') {
           incomeMAD += Number(e.amountPaidMAD) || 0;
         } else if (e.type === 'expense') {
-          expensesMAD += Number(e.amountPaidMAD) || 0;
+          grossExpensesMAD += Number(e.amountPaidMAD) || 0;
+        } else if (e.type === 'barber_balance_return') {
+          balanceReturnMAD += Number(e.amountPaidMAD) || 0;
         }
       }
+      const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
       const settlement = findBarberDaySettlement(barberId, date, settlementsMap, rosterMembers);
       const isIntakeClosed = Boolean(settlement?.intakeClosed);
       return {
         date,
         incomeMAD: Math.round(incomeMAD),
-        expensesMAD: Math.round(expensesMAD),
-        netDrawerMAD: Math.round(incomeMAD - expensesMAD),
+        expensesMAD,
+        netDrawerMAD: Math.round(incomeMAD - grossExpensesMAD + balanceReturnMAD),
         entryCount: dayEntries.length,
         isIntakeClosed,
         grossIntakeClosedMAD: Number(settlement?.grossIntakeClosedMAD) || Math.round(incomeMAD),
@@ -4338,7 +4370,8 @@ export async function ensureDailyArchivesForPriorDays(
       const meta = getCaisseBarberMeta(sample.barberId);
       let incomeMAD = 0;
       let repaymentIncomeMAD = 0;
-      let expensesMAD = 0;
+      let grossExpensesMAD = 0;
+      let balanceReturnMAD = 0;
       let floatMAD = 0;
       let creditsIssuedMAD = 0;
 
@@ -4349,7 +4382,9 @@ export async function ensureDailyArchivesForPriorDays(
         } else if (e.type === 'credit_repayment') {
           repaymentIncomeMAD += Number(e.amountPaidMAD) || 0;
         } else if (e.type === 'expense') {
-          expensesMAD += Number(e.amountPaidMAD) || 0;
+          grossExpensesMAD += Number(e.amountPaidMAD) || 0;
+        } else if (e.type === 'barber_balance_return') {
+          balanceReturnMAD += Number(e.amountPaidMAD) || 0;
         } else if (e.type === 'float_adjustment') {
           floatMAD += Number(e.amountPaidMAD) || 0;
         } else if (e.type === 'float_return') {
@@ -4365,7 +4400,7 @@ export async function ensureDailyArchivesForPriorDays(
         date: sample.date.slice(0, 20),
         incomeMAD: clampAmount(incomeMAD, 1000000),
         repaymentIncomeMAD: clampAmount(repaymentIncomeMAD, 1000000),
-        expensesMAD: clampAmount(expensesMAD, 1000000),
+        expensesMAD: clampAmount(Math.max(0, grossExpensesMAD - balanceReturnMAD), 1000000),
         floatMAD: clampAmount(floatMAD, 1000000),
         creditsIssuedMAD: clampAmount(creditsIssuedMAD, 1000000),
         entryCount: dayEntries.length,
@@ -4509,7 +4544,8 @@ export async function resyncBarberDayArchiveAndSettlement(params: {
       } else {
         let incomeMAD = 0;
         let repaymentIncomeMAD = 0;
-        let expensesMAD = 0;
+        let grossExpensesMAD = 0;
+        let balanceReturnMAD = 0;
         let floatMAD = 0;
         let creditsIssuedMAD = 0;
         for (const e of dayEntries) {
@@ -4519,7 +4555,9 @@ export async function resyncBarberDayArchiveAndSettlement(params: {
           } else if (e.type === 'credit_repayment') {
             repaymentIncomeMAD += Number(e.amountPaidMAD) || 0;
           } else if (e.type === 'expense') {
-            expensesMAD += Number(e.amountPaidMAD) || 0;
+            grossExpensesMAD += Number(e.amountPaidMAD) || 0;
+          } else if (e.type === 'barber_balance_return') {
+            balanceReturnMAD += Number(e.amountPaidMAD) || 0;
           } else if (e.type === 'float_adjustment') {
             floatMAD += Number(e.amountPaidMAD) || 0;
           } else if (e.type === 'float_return') {
@@ -4534,7 +4572,7 @@ export async function resyncBarberDayArchiveAndSettlement(params: {
           date: cleanDate,
           incomeMAD: clampAmount(incomeMAD, 1000000),
           repaymentIncomeMAD: clampAmount(repaymentIncomeMAD, 1000000),
-          expensesMAD: clampAmount(expensesMAD, 1000000),
+          expensesMAD: clampAmount(Math.max(0, grossExpensesMAD - balanceReturnMAD), 1000000),
           floatMAD: clampAmount(floatMAD, 1000000),
           creditsIssuedMAD: clampAmount(creditsIssuedMAD, 1000000),
           entryCount: dayEntries.length,
@@ -4637,7 +4675,8 @@ export function computeAnnualCaisseRollup(
     const uniqueDates = Array.from(new Set(yearEntries.map((e) => asDateString(e.date, '')).filter(Boolean)));
 
     let incomeMAD = 0;
-    let expensesMAD = 0;
+    let grossExpensesMAD = 0;
+    let balanceReturnMAD = 0;
     let creditsIssuedMAD = 0;
     let barberNetShareMAD = 0;
     let shopShareMAD = 0;
@@ -4646,18 +4685,21 @@ export function computeAnnualCaisseRollup(
       const pct = getEffectiveCommissionPercentForDate(barber.id, d, settingsMap);
       const ds = computeBarberDayStats(barber.id, d, yearEntries, pct, rosterMembers);
       incomeMAD += ds.incomeMAD;
-      expensesMAD += ds.expensesMAD;
+      grossExpensesMAD += ds.grossExpensesMAD;
+      balanceReturnMAD += ds.balanceReturnMAD;
       creditsIssuedMAD += ds.creditsIssuedMAD;
       barberNetShareMAD += ds.barberNetShareMAD;
       shopShareMAD += ds.shopShareMAD;
     }
+
+    const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
 
     return {
       barberId: barber.id,
       barberName: barber.name,
       arName: barber.arName,
       incomeMAD: Math.round(incomeMAD),
-      expensesMAD: Math.round(expensesMAD),
+      expensesMAD,
       creditsIssuedMAD: Math.round(creditsIssuedMAD),
       barberNetShareMAD: Math.round(barberNetShareMAD),
       shopShareMAD: Math.round(shopShareMAD),
@@ -5072,7 +5114,8 @@ export function computeBarberOpenDailyStats(params: {
   let directIncomeMAD = 0;
   let repaymentIncomeMAD = 0;
   let creditsIssuedMAD = 0;
-  let expensesMAD = 0;
+  let grossExpensesMAD = 0;
+  let balanceReturnMAD = 0;
   let floatInMAD = 0;
   let floatOutMAD = 0;
   let floatMAD = 0;
@@ -5089,7 +5132,8 @@ export function computeBarberOpenDailyStats(params: {
     directIncomeMAD += ds.directIncomeMAD;
     repaymentIncomeMAD += ds.repaymentIncomeMAD;
     creditsIssuedMAD += ds.creditsIssuedMAD;
-    expensesMAD += ds.expensesMAD;
+    grossExpensesMAD += ds.grossExpensesMAD;
+    balanceReturnMAD += ds.balanceReturnMAD;
     floatInMAD += ds.floatInMAD;
     floatOutMAD += ds.floatOutMAD;
     floatMAD += ds.floatMAD;
@@ -5101,6 +5145,7 @@ export function computeBarberOpenDailyStats(params: {
     drawerCashMAD += ds.drawerCashMAD;
   }
 
+  const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
   const pct = getEffectiveCommissionPercentForDate(barberId, referenceDate, settingsMap);
 
   return {
@@ -5110,7 +5155,9 @@ export function computeBarberOpenDailyStats(params: {
     directIncomeMAD: Math.round(directIncomeMAD),
     repaymentIncomeMAD: Math.round(repaymentIncomeMAD),
     creditsIssuedMAD: Math.round(creditsIssuedMAD),
-    expensesMAD: Math.round(expensesMAD),
+    grossExpensesMAD: Math.round(grossExpensesMAD),
+    balanceReturnMAD: Math.round(balanceReturnMAD),
+    expensesMAD,
     floatInMAD: Math.round(floatInMAD),
     floatOutMAD: Math.round(floatOutMAD),
     floatMAD: Math.round(floatMAD),
@@ -5143,6 +5190,8 @@ export interface ShopDrawerBarberRow {
   directIncomeMAD: number;
   repaymentIncomeMAD: number;
   incomeMAD: number;
+  grossExpensesMAD: number;
+  balanceReturnMAD: number;
   expensesMAD: number;
   barberGrossShareMAD: number;
   shopShareMAD: number;
@@ -5213,6 +5262,8 @@ export function computeShopDrawerTotals(params: {
         directIncomeMAD: openStats.directIncomeMAD,
         repaymentIncomeMAD: openStats.repaymentIncomeMAD,
         incomeMAD: openStats.incomeMAD,
+        grossExpensesMAD: openStats.grossExpensesMAD,
+        balanceReturnMAD: openStats.balanceReturnMAD,
         expensesMAD: openStats.expensesMAD,
         barberGrossShareMAD: openStats.barberGrossShareMAD,
         shopShareMAD: openStats.shopShareMAD,
@@ -5257,7 +5308,8 @@ export function computeShopDrawerTotals(params: {
     let directIncomeMAD = 0;
     let repaymentIncomeMAD = 0;
     let incomeMAD = 0;
-    let expensesMAD = 0;
+    let grossExpensesMAD = 0;
+    let balanceReturnMAD = 0;
     let barberGrossShareMAD = 0;
     let shopShareMAD = 0;
     let barberNetShareMAD = 0;
@@ -5271,11 +5323,14 @@ export function computeShopDrawerTotals(params: {
       directIncomeMAD += ds.directIncomeMAD;
       repaymentIncomeMAD += ds.repaymentIncomeMAD;
       incomeMAD += ds.incomeMAD;
-      expensesMAD += ds.expensesMAD;
+      grossExpensesMAD += ds.grossExpensesMAD;
+      balanceReturnMAD += ds.balanceReturnMAD;
       barberGrossShareMAD += ds.barberGrossShareMAD;
       shopShareMAD += ds.shopShareMAD;
       barberNetShareMAD += ds.barberNetShareMAD;
     }
+
+    const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
 
     return {
       barberId: barber.id,
@@ -5288,11 +5343,13 @@ export function computeShopDrawerTotals(params: {
       directIncomeMAD: Math.round(directIncomeMAD),
       repaymentIncomeMAD: Math.round(repaymentIncomeMAD),
       incomeMAD: Math.round(incomeMAD),
-      expensesMAD: Math.round(expensesMAD),
+      grossExpensesMAD: Math.round(grossExpensesMAD),
+      balanceReturnMAD: Math.round(balanceReturnMAD),
+      expensesMAD,
       barberGrossShareMAD: Math.round(barberGrossShareMAD),
       shopShareMAD: Math.round(shopShareMAD),
       barberNetShareMAD: Math.round(barberNetShareMAD),
-      netDrawerContributionMAD: Math.round(floatMAD + incomeMAD - expensesMAD),
+      netDrawerContributionMAD: Math.round(floatMAD + incomeMAD - grossExpensesMAD + balanceReturnMAD),
       entryCount: scopedEntries.length,
     };
   });
@@ -5305,6 +5362,7 @@ export function computeShopDrawerTotals(params: {
   const totalIncomeMAD = byBarber.reduce((s, r) => s + r.incomeMAD, 0);
   const totalExpensesMAD = byBarber.reduce((s, r) => s + r.expensesMAD, 0);
   const totalShopShareMAD = byBarber.reduce((s, r) => s + r.shopShareMAD, 0);
+  const netTotalMAD = byBarber.reduce((s, r) => s + r.netDrawerContributionMAD, 0);
   const entryCount = byBarber.reduce((s, r) => s + r.entryCount, 0);
 
   return {
@@ -5318,7 +5376,7 @@ export function computeShopDrawerTotals(params: {
     totalIncomeMAD,
     totalExpensesMAD,
     totalShopShareMAD,
-    netTotalMAD: Math.round(totalFloatMAD + totalIncomeMAD - totalExpensesMAD),
+    netTotalMAD: Math.round(netTotalMAD),
     entryCount,
     byBarber,
   };

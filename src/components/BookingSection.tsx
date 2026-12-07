@@ -75,6 +75,8 @@ import { safeCopyToClipboard } from '../utils/safeBrowser';
 import { CIH_BANK_DETAILS, processCihReceiptFile } from '../utils/cihReceipt';
 import { CihBankLogo } from './CihBankLogo';
 import {
+  ALL_SALON_CONFIGURABLE_HOURS,
+  STANDARD_DAY_SLOTS,
   useBarberSchedules,
   evaluateBarberDayAvailability,
   getInitialBookingDate,
@@ -668,6 +670,21 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     const todayStr = getLocalTodayString();
     const isWithinHorizon = isDateWithinBookingHorizon(date, todayStr, effectiveHorizonDays);
 
+    if (allowAdminBypass) {
+      if (isFlexibleBarberTime) {
+        if (timeSlot !== 'FLEXIBLE') {
+          setTimeSlot('FLEXIBLE');
+        }
+      } else if (!timeSlot || timeSlot === 'FLEXIBLE') {
+        const fallbackSlot =
+          dayAvailability.availableSlots[0] ||
+          STANDARD_DAY_SLOTS[0] ||
+          '16:00';
+        setTimeSlot(fallbackSlot);
+      }
+      return;
+    }
+
     if (isFlexibleBarberTime) {
       if (timeSlot !== 'FLEXIBLE') {
         setTimeSlot('FLEXIBLE');
@@ -708,6 +725,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       }
     }
   }, [
+    allowAdminBypass,
     date,
     selectedBarber.id,
     effectiveHorizonDays,
@@ -1724,22 +1742,24 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     }
 
     const digits = clientPhone.replace(/\D/g, '');
-    if (isClientBanned && !allowAdminBypass) {
-      errors.clientPhone = pickLang(lang, {
-        ar: `عذراً، هذا الرقم محظور حالياً من الحجز عبر الإنترنت. يرجى الاتصال بالإدارة (${liveSalonDisplayPhone}).`,
-        fr: `Ce numéro est temporairement restreint. Veuillez contacter le salon au ${liveSalonDisplayPhone}.`,
-        amz: `ⵓⵟⵟⵓⵏ ⴰⴷ ⵉⵜⵜⵓⴳⴷⵍ ⵖⵉⵍⴰ. ⵏⵢⴰⵍⴽⴰⵎ ⴷ ⵓⵙⴰⵍⵓⵏ ${liveSalonDisplayPhone}.`,
-        en: `This phone number is temporarily restricted. Please contact ${liveSalonDisplayPhone}.`,
-        es: `Este teléfono está restringido temporalmente. Contacta al ${liveSalonDisplayPhone}.`,
-      });
-    } else if (digits.length < 9) {
-      errors.clientPhone = pickLang(lang, {
-        ar: 'يرجى إدخال رقم هاتف مغربي صحيح (مثال: 06...)',
-        fr: 'Numéro de téléphone marocain valide requis (ex: 06...)',
-        amz: 'ⵙⵙⴽⵛⵎ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ ⵉⵖⵓⴷⴰⵏ',
-        en: 'Valid Moroccan phone number required (e.g. 06...)',
-        es: 'Se requiere un número de teléfono válido (ej: 06...)',
-      });
+    if (!allowAdminBypass) {
+      if (isClientBanned) {
+        errors.clientPhone = pickLang(lang, {
+          ar: `عذراً، هذا الرقم محظور حالياً من الحجز عبر الإنترنت. يرجى الاتصال بالإدارة (${liveSalonDisplayPhone}).`,
+          fr: `Ce numéro est temporairement restreint. Veuillez contacter le salon au ${liveSalonDisplayPhone}.`,
+          amz: `ⵓⵟⵟⵓⵏ ⴰⴷ ⵉⵜⵜⵓⴳⴷⵍ ⵖⵉⵍⴰ. ⵏⵢⴰⵍⴽⴰⵎ ⴷ ⵓⵙⴰⵍⵓⵏ ${liveSalonDisplayPhone}.`,
+          en: `This phone number is temporarily restricted. Please contact ${liveSalonDisplayPhone}.`,
+          es: `Este teléfono está restringido temporalmente. Contacta al ${liveSalonDisplayPhone}.`,
+        });
+      } else if (digits.length < 9) {
+        errors.clientPhone = pickLang(lang, {
+          ar: 'يرجى إدخال رقم هاتف مغربي صحيح (مثال: 06...)',
+          fr: 'Numéro de téléphone marocain valide requis (ex: 06...)',
+          amz: 'ⵙⵙⴽⵛⵎ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ ⵉⵖⵓⴷⴰⵏ',
+          en: 'Valid Moroccan phone number required (e.g. 06...)',
+          es: 'Se requiere un número de teléfono válido (ej: 06...)',
+        });
+      }
     }
 
     if (errors.clientName || errors.clientPhone) {
@@ -1779,7 +1799,33 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const validateDateTimeStep = () => {
     const errors: { date?: string; timeSlot?: string } = {};
 
-    if (!isDateWithinBookingHorizon(date, todayLocalStr, effectiveHorizonDays)) {
+    if (allowAdminBypass) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        errors.date = pickLang(lang, {
+          ar: 'يرجى تحديد تاريخ صحيح.',
+          fr: 'Veuillez sélectionner une date valide.',
+          amz: 'ⴼⵔⵏ ⴰⵙⴰⴽⵓⴷ ⵉⵖⵓⴷⴰⵏ.',
+          en: 'Please select a valid date.',
+          es: 'Por favor selecciona una fecha válida.',
+        });
+      } else if (timeOptionMode === 'waitlist') {
+        errors.timeSlot = pickLang(lang, {
+          ar: 'اختر "اختر وقتك المتاح" أو "دع الحلاق يختار لك الوقت" لإتمام الحجز، أو أكمل التسجيل في قائمة الانتظار.',
+          fr: 'Choisissez un créneau ou « Laisser le barbier choisir » pour continuer, ou inscrivez-vous sur la liste d’attente.',
+          amz: 'ⴼⵔⵏ ⴰⴽⵓⴷ ⵏⵖ "ⴰⴷ ⵉⴼⵔⵏ ⵓⵎⵥⵥⴰⵡ ⴰⴽⵓⴷ" ⴰⴼⴰⴷ ⴰⴷ ⵜⴽⵎⵎⵍⴷ.',
+          en: 'Pick a time slot or "Let barber choose" to continue, or finish joining the waitlist.',
+          es: 'Elige un horario o "Deja que el barbero elija" para continuar, o únete a la lista de espera.',
+        });
+      } else if (!isFlexibleBarberTime && !timeSlot.trim()) {
+        errors.timeSlot = pickLang(lang, {
+          ar: 'يرجى اختيار أو كتابة الساعة المطلوبة.',
+          fr: 'Veuillez choisir ou saisir une heure.',
+          amz: 'ⴼⵔⵏ ⵜⵉⵣⵉ.',
+          en: 'Please select or enter a time slot.',
+          es: 'Por favor selecciona o escribe una hora.',
+        });
+      }
+    } else if (!isDateWithinBookingHorizon(date, todayLocalStr, effectiveHorizonDays)) {
       errors.date =
         date < todayLocalStr
           ? pickLang(lang, {
@@ -1975,7 +2021,25 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       });
     }
 
-    if (!isDateWithinBookingHorizon(date, todayLocalStr, effectiveHorizonDays)) {
+    if (allowAdminBypass) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        errors.date = pickLang(lang, {
+          ar: 'يرجى تحديد تاريخ صحيح.',
+          fr: 'Veuillez sélectionner une date valide.',
+          amz: 'ⴼⵔⵏ ⴰⵙⴰⴽⵓⴷ ⵉⵖⵓⴷⴰⵏ.',
+          en: 'Please select a valid date.',
+          es: 'Por favor selecciona una fecha válida.',
+        });
+      } else if (!isFlexibleBarberTime && !timeSlot.trim()) {
+        errors.timeSlot = pickLang(lang, {
+          ar: 'يرجى اختيار أو كتابة الساعة المطلوبة.',
+          fr: 'Veuillez choisir ou saisir une heure.',
+          amz: 'ⴼⵔⵏ ⵜⵉⵣⵉ.',
+          en: 'Please select or enter a time slot.',
+          es: 'Por favor selecciona o escribe una hora.',
+        });
+      }
+    } else if (!isDateWithinBookingHorizon(date, todayLocalStr, effectiveHorizonDays)) {
       errors.date =
         date < todayLocalStr
           ? pickLang(lang, {
@@ -2031,22 +2095,24 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     }
 
     const digits = clientPhone.replace(/\D/g, '');
-    if (isClientBanned && !allowAdminBypass) {
-      errors.clientPhone = pickLang(lang, {
-        ar: `عذراً، هذا الرقم محظور حالياً من الحجز عبر الإنترنت. يرجى الاتصال بالإدارة (${liveSalonDisplayPhone}).`,
-        fr: `Ce numéro est temporairement restreint. Veuillez contacter le salon au ${liveSalonDisplayPhone}.`,
-        amz: `ⵓⵟⵟⵓⵏ ⴰⴷ ⵉⵜⵜⵓⴳⴷⵍ ⵖⵉⵍⴰ. ⵏⵢⴰⵍⴽⴰⵎ ⴷ ⵓⵙⴰⵍⵓⵏ ${liveSalonDisplayPhone}.`,
-        en: `This phone number is temporarily restricted. Please contact ${liveSalonDisplayPhone}.`,
-        es: `Este teléfono está restringido temporalmente. Contacta al ${liveSalonDisplayPhone}.`,
-      });
-    } else if (digits.length < 9) {
-      errors.clientPhone = pickLang(lang, {
-        ar: 'يرجى إدخال رقم هاتف مغربي صحيح (مثال: 06...)',
-        fr: 'Numéro de téléphone marocain valide requis (ex: 06...)',
-        amz: 'ⵙⵙⴽⵛⵎ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ ⵉⵖⵓⴷⴰⵏ',
-        en: 'Valid Moroccan phone number required (e.g. 06...)',
-        es: 'Se requiere un número de teléfono válido (ej: 06...)',
-      });
+    if (!allowAdminBypass) {
+      if (isClientBanned) {
+        errors.clientPhone = pickLang(lang, {
+          ar: `عذراً، هذا الرقم محظور حالياً من الحجز عبر الإنترنت. يرجى الاتصال بالإدارة (${liveSalonDisplayPhone}).`,
+          fr: `Ce numéro est temporairement restreint. Veuillez contacter le salon au ${liveSalonDisplayPhone}.`,
+          amz: `ⵓⵟⵟⵓⵏ ⴰⴷ ⵉⵜⵜⵓⴳⴷⵍ ⵖⵉⵍⴰ. ⵏⵢⴰⵍⴽⴰⵎ ⴷ ⵓⵙⴰⵍⵓⵏ ${liveSalonDisplayPhone}.`,
+          en: `This phone number is temporarily restricted. Please contact ${liveSalonDisplayPhone}.`,
+          es: `Este teléfono está restringido temporalmente. Contacta al ${liveSalonDisplayPhone}.`,
+        });
+      } else if (digits.length < 9) {
+        errors.clientPhone = pickLang(lang, {
+          ar: 'يرجى إدخال رقم هاتف مغربي صحيح (مثال: 06...)',
+          fr: 'Numéro de téléphone marocain valide requis (ex: 06...)',
+          amz: 'ⵙⵙⴽⵛⵎ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ ⵉⵖⵓⴷⴰⵏ',
+          en: 'Valid Moroccan phone number required (e.g. 06...)',
+          es: 'Se requiere un número de teléfono válido (ej: 06...)',
+        });
+      }
     }
 
     setFieldErrors(errors);
@@ -2134,35 +2200,37 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     // Smooth, non-blocking notification prompt triggered from direct user click gesture:
     // Never stalls or blocks booking creation or immediate redirect to the ticket screen
     // (even on Android screen-overlay restrictions, iOS Safari, or denied/dismissed prompts).
-    const initialNotifEnv = detectNotificationEnvironment();
-    setTicketNotifResult({
-      granted: initialNotifEnv.permission === 'granted',
-      subscribed: false,
-      permission: initialNotifEnv.permission,
-      reason: initialNotifEnv.reason,
-      env: initialNotifEnv,
-    });
-    setNotifSubscribedForTicket(initialNotifEnv.permission === 'granted');
-    void requestResilientClientNotifications({
-      clientPhone: clientPhone.trim(),
-      clientName: clientName.trim(),
-      lang,
-      allowPrompt: initialNotifEnv.supported && initialNotifEnv.permission === 'default',
-    })
-      .then((res) => {
-        setTicketNotifResult(res);
-        setNotifSubscribedForTicket(res.granted);
-      })
-      .catch(() => {
-        const fallbackEnv = detectNotificationEnvironment();
-        setTicketNotifResult({
-          granted: fallbackEnv.permission === 'granted',
-          subscribed: false,
-          permission: fallbackEnv.permission,
-          reason: fallbackEnv.permission === 'granted' ? 'granted' : 'overlay_or_blocked',
-          env: fallbackEnv,
-        });
+    if (!allowAdminBypass) {
+      const initialNotifEnv = detectNotificationEnvironment();
+      setTicketNotifResult({
+        granted: initialNotifEnv.permission === 'granted',
+        subscribed: false,
+        permission: initialNotifEnv.permission,
+        reason: initialNotifEnv.reason,
+        env: initialNotifEnv,
       });
+      setNotifSubscribedForTicket(initialNotifEnv.permission === 'granted');
+      void requestResilientClientNotifications({
+        clientPhone: clientPhone.trim(),
+        clientName: clientName.trim(),
+        lang,
+        allowPrompt: initialNotifEnv.supported && initialNotifEnv.permission === 'default',
+      })
+        .then((res) => {
+          setTicketNotifResult(res);
+          setNotifSubscribedForTicket(res.granted);
+        })
+        .catch(() => {
+          const fallbackEnv = detectNotificationEnvironment();
+          setTicketNotifResult({
+            granted: fallbackEnv.permission === 'granted',
+            subscribed: false,
+            permission: fallbackEnv.permission,
+            reason: fallbackEnv.permission === 'granted' ? 'granted' : 'overlay_or_blocked',
+            env: fallbackEnv,
+          });
+        });
+    }
 
     try {
       const loyaltyTag = isFreeWashEligible
@@ -2258,7 +2326,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         // ignore
       }
 
-      if (crmCustomDiscount > 0) {
+      if (crmCustomDiscount > 0 && clientPhone.replace(/\D/g, '').length >= 9) {
         consumeClientDiscountOnBooking(
           clientPhone.trim(),
           clientName.trim(),
@@ -2267,11 +2335,13 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         ).catch((consumeErr) => console.warn('Discount consumption sync note:', consumeErr));
       }
 
-      rememberTrackedTicket(
-        newBooking.ticketNumber,
-        newBooking.clientPhone,
-        newBooking.clientName
-      );
+      if (!allowAdminBypass && newBooking.clientPhone.trim()) {
+        rememberTrackedTicket(
+          newBooking.ticketNumber,
+          newBooking.clientPhone,
+          newBooking.clientName
+        );
+      }
       setCreatedBooking(newBooking);
       setNotes('');
       setCihReceiptName('');
@@ -2286,17 +2356,19 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       if (onBookingConfirmed) onBookingConfirmed(newBooking);
 
       // Ensure live notification status reflects current permission without ever blocking ticket view
-      const currentEnv = detectNotificationEnvironment();
-      if (currentEnv.permission === 'granted') {
-        void requestResilientClientNotifications({
-          clientPhone: newBooking.clientPhone,
-          clientName: newBooking.clientName,
-          lang,
-          allowPrompt: false,
-        }).then((res) => {
-          setTicketNotifResult(res);
-          setNotifSubscribedForTicket(res.granted);
-        });
+      if (!allowAdminBypass) {
+        const currentEnv = detectNotificationEnvironment();
+        if (currentEnv.permission === 'granted') {
+          void requestResilientClientNotifications({
+            clientPhone: newBooking.clientPhone,
+            clientName: newBooking.clientName,
+            lang,
+            allowPrompt: false,
+          }).then((res) => {
+            setTicketNotifResult(res);
+            setNotifSubscribedForTicket(res.granted);
+          });
+        }
       }
     } catch (err) {
       console.error('Failed to save booking to Firestore:', err);
@@ -2473,13 +2545,21 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       amz: 'ⴱⵍⴰ ⵓⵇⵇⵍ (+10 ⴷⵔⵀⵎ)',
       es: 'Sin Espera (+10 MAD)',
     }[lang] || 'دون الحاجة للانتظار (+10 درهم)',
-    step1: {
-      ar: '1. معلوماتك الشخصية ورقم الهاتف *',
-      fr: '1. Vos coordonnées & profil *',
-      en: '1. Your Name, Phone & Notes *',
-      amz: '1. ⵉⵏⵖⵎⵉⵙⵏ ⵏⵏⴽ ⴷ ⵜⵉⵍⵉⴼⵓⵏ *',
-      es: '1. Tu nombre, teléfono y notas *',
-    }[lang] || '1. معلوماتك ورقم الهاتف *',
+    step1: allowAdminBypass
+      ? {
+          ar: '1. اسم الزبون ورقم الهاتف (اختياري) *',
+          fr: '1. Nom du client & téléphone (optionnel) *',
+          en: '1. Client Name & Phone (Optional) *',
+          amz: '1. ⵉⵙⵎ ⴷ ⵜⵉⵍⵉⴼⵓⵏ (ⴰⴼⵔⴰⵏ) *',
+          es: '1. Nombre y teléfono (opcional) *',
+        }[lang] || '1. اسم الزبون ورقم الهاتف (اختياري) *'
+      : {
+          ar: '1. معلوماتك الشخصية ورقم الهاتف *',
+          fr: '1. Vos coordonnées & profil *',
+          en: '1. Your Name, Phone & Notes *',
+          amz: '1. ⵉⵏⵖⵎⵉⵙⵏ ⵏⵏⴽ ⴷ ⵜⵉⵍⵉⴼⵓⵏ *',
+          es: '1. Tu nombre, teléfono y notas *',
+        }[lang] || '1. معلوماتك ورقم الهاتف *',
     step2: {
       ar: '2. اختر الحلاق المفضل *',
       fr: '2. Choisissez votre barbier favori *',
@@ -3022,13 +3102,21 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                       <label className="block text-[11px] text-zinc-500 dark:text-zinc-400 mb-1 flex items-center gap-1">
                         <Phone className={`w-3 h-3 ${fieldErrors.clientPhone ? 'text-red-500' : 'text-zinc-400'}`} />
                         <span className={fieldErrors.clientPhone ? 'text-red-600 dark:text-red-400 font-bold' : ''}>
-                          {pickLang(lang, {
-                            ar: 'رقم الهاتف (واتساب) *',
-                            fr: 'Numéro WhatsApp *',
-                            amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ *',
-                            en: 'Phone (WhatsApp) *',
-                            es: 'Teléfono WhatsApp *',
-                          })}
+                          {allowAdminBypass
+                            ? pickLang(lang, {
+                                ar: 'رقم الهاتف / واتساب (اختياري)',
+                                fr: 'Numéro WhatsApp (Optionnel)',
+                                amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ (ⴰⴼⵔⴰⵏ)',
+                                en: 'Phone / WhatsApp (Optional)',
+                                es: 'Teléfono WhatsApp (Opcional)',
+                              })
+                            : pickLang(lang, {
+                                ar: 'رقم الهاتف (واتساب) *',
+                                fr: 'Numéro WhatsApp *',
+                                amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ *',
+                                en: 'Phone (WhatsApp) *',
+                                es: 'Teléfono WhatsApp *',
+                              })}
                         </span>
                       </label>
                       <input
@@ -3039,14 +3127,17 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                         onChange={(e) => {
                           const val = e.target.value;
                           setClientPhone(val);
-                          if (fieldErrors.clientPhone && val.replace(/\D/g, '').length >= 9 && !isClientBanned) {
+                          if (
+                            fieldErrors.clientPhone &&
+                            (allowAdminBypass || (val.replace(/\D/g, '').length >= 9 && !isClientBanned))
+                          ) {
                             setFieldErrors((prev) => ({ ...prev, clientPhone: undefined }));
                           }
                         }}
                         onBlur={() => flushEarlyClientSave()}
                         placeholder="06 35 39 25 03"
                         aria-invalid={Boolean(fieldErrors.clientPhone)}
-                        required
+                        required={!allowAdminBypass}
                         className={`w-full min-h-[42px] bg-stone-50 dark:bg-[#12141B] border rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white font-mono placeholder-zinc-400 focus:outline-none transition-colors ${
                           fieldErrors.clientPhone
                             ? 'border-red-500 dark:border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
@@ -3108,7 +3199,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   {renderClientCreditAlertCard(false)}
 
                   {/* Real-Time CRM Ban Notice */}
-                  {isClientBanned && (
+                  {isClientBanned && !allowAdminBypass && (
                     <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-500/50 text-red-700 dark:text-red-300 text-xs flex items-start gap-2 font-semibold">
                       <Ban className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
                       <span>
@@ -3937,8 +4028,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                     ref={dateInputRef}
                                     type="date"
                                     value={date}
-                                    min={todayLocalStr}
-                                    max={maxBookingDateStr}
+                                    min={allowAdminBypass ? undefined : todayLocalStr}
+                                    max={allowAdminBypass ? undefined : maxBookingDateStr}
                                     onChange={(e) => {
                                       setDate(e.target.value);
                                       setInspectedBusySlot(null);
@@ -3957,13 +4048,21 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                 </div>
                               </div>
                               <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-medium">
-                                {pickLang(lang, {
-                                  ar: `نطاق الحجز المتاح: خلال ${effectiveHorizonDays} أيام القادمة (من ${todayLocalStr} إلى ${maxBookingDateStr})`,
-                                  fr: `Fenêtre ouverte : ${effectiveHorizonDays} prochains jours (${todayLocalStr} → ${maxBookingDateStr})`,
-                                  amz: `ⴰⵡⵜⵜⵓ ⵏ ⵓⵙⵔⵓⵙ: ${effectiveHorizonDays} ⵓⵙⵙⴰⵏ (${todayLocalStr} → ${maxBookingDateStr})`,
-                                  en: `Open booking window: next ${effectiveHorizonDays} days (${todayLocalStr} → ${maxBookingDateStr})`,
-                                  es: `Ventana abierta: próximos ${effectiveHorizonDays} días (${todayLocalStr} → ${maxBookingDateStr})`,
-                                })}
+                                {allowAdminBypass
+                                  ? pickLang(lang, {
+                                      ar: 'صلاحية مفتوحة: يمكنك اختيار أي تاريخ وأي ساعة بدون قيود الجدول أو المدة.',
+                                      fr: 'Accès libre : choisissez n’importe quelle date et heure sans restriction.',
+                                      amz: 'ⴰⵙⵜⴰⵢ ⵉⵕⵥⵎⵏ: ⴼⵔⵏ ⴽⵓ ⴰⵙⴰⴽⵓⴷ ⴷ ⴽⵓ ⵜⵉⵣⵉ ⵡⴰⵔ ⵜⵉⵍⵉⵙⵜ.',
+                                      en: 'Unrestricted access: pick any date & time without schedule or horizon limits.',
+                                      es: 'Acceso libre: elige cualquier fecha y hora sin restricciones.',
+                                    })
+                                  : pickLang(lang, {
+                                      ar: `نطاق الحجز المتاح: خلال ${effectiveHorizonDays} أيام القادمة (من ${todayLocalStr} إلى ${maxBookingDateStr})`,
+                                      fr: `Fenêtre ouverte : ${effectiveHorizonDays} prochains jours (${todayLocalStr} → ${maxBookingDateStr})`,
+                                      amz: `ⴰⵡⵜⵜⵓ ⵏ ⵓⵙⵔⵓⵙ: ${effectiveHorizonDays} ⵓⵙⵙⴰⵏ (${todayLocalStr} → ${maxBookingDateStr})`,
+                                      en: `Open booking window: next ${effectiveHorizonDays} days (${todayLocalStr} → ${maxBookingDateStr})`,
+                                      es: `Ventana abierta: próximos ${effectiveHorizonDays} días (${todayLocalStr} → ${maxBookingDateStr})`,
+                                    })}
                               </p>
                             </div>
                             {fieldErrors.date && (
@@ -3985,6 +4084,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                               lang={lang}
                               candidateDurationMinutes={totalSelectedMinutes}
                               maxDaysAhead={effectiveHorizonDays}
+                              allowUnrestrictedSelection={allowAdminBypass}
                               onSelectDateAndSlot={(pickedDate, pickedSlot) => {
                                 setDate(pickedDate);
                                 setTimeOptionMode('specific');
@@ -4001,7 +4101,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                             />
 
                             {/* 3-Option Scheduling Mode Selector */}
-                            {!dayAvailability.isSalonClosedDay && (
+                            {(!dayAvailability.isSalonClosedDay || allowAdminBypass) && (
                               <div className="space-y-1.5">
                                 <div className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
                                   {pickLang(lang, {
@@ -4049,8 +4149,12 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                       setTimeOptionMode('specific');
                                       setIsFlexibleBarberTime(false);
                                       setShowWaitlistBox(false);
-                                      if (dayAvailability.availableSlots.length > 0 && (!timeSlot || timeSlot === 'FLEXIBLE')) {
-                                        setTimeSlot(dayAvailability.availableSlots[0]);
+                                      if ((!timeSlot || timeSlot === 'FLEXIBLE')) {
+                                        if (dayAvailability.availableSlots.length > 0) {
+                                          setTimeSlot(dayAvailability.availableSlots[0]);
+                                          } else if (allowAdminBypass) {
+                                            setTimeSlot(STANDARD_DAY_SLOTS[0] || '16:00');
+                                          }
                                       }
                                       setFieldErrors((prev) => ({ ...prev, timeSlot: undefined }));
                                     }}
@@ -4109,7 +4213,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
 
                             <AnimatePresence mode="wait" initial={false}>
                               {/* Option 1 Active View: Barber Picks Best Time */}
-                              {!dayAvailability.isSalonClosedDay && timeOptionMode === 'flexible' && (
+                              {(!dayAvailability.isSalonClosedDay || allowAdminBypass) && timeOptionMode === 'flexible' && (
                                 <motion.div
                                   key="time-mode-flexible"
                                   initial={{ opacity: 0, y: 6 }}
@@ -4143,7 +4247,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                               )}
 
                               {/* Option 2 Active View: Pick Specific Available Time + Cross-Barber Checker */}
-                              {dayAvailability.isSalonClosedDay ? (
+                              {!allowAdminBypass && dayAvailability.isSalonClosedDay ? (
                                 <motion.div
                                   key="time-mode-closed"
                                   initial={{ opacity: 0, y: 6 }}
@@ -4273,7 +4377,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                       )}
                                     </div>
 
-                                    {dayAvailability.isBarberOffDay ? (
+                                    {!allowAdminBypass && dayAvailability.isBarberOffDay ? (
                                       <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 text-amber-800 dark:text-amber-300 text-xs">
                                         <div className="font-semibold flex items-center gap-2">
                                           <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-500" />
@@ -4289,76 +4393,137 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                         </div>
                                       </div>
                                     ) : (
-                                      <div className={`grid grid-cols-3 sm:grid-cols-4 gap-1.5 rounded-2xl transition-all ${fieldErrors.timeSlot ? 'p-1.5 ring-2 ring-red-500/60 bg-red-500/5' : ''}`}>
-                                        {dayAvailability.slots.map((slot) => {
-                                          const isChosen = !isFlexibleBarberTime && slot.available && timeSlot === slot.time;
-                                          const isInspectedBusy = !slot.available && inspectedBusySlot === slot.time;
-                                          return (
-                                            <button
-                                              key={slot.time}
-                                              type="button"
-                                              onClick={() => {
-                                                if (slot.available) {
-                                                  setIsFlexibleBarberTime(false);
-                                                  setInspectedBusySlot(null);
-                                                  setTimeSlot(slot.time);
-                                                  if (fieldErrors.timeSlot) {
-                                                    setFieldErrors((prev) => ({ ...prev, timeSlot: undefined }));
+                                      <div className="space-y-2.5">
+                                        {allowAdminBypass && (dayAvailability.isSalonClosedDay || dayAvailability.isBarberOffDay || dayAvailability.isPastDay) && (
+                                          <div className="px-3 py-2 rounded-xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-300/70 dark:border-amber-500/35 text-amber-900 dark:text-amber-200 text-[11px] font-bold flex items-center gap-2">
+                                            <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 text-amber-600" />
+                                            <span>
+                                              {pickLang(lang, {
+                                                ar: 'ملاحظة: هذا التاريخ مصنّف كعطلة/مغلق/ماضٍ في جدول الزبناء، لكن الحجز مسموح لك بالكامل بدون قيود.',
+                                                fr: 'Note : ce jour est fermé/repos/passé côté client, mais vous pouvez réserver sans restriction.',
+                                                amz: 'ⵜⴰⵎⴰⵡⵜ: ⴰⵙⵙ ⴰⴷ ⵉⵇⵇⵏ ⵉ ⵉⵎⵣⴷⴰⵖⵏ, ⵎⴰⵛⴰ ⵜⵣⵎⵔⴷ ⴰⴷ ⵜⵣⵎⵎⴻⵎⴷ ⵡⴰⵔ ⵜⵉⵍⵉⵙⵜ.',
+                                                en: 'Note: this date is marked closed/off/past for public clients, but unrestricted for staff booking.',
+                                                es: 'Nota: esta fecha está cerrada/pasada para clientes, pero sin límites para el equipo.',
+                                              })}
+                                            </span>
+                                          </div>
+                                        )}
+
+                                        <div className={`grid grid-cols-3 sm:grid-cols-4 gap-1.5 rounded-2xl transition-all ${fieldErrors.timeSlot ? 'p-1.5 ring-2 ring-red-500/60 bg-red-500/5' : ''}`}>
+                                          {(allowAdminBypass
+                                            ? ALL_SALON_CONFIGURABLE_HOURS.map((hour) => {
+                                                const matched = dayAvailability.slots.find((s) => s.time === hour);
+                                                return matched || { time: hour, available: true as const };
+                                              })
+                                            : dayAvailability.slots
+                                          ).map((slot) => {
+                                            const isChosen =
+                                              !isFlexibleBarberTime &&
+                                              (allowAdminBypass || slot.available) &&
+                                              timeSlot === slot.time;
+                                            const isInspectedBusy =
+                                              !allowAdminBypass && !slot.available && inspectedBusySlot === slot.time;
+                                            return (
+                                              <button
+                                                key={slot.time}
+                                                type="button"
+                                                onClick={() => {
+                                                  if (allowAdminBypass || slot.available) {
+                                                    setIsFlexibleBarberTime(false);
+                                                    setInspectedBusySlot(null);
+                                                    setTimeSlot(slot.time);
+                                                    if (fieldErrors.timeSlot) {
+                                                      setFieldErrors((prev) => ({ ...prev, timeSlot: undefined }));
+                                                    }
+                                                  } else {
+                                                    setIsFlexibleBarberTime(false);
+                                                    setInspectedBusySlot(slot.time);
                                                   }
-                                                } else {
-                                                  setIsFlexibleBarberTime(false);
-                                                  setInspectedBusySlot(slot.time);
+                                                }}
+                                                className={`min-h-[44px] py-1.5 px-2 rounded-xl border text-xs font-mono font-bold transition-all flex flex-col items-center justify-center cursor-pointer tabular-nums ${
+                                                  isChosen
+                                                    ? 'bg-amber-500 border-amber-400 text-black shadow-sm'
+                                                    : isInspectedBusy
+                                                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 text-rose-700 dark:text-rose-300 ring-2 ring-rose-500/20'
+                                                    : !slot.available
+                                                    ? 'bg-stone-100/80 dark:bg-zinc-900/50 border-stone-200 dark:border-zinc-800/80 text-zinc-500 dark:text-zinc-400 hover:border-amber-500/60'
+                                                    : 'bg-stone-50 dark:bg-[#12141B] border-stone-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:border-amber-500/60'
+                                                }`}
+                                              >
+                                                <span dir="ltr" className={!allowAdminBypass && !slot.available ? 'line-through opacity-80' : ''}>
+                                                  {slot.time}
+                                                </span>
+                                                {!slot.available && (
+                                                  <span
+                                                    className={`text-[9px] font-sans font-semibold ${
+                                                      isChosen ? 'text-black/80' : 'text-rose-500 dark:text-rose-400'
+                                                    }`}
+                                                  >
+                                                    {slot.reason === 'blocked'
+                                                      ? pickLang(lang, {
+                                                          ar: 'غير متاح',
+                                                          fr: 'Indisponible',
+                                                          amz: 'ⵓⵔ ⵉⵍⵍⵉ',
+                                                          en: 'Blocked',
+                                                          es: 'Bloqueado',
+                                                        })
+                                                      : slot.reason === 'booked'
+                                                      ? pickLang(lang, {
+                                                          ar: 'محجوز',
+                                                          fr: 'Complet',
+                                                          amz: 'ⵉⵜⵜⵓⵃⵣⴰ',
+                                                          en: 'Booked',
+                                                          es: 'Ocupado',
+                                                        })
+                                                      : pickLang(lang, {
+                                                          ar: 'استراحة',
+                                                          fr: 'Pause',
+                                                          amz: 'ⴰⵙⵓⵏⴼⵓ',
+                                                          en: 'Break',
+                                                          es: 'Descanso',
+                                                        })}
+                                                  </span>
+                                                )}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+
+                                        {allowAdminBypass && (
+                                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
+                                            <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 flex-shrink-0">
+                                              {pickLang(lang, {
+                                                ar: 'أو حدد ساعة مخصصة:',
+                                                fr: 'Ou heure personnalisée :',
+                                                amz: 'ⵏⵖ ⴰⴽⵓⴷ ⵉⵥⵍⵉⵏ:',
+                                                en: 'Or custom time:',
+                                                es: 'O hora personalizada:',
+                                              })}
+                                            </label>
+                                            <input
+                                              type="time"
+                                              dir="ltr"
+                                              value={isFlexibleBarberTime || timeSlot === 'FLEXIBLE' ? '' : timeSlot}
+                                              onChange={(e) => {
+                                                const picked = e.target.value;
+                                                if (!picked) return;
+                                                setIsFlexibleBarberTime(false);
+                                                setInspectedBusySlot(null);
+                                                setTimeSlot(picked);
+                                                if (fieldErrors.timeSlot) {
+                                                  setFieldErrors((prev) => ({ ...prev, timeSlot: undefined }));
                                                 }
                                               }}
-                                              className={`min-h-[44px] py-1.5 px-2 rounded-xl border text-xs font-mono font-bold transition-all flex flex-col items-center justify-center cursor-pointer tabular-nums ${
-                                                isInspectedBusy
-                                                  ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 text-rose-700 dark:text-rose-300 ring-2 ring-rose-500/20'
-                                                  : !slot.available
-                                                  ? 'bg-stone-100/80 dark:bg-zinc-900/50 border-stone-200 dark:border-zinc-800/80 text-zinc-400 dark:text-zinc-500 hover:border-amber-500/40'
-                                                  : isChosen
-                                                  ? 'bg-amber-500 border-amber-400 text-black shadow-sm'
-                                                  : 'bg-stone-50 dark:bg-[#12141B] border-stone-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:border-amber-500/60'
-                                              }`}
-                                            >
-                                              <span dir="ltr" className={!slot.available ? 'line-through opacity-80' : ''}>
-                                                {slot.time}
-                                              </span>
-                                              {!slot.available && (
-                                                <span className="text-[9px] font-sans font-semibold text-rose-500 dark:text-rose-400">
-                                                  {slot.reason === 'blocked'
-                                                    ? pickLang(lang, {
-                                                        ar: 'غير متاح',
-                                                        fr: 'Indisponible',
-                                                        amz: 'ⵓⵔ ⵉⵍⵍⵉ',
-                                                        en: 'Blocked',
-                                                        es: 'Bloqueado',
-                                                      })
-                                                    : slot.reason === 'booked'
-                                                    ? pickLang(lang, {
-                                                        ar: 'محجوز',
-                                                        fr: 'Complet',
-                                                        amz: 'ⵉⵜⵜⵓⵃⵣⴰ',
-                                                        en: 'Booked',
-                                                        es: 'Ocupado',
-                                                      })
-                                                    : pickLang(lang, {
-                                                        ar: 'استراحة',
-                                                        fr: 'Pause',
-                                                        amz: 'ⴰⵙⵓⵏⴼⵓ',
-                                                        en: 'Break',
-                                                        es: 'Descanso',
-                                                      })}
-                                                </span>
-                                              )}
-                                            </button>
-                                          );
-                                        })}
+                                              className="w-full sm:w-44 min-h-[38px] bg-stone-50 dark:bg-[#12141B] border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 text-xs font-mono text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
+                                            />
+                                          </div>
+                                        )}
                                       </div>
                                     )}
 
                                     {/* SMART CONFLICT & CROSS-BARBER SUGGESTION BANNER */}
                                     <AnimatePresence>
-                                      {(inspectedBusySlot || dayAvailability.isFullyBooked || dayAvailability.isBarberOffDay) && (() => {
+                                      {!allowAdminBypass && (inspectedBusySlot || dayAvailability.isFullyBooked || dayAvailability.isBarberOffDay) && (() => {
                                         const targetHour = inspectedBusySlot || timeSlot;
                                         const exactHourAlternatives = targetHour && targetHour !== 'FLEXIBLE'
                                           ? mergedTeam.filter(
@@ -5492,12 +5657,13 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                       onClick={handleConfirmBooking}
                       disabled={
                         isSubmitting ||
-                        hasReachedBookingCap ||
-                        (isClientBanned && !allowAdminBypass) ||
-                        !isDateWithinBookingHorizon(date, todayLocalStr, effectiveHorizonDays) ||
-                        dayAvailability.isPastDay ||
-                        dayAvailability.isSalonClosedDay ||
-                        (!isFlexibleBarberTime && dayAvailability.availableSlots.length === 0)
+                        (!allowAdminBypass &&
+                          (hasReachedBookingCap ||
+                            isClientBanned ||
+                            !isDateWithinBookingHorizon(date, todayLocalStr, effectiveHorizonDays) ||
+                            dayAvailability.isPastDay ||
+                            dayAvailability.isSalonClosedDay ||
+                            (!isFlexibleBarberTime && dayAvailability.availableSlots.length === 0)))
                       }
                       className="col-span-2 min-h-[44px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-black font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all cursor-pointer"
                     >
@@ -5511,7 +5677,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                               en: 'Saving booking...',
                               es: 'Guardando...',
                             })
-                          : isClientBanned
+                          : isClientBanned && !allowAdminBypass
                           ? pickLang(lang, {
                               ar: 'الحجز مقيد لهذا الرقم',
                               fr: 'Numéro restreint',
@@ -5963,16 +6129,18 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                 </button>
               )}
 
-              <NotificationStatusBanner
-                lang={lang}
-                clientPhone={createdBooking.clientPhone}
-                clientName={createdBooking.clientName}
-                notifResult={ticketNotifResult}
-                onResultChange={(res) => {
-                  setTicketNotifResult(res);
-                  setNotifSubscribedForTicket(res.granted);
-                }}
-              />
+              {!allowAdminBypass && (
+                <NotificationStatusBanner
+                  lang={lang}
+                  clientPhone={createdBooking.clientPhone}
+                  clientName={createdBooking.clientName}
+                  notifResult={ticketNotifResult}
+                  onResultChange={(res) => {
+                    setTicketNotifResult(res);
+                    setNotifSubscribedForTicket(res.granted);
+                  }}
+                />
+              )}
 
               <button
                 type="button"
@@ -6001,7 +6169,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         </MotionConfig>
       </ModalPortal>
 
-      {createdBooking && (
+      {createdBooking && !allowAdminBypass && (
         <NotificationConsentModal
           isOpen={showNotifConsentModal}
           ticketNumber={createdBooking.ticketNumber}

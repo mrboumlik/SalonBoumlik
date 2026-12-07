@@ -5,6 +5,7 @@ import {
   Clock,
   Eye,
   EyeOff,
+  Fingerprint,
   Instagram,
   KeyRound,
   Package,
@@ -20,6 +21,7 @@ import {
   User,
   Zap,
 } from 'lucide-react';
+import { BarberBiometricSettingsCard } from './BarberBiometricSettingsCard';
 import {
   BarberCustomService,
   BarberCustomServiceOverride,
@@ -1601,6 +1603,28 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
           </button>
         </div>
       </div>
+
+      {/* Lock & Biometric Security Settings (Fingerprint / Face ID Switcher for Barbers) */}
+      {sessionRole === 'barber' && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 space-y-3 text-xs">
+          <div className="flex items-center gap-2 text-sm font-black text-zinc-900 dark:text-white border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
+            <Fingerprint className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span>
+              {pickLang(lang, {
+                ar: 'إعدادات القفل بالبصمة أو التعرف على الوجه',
+                fr: 'Paramètres Empreinte / Reconnaissance faciale',
+                amz: 'ⵉⵙⵖⴰⵍⵏ ⵏ ⵜⴱⴰⵚⵎⵜ ⵏⵖ ⵓⴷⵎ',
+                en: 'Fingerprint & Face ID Lock Settings',
+                es: 'Ajustes de Huella y Reconocimiento facial',
+              })}
+            </span>
+          </div>
+          <BarberBiometricSettingsCard
+            barberId={effectiveOwnMemberId}
+            barberName={staffName || staticMember?.name?.ar || effectiveOwnMemberId}
+          />
+        </div>
+      )}
     </form>
   );
 };

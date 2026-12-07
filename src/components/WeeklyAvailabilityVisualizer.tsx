@@ -62,6 +62,7 @@ interface WeeklyAvailabilityVisualizerProps {
   lang: Language;
   candidateDurationMinutes?: number;
   maxDaysAhead?: number;
+  allowUnrestrictedSelection?: boolean;
   onSelectDateAndSlot: (dateStr: string, timeSlot: string) => void;
 }
 
@@ -76,6 +77,7 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
   lang,
   candidateDurationMinutes = 30,
   maxDaysAhead = DEFAULT_BOOKING_HORIZON_DAYS,
+  allowUnrestrictedSelection = false,
   onSelectDateAndSlot,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -84,11 +86,15 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
   const todayStr = getLocalTodayString();
   const nowMinutes = getMoroccoNowMinutes();
   const effectiveHorizonDays = Math.max(1, maxDaysAhead);
-  const maxWeekOffset = Math.max(0, Math.floor(effectiveHorizonDays / 7));
+  const maxWeekOffset = allowUnrestrictedSelection
+    ? 520
+    : Math.max(0, Math.floor(effectiveHorizonDays / 7));
 
-  // Build up to 7 upcoming days starting from Today + weekOffset * 7, strictly hiding past days and flagging out-of-horizon days
+  // Build 7 days starting from Today + weekOffset * 7 (unrestricted when staff bypass is active)
   const weekDays = useMemo(() => {
-    const safeOffset = Math.min(Math.max(0, weekOffset), maxWeekOffset);
+    const safeOffset = allowUnrestrictedSelection
+      ? Math.min(Math.max(-52, weekOffset), maxWeekOffset)
+      : Math.min(Math.max(0, weekOffset), maxWeekOffset);
     const locale =
       lang === 'ar' ? 'ar-MA' : lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'fr-FR';
 
@@ -97,11 +103,13 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
       const [yy, mm, dd] = dateStr.split('-').map(Number);
       const current = new Date(yy, mm - 1, dd, 12, 0, 0);
       const weekday = current.getDay();
-      const isBeyondHorizon = !isDateWithinBookingHorizon(
-        dateStr,
-        todayStr,
-        effectiveHorizonDays
-      );
+      const isBeyondHorizon = allowUnrestrictedSelection
+        ? false
+        : !isDateWithinBookingHorizon(
+            dateStr,
+            todayStr,
+            effectiveHorizonDays
+          );
 
       const summary = evaluateBarberDayAvailability(
         barberId,
@@ -143,20 +151,22 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
         summary,
       };
     });
-  }, [barberId, weekOffset, maxWeekOffset, schedulesMap, bookings, lang, todayStr, effectiveHorizonDays, candidateDurationMinutes]);
+  }, [barberId, weekOffset, maxWeekOffset, allowUnrestrictedSelection, schedulesMap, bookings, lang, todayStr, effectiveHorizonDays, candidateDurationMinutes]);
 
   const visibleGridHours = useMemo(
     () =>
-      ALL_SALON_CONFIGURABLE_HOURS.filter((hour) => {
-        const mins = parseSlotMinutes(hour);
-        return weekDays.some(
-          (day) =>
-            !day.isBeyondHorizon &&
-            day.summary.baseSlots.includes(hour) &&
-            !(day.isToday && mins <= nowMinutes)
-        );
-      }),
-    [weekDays, nowMinutes]
+      allowUnrestrictedSelection
+        ? ALL_SALON_CONFIGURABLE_HOURS
+        : ALL_SALON_CONFIGURABLE_HOURS.filter((hour) => {
+            const mins = parseSlotMinutes(hour);
+            return weekDays.some(
+              (day) =>
+                !day.isBeyondHorizon &&
+                day.summary.baseSlots.includes(hour) &&
+                !(day.isToday && mins <= nowMinutes)
+            );
+          }),
+    [allowUnrestrictedSelection, weekDays, nowMinutes]
   );
 
   const totalOpenInWeek = useMemo(() => {
@@ -230,25 +240,41 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
             <div className="text-[10px] text-zinc-600 dark:text-zinc-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="font-bold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1">
                 <Clock className="w-3 h-3 text-amber-500" />
-                {pickLang(lang, {
-                  ar: `النافذة المتاحة للحجز: حتى ${effectiveHorizonDays} أيام قادمة`,
-                  amz: `ⴰⵏⴰⵡ ⵏ ⵓⵙⵔⵓⵙ: ${effectiveHorizonDays} ⵓⵙⵙⴰⵏ`,
-                  en: `Booking window: up to ${effectiveHorizonDays} days ahead`,
-                  es: `Ventana de reserva: hasta ${effectiveHorizonDays} días`,
-                  fr: `Fenêtre de réservation : jusqu’à ${effectiveHorizonDays} jours`,
-                })}
+                {allowUnrestrictedSelection
+                  ? pickLang(lang, {
+                      ar: 'صلاحية مفتوحة: اختر أي يوم وأي ساعة بدون قيود',
+                      amz: 'ⴰⵙⵜⴰⵢ ⵉⵕⵥⵎⵏ: ⴼⵔⵏ ⴽⵓ ⴰⵙⵙ ⴷ ⴽⵓ ⵜⴰⵙⵔⴰⴳⵜ',
+                      en: 'Unrestricted staff access: pick any day & time freely',
+                      es: 'Acceso libre: elige cualquier día y hora',
+                      fr: 'Accès libre : choisissez tout jour et toute heure',
+                    })
+                  : pickLang(lang, {
+                      ar: `النافذة المتاحة للحجز: حتى ${effectiveHorizonDays} أيام قادمة`,
+                      amz: `ⴰⵏⴰⵡ ⵏ ⵓⵙⵔⵓⵙ: ${effectiveHorizonDays} ⵓⵙⵙⴰⵏ`,
+                      en: `Booking window: up to ${effectiveHorizonDays} days ahead`,
+                      es: `Ventana de reserva: hasta ${effectiveHorizonDays} días`,
+                      fr: `Fenêtre de réservation : jusqu’à ${effectiveHorizonDays} jours`,
+                    })}
               </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono font-bold text-zinc-500 dark:text-zinc-400" dir="ltr">
-                {todayStr} → {getMaxBookingDateStr(todayStr, effectiveHorizonDays)}
-              </span>
+              {!allowUnrestrictedSelection && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono font-bold text-zinc-500 dark:text-zinc-400" dir="ltr">
+                    {todayStr} → {getMaxBookingDateStr(todayStr, effectiveHorizonDays)}
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="inline-flex items-center gap-1" dir="ltr">
               <button
                 type="button"
-                disabled={weekOffset <= 0}
-                onClick={() => setWeekOffset((w) => Math.max(0, w - 1))}
+                disabled={!allowUnrestrictedSelection && weekOffset <= 0}
+                onClick={() =>
+                  setWeekOffset((w) =>
+                    allowUnrestrictedSelection ? Math.max(-52, w - 1) : Math.max(0, w - 1)
+                  )
+                }
                 aria-label="Previous week"
                 className="min-h-[30px] min-w-[30px] p-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 disabled:opacity-40 cursor-pointer hover:border-amber-500 transition-colors flex items-center justify-center"
               >
@@ -264,16 +290,16 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                       fr: 'Semaine 1',
                     })
                   : pickLang(lang, {
-                      ar: `الأسبوع +${weekOffset}`,
-                      amz: `ⵉⵎⴰⵍⴰⵙⵙ +${weekOffset}`,
-                      en: `Week +${weekOffset}`,
-                      es: `Semana +${weekOffset}`,
-                      fr: `Semaine +${weekOffset}`,
+                      ar: weekOffset > 0 ? `الأسبوع +${weekOffset}` : `الأسبوع ${weekOffset}`,
+                      amz: weekOffset > 0 ? `ⵉⵎⴰⵍⴰⵙⵙ +${weekOffset}` : `ⵉⵎⴰⵍⴰⵙⵙ ${weekOffset}`,
+                      en: weekOffset > 0 ? `Week +${weekOffset}` : `Week ${weekOffset}`,
+                      es: weekOffset > 0 ? `Semana +${weekOffset}` : `Semana ${weekOffset}`,
+                      fr: weekOffset > 0 ? `Semaine +${weekOffset}` : `Semaine ${weekOffset}`,
                     })}
               </span>
               <button
                 type="button"
-                disabled={weekOffset >= maxWeekOffset}
+                disabled={!allowUnrestrictedSelection && weekOffset >= maxWeekOffset}
                 onClick={() => setWeekOffset((w) => Math.min(maxWeekOffset, w + 1))}
                 aria-label="Next week"
                 className="min-h-[30px] min-w-[30px] p-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 disabled:opacity-40 cursor-pointer hover:border-amber-500 transition-colors flex items-center justify-center"
@@ -339,6 +365,52 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                   </div>
 
                   {weekDays.map((day) => {
+                    const isWithinHours = day.summary.baseSlots.includes(hour);
+                    const slotInfo = day.summary.slots.find((s) => s.time === hour);
+                    const isAvailable = Boolean(slotInfo?.available);
+                    const isSelectedCell =
+                      !isFlexibleMode && selectedDate === day.dateStr && selectedTimeSlot === hour;
+
+                    if (allowUnrestrictedSelection) {
+                      const statusLabel = isAvailable
+                        ? pickLang(lang, { ar: 'متاح', amz: 'ⵉⵍⵍⴰ', en: 'Open', es: 'Libre', fr: 'Libre' })
+                        : day.summary.isSalonClosedDay
+                        ? pickLang(lang, { ar: 'مغلق', amz: 'ⵉⵇⵇⵏ', en: 'Closed', es: 'Cerr.', fr: 'Fermé' })
+                        : day.summary.isBarberOffDay
+                        ? pickLang(lang, { ar: 'عطلة', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Off', es: 'Libre', fr: 'Repos' })
+                        : !isWithinHours
+                        ? pickLang(lang, { ar: 'خارج', amz: 'ⴱⵕⵕⴰ', en: 'Out', es: 'Fuera', fr: 'Hors' })
+                        : slotInfo?.reason === 'booked'
+                        ? pickLang(lang, { ar: 'محجوز', amz: 'ⵉⵜⵜⵓⵟⵟⴼ', en: 'Booked', es: 'Ocup.', fr: 'Pris' })
+                        : slotInfo?.reason === 'break'
+                        ? pickLang(lang, { ar: 'استراحة', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Break', es: 'Pausa', fr: 'Pause' })
+                        : slotInfo?.reason === 'blocked'
+                        ? pickLang(lang, { ar: 'محجوب', amz: 'ⵓⵔ ⵉⵍⵍⵉ', en: 'Block', es: 'Bloq.', fr: 'Bloq.' })
+                        : hour;
+
+                      return (
+                        <button
+                          key={`${day.dateStr}-${hour}`}
+                          type="button"
+                          onClick={() => onSelectDateAndSlot(day.dateStr, hour)}
+                          title={`${day.dayShort} ${day.dateLabel} · ${hour} (${statusLabel})`}
+                          className={`h-8 rounded-lg border font-mono font-bold transition-all cursor-pointer flex items-center justify-center gap-0.5 tabular-nums ${
+                            isSelectedCell
+                              ? 'bg-amber-500 border-amber-400 text-black shadow-sm scale-[1.03]'
+                              : isAvailable
+                              ? 'bg-amber-50/60 dark:bg-amber-500/10 border-amber-300/60 dark:border-amber-500/25 text-amber-800 dark:text-amber-300 hover:bg-amber-500 hover:text-black'
+                              : 'bg-zinc-100/80 dark:bg-zinc-800/60 border-zinc-300/70 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/15'
+                          }`}
+                        >
+                          {isSelectedCell ? (
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          ) : (
+                            <span className="text-[9px] truncate px-0.5">{statusLabel}</span>
+                          )}
+                        </button>
+                      );
+                    }
+
                     if (day.isBeyondHorizon || (day.isToday && hourMins <= nowMinutes)) {
                       return (
                         <div
@@ -350,7 +422,6 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                       );
                     }
 
-                    const isWithinHours = day.summary.baseSlots.includes(hour);
                     if (day.summary.isSalonClosedDay || !isWithinHours) {
                       return (
                         <div
@@ -402,11 +473,6 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                         </div>
                       );
                     }
-
-                    const slotInfo = day.summary.slots.find((s) => s.time === hour);
-                    const isAvailable = Boolean(slotInfo?.available);
-                    const isSelectedCell =
-                      !isFlexibleMode && selectedDate === day.dateStr && selectedTimeSlot === hour;
 
                     if (isAvailable) {
                       return (
