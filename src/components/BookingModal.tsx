@@ -34,6 +34,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { BrandMark } from './BrandMark';
 import { createNewBooking } from '../utils/bookingStore';
 import { pickLang } from '../utils/i18n';
+import { PrivacyNoticeBanner } from './PrivacyNoticeBanner';
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -755,6 +756,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Law 09-08 Data Privacy & Analytics Notice */}
+              <PrivacyNoticeBanner lang={lang} tone="dark" compact />
 
               {/* Inline Validation Error */}
               {validationError && (

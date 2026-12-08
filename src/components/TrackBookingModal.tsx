@@ -42,13 +42,13 @@ import { buildBookingCheckInQrPayload, parseScannedQrResult } from '../utils/cli
 import { 
   subscribeToBookings,
   getAllBookings,
-  findBookingsUniversal,
+  findPublicClientBookings,
   normalizeMoroccanPhoneDigits,
   clientRescheduleResponse,
   cancelClientBooking,
   updateBookingCihReceipt
 } from '../utils/bookingStore';
-import { useCrmClients, getCrmDocId, redeemLoyaltyPointsForDiscount } from '../utils/crmStore';
+import { fetchCrmProfileByPhone, redeemLoyaltyPointsForDiscount } from '../utils/crmStore';
 import {
   computeBookingLoyaltyPoints,
   computeLoyaltyProgress,
@@ -57,7 +57,11 @@ import {
   LOYALTY_POINT_TIERS,
   LoyaltyPointRewardTier,
 } from '../utils/loyaltyEngine';
-import { rememberTrackedTicket } from '../utils/clientReminderWatcher';
+import {
+  getRememberedPhones,
+  getRememberedTickets,
+  rememberTrackedTicket,
+} from '../utils/clientReminderWatcher';
 import { 
   sendDualAlert,
   showToast
@@ -74,7 +78,7 @@ import {
 import { CIH_BANK_DETAILS, processCihReceiptFile } from '../utils/cihReceipt';
 import { CihBankLogo } from './CihBankLogo';
 import { LoyaltyProgressCard } from './LoyaltyProgressCard';
-import { AppointmentBooking, BookingStatus, Language } from '../types';
+import { AppointmentBooking, BookingStatus, CrmClientProfile, Language } from '../types';
 import { SALON_INFO } from '../data/barbershopData';
 import { pickLang } from '../utils/i18n';
 import { getGiftLabel } from '../utils/pricingEngine';
@@ -209,7 +213,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
   // Live bookings array synced in real time via Firestore onSnapshot
   const [liveBookings, setLiveBookings] = useState<AppointmentBooking[]>(() => getAllBookings());
   const [isSyncingFirestore, setIsSyncingFirestore] = useState<boolean>(true);
-  const crmClientsMap = useCrmClients();
+  const [activeCrmProfile, setActiveCrmProfile] = useState<CrmClientProfile | undefined>(undefined);
 
   // Client QR Scanner state
   const [isClientScannerOpen, setIsClientScannerOpen] = useState(false);
@@ -283,6 +287,26 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
     }
   };
 
+  const filterRememberedDeviceBookings = (source: AppointmentBooking[]): AppointmentBooking[] => {
+    const savedTickets = getRememberedTickets().map((tk) =>
+      tk.trim().toUpperCase().replace('#', '')
+    );
+    const savedPhones = getRememberedPhones()
+      .map((ph) => normalizeMoroccanPhoneDigits(ph))
+      .filter((ph) => ph.length >= 6);
+    if (savedTickets.length === 0 && savedPhones.length === 0) {
+      return [];
+    }
+    return source.filter((b) => {
+      const bTicket = b.ticketNumber.trim().toUpperCase().replace('#', '');
+      const bPhone = normalizeMoroccanPhoneDigits(b.clientPhone);
+      return (
+        (bTicket && savedTickets.includes(bTicket)) ||
+        (bPhone.length >= 6 && savedPhones.includes(bPhone))
+      );
+    });
+  };
+
   const performSearch = (query: string, source: AppointmentBooking[] = liveBookings) => {
     let q = query.trim();
     if (q.toLowerCase().includes('track=')) {
@@ -294,13 +318,13 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
       }
     }
     if (!q) {
-      setFoundBookings(source.length > 0 ? [source[0]] : []);
+      setFoundBookings(filterRememberedDeviceBookings(source));
       setHasSearched(false);
       return;
     }
 
     setHasSearched(true);
-    const matches = findBookingsUniversal(q, source);
+    const matches = findPublicClientBookings(q, source);
     setFoundBookings(matches);
     if (matches.length > 0) {
       rememberTrackedTicket(
@@ -346,7 +370,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
     if (searchTerm.trim()) {
       performSearch(searchTerm, liveBookings);
     } else {
-      setFoundBookings(liveBookings.length > 0 ? [liveBookings[0]] : []);
+      setFoundBookings(filterRememberedDeviceBookings(liveBookings));
       setHasSearched(false);
     }
   }, [isOpen, liveBookings, searchTerm]);
@@ -826,10 +850,6 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
   const primaryClientDigits = primaryMatchedBooking
     ? normalizeMoroccanPhoneDigits(primaryMatchedBooking.clientPhone)
     : '';
-  const crmClientProfile =
-    primaryClientDigits.length >= 4
-      ? crmClientsMap[getCrmDocId(primaryMatchedBooking!.clientPhone)]
-      : undefined;
   const fullClientCrmHistory =
     primaryClientDigits.length >= 4
       ? liveBookings
@@ -856,23 +876,31 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
     }))
     .reverse(); // Newest completed visit first for display
 
-  // Fallback CRM match when searched by phone or CRM ID (`c_...`) with 0 booking documents
   const cleanSearchTrimmed = searchTerm.trim();
-  const searchedCrmFallback =
-    !primaryMatchedBooking && hasSearched && cleanSearchTrimmed
-      ? crmClientsMap[cleanSearchTrimmed] ||
-        crmClientsMap[getCrmDocId(cleanSearchTrimmed)] ||
-        Object.values(crmClientsMap).find((c) => {
-          const searchNorm = normalizeMoroccanPhoneDigits(
-            cleanSearchTrimmed.toLowerCase().startsWith('c_')
-              ? cleanSearchTrimmed.slice(2)
-              : cleanSearchTrimmed
-          );
-          return searchNorm.length >= 6 && c.normalizedPhone === searchNorm;
-        })
-      : undefined;
-
-  const activeCrmProfile = crmClientProfile || searchedCrmFallback;
+  useEffect(() => {
+    let active = true;
+    const searchedPhone =
+      !primaryMatchedBooking && hasSearched && cleanSearchTrimmed
+        ? /^c_\d{8,}$/i.test(cleanSearchTrimmed)
+          ? cleanSearchTrimmed.slice(2)
+          : normalizeMoroccanPhoneDigits(cleanSearchTrimmed).length >= 8
+          ? cleanSearchTrimmed
+          : ''
+        : '';
+    const candidatePhone = primaryMatchedBooking?.clientPhone || searchedPhone;
+    if (!candidatePhone) {
+      setActiveCrmProfile(undefined);
+      return;
+    }
+    void fetchCrmProfileByPhone(candidatePhone).then((profile) => {
+      if (active) setActiveCrmProfile(profile);
+    });
+    return () => {
+      active = false;
+    };
+  }, [primaryMatchedBooking?.clientPhone, hasSearched, cleanSearchTrimmed]);
+  const crmClientProfile = primaryMatchedBooking ? activeCrmProfile : undefined;
+  const searchedCrmFallback = !primaryMatchedBooking ? activeCrmProfile : undefined;
   const verifiedVisitsTotal = primaryMatchedBooking
     ? getVerifiedVisitsCount(fullClientCrmHistory, activeCrmProfile)
     : activeCrmProfile?.verifiedVisits ?? 0;
@@ -912,8 +940,9 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
             ? `🎟️ ${rewardTitle} (-${tier.discountMAD} MAD) · ${tier.pointsCost} pts`
             : `🎁 ${rewardTitle} · ${tier.pointsCost} pts`,
         verifiedVisits: verifiedVisitsTotal,
-        crmMap: crmClientsMap,
+        crmMap: activeCrmProfile ? { [activeCrmProfile.id]: activeCrmProfile } : {},
       });
+      void fetchCrmProfileByPhone(profilePhone).then(setActiveCrmProfile);
       setRedeemFeedback({
         type: 'success',
         message:

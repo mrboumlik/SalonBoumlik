@@ -561,18 +561,34 @@ export const PublicInfoModal: React.FC<PublicInfoModalProps> = ({
       },
       {
         title: pickLang(lang, {
-          ar: 'حماية البيانات وحق التعديل أو الحذف',
-          fr: 'Sécurité & droits d’accès',
-          amz: 'ⴰⴼⵔⴰⴳ ⴷ ⵓⵣⵔⴼ ⵏ ⵓⵙⵏⴼⵍ',
-          en: 'Security & Data Requests',
-          es: 'Seguridad y derechos',
+          ar: 'قياس الزيارات العام (GTM / GA4 / Vercel Analytics)',
+          fr: 'Statistiques de fréquentation anonymisées',
+          amz: 'ⴰⵙⵉⴹⵏ ⴰⵎⴰⵜⴰⵢ ⵏ ⵉⵏⴱⴳⵉⵡⵏ',
+          en: 'Anonymized Visitor & Traffic Analytics',
+          es: 'Analítica anónima de visitas',
         }),
         body: pickLang(lang, {
-          ar: 'يتم حفظ الحجوزات بشكل آمن، كما نستخدم معرفات تقنية مجهولة للوقاية من الحجوزات الوهمية فقط. يمكنك في أي وقت مراجعة تذاكرك أو طلب تحديث أو حذف بياناتك بالتواصل المباشر مع إدارة الصالون.',
-          fr: 'Les données sont stockées de manière sécurisée. Des identifiants techniques anonymisés sont utilisés uniquement contre le spam. Vous pouvez demander la modification ou suppression de vos données à tout moment.',
-          amz: 'ⵉⵙⴼⴽⴰ ⵜⵜⵓⵃⴹⴰⵏ ⵙ ⵜⵖⴰⵔⴰⵙⵜ ⵜⴰⵎⴰⵜⵜⴰⵢⵜ. ⵜⵣⵎⵔⴷ ⴰⴷ ⵜⵜⵔⴷ ⴰⵙⵏⴼⵍ ⵏⵖ ⴰⴽⴽⴰⵙ ⵏ ⵉⵙⴼⴽⴰ ⵏⵏⴽ.',
-          en: 'Records are stored securely, and anonymized device/IP checks are used solely to stop duplicate spam bookings. Contact Salon Boumlik anytime to update or delete your record.',
-          es: 'Tus registros están protegidos y puedes solicitar la actualización o eliminación de tus datos contactando al salón en cualquier momento.',
+          ar: 'نستعمل أدوات قياس تقنية عامة (Google Tag Manager GTM-MM52NBXL وGoogle Analytics وVercel Analytics) لفهم عدد الزيارات ومصادر الدخول العامة (مثل البحث، WhatsApp، Instagram أو QR) وتحسين أداء التطبيق. لا ترسل هذه الأدوات أرقام هواتفكم أو بيانات حجوزاتكم الخاصة، وتستثني تلقائياً واجهات الإدارة والأمان.',
+          fr: 'Nous utilisons des outils de mesure d’audience anonymisés (Google Tag Manager GTM-MM52NBXL, Google Analytics et Vercel Analytics) pour suivre les visites générales et sources d’accès sans transmettre vos numéros ni données privées, et en excluant les pages d’administration.',
+          amz: 'ⵏⵙⵙⵎⵔⴰⵙ ⵉⵎⴰⵙⵙⵏ ⵏ ⵡⴰⴽⵜⴰⵍ ⴰⵎⴰⵜⴰⵢ (GTM-MM52NBXL, Google Analytics, Vercel Analytics) ⵉ ⵓⵙⵏⵓⴱⴳ ⵏ ⵓⵎⴹⴰⵏ ⵏ ⵉⵏⴱⴳⵉⵡⵏ ⴱⵍⴰ ⴰⵙⵉⵡⴹ ⵏ ⵓⵜⵉⵍⵉⴼⵓⵏ ⵏⵖ ⵉⵙⴼⴽⴰ ⵓⵙⵍⵉⴳⵏ.',
+          en: 'We use anonymized traffic analytics (Google Tag Manager GTM-MM52NBXL, Google Analytics GA4, and Vercel Analytics) to understand overall visits and referral channels without transmitting phone numbers or private booking data, while excluding admin screens.',
+          es: 'Usamos herramientas anónimas de tráfico (GTM-MM52NBXL, Google Analytics y Vercel Analytics) para medir visitas generales sin enviar teléfonos ni datos privados.',
+        }),
+      },
+      {
+        title: pickLang(lang, {
+          ar: 'حماية البيانات وحق التعديل أو الحذف (مبادئ القانون 09-08)',
+          fr: 'Sécurité & droits d’accès, rectification et suppression (Loi 09-08)',
+          amz: 'ⴰⴼⵔⴰⴳ ⴷ ⵓⵣⵔⴼ ⵏ ⵓⵙⵏⴼⵍ ⵏⵖ ⴰⴽⴽⴰⵙ (ⴰⵙⵍⴳⵏ 09-08)',
+          en: 'Security & Right to Access, Correct, or Delete (Law 09-08)',
+          es: 'Seguridad y derecho de rectificación o supresión (Ley 09-08)',
+        }),
+        body: pickLang(lang, {
+          ar: 'تُحفظ المعطيات ضمن قواعد وصول مقيدة لحماية حسابات الزبناء، كما ننسجم مع مبادئ حماية المعطيات الشخصية (القانون المغربي 09-08). يمكنك في أي وقت طلب الاطلاع على بياناتك أو تعديلها أو حذفها بالتواصل المباشر مع إدارة صالون بومليك عبر الهاتف أو WhatsApp أو داخل الصالون.',
+          fr: 'Les données sont protégées par des règles d’accès strictes dans le respect des principes de la loi marocaine 09-08. Vous pouvez demander à consulter, rectifier ou supprimer vos informations personnelles à tout moment en contactant directement Salon Boumlik.',
+          amz: 'ⵉⵙⴼⴽⴰ ⵜⵜⵓⵃⴹⴰⵏ ⵙ ⵉⵍⵓⴳⴰⵏ ⵉⵅⴰⵜⴰⵔⵏ ⵙ ⵓⵣⵔⴰⴽ ⵏ ⵓⵙⵍⴳⵏ 09-08. ⵜⵣⵎⵔⴷ ⴰⴷ ⵜⵜⵔⴷ ⴰⵙⵏⴼⵍ ⵏⵖ ⴰⴽⴽⴰⵙ ⵏ ⵉⵙⴼⴽⴰ ⵏⵏⴽ ⴽⵓ ⵜⵉⵣⵉ.',
+          en: 'Records are safeguarded under strict access rules aligned with Moroccan Law 09-08 principles. Contact Salon Boumlik directly by phone, WhatsApp, or in person anytime to review, update, or request deletion of your personal data.',
+          es: 'Los registros están protegidos mediante controles de acceso estrictos conforme a los principios de la Ley 09-08. Puedes solicitar revisar, corregir o eliminar tus datos en cualquier momento contactando con el salón.',
         }),
       },
     ];
@@ -583,7 +599,7 @@ export const PublicInfoModal: React.FC<PublicInfoModalProps> = ({
           <ShieldCheck className="w-5 h-5 text-emerald-700 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
           <p className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed">
             {pickLang(lang, {
-              ar: 'احترام خصوصية زبنائنا في تارودانت أولوية أساسية. إليك توضيح مباشر لكيفية التعامل مع بياناتك عند الحجز.',
+              ar: 'احترام خصوصية زبنائنا في تارودانت وحماية معطياتهم أولوية أساسية. إليك توضيح شفاف لكيفية التعامل مع بياناتك عند الحجز وتصفح الموقع.',
               fr: 'La confidentialité de nos clients à Taroudant est primordiale. Voici comment vos informations sont protégées.',
               amz: 'ⴰⴼⵔⴰⴳ ⵏ ⵜⵓⵙⵍⵉⴳⵜ ⵏ ⵉⵎⵙⴰⵖⵏ ⵏⵏⵖ ⵉⴳⴰ ⵜⴰⵣⵡⴰⵔⴰ.',
               en: 'Protecting our clients’ privacy in Taroudant is a core priority. Here is how your booking details are handled.',

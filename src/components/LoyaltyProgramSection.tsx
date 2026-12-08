@@ -17,18 +17,17 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { AppointmentBooking } from '../types';
+import { AppointmentBooking, CrmClientProfile } from '../types';
 import {
   fetchAllBookingsOnce,
-  findBookingsUniversal,
+  findPublicClientBookings,
   getAllBookings,
   normalizeMoroccanPhoneDigits,
   subscribeToBookings,
 } from '../utils/bookingStore';
 import {
-  getCrmDocId,
+  fetchCrmProfileByPhone,
   redeemLoyaltyPointsForDiscount,
-  useCrmClients,
 } from '../utils/crmStore';
 import {
   computeBookingLoyaltyPoints,
@@ -68,7 +67,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
 }) => {
   const { lang, isRtl } = useLanguage();
   const [liveBookings, setLiveBookings] = useState<AppointmentBooking[]>(() => getAllBookings());
-  const crmClientsMap = useCrmClients();
+  const [crmProfile, setCrmProfile] = useState<CrmClientProfile | undefined>(undefined);
 
   const [lookupInput, setLookupInput] = useState('');
   const [manualPhone, setManualPhone] = useState<string>('');
@@ -130,7 +129,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
     const savedTickets = getRememberedTickets();
     if (savedTickets.length > 0 && liveBookings.length > 0) {
       const latestTicket = savedTickets[savedTickets.length - 1];
-      const matches = findBookingsUniversal(latestTicket, liveBookings);
+      const matches = findPublicClientBookings(latestTicket, liveBookings);
       if (matches[0]) {
         const norm = normalizeMoroccanPhoneDigits(matches[0].clientPhone);
         if (norm.length >= 6) {
@@ -153,16 +152,19 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
       .sort((a, b) => safeCompareDesc(a.createdAt, b.createdAt));
   }, [liveBookings, resolvedClientIdentity]);
 
-  const crmProfile = useMemo(() => {
-    if (!resolvedClientIdentity) return undefined;
-    const directId = getCrmDocId(resolvedClientIdentity.rawPhone);
-    if (crmClientsMap[directId]) return crmClientsMap[directId];
-    return Object.values(crmClientsMap).find(
-      (c) =>
-        normalizeMoroccanPhoneDigits(c.normalizedPhone || c.phoneDisplay) ===
-        resolvedClientIdentity.phoneDigits
-    );
-  }, [crmClientsMap, resolvedClientIdentity]);
+  useEffect(() => {
+    let active = true;
+    if (!resolvedClientIdentity?.rawPhone) {
+      setCrmProfile(undefined);
+      return;
+    }
+    void fetchCrmProfileByPhone(resolvedClientIdentity.rawPhone).then((profile) => {
+      if (active) setCrmProfile(profile);
+    });
+    return () => {
+      active = false;
+    };
+  }, [resolvedClientIdentity?.rawPhone]);
 
   const isIdentified = Boolean(
     resolvedClientIdentity && (clientBookings.length > 0 || crmProfile)
@@ -236,15 +238,9 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
         }
       }
 
-      const matches = findBookingsUniversal(raw, sourceBookings);
+      const matches = findPublicClientBookings(raw, sourceBookings);
       const norm = normalizeMoroccanPhoneDigits(raw);
-      const matchedCrm =
-        crmClientsMap[getCrmDocId(raw)] ||
-        Object.values(crmClientsMap).find(
-          (c) =>
-            norm.length >= 6 &&
-            normalizeMoroccanPhoneDigits(c.normalizedPhone || c.phoneDisplay) === norm
-        );
+      const matchedCrm = norm.length >= 8 ? await fetchCrmProfileByPhone(raw) : undefined;
 
       const resolvedRawPhone =
         matches[0]?.clientPhone ||
@@ -305,8 +301,11 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
             ? `🎟️ ${tier.rewardTitle || `-${tier.discountMAD} MAD`} · ${tier.pointsCost} pts`
             : `🎁 ${tier.rewardTitle || 'Reward'} · ${tier.pointsCost} pts`,
         verifiedVisits,
-        crmMap: crmClientsMap,
+        crmMap: crmProfile ? { [crmProfile.id]: crmProfile } : {},
       });
+      if (resolvedClientIdentity?.rawPhone) {
+        void fetchCrmProfileByPhone(resolvedClientIdentity.rawPhone).then(setCrmProfile);
+      }
       sendDualAlert(
         tier.discountMAD > 0
           ? pickLang(lang, {

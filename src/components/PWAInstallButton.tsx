@@ -1,5 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Download, Share, X, Smartphone, PlusSquare, CheckCircle2, Compass } from 'lucide-react';
+import {
+  Download,
+  Share,
+  X,
+  Smartphone,
+  PlusSquare,
+  CheckCircle2,
+  Compass,
+  MoreVertical,
+} from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
@@ -12,18 +21,19 @@ interface PWAInstallButtonProps {
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'navbar' }) => {
   const { isInstallable, isInstalled, isIOS, isIOSSafari, promptInstall } = usePWAInstall();
   const { lang, isRtl } = useLanguage();
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   useEffect(() => {
-    if (!showIOSGuide) return;
+    if (!showInstallGuide) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowIOSGuide(false);
+      if (e.key === 'Escape') setShowInstallGuide(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showIOSGuide]);
+  }, [showInstallGuide]);
 
-  if (isInstalled || (!isInstallable && !isIOS)) {
+  // Keep install button consistently visible across all browser views; hide only once launched as a standalone installed app
+  if (isInstalled) {
     return null;
   }
 
@@ -42,47 +52,86 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
       en: 'Install App',
       es: 'Instalar App',
     }),
-    modalTitle: pickLang(lang, {
-      ar: 'تثبيت تطبيق صالون بومليك على iPhone',
-      fr: 'Installer Salon Boumlik sur iPhone',
-      amz: 'ⵙⴱⴷⴷ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⵖⴼ iPhone',
-      en: 'Install Salon Boumlik on iPhone',
-      es: 'Instalar Salon Boumlik en iPhone',
-    }),
+    modalTitle: isIOS
+      ? pickLang(lang, {
+          ar: 'تثبيت تطبيق صالون بومليك على iPhone',
+          fr: 'Installer Salon Boumlik sur iPhone',
+          amz: 'ⵙⴱⴷⴷ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⵖⴼ iPhone',
+          en: 'Install Salon Boumlik on iPhone',
+          es: 'Instalar Salon Boumlik en iPhone',
+        })
+      : pickLang(lang, {
+          ar: 'تثبيت تطبيق صالون بومليك',
+          fr: 'Installer l’application Salon Boumlik',
+          amz: 'ⵙⴱⴷⴷ ⴰⵙⵏⴰⵙ ⵏ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
+          en: 'Install Salon Boumlik App',
+          es: 'Instalar la app Salon Boumlik',
+        }),
     modalSubtitle: pickLang(lang, {
       ar: 'أضف التطبيق إلى الشاشة الرئيسية للوصول السريع وتلقي التذكيرات في 3 خطوات بسيطة:',
       fr: 'Ajoutez l’application à votre écran d’accueil en 3 étapes simples :',
       amz: 'ⵔⵏⵓ ⴰⵙⵏⴰⵙ ⵖⵔ ⵓⴳⴷⵉⵍ ⴰⵎⵣⵡⴰⵔⵓ ⴳ 3 ⵉⵙⵓⵔⴰⴼⵏ :',
-      en: 'Add Salon Boumlik to your Home Screen in 3 quick steps:',
+      en: 'Add Salon Boumlik to your device in 3 quick steps:',
       es: 'Añade la app a tu pantalla de inicio en 3 simples pasos:',
     }),
-    step1: pickLang(lang, {
-      ar: 'اضغط على زر «مشاركة» (Share) في شريط متصفح Safari.',
-      fr: 'Appuyez sur le bouton « Partager » dans la barre Safari.',
-      amz: 'ⴰⴷⵔ ⵖⴼ ⵜⴰⵙⴰⵖⵓⵍⵜ « Share » ⴳ Safari.',
-      en: 'Tap the Share button in Safari’s toolbar.',
-      es: 'Pulsa el botón Compartir en la barra de Safari.',
-    }),
-    step2: pickLang(lang, {
-      ar: 'مرّر للأسفل واختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).',
-      fr: 'Faites défiler et choisissez « Sur l’écran d’accueil ».',
-      amz: 'ⴼⵔⵏ « Add to Home Screen ».',
-      en: 'Scroll down and tap “Add to Home Screen”.',
-      es: 'Desliza y elige “Añadir a pantalla de inicio”.',
-    }),
-    step3: pickLang(lang, {
-      ar: 'اضغط «إضافة» (Add) أعلى الشاشة لتثبيت الأيقونة مباشرة.',
-      fr: 'Appuyez sur « Ajouter » en haut pour terminer.',
-      amz: 'ⴰⴷⵔ « Add » ⵉ ⵓⵙⵎⴷ.',
-      en: 'Tap “Add” in the top corner to confirm.',
-      es: 'Pulsa “Añadir” arriba para finalizar.',
-    }),
+    step1: isIOS
+      ? pickLang(lang, {
+          ar: 'اضغط على زر «مشاركة» (Share) في شريط متصفح Safari.',
+          fr: 'Appuyez sur le bouton « Partager » dans la barre Safari.',
+          amz: 'ⴰⴷⵔ ⵖⴼ ⵜⴰⵙⴰⵖⵓⵍⵜ « Share » ⴳ Safari.',
+          en: 'Tap the Share button in Safari’s toolbar.',
+          es: 'Pulsa el botón Compartir en la barra de Safari.',
+        })
+      : pickLang(lang, {
+          ar: 'اضغط على قائمة المتصفح (⋮ أو ⋯) في الأعلى، أو أيقونة التثبيت في شريط العنوان على الحاسوب.',
+          fr: 'Ouvrez le menu du navigateur (⋮ ou ⋯) en haut, ou l’icône d’installation dans la barre d’adresse.',
+          amz: 'ⵕⵥⵎ ⴰⵎⵓⵖ ⵏ ⵓⵎⵙⵙⵓⴷⵓ (⋮) ⵏⵖ ⵜⴰⵎⴰⵜⴰⵔⵜ ⵏ ⵓⵙⴱⴷⴷ ⴳ ⵓⴼⵍⵍⴰ.',
+          en: 'Open your browser menu (⋮ or ⋯) at the top, or the install icon in the address bar on desktop.',
+          es: 'Abre el menú del navegador (⋮ o ⋯) arriba o el icono de instalar en la barra de direcciones.',
+        }),
+    step2: isIOS
+      ? pickLang(lang, {
+          ar: 'مرّر للأسفل واختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).',
+          fr: 'Faites défiler et choisissez « Sur l’écran d’accueil ».',
+          amz: 'ⴼⵔⵏ « Add to Home Screen ».',
+          en: 'Scroll down and tap “Add to Home Screen”.',
+          es: 'Desliza y elige “Añadir a pantalla de inicio”.',
+        })
+      : pickLang(lang, {
+          ar: 'اختر «تثبيت التطبيق» (Install App) أو «الإضافة إلى الشاشة الرئيسية» (Add to Home screen).',
+          fr: 'Sélectionnez « Installer l’application » ou « Ajouter à l’écran d’accueil ».',
+          amz: 'ⴼⵔⵏ « Install App » ⵏⵖ « Add to Home Screen ».',
+          en: 'Select “Install App” or “Add to Home screen”.',
+          es: 'Selecciona “Instalar aplicación” o “Añadir a pantalla de inicio”.',
+        }),
+    step3: isIOS
+      ? pickLang(lang, {
+          ar: 'اضغط «إضافة» (Add) أعلى الشاشة لتثبيت الأيقونة مباشرة.',
+          fr: 'Appuyez sur « Ajouter » en haut pour terminer.',
+          amz: 'ⴰⴷⵔ « Add » ⵉ ⵓⵙⵎⴷ.',
+          en: 'Tap “Add” in the top corner to confirm.',
+          es: 'Pulsa “Añadir” arriba para finalizar.',
+        })
+      : pickLang(lang, {
+          ar: 'اضغط «تثبيت» (Install) لتظهر أيقونة صالون بومليك مباشرة كتطبيق سريع على جهازك.',
+          fr: 'Confirmez sur « Installer » pour lancer Salon Boumlik comme une application rapide.',
+          amz: 'ⵙⵏⵜⵎ ⵙ « Install » ⵉ ⵓⵙⵎⴷ.',
+          en: 'Confirm “Install” to add the Salon Boumlik icon directly on your device.',
+          es: 'Confirma en “Instalar” para acceder directamente desde tu pantalla.',
+        }),
     safariHint: pickLang(lang, {
       ar: 'ملاحظة: إذا كنت تتصفح من داخل تطبيق آخر أو Chrome، افتح الرابط في Safari أولاً لإظهار خيار التثبيت.',
       fr: 'Astuce : si vous êtes hors de Safari, ouvrez ce lien dans Safari pour installer l’application.',
       amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ: ⵕⵥⵎ ⴰⵙⵖⵏ ⴰⴷ ⴳ Safari ⵉⵖ ⵓⵔ ⵜⴻⵍⵍⵉⴷ ⴷⵉⴳⵙ.',
       en: 'Tip: If you’re viewing inside another app or browser, open this page in Safari first.',
       es: 'Consejo: si estás en otro navegador o app, abre esta página primero en Safari.',
+    }),
+    browserHint: pickLang(lang, {
+      ar: 'ملاحظة: إذا فتحت الرابط من داخل WhatsApp أو Instagram، اختر «الفتح في Chrome / المتصفح» أولاً لتثبيت التطبيق.',
+      fr: 'Astuce : si vous avez ouvert ce lien depuis WhatsApp ou Instagram, ouvrez-le dans Chrome / votre navigateur pour installer l’application.',
+      amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ: ⵉⵖ ⵜⵍⵍⵉⴷ ⴳ WhatsApp ⵏⵖ Instagram, ⵕⵥⵎ ⴰⵙⵖⵏ ⴳ Chrome ⴰⵎⵣⵡⴰⵔⵓ.',
+      en: 'Tip: If opened inside WhatsApp or Instagram, choose “Open in Browser / Chrome” first to install.',
+      es: 'Consejo: si abriste el enlace desde WhatsApp o Instagram, elige “Abrir en Chrome / navegador” primero.',
     }),
     gotIt: pickLang(lang, {
       ar: 'فهمت',
@@ -101,11 +150,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
   };
 
   const handleClick = async () => {
-    if (isIOS && !isInstallable) {
-      setShowIOSGuide(true);
+    if (isInstallable) {
+      await promptInstall();
       return;
     }
-    await promptInstall();
+    setShowInstallGuide(true);
   };
 
   return (
@@ -132,14 +181,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
         </button>
       )}
 
-      {showIOSGuide && (
+      {showInstallGuide && (
         <ModalPortal>
           <div
             className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 sb-modal-backdrop"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="ios-install-heading"
-            onClick={() => setShowIOSGuide(false)}
+            aria-labelledby="pwa-install-guide-heading"
+            onClick={() => setShowInstallGuide(false)}
           >
             <div
               dir={isRtl ? 'rtl' : 'ltr'}
@@ -152,7 +201,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
                     <Smartphone className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <h3 id="ios-install-heading" className="font-black text-sm leading-snug">
+                    <h3 id="pwa-install-guide-heading" className="font-black text-sm leading-snug">
                       {labels.modalTitle}
                     </h3>
                     <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5 leading-snug">
@@ -163,7 +212,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
 
                 <button
                   type="button"
-                  onClick={() => setShowIOSGuide(false)}
+                  onClick={() => setShowInstallGuide(false)}
                   aria-label={labels.closeAria}
                   className="min-w-[36px] min-h-[36px] p-1.5 rounded-xl text-stone-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer flex items-center justify-center flex-shrink-0"
                 >
@@ -180,7 +229,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
                     <span className="text-slate-800 dark:text-zinc-200 font-semibold leading-relaxed">
                       {labels.step1}
                     </span>
-                    <Share className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                    {isIOS ? (
+                      <Share className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                    ) : (
+                      <MoreVertical className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                    )}
                   </div>
                 </li>
 
@@ -209,16 +262,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
                 </li>
               </ol>
 
-              {!isIOSSafari && (
+              {(isIOS ? !isIOSSafari : true) && (
                 <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
                   <Compass className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-                  <span>{labels.safariHint}</span>
+                  <span>{isIOS ? labels.safariHint : labels.browserHint}</span>
                 </div>
               )}
 
               <button
                 type="button"
-                onClick={() => setShowIOSGuide(false)}
+                onClick={() => setShowInstallGuide(false)}
                 className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs transition-colors cursor-pointer shadow-xs"
               >
                 {labels.gotIt}

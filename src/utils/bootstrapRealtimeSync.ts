@@ -23,16 +23,36 @@ import { subscribeToWaitlist } from './waitlistStore';
 const noop = () => {};
 
 /**
- * Keeps core real-time Firestore streams warm at the app root so opening any modal
- * or switching views shows instant live data across devices without cold-start delays.
+ * Keeps only public storefront configuration streams warm at the app root
+ * (salon profile, pricing, barber roster, barber profiles, and schedules),
+ * avoiding eager client/financial ledger subscriptions on public page loads.
  */
-export function bootstrapRealtimeSync(): () => void {
+export function bootstrapPublicRealtimeSync(): () => void {
   const unsubs: (() => void)[] = [
     subscribeToSalonProfileSettings(noop),
     subscribeToShopPricingConfig(noop),
     subscribeToBarberRoster(noop),
     subscribeToBarberProfiles(noop),
     subscribeToBarberSchedules(noop),
+  ];
+
+  return () => {
+    unsubs.forEach((unsub) => {
+      try {
+        unsub();
+      } catch {
+        // Ignore cleanup errors
+      }
+    });
+  };
+}
+
+/**
+ * Keeps staff/management operational & financial streams warm strictly after
+ * an authenticated staff session is active in AdminDashboard.
+ */
+export function bootstrapStaffRealtimeSync(): () => void {
+  const unsubs: (() => void)[] = [
     subscribeToBookings(noop),
     subscribeToCrmClients(noop),
     subscribeToCaisseEntries(noop),
@@ -55,5 +75,14 @@ export function bootstrapRealtimeSync(): () => void {
         // Ignore cleanup errors
       }
     });
+  };
+}
+
+export function bootstrapRealtimeSync(): () => void {
+  const unsubPublic = bootstrapPublicRealtimeSync();
+  const unsubStaff = bootstrapStaffRealtimeSync();
+  return () => {
+    unsubPublic();
+    unsubStaff();
   };
 }

@@ -7,8 +7,10 @@ import {
   getDocs,
   getDocsFromServer,
   onSnapshot,
+  query,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import {
   CaisseBarberId,
@@ -20,10 +22,12 @@ import {
   CreditSettlementRequest,
   CreditSettlementSourceType,
   ManualCreditStatus,
+  PaymentMethod,
   RosterMemberAccount,
 } from '../types';
 import { normalizeMoroccanPhoneDigits } from './bookingStore';
 import {
+  coerceCaisseEntryDoc,
   getCaisseBarberMeta,
   getEffectiveCaisseCreditRemaining,
   getSalonBusinessDate,
@@ -100,6 +104,16 @@ function coerceManualCreditDoc(rawInput: unknown, docId: string): ClientCreditRe
     status: (asStr(raw.status, 'open') || 'open') as ManualCreditStatus,
     creditDate: raw.creditDate !== undefined ? asDateString(raw.creditDate, '') : undefined,
     note: raw.note !== undefined ? asStr(raw.note, '') : undefined,
+    lastPaymentMethod:
+      raw.lastPaymentMethod === 'online_bank'
+        ? 'online_bank'
+        : raw.lastPaymentMethod === 'cash'
+        ? 'cash'
+        : undefined,
+    onlineBankPaidMAD:
+      raw.onlineBankPaidMAD !== undefined ? asFiniteNum(raw.onlineBankPaidMAD, 0) : undefined,
+    lastPaidAt: raw.lastPaidAt !== undefined ? asIsoString(raw.lastPaidAt, '') || undefined : undefined,
+    lastPaidBy: raw.lastPaidBy !== undefined ? asStr(raw.lastPaidBy, '') || undefined : undefined,
     createdBy: asStr(raw.createdBy, ''),
     createdAt,
     updatedAt,
@@ -150,6 +164,12 @@ function coerceSettlementRequestDoc(rawInput: unknown, docId: string): CreditSet
       raw.approvedAmountMAD !== undefined ? asFiniteNum(raw.approvedAmountMAD, 0) : undefined,
     status: (asStr(raw.status, 'pending') || 'pending') as CreditSettlementRequest['status'],
     note: raw.note !== undefined ? asStr(raw.note, '') : undefined,
+    paymentMethod:
+      raw.paymentMethod === 'online_bank'
+        ? 'online_bank'
+        : raw.paymentMethod === 'cash'
+        ? 'cash'
+        : undefined,
     submittedBy: asStr(raw.submittedBy, ''),
     submittedRole: (asStr(raw.submittedRole, 'client') || 'client') as CreditSettlementRequest['submittedRole'],
     reviewedBy: raw.reviewedBy !== undefined ? asStr(raw.reviewedBy, '') : undefined,
@@ -298,9 +318,17 @@ export function subscribeToManualClientCredits(
   };
 }
 
-export function useManualClientCredits(): ClientCreditRecord[] {
-  const [records, setRecords] = useState<ClientCreditRecord[]>(creditsCache);
-  useEffect(() => subscribeToManualClientCredits(setRecords), []);
+export function useManualClientCredits(enabled = true): ClientCreditRecord[] {
+  const [records, setRecords] = useState<ClientCreditRecord[]>(() =>
+    enabled ? creditsCache : []
+  );
+  useEffect(() => {
+    if (!enabled) {
+      setRecords([]);
+      return;
+    }
+    return subscribeToManualClientCredits(setRecords);
+  }, [enabled]);
   return records;
 }
 
@@ -671,7 +699,11 @@ export async function updateManualClientCredit(
 
 export async function recordManualCreditPayment(
   record: ClientCreditRecord,
-  payAmountMAD: number
+  payAmountMAD: number,
+  options?: {
+    paymentMethod?: PaymentMethod;
+    actorName?: string;
+  }
 ): Promise<void> {
   const cleanPay = clampCreditAmount(payAmountMAD);
   if (cleanPay <= 0) return;
@@ -681,13 +713,29 @@ export async function recordManualCreditPayment(
   );
   const nextStatus: ManualCreditStatus = nextRemaining <= 0 ? 'paid' : 'partial';
   const nowIso = new Date().toISOString().slice(0, 64);
+  const payMethod: PaymentMethod =
+    options?.paymentMethod === 'online_bank' ? 'online_bank' : 'cash';
+  const prevOnlinePaid = clampCreditAmount(Number(record.onlineBankPaidMAD) || 0);
+  const nextOnlinePaid =
+    payMethod === 'online_bank' ? clampCreditAmount(prevOnlinePaid + cleanPay) : prevOnlinePaid;
+  const cleanActor = String(options?.actorName || '').trim().slice(0, 100);
+
+  const payload: Record<string, unknown> = {
+    amountOwedMAD: nextRemaining,
+    status: nextStatus,
+    lastPaymentMethod: payMethod,
+    lastPaidAt: nowIso,
+    updatedAt: nowIso,
+  };
+  if (nextOnlinePaid > 0) {
+    payload.onlineBankPaidMAD = nextOnlinePaid;
+  }
+  if (cleanActor) {
+    payload.lastPaidBy = cleanActor;
+  }
 
   try {
-    await updateDoc(doc(db, CLIENT_CREDITS_COLLECTION, record.id), {
-      amountOwedMAD: nextRemaining,
-      status: nextStatus,
-      updatedAt: nowIso,
-    });
+    await updateDoc(doc(db, CLIENT_CREDITS_COLLECTION, record.id), payload);
     creditsCache = sortByCreatedAtDesc(
       creditsCache.map((r) =>
         r.id === record.id
@@ -695,6 +743,10 @@ export async function recordManualCreditPayment(
               ...r,
               amountOwedMAD: nextRemaining,
               status: nextStatus,
+              lastPaymentMethod: payMethod,
+              lastPaidAt: nowIso,
+              ...(nextOnlinePaid > 0 ? { onlineBankPaidMAD: nextOnlinePaid } : {}),
+              ...(cleanActor ? { lastPaidBy: cleanActor } : {}),
               updatedAt: nowIso,
             }
           : r
@@ -862,6 +914,7 @@ export async function submitCreditSettlementRequest(input: {
   originalRemainingMAD: number;
   requestedAmountMAD: number;
   note?: string;
+  paymentMethod?: PaymentMethod;
   submittedBy: string;
   submittedRole: 'client' | 'barber' | 'caisse' | 'master';
 }): Promise<CreditSettlementRequest> {
@@ -880,6 +933,10 @@ export async function submitCreditSettlementRequest(input: {
   const cleanBarberId = String(input.barberId || '').trim().slice(0, 64);
   const cleanBarberName = String(input.barberName || '').trim().slice(0, 100);
   const cleanNote = String(input.note || '').trim().slice(0, 400);
+  const resolvedPayMethod: PaymentMethod | undefined =
+    input.actionType === 'pay' && (input.paymentMethod === 'online_bank' || input.paymentMethod === 'cash')
+      ? input.paymentMethod
+      : undefined;
 
   const record: CreditSettlementRequest = {
     id,
@@ -895,6 +952,7 @@ export async function submitCreditSettlementRequest(input: {
     requestedAmountMAD: reqAmt,
     status: 'pending',
     ...(cleanNote ? { note: cleanNote } : {}),
+    ...(resolvedPayMethod ? { paymentMethod: resolvedPayMethod } : {}),
     submittedBy: String(input.submittedBy || cleanName).trim().slice(0, 100),
     submittedRole: input.submittedRole,
     createdAt: nowIso,
@@ -925,15 +983,27 @@ export async function confirmCreditSettlementRequest(params: {
   approvedAmountMAD: number;
   reviewedBy: string;
   reviewerNote?: string;
+  paymentMethod?: PaymentMethod;
   caisseEntries: CaisseEntry[];
   manualCredits: ClientCreditRecord[];
 }): Promise<number> {
-  const { request, approvedAmountMAD, reviewedBy, reviewerNote, caisseEntries, manualCredits } =
-    params;
+  const {
+    request,
+    approvedAmountMAD,
+    reviewedBy,
+    reviewerNote,
+    paymentMethod,
+    caisseEntries,
+    manualCredits,
+  } = params;
   const cleanApproved = clampCreditAmount(approvedAmountMAD);
   const nowIso = new Date().toISOString().slice(0, 64);
   const todayBiz = getSalonBusinessDate();
   const cleanActor = String(reviewedBy || 'Hassan ait boumlik').trim().slice(0, 100);
+  const effectiveMethod: PaymentMethod =
+    paymentMethod === 'online_bank' || request.paymentMethod === 'online_bank'
+      ? paymentMethod || 'online_bank'
+      : 'cash';
 
   let remainingToApply = cleanApproved;
   let totalApplied = 0;
@@ -950,6 +1020,7 @@ export async function confirmCreditSettlementRequest(params: {
         repaidDate: todayBiz,
         actorRole: 'master',
         actorName: cleanActor,
+        paymentMethod: effectiveMethod,
       });
     } else {
       const nextRem = Math.max(0, Math.round((curRem - applyAmt) * 100) / 100);
@@ -978,7 +1049,10 @@ export async function confirmCreditSettlementRequest(params: {
       if (target && owed > 0) {
         const applyAmt = Math.min(owed, remainingToApply);
         if (applyAmt > 0) {
-          await recordManualCreditPayment(target, applyAmt);
+          await recordManualCreditPayment(target, applyAmt, {
+            paymentMethod: request.actionType === 'pay' ? effectiveMethod : 'cash',
+            actorName: cleanActor,
+          });
           totalApplied += applyAmt;
           remainingToApply = Math.max(0, remainingToApply - applyAmt);
         }
@@ -1026,7 +1100,10 @@ export async function confirmCreditSettlementRequest(params: {
           const recOwed = getEffectiveManualCreditRemaining(rec);
           const applyAmt = Math.min(recOwed, remainingToApply);
           if (applyAmt > 0) {
-            await recordManualCreditPayment(rec, applyAmt);
+            await recordManualCreditPayment(rec, applyAmt, {
+              paymentMethod: request.actionType === 'pay' ? effectiveMethod : 'cash',
+              actorName: cleanActor,
+            });
             totalApplied += applyAmt;
             remainingToApply = Math.max(0, remainingToApply - applyAmt);
           }
@@ -1042,6 +1119,9 @@ export async function confirmCreditSettlementRequest(params: {
     reviewedAt: nowIso,
     updatedAt: nowIso,
   };
+  if (request.actionType === 'pay') {
+    updatePayload.paymentMethod = effectiveMethod;
+  }
   if (reviewerNote !== undefined) {
     const cleanRevNote = reviewerNote.trim().slice(0, 400);
     updatePayload.reviewerNote = cleanRevNote ? cleanRevNote : deleteField();
@@ -1059,6 +1139,7 @@ export async function confirmCreditSettlementRequest(params: {
           ...r,
           status: 'confirmed',
           approvedAmountMAD: cleanApproved,
+          ...(request.actionType === 'pay' ? { paymentMethod: effectiveMethod } : {}),
           reviewedBy: cleanActor,
           reviewedAt: nowIso,
           updatedAt: nowIso,
@@ -1317,4 +1398,56 @@ export function computeOutstandingCreditsForPhone(
     creditorBreakdowns: Array.from(breakdownMap.values()),
   };
 }
+
+/**
+ * Targeted credit lookup for public booking Step 1 (avoids subscribing to
+ * the entire caisse_entries and client_credits financial ledgers).
+ */
+export async function fetchTargetedCreditsForPhone(
+  rawPhone: string,
+  rosterMembers?: RosterMemberAccount[]
+): Promise<OutstandingPhoneCreditSummary> {
+  const norm = normalizeMoroccanPhoneDigits(rawPhone || '');
+  if (!norm || norm.length < 9) {
+    return computeOutstandingCreditsForPhone('', [], [], rosterMembers);
+  }
+
+  try {
+    const [caisseSnap, manualPrimarySnap, manualExtraSnap] = await Promise.all([
+      getDocs(
+        query(collection(db, 'caisse_entries'), where('creditStatus', 'in', ['open', 'partial']))
+      ),
+      getDocs(
+        query(collection(db, CLIENT_CREDITS_COLLECTION), where('normalizedPhone', '==', norm))
+      ),
+      getDocs(
+        query(
+          collection(db, CLIENT_CREDITS_COLLECTION),
+          where('normalizedAdditionalPhones', 'array-contains', norm)
+        )
+      ),
+    ]);
+
+    const caisseRows = caisseSnap.docs.map((d) => coerceCaisseEntryDoc(d.data(), d.id));
+    const manualById = new Map<string, ClientCreditRecord>();
+    manualPrimarySnap.docs.forEach((d) => {
+      const rec = coerceManualCreditDoc(d.data(), d.id);
+      manualById.set(rec.id, rec);
+    });
+    manualExtraSnap.docs.forEach((d) => {
+      const rec = coerceManualCreditDoc(d.data(), d.id);
+      manualById.set(rec.id, rec);
+    });
+
+    return computeOutstandingCreditsForPhone(
+      rawPhone,
+      caisseRows,
+      Array.from(manualById.values()),
+      rosterMembers
+    );
+  } catch {
+    return computeOutstandingCreditsForPhone(rawPhone, [], [], rosterMembers);
+  }
+}
+
 

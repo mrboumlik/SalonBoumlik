@@ -1,5 +1,6 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { Analytics } from '@vercel/analytics/react';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { Navbar } from './components/Navbar';
@@ -42,6 +43,12 @@ import {
   useSalonProfileSettings,
 } from './utils/salonSettingsStore';
 import { bootstrapRealtimeSync } from './utils/bootstrapRealtimeSync';
+import {
+  ensureAnalyticsBootstrapped,
+  isPrivateAnalyticsPath,
+  shouldSendVercelAnalyticsEvent,
+  trackSpaPageView,
+} from './utils/analytics';
 
 const LazyAdminDashboard = React.lazy(() =>
   import('./components/AdminDashboard').then((m) => ({
@@ -189,11 +196,97 @@ function SalonBoumlikApp() {
   }, []);
 
   useEffect(() => {
+    ensureAnalyticsBootstrapped();
+  }, []);
+
+  useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.title = isAdminRoute
+    const isPrivate = isAdminRoute || isPrivateAnalyticsPath(currentPathname);
+    const localizedPublicTitle = pickLang(lang, {
+      ar: 'صالون بومليك | حلاقة رجالية بتارودانت وحجز فوري • Salon Boumlik',
+      fr: 'Salon Boumlik Taroudant | Coiffeur & Barbier Homme — Réservation en ligne',
+      amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ | ⵜⴰⴽⵔⴹⴰ ⵏ ⵉⵔⴳⴰⵣⵏ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ • Salon Boumlik',
+      en: "Salon Boumlik Taroudant | Men's Barbershop & Instant Online Booking",
+      es: 'Salon Boumlik Taroudant | Barbería Masculina y Reserva Online Rápida',
+    });
+    const localizedPublicDescription = pickLang(lang, {
+      ar: 'صالون بومليك للحلاقة الرجالية في تارودانت (شارع بئر أنزران): قصات عصرية، تشذيب اللحية، وعناية متكاملة مع حجز إلكتروني سريع وتذكرة فورية بدون انتظار.',
+      fr: 'Salon Boumlik à Taroudant (Rue Bir Anzarane) : coupes homme modernes, taille de barbe soignée et réservation en ligne rapide avec ticket instantané sans attente.',
+      amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⵉ ⵜⴽⵔⴹⴰ ⵏ ⵉⵔⴳⴰⵣⵏ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ (ⴱⵉⵔ ⴰⵏⵣⴰⵔⴰⵏ): ⵜⴰⴽⵔⴹⴰ ⵜⴰⵜⵔⴰⵔⵜ, ⵜⴰⵎⴰⵔⵜ ⴷ ⵓⵙⵉⵀⴰⵔ ⴰⵍⵉⴽⵜⵕⵓⵏⵉ ⵡⴰⵔ ⴰⴳⴰⵏⵉ.',
+      en: "Salon Boumlik in Taroudant (Rue Bir Anzarane): precision men's haircuts, clean fades, beard styling, and fast online booking with instant queue tickets.",
+      es: 'Salon Boumlik en Taroudant (Rue Bir Anzarane): cortes masculinos modernos, arreglo de barba y reserva online rápida con ticket inmediato sin esperas.',
+    });
+
+    const nextTitle = isAdminRoute
       ? 'فضاء الإدارة • صالون بومليك | Salon Boumlik'
-      : 'Salon Boumlik';
-  }, [isAdminRoute]);
+      : localizedPublicTitle;
+    document.title = nextTitle;
+
+    const upsertMetaTag = (attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.content = content;
+    };
+
+    if (!isPrivate) {
+      upsertMetaTag('name', 'description', localizedPublicDescription);
+      upsertMetaTag('property', 'og:title', localizedPublicTitle);
+      upsertMetaTag('property', 'og:description', localizedPublicDescription);
+      upsertMetaTag('name', 'twitter:title', localizedPublicTitle);
+      upsertMetaTag('name', 'twitter:description', localizedPublicDescription);
+    }
+
+    let robotsMeta = document.getElementById('sb-robots-meta') as HTMLMetaElement | null;
+    if (!robotsMeta) {
+      robotsMeta = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    }
+    if (!robotsMeta) {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.id = 'sb-robots-meta';
+      robotsMeta.name = 'robots';
+      document.head.appendChild(robotsMeta);
+    }
+    robotsMeta.content = isPrivate ? 'noindex, nofollow, noarchive' : 'index, follow';
+
+    const existingCanonical = document.getElementById('sb-canonical-link') as HTMLLinkElement | null;
+    if (isPrivate) {
+      if (existingCanonical && existingCanonical.parentNode) {
+        existingCanonical.parentNode.removeChild(existingCanonical);
+      }
+    } else if (existingCanonical) {
+      existingCanonical.href = 'https://www.salonboumlik.com/';
+    } else {
+      const link = document.createElement('link');
+      link.id = 'sb-canonical-link';
+      link.rel = 'canonical';
+      link.href = 'https://www.salonboumlik.com/';
+      document.head.appendChild(link);
+    }
+  }, [isAdminRoute, currentPathname, lang]);
+
+  useEffect(() => {
+    if (isAdminRoute || isPrivateAnalyticsPath(currentPathname)) {
+      return;
+    }
+    const activeViewName = isBookingModalOpen
+      ? 'booking_modal'
+      : isTrackBookingOpen
+      ? 'track_ticket_modal'
+      : activePublicInfo
+      ? `info_${activePublicInfo}`
+      : 'storefront';
+
+    trackSpaPageView({
+      pathname: currentPathname || '/',
+      title: document.title || 'صالون بومليك | حلاقة رجالية بتارودانت وحجز فوري • Salon Boumlik',
+      lang,
+      viewName: activeViewName,
+    });
+  }, [isAdminRoute, currentPathname, isBookingModalOpen, isTrackBookingOpen, activePublicInfo, lang]);
 
   // Close Booking Modal on Escape key
   useEffect(() => {
@@ -869,6 +962,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <LanguageProvider>
+        <Analytics debug={false} beforeSend={shouldSendVercelAnalyticsEvent} />
         <SalonBoumlikApp />
       </LanguageProvider>
     </ThemeProvider>

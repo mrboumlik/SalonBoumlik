@@ -51,6 +51,7 @@ import { BrandMark } from './BrandMark';
 import { ModalPortal } from './ModalPortal';
 import { createNewBooking, subscribeToBookings, getAllBookings, fetchAllBookingsOnce, normalizeMoroccanPhoneDigits } from '../utils/bookingStore';
 import { BookingSessionTimer } from './BookingSessionTimer';
+import { PrivacyNoticeBanner } from './PrivacyNoticeBanner';
 import {
   PricingEngineResult,
   AppointmentBooking,
@@ -3192,6 +3193,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </div>
                   )}
 
+                  {/* Clear Law 09-08 Data Privacy & Analytics Notice (public client flow only) */}
+                  {!allowAdminBypass && (
+                    <PrivacyNoticeBanner lang={lang} tone="adaptive" compact />
+                  )}
+
                   {/* Active Appointment Cap Banner (1 active appointment per phone) */}
                   {renderBookingCapBanner()}
 
@@ -5623,6 +5629,10 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {!allowAdminBypass && (
+                    <PrivacyNoticeBanner lang={lang} tone="adaptive" />
+                  )}
 
                   {renderBookingCapBanner()}
 

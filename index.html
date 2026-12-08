@@ -3,21 +3,85 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Salon Boumlik</title>
-    <meta name="description" content="Salon Boumlik - More than barber shop. Salon de coiffure et barbier d'exception à Taroudant (Rue Bir Anzarane, 2ème étage au-dessus du صانع الأسنان et de la مخبزة اتري ITRI). Services exclusivement masculins." />
-    <meta property="og:title" content="Salon Boumlik" />
-    <meta property="og:description" content="Salon Boumlik - Men's Services Only. Taroudant, Rue Bir Anzarane. Réservation et devis sur WhatsApp au 0635392503." />
+    <title>صالون بومليك | حلاقة رجالية بتارودانت وحجز فوري • Salon Boumlik</title>
+    <meta
+      name="description"
+      content="صالون بومليك للحلاقة الرجالية في تارودانت (شارع بئر أنزران): قصات عصرية، تشذيب اللحية، وعناية متكاملة مع حجز إلكتروني سريع وتذكرة فورية بدون انتظار."
+    />
+    <meta name="robots" content="index, follow" id="sb-robots-meta" />
+    <link rel="canonical" href="https://www.salonboumlik.com/" id="sb-canonical-link" />
+    <meta property="og:site_name" content="Salon Boumlik — صالون بومليك" />
+    <meta
+      property="og:title"
+      content="صالون بومليك | حلاقة رجالية بتارودانت وحجز فوري • Salon Boumlik"
+    />
+    <meta
+      property="og:description"
+      content="صالون بومليك للحلاقة الرجالية في تارودانت (شارع بئر أنزران): قصات عصرية، تشذيب اللحية، وعناية متكاملة مع حجز إلكتروني سريع وتذكرة فورية بدون انتظار."
+    />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.salonboumlik.com/" />
+    <meta
+      property="og:image"
+      content="https://www.salonboumlik.com/assets/aistudio/IMG-20240103-WA0029_222599c1.jpg"
+    />
+    <meta
+      property="og:image:secure_url"
+      content="https://www.salonboumlik.com/assets/aistudio/IMG-20240103-WA0029_222599c1.jpg"
+    />
+    <meta property="og:image:width" content="1438" />
+    <meta property="og:image:height" content="1438" />
+    <meta property="og:image:alt" content="Salon Boumlik Taroudant — صالون بومليك تارودانت" />
+    <meta property="og:locale" content="ar_MA" />
+    <meta property="og:locale:alternate" content="fr_MA" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="es_ES" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="صالون بومليك | حلاقة رجالية بتارودانت وحجز فوري • Salon Boumlik"
+    />
+    <meta
+      name="twitter:description"
+      content="صالون بومليك للحلاقة الرجالية في تارودانت (شارع بئر أنزران): قصات عصرية، تشذيب اللحية، وعناية متكاملة مع حجز إلكتروني سريع بدون انتظار."
+    />
+    <meta
+      name="twitter:image"
+      content="https://www.salonboumlik.com/assets/aistudio/IMG-20240103-WA0029_222599c1.jpg"
+    />
+    <meta name="twitter:image:alt" content="Salon Boumlik Taroudant — صالون بومليك تارودانت" />
     <meta name="theme-color" content="#FAF9F6" />
     <meta name="application-name" content="Salon Boumlik" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Salon Boumlik" />
+
+    <!-- Early SEO protection: ensure private/admin routes always emit noindex before React mounts -->
+    <script>
+      (function () {
+        try {
+          var pathname = (window.location && window.location.pathname) ? window.location.pathname : '/';
+          var hash = (window.location && window.location.hash) ? window.location.hash : '';
+          var isPrivate =
+            /^\/(?:admin|private|internal|staff|barber|caisse|security|pin|biometric)(?:\/|$)/i.test(pathname) ||
+            hash.toLowerCase().indexOf('admin') !== -1;
+          if (isPrivate) {
+            var robotsMeta = document.getElementById('sb-robots-meta');
+            if (robotsMeta) robotsMeta.setAttribute('content', 'noindex, nofollow, noarchive');
+            var canonicalLink = document.getElementById('sb-canonical-link');
+            if (canonicalLink && canonicalLink.parentNode) {
+              canonicalLink.parentNode.removeChild(canonicalLink);
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64x64.png" />
+    <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64x64.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 
@@ -182,17 +246,16 @@
       })();
     </script>
 
-    <!-- Google Analytics (GA4) Placeholder - Replace G-XXXXXXXXXX with your live Measurement ID -->
+    <!-- Google Tag Manager (GTM-MM52NBXL) -->
     <script>
       window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      // Replace 'G-XXXXXXXXXX' with your live GA4 Measurement ID and uncomment loader below:
-      // var s = document.createElement('script'); s.async = true;
-      // s.src = 'https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX';
-      // document.head.appendChild(s);
-      // gtag('config', 'G-XXXXXXXXXX');
+      (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+      new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+      j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+      'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+      })(window,document,'script','dataLayer','GTM-MM52NBXL');
     </script>
+    <!-- End Google Tag Manager -->
 
     <!-- Meta Pixel (Facebook / Instagram) Placeholder - Replace YOUR_META_PIXEL_ID with live Pixel ID -->
     <script>
@@ -209,53 +272,93 @@
       // fbq('track', 'PageView');
     </script>
 
-    <!-- Schema.org Barbershop structured data -->
+    <!-- Schema.org WebSite & BarberShop/LocalBusiness structured data -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "BarberShop",
-      "name": "Salon Boumlik",
-      "slogan": "More than barber shop",
-      "image": "/assets/aistudio/IMG-20240103-WA0029_222599c1.jpg",
-      "telephone": "+212635392503",
-      "email": "MrBoumlik@gmail.com",
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": "2ème étage, au-dessus du صانع الأسنان et de la مخبزة اتري ITRI, Rue Bir Anzarane",
-        "addressLocality": "Taroudant",
-        "addressRegion": "Souss-Massa",
-        "postalCode": "83000",
-        "addressCountry": "MA"
-      },
-      "geo": {
-        "@type": "GeoCoordinates",
-        "latitude": 30.4705,
-        "longitude": -8.877
-      },
-      "openingHoursSpecification": [
+      "@graph": [
         {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": ["Tuesday", "Wednesday", "Thursday", "Saturday", "Sunday"],
-          "opens": "11:00",
-          "closes": "13:00"
+          "@type": "WebSite",
+          "@id": "https://www.salonboumlik.com/#website",
+          "url": "https://www.salonboumlik.com/",
+          "name": "Salon Boumlik — صالون بومليك",
+          "alternateName": ["Salon Boumlik", "صالون بومليك", "Salon Boumlik Taroudant"],
+          "inLanguage": ["ar", "fr", "en", "es"],
+          "publisher": {
+            "@id": "https://www.salonboumlik.com/#barbershop"
+          }
         },
         {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": ["Tuesday", "Wednesday", "Thursday", "Saturday", "Sunday"],
-          "opens": "16:00",
-          "closes": "22:00"
-        },
-        {
-          "@type": "OpeningHoursSpecification",
-          "dayOfWeek": "Friday",
-          "opens": "15:00",
-          "closes": "22:00"
+          "@type": ["BarberShop", "LocalBusiness"],
+          "@id": "https://www.salonboumlik.com/#barbershop",
+          "name": "Salon Boumlik — صالون بومليك",
+          "alternateName": ["Salon Boumlik", "صالون بومليك"],
+          "slogan": "More than barber shop",
+          "description": "صالون بومليك للحلاقة الرجالية في تارودانت (شارع بئر أنزران): قصات عصرية، تشذيب اللحية، وعناية متكاملة مع حجز إلكتروني سريع وتذكرة فورية بدون انتظار.",
+          "url": "https://www.salonboumlik.com/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://www.salonboumlik.com/pwa-512x512.png",
+            "width": 512,
+            "height": 512
+          },
+          "image": "https://www.salonboumlik.com/assets/aistudio/IMG-20240103-WA0029_222599c1.jpg",
+          "telephone": "+212635392503",
+          "email": "MrBoumlik@gmail.com",
+          "priceRange": "$$",
+          "hasMap": "https://maps.app.goo.gl/DEg2rsgzcdifzAPJ9",
+          "inLanguage": ["ar", "fr", "en", "es", "tzm"],
+          "areaServed": {
+            "@type": "City",
+            "name": "Taroudant"
+          },
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "شارع بئر أنزران، الطابق الثاني فوق صانع الأسنان ومخبزة إتري (Rue Bir Anzarane, 2ème étage, ITRI)",
+            "addressLocality": "Taroudant",
+            "addressRegion": "Souss-Massa",
+            "postalCode": "83000",
+            "addressCountry": "MA"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 30.4705,
+            "longitude": -8.877
+          },
+          "sameAs": [
+            "https://instagram.com/salonboumlik",
+            "https://facebook.com/salonboumlik"
+          ],
+          "openingHoursSpecification": [
+            {
+              "@type": "OpeningHoursSpecification",
+              "dayOfWeek": ["Tuesday", "Wednesday", "Thursday", "Saturday", "Sunday"],
+              "opens": "11:00",
+              "closes": "13:00"
+            },
+            {
+              "@type": "OpeningHoursSpecification",
+              "dayOfWeek": ["Tuesday", "Wednesday", "Thursday", "Saturday", "Sunday"],
+              "opens": "16:00",
+              "closes": "22:00"
+            },
+            {
+              "@type": "OpeningHoursSpecification",
+              "dayOfWeek": "Friday",
+              "opens": "15:00",
+              "closes": "22:00"
+            }
+          ]
         }
       ]
     }
     </script>
   </head>
   <body class="bg-[#FAF9F6] dark:bg-[#0B0C10] text-slate-900 dark:text-zinc-100 antialiased selection:bg-amber-500/25 selection:text-amber-900 dark:selection:text-amber-200 min-h-screen">
+    <!-- Google Tag Manager (noscript) -->
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MM52NBXL"
+    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+    <!-- End Google Tag Manager (noscript) -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

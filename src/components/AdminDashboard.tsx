@@ -185,13 +185,15 @@ import {
 } from '../utils/clientQr';
 import { ClientQrModal } from './ClientQrModal';
 import { AdminQrCheckInGeneratorModal } from './AdminQrCheckInGeneratorModal';
-import { AppointmentBooking, BookingStatus, CreditSettlementActionType, StaffRole } from '../types';
+import { AppointmentBooking, BookingStatus, CreditSettlementActionType, PaymentMethod, StaffRole } from '../types';
 import { SALON_INFO } from '../data/barbershopData';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
 import { safeCompareAsc, safeCompareDesc } from '../utils/safeCoerce';
 import { ModalPortal } from './ModalPortal';
+import { PaymentMethodToggle } from './PaymentMethodToggle';
 import { QuickScrollControl } from './QuickScrollControl';
+import { bootstrapStaffRealtimeSync } from '../utils/bootstrapRealtimeSync';
 
 interface AdminDashboardProps {
   isOpen: boolean;
@@ -209,6 +211,31 @@ interface StaffSession {
 
 const ADMIN_SESSION_STORAGE_KEY = 'salon_boumlik_admin_session_v1';
 const ADMIN_NOTIFS_ENABLED_KEY = 'salon_boumlik_admin_notifs_enabled';
+const ADMIN_PIN_THROTTLE_KEY = 'salon_boumlik_pin_throttle_v1';
+const MAX_PIN_ATTEMPTS_BEFORE_LOCK = 5;
+const PIN_LOCK_DURATION_MS = 30 * 1000;
+
+interface PinThrottleState {
+  failedCount: number;
+  lockedUntilMs: number;
+}
+
+const readPinThrottleState = (): PinThrottleState => {
+  try {
+    const raw = safeStorageGet(ADMIN_PIN_THROTTLE_KEY, 'session');
+    if (!raw) return { failedCount: 0, lockedUntilMs: 0 };
+    const parsed = JSON.parse(raw) as Partial<PinThrottleState> | null;
+    const failedCount =
+      typeof parsed?.failedCount === 'number' && parsed.failedCount > 0 ? parsed.failedCount : 0;
+    const lockedUntilMs =
+      typeof parsed?.lockedUntilMs === 'number' && parsed.lockedUntilMs > Date.now()
+        ? parsed.lockedUntilMs
+        : 0;
+    return { failedCount, lockedUntilMs };
+  } catch {
+    return { failedCount: 0, lockedUntilMs: 0 };
+  }
+};
 
 interface StoredAdminSession {
   session: StaffSession;
@@ -275,6 +302,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [session, setSession] = useState<StaffSession | null>(initialSessionRef.current);
 
   const [pinError, setPinError] = useState(false);
+  const [pinThrottle, setPinThrottle] = useState<PinThrottleState>(() => readPinThrottleState());
+  const [pinLockSecondsLeft, setPinLockSecondsLeft] = useState<number>(() => {
+    const initial = readPinThrottleState();
+    return initial.lockedUntilMs > Date.now()
+      ? Math.ceil((initial.lockedUntilMs - Date.now()) / 1000)
+      : 0;
+  });
   const barberBiometricsMap = useBarberBiometrics();
   const [webAuthnSupport, setWebAuthnSupport] = useState<WebAuthnSupportInfo | null>(null);
   const [biometricLoginBusyId, setBiometricLoginBusyId] = useState<string | null>(null);
@@ -356,17 +390,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [rejectReasonInput, setRejectReasonInput] = useState<string>('');
   const [rejectBookingBusy, setRejectBookingBusy] = useState(false);
 
+  // Mount staff/financial Firestore listeners strictly when a staff session is authenticated
+  useEffect(() => {
+    if (!session) return;
+    return bootstrapStaffRealtimeSync();
+  }, [Boolean(session)]);
+
+  useEffect(() => {
+    if (pinThrottle.lockedUntilMs <= Date.now()) {
+      setPinLockSecondsLeft(0);
+      return;
+    }
+    const updateCountdown = () => {
+      const remainingMs = pinThrottle.lockedUntilMs - Date.now();
+      if (remainingMs <= 0) {
+        setPinLockSecondsLeft(0);
+        setPinThrottle({ failedCount: 0, lockedUntilMs: 0 });
+        safeStorageRemove(ADMIN_PIN_THROTTLE_KEY, 'session');
+      } else {
+        setPinLockSecondsLeft(Math.ceil(remainingMs / 1000));
+      }
+    };
+    updateCountdown();
+    const timerId = window.setInterval(updateCountdown, 500);
+    return () => window.clearInterval(timerId);
+  }, [pinThrottle.lockedUntilMs]);
+
   // Version 2.0 Live Enterprise Hooks
   const barberRoster = useBarberRoster();
   const barberProfiles = useBarberProfiles();
   const mergedBarbers = getMergedBarbers(barberProfiles, barberRoster);
   const barberSchedules = useBarberSchedules();
-  const crmClientsMap = useCrmClients();
+  const crmClientsMap = useCrmClients(Boolean(session));
   const waitlistEntries = useWaitlist();
   const shiftRequests = useShiftRequests();
   const { reviews: firestoreReviews, isLoading: isReviewsLoading } = useFirestoreReviews();
-  const caisseEntries = useCaisseEntries();
-  const manualCredits = useManualClientCredits();
+  const caisseEntries = useCaisseEntries(Boolean(session));
+  const manualCredits = useManualClientCredits(Boolean(session));
   const creditDisputes = useCreditDisputes();
   const settlementRequests = useCreditSettlementRequests();
 
@@ -434,6 +494,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Non-blocking booking card & Caisse prompt settlement request state
   const [bookingSettlementOpenId, setBookingSettlementOpenId] = useState<string | null>(null);
   const [bookingSettlementAction, setBookingSettlementAction] = useState<CreditSettlementActionType>('pay');
+  const [bookingSettlementPaymentMethod, setBookingSettlementPaymentMethod] = useState<PaymentMethod>('cash');
   const [bookingSettlementTargetBarberId, setBookingSettlementTargetBarberId] = useState<string>('all');
   const [bookingSettlementAmount, setBookingSettlementAmount] = useState<string>('');
   const [bookingSettlementNote, setBookingSettlementNote] = useState<string>('');
@@ -442,6 +503,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Barber-scoped Credit tab settlement request state
   const [barberCreditReqKey, setBarberCreditReqKey] = useState<string | null>(null);
   const [barberCreditReqAction, setBarberCreditReqAction] = useState<CreditSettlementActionType>('pay');
+  const [barberCreditReqPaymentMethod, setBarberCreditReqPaymentMethod] = useState<PaymentMethod>('cash');
   const [barberCreditReqAmount, setBarberCreditReqAmount] = useState<string>('');
   const [barberCreditReqNote, setBarberCreditReqNote] = useState<string>('');
   const [barberCreditReqBusy, setBarberCreditReqBusy] = useState<boolean>(false);
@@ -449,6 +511,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Prompt modal settlement mini-panel
   const [promptCreditActionOpen, setPromptCreditActionOpen] = useState<boolean>(false);
   const [promptCreditActionType, setPromptCreditActionType] = useState<CreditSettlementActionType>('pay');
+  const [promptCreditPaymentMethod, setPromptCreditPaymentMethod] = useState<PaymentMethod>('cash');
   const [promptCreditActionTargetBarber, setPromptCreditActionTargetBarber] = useState<string>('all');
   const [promptCreditActionAmount, setPromptCreditActionAmount] = useState<string>('');
   const [promptCreditActionNote, setPromptCreditActionNote] = useState<string>('');
@@ -486,6 +549,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [caissePromptPaid, setCaissePromptPaid] = useState<string>('');
   const [caissePromptExpected, setCaissePromptExpected] = useState<string>('');
   const [caissePromptHasCredit, setCaissePromptHasCredit] = useState<boolean>(false);
+  const [caissePromptPaymentMethod, setCaissePromptPaymentMethod] = useState<PaymentMethod>('cash');
   const [caissePromptClientName, setCaissePromptClientName] = useState<string>('');
   const [caissePromptClientPhone, setCaissePromptClientPhone] = useState<string>('');
   const [caissePromptRepayDate, setCaissePromptRepayDate] = useState<string>('');
@@ -497,6 +561,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [advancePromptAmount, setAdvancePromptAmount] = useState<string>('');
   const [advancePromptBarberId, setAdvancePromptBarberId] = useState<string>('hassan');
   const [advancePromptNote, setAdvancePromptNote] = useState<string>('');
+  const [advancePromptPaymentMethod, setAdvancePromptPaymentMethod] = useState<PaymentMethod>('cash');
   const [advancePromptBusy, setAdvancePromptBusy] = useState<boolean>(false);
 
   // Reschedule dialog state
@@ -1249,13 +1314,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen || !session || session.role !== 'barber') {
+    if (!isOpen || !session || (session.role !== 'barber' && session.role !== 'master')) {
       if (!session) {
         evaluatedEntrySessionRef.current = '';
       }
       return;
     }
-    const effectiveBarberKey = session.memberId || session.barberId;
+    const effectiveBarberKey =
+      session.memberId || (session.role === 'master' ? 'hassan' : session.barberId);
     if (!effectiveBarberKey) return;
     if (evaluatedEntrySessionRef.current === effectiveBarberKey) return;
     evaluatedEntrySessionRef.current = effectiveBarberKey;
@@ -1325,6 +1391,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     );
     setPinError(false);
     setPinInput('');
+    setPinThrottle({ failedCount: 0, lockedUntilMs: 0 });
+    setPinLockSecondsLeft(0);
+    safeStorageRemove(ADMIN_PIN_THROTTLE_KEY, 'session');
     setBiometricLoginError('');
 
     // Silently register push subscription ONLY if staff already granted permission
@@ -1343,20 +1412,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return true;
   };
 
-  // RBAC Authentication via Firestore-backed dynamic roster + emergency recovery
+  // RBAC Authentication via Firestore-backed dynamic roster + PIN brute-force cooldown
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (pinThrottle.lockedUntilMs > Date.now()) {
+      setPinError(true);
+      return;
+    }
+
     const matched = authenticateStaffPin(pinInput, barberRoster);
     if (completeStaffLogin(matched)) return;
 
-    // Invalid PIN
+    // Invalid PIN — increment session failure counter and enforce 30s lock at 5 failures
+    const nextCount = (pinThrottle.failedCount || 0) + 1;
+    if (nextCount >= MAX_PIN_ATTEMPTS_BEFORE_LOCK) {
+      const nextThrottle: PinThrottleState = {
+        failedCount: 0,
+        lockedUntilMs: Date.now() + PIN_LOCK_DURATION_MS,
+      };
+      setPinThrottle(nextThrottle);
+      setPinLockSecondsLeft(Math.ceil(PIN_LOCK_DURATION_MS / 1000));
+      safeStorageSet(ADMIN_PIN_THROTTLE_KEY, JSON.stringify(nextThrottle), 'session');
+    } else {
+      const nextThrottle: PinThrottleState = {
+        failedCount: nextCount,
+        lockedUntilMs: 0,
+      };
+      setPinThrottle(nextThrottle);
+      safeStorageSet(ADMIN_PIN_THROTTLE_KEY, JSON.stringify(nextThrottle), 'session');
+    }
     setPinError(true);
     setPinInput('');
   };
 
   const handleBiometricBarberSignIn = async (memberId: string) => {
     const targetMember = barberRoster.find(
-      (m) => m.id === memberId && m.status !== 'archived' && m.role === 'barber'
+      (m) =>
+        m.id === memberId &&
+        m.status !== 'archived' &&
+        (m.role === 'barber' || m.role === 'master')
     );
     const rec = barberBiometricsMap[memberId];
     if (!targetMember || !rec?.credentialIdB64) {
@@ -1412,8 +1506,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
 
       completeStaffLogin({
-        role: 'barber',
-        name: `${targetMember.nameFr} (${targetMember.nameAr})`,
+        role: targetMember.role,
+        name:
+          targetMember.role === 'master'
+            ? `${targetMember.nameFr} (Master Admin)`
+            : `${targetMember.nameFr} (${targetMember.nameAr})`,
         barberId: targetMember.id,
         barberName: targetMember.nameFr,
         memberId: targetMember.id,
@@ -1665,6 +1762,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setAdvancePromptBooking(booking);
     setAdvancePromptAmount(suggestedAdvance);
     setAdvancePromptBarberId(defaultBarberId);
+    setAdvancePromptPaymentMethod('cash');
     setAdvancePromptNote(
       pickLang(lang, {
         ar: `تسبيق موعد ${booking.ticketNumber} (${booking.date} ${
@@ -1709,6 +1807,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       .filter(Boolean);
 
     const bookingSnapshot = advancePromptBooking;
+    const usedMethod: PaymentMethod = advancePromptPaymentMethod;
     setAdvancePromptBusy(true);
     try {
       const timeLabel =
@@ -1726,6 +1825,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         creditAmountMAD: 0,
         creditRemainingMAD: 0,
         creditStatus: 'none',
+        paymentMethod: usedMethod,
         clientName: bookingSnapshot.clientName,
         clientPhone: bookingSnapshot.clientPhone,
         sourceBookingId: bookingSnapshot.id,
@@ -1736,6 +1836,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       });
 
       setAdvancePromptBooking(null);
+      setAdvancePromptPaymentMethod('cash');
       setAdvancePromptBusy(false);
 
       void recordBookingAdvanceDeposit(bookingSnapshot.id, depositAmount, entry.id).catch((err) => {
@@ -1751,16 +1852,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const newRemaining = totalPrice > 0 ? Math.max(0, totalPrice - newTotalAdvance) : 0;
 
       sendDualAlert(
-        pickLang(lang, {
-          ar: `تم تسجيل التسبيق (${depositAmount} MAD) في لاكيس ✓`,
-          fr: `Acompte (${depositAmount} MAD) enregistré en Caisse ✓`,
-          amz: `ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵔⴰⵙ (${depositAmount} MAD) ⴳ ⵍⴰⴽⵉⵙ ✓`,
-          en: `Advance deposit (${depositAmount} MAD) recorded in Caisse ✓`,
-          es: `Anticipo (${depositAmount} MAD) registrado en Caja ✓`,
-        }),
+        usedMethod === 'online_bank'
+          ? pickLang(lang, {
+              ar: `تم تسجيل التسبيق أونلاين (${depositAmount} MAD) لكونط حسن ✓`,
+              fr: `Acompte en ligne (${depositAmount} MAD) enregistré (Compte Hassan) ✓`,
+              amz: `ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵔⴰⵙ ⴰⵏⵜⵉⵔⵏⵉⵜ (${depositAmount} MAD) ✓`,
+              en: `Online deposit (${depositAmount} MAD) recorded (Hassan Bank) ✓`,
+              es: `Anticipo en línea (${depositAmount} MAD) registrado (Cuenta Hassan) ✓`,
+            })
+          : pickLang(lang, {
+              ar: `تم تسجيل التسبيق (${depositAmount} MAD) في لاكيس ✓`,
+              fr: `Acompte (${depositAmount} MAD) enregistré en Caisse ✓`,
+              amz: `ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵔⴰⵙ (${depositAmount} MAD) ⴳ ⵍⴰⴽⵉⵙ ✓`,
+              en: `Advance deposit (${depositAmount} MAD) recorded in Caisse ✓`,
+              es: `Anticipo (${depositAmount} MAD) registrado en Caja ✓`,
+            }),
         {
           body:
-            totalPrice > 0
+            usedMethod === 'online_bank'
+              ? `تم احتساب ${depositAmount} MAD لـ ${barberLabel} وأُرسل لكونط حسن البنكي (بدون زيادة في المجر) · الباقي: ${newRemaining} MAD.`
+              : totalPrice > 0
               ? `تمت إضافة ${depositAmount} MAD لـ ${barberLabel} · مجموع التسبيق: ${newTotalAdvance} MAD · الباقي عليه: ${newRemaining} MAD.`
               : `تمت إضافة ${depositAmount} MAD لـ ${barberLabel} · مجموع التسبيق: ${newTotalAdvance} MAD.`,
           type: entry.offlineCreated ? 'info' : 'success',
@@ -1815,7 +1926,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setCaissePromptPaid(advancePaidMAD > 0 || prefillAmount > 0 ? String(prefillAmount) : '');
     setCaissePromptExpected(advancePaidMAD > 0 || prefillAmount > 0 ? String(prefillAmount) : '');
     setCaissePromptHasCredit(false);
+    setCaissePromptPaymentMethod('cash');
     setPromptCreditActionOpen(false);
+    setPromptCreditPaymentMethod('cash');
     setPromptCreditActionTargetBarber('all');
     setPromptCreditActionAmount('');
     setPromptCreditActionNote('');
@@ -1928,6 +2041,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       .filter(Boolean);
 
     const bookingSnapshot = caissePromptBooking;
+    const usedMethod: PaymentMethod = caissePromptPaymentMethod;
     setCaissePromptBusy(true);
     try {
       const entry = queueCaisseEntryInstant({
@@ -1943,6 +2057,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         creditRemainingMAD: creditTotal,
         creditStatus:
           creditTotal > 0 ? (paid > 0 ? 'partial' : 'open') : 'none',
+        paymentMethod: usedMethod,
         clientName: caissePromptClientName.trim() || bookingSnapshot.clientName,
         clientPhone: caissePromptClientPhone.trim() || bookingSnapshot.clientPhone,
         expectedRepaymentDate: caissePromptRepayDate || undefined,
@@ -1955,6 +2070,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       // Instant modal close without waiting on network
       setCaissePromptBooking(null);
+      setCaissePromptPaymentMethod('cash');
       setCaissePromptBusy(false);
 
       void markBookingCaisseLogged(bookingSnapshot.id, entry.id).catch((err) => {
@@ -1974,6 +2090,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               en: 'Saved to local cache (offline) ✓',
               es: 'Guardado en caché local (sin conexión) ✓',
             })
+          : usedMethod === 'online_bank'
+          ? pickLang(lang, {
+              ar: 'تم تسجيل الدفع أونلاين (لكونط حسن) ✓',
+              fr: 'Paiement en ligne enregistré (Compte Hassan) ✓',
+              amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⴼⵔⴰ ⴰⵏⵜⵉⵔⵏⵉⵜ ✓',
+              en: 'Online bank payment logged (Hassan Bank) ✓',
+              es: 'Pago en línea registrado (Cuenta Hassan) ✓',
+            })
           : pickLang(lang, {
               ar: 'تم تسجيل مدخول الموعد في لاكيس ✓',
               fr: 'Revenu du RDV enregistré en Caisse ✓',
@@ -1989,6 +2113,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: `${paid} MAD · ⴰⴷ ⵉⵜⵜⵓⵎⵢⴰⵡⴰⵏ ⵉⵖ ⵉⴷⵡⵍ ⵍⴰⵏⵜⵉⵔⵏⵉⵜ.`,
                 en: `${paid} MAD · Will sync automatically once internet returns.`,
                 es: `${paid} MAD · Se sincronizará automáticamente al volver Internet.`,
+              })
+            : usedMethod === 'online_bank'
+            ? pickLang(lang, {
+                ar: `تم احتساب ${paid} MAD لحساب ${barberLabel} وأُضيف لكونط حسن البنكي (بدون زيادة في المجر)${creditTotal > 0 ? ` + ${creditTotal} MAD كريدي` : ''}.`,
+                fr: `${paid} MAD crédités à ${barberLabel} et versés sur le compte Hassan${creditTotal > 0 ? ` + ${creditTotal} MAD crédit` : ''}.`,
+                amz: `${paid} MAD ⵉ ${barberLabel} ⵖⵔ ⵍⴽⵓⵏⵟ ⵏ ⵃⴰⵙⴰⵏ.`,
+                en: `${paid} MAD credited to ${barberLabel} & sent to Hassan Bank${creditTotal > 0 ? ` + ${creditTotal} MAD credit` : ''}.`,
+                es: `${paid} MAD acreditados a ${barberLabel} y enviados a Cuenta Hassan.`,
               })
             : creditTotal > 0
             ? pickLang(lang, {
@@ -2940,8 +3072,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="flex items-center gap-2 flex-shrink-0">
-              {session?.role === 'barber' && (() => {
-                const ownId = session.memberId || session.barberId;
+              {(session?.role === 'barber' || session?.role === 'master') && (() => {
+                const ownId =
+                  session.memberId || (session.role === 'master' ? 'hassan' : session.barberId);
                 const activeMethod = barberBiometricsMap[ownId]?.preferredMethod || 'fingerprint';
                 return (
                   <button
@@ -3045,7 +3178,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <input
                   type="password"
                   value={pinInput}
+                  disabled={pinLockSecondsLeft > 0}
                   onChange={(e) => {
+                    if (pinThrottle.lockedUntilMs > Date.now() || pinLockSecondsLeft > 0) {
+                      return;
+                    }
                     const nextVal = e.target.value;
                     setPinInput(nextVal);
                     setPinError(false);
@@ -3073,30 +3210,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     }
                   }}
                   placeholder="••••"
-                  className="w-full text-center text-2xl font-mono tracking-widest bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-xl px-4 py-3 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none focus:border-amber-500"
+                  className="w-full text-center text-2xl font-mono tracking-widest bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-xl px-4 py-3 text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none focus:border-amber-500 disabled:opacity-60 disabled:cursor-not-allowed"
                   autoFocus
                   required
                 />
               </div>
 
-              {pinError && (
+              {(pinError || pinLockSecondsLeft > 0) && (
                 <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-300 text-xs flex items-center justify-center gap-1.5">
                   <AlertCircle className="w-4 h-4 text-red-500 dark:text-red-400 flex-shrink-0" />
                   <span>
-                    {pickLang(lang, {
-                      ar: 'رمز PIN غير صحيح. حاول مجدداً.',
-                      fr: 'Code PIN invalide. Veuillez réessayer.',
-                      amz: 'ⵓⵟⵟⵓⵏ PIN ⵓⵔ ⵉⵖⵓⴷⴰ. ⴰⵔⵎ ⴷⴰⵖ.',
-                      en: 'Invalid PIN code. Please try again.',
-                      es: 'Código PIN inválido. Inténtalo de nuevo.',
-                    })}
+                    {pinLockSecondsLeft > 0
+                      ? pickLang(lang, {
+                          ar: `تم تجاوز عدد المحاولات. يرجى الانتظار ${pinLockSecondsLeft} ثانية ثم إعادة المحاولة.`,
+                          fr: `Trop de tentatives. Veuillez patienter ${pinLockSecondsLeft} secondes avant de réessayer.`,
+                          amz: `ⴳⴳⵓⵜⵏⵜ ⵜⵉⵔⵎⵉⵜⵉⵏ. ⵔⴰⵊⵓ ${pinLockSecondsLeft} ⵏ ⵜⵙⵉⵏⵉⵏ.`,
+                          en: `Too many failed attempts. Please wait ${pinLockSecondsLeft}s before trying again.`,
+                          es: `Demasiados intentos. Espera ${pinLockSecondsLeft}s antes de volver a intentar.`,
+                        })
+                      : pickLang(lang, {
+                          ar: 'رمز PIN غير صحيح. حاول مجدداً.',
+                          fr: 'Code PIN invalide. Veuillez réessayer.',
+                          amz: 'ⵓⵟⵟⵓⵏ PIN ⵓⵔ ⵉⵖⵓⴷⴰ. ⴰⵔⵎ ⴷⴰⵖ.',
+                          en: 'Invalid PIN code. Please try again.',
+                          es: 'Código PIN inválido. Inténtalo de nuevo.',
+                        })}
                   </span>
                 </div>
               )}
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-black font-black text-sm transition-colors shadow-lg shadow-amber-500/20 cursor-pointer"
+                disabled={pinLockSecondsLeft > 0}
+                className="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 dark:bg-amber-500 dark:hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-white dark:text-black font-black text-sm transition-colors shadow-lg shadow-amber-500/20 cursor-pointer"
               >
                 {pickLang(lang, {
                   ar: 'الدخول إلى لوحة التحكم',
@@ -3109,11 +3255,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </form>
 
             {(() => {
-              const enrolledBarbers = barberRoster.filter((member) => {
-                if (member.status === 'archived' || member.role !== 'barber') return false;
-                const rec = barberBiometricsMap[member.id];
-                return Boolean(rec && rec.credentialIdB64 && rec.quickUnlockEnabled !== false);
-              });
+              const enrolledBarbers = barberRoster
+                .filter((member) => {
+                  if (member.status === 'archived') return false;
+                  if (member.role !== 'barber' && member.role !== 'master') return false;
+                  const rec = barberBiometricsMap[member.id];
+                  return Boolean(rec && rec.credentialIdB64 && rec.quickUnlockEnabled !== false);
+                })
+                .sort((a, b) => {
+                  if (a.role === 'master' && b.role !== 'master') return -1;
+                  if (b.role === 'master' && a.role !== 'master') return 1;
+                  return 0;
+                });
               if (enrolledBarbers.length === 0) return null;
 
               return (
@@ -3173,6 +3326,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     es: `Huella — ${member.nameFr}`,
                                   })}
                             </span>
+                            {member.role === 'master' && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-bold shrink-0">
+                                {pickLang(lang, {
+                                  ar: 'المشرف العام',
+                                  fr: 'Admin',
+                                  amz: 'ⴰⵏⴱⴷⴰⴷ',
+                                  en: 'Master',
+                                  es: 'Admin',
+                                })}
+                              </span>
+                            )}
                           </button>
 
                           <button
@@ -4498,6 +4662,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     clientName: params.clientName,
                     clientPhone: params.clientPhone,
                     actionType: barberCreditReqAction,
+                    paymentMethod: barberCreditReqAction === 'pay' ? barberCreditReqPaymentMethod : undefined,
                     originalRemainingMAD: params.maxAmount,
                     requestedAmountMAD: amt,
                     note: barberCreditReqNote.trim() || undefined,
@@ -4505,6 +4670,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     submittedRole: 'barber',
                   });
                   setBarberCreditReqKey(null);
+                  setBarberCreditReqPaymentMethod('cash');
                   setBarberCreditReqAmount('');
                   setBarberCreditReqNote('');
                   showToast(
@@ -4653,6 +4819,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   onClick={() => {
                                     setBarberCreditReqKey(isOpen ? null : rowKey);
                                     setBarberCreditReqAction('pay');
+                                    setBarberCreditReqPaymentMethod('cash');
                                     setBarberCreditReqAmount(String(effRem));
                                     setBarberCreditReqNote('');
                                   }}
@@ -4668,7 +4835,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 <div className="grid grid-cols-2 gap-2">
                                   <button
                                     type="button"
-                                    onClick={() => setBarberCreditReqAction('pay')}
+                                    onClick={() => {
+                                      setBarberCreditReqAction('pay');
+                                      setBarberCreditReqPaymentMethod('cash');
+                                    }}
                                     className={`py-1.5 px-2 rounded-lg font-black border cursor-pointer ${
                                       barberCreditReqAction === 'pay'
                                         ? 'bg-emerald-600 text-white border-emerald-600'
@@ -4689,6 +4859,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     يفك من الكريدي (تسوية)
                                   </button>
                                 </div>
+                                {barberCreditReqAction === 'pay' && (
+                                  <PaymentMethodToggle
+                                    compact
+                                    value={barberCreditReqPaymentMethod}
+                                    onChange={setBarberCreditReqPaymentMethod}
+                                  />
+                                )}
                                 <div className="flex flex-wrap items-center gap-2">
                                   <input
                                     type="number"
@@ -4787,6 +4964,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   onClick={() => {
                                     setBarberCreditReqKey(isOpen ? null : rowKey);
                                     setBarberCreditReqAction('pay');
+                                    setBarberCreditReqPaymentMethod('cash');
                                     setBarberCreditReqAmount(String(effRem));
                                     setBarberCreditReqNote('');
                                   }}
@@ -4802,7 +4980,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 <div className="grid grid-cols-2 gap-2">
                                   <button
                                     type="button"
-                                    onClick={() => setBarberCreditReqAction('pay')}
+                                    onClick={() => {
+                                      setBarberCreditReqAction('pay');
+                                      setBarberCreditReqPaymentMethod('cash');
+                                    }}
                                     className={`py-1.5 px-2 rounded-lg font-black border cursor-pointer ${
                                       barberCreditReqAction === 'pay'
                                         ? 'bg-emerald-600 text-white border-emerald-600'
@@ -4823,6 +5004,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     يفك من الكريدي (تسوية)
                                   </button>
                                 </div>
+                                {barberCreditReqAction === 'pay' && (
+                                  <PaymentMethodToggle
+                                    compact
+                                    value={barberCreditReqPaymentMethod}
+                                    onChange={setBarberCreditReqPaymentMethod}
+                                  />
+                                )}
                                 <div className="flex flex-wrap items-center gap-2">
                                   <input
                                     type="number"
@@ -5904,6 +6092,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 } else {
                                   setBookingSettlementOpenId(booking.id);
                                   setBookingSettlementAction('pay');
+                                  setBookingSettlementPaymentMethod('cash');
                                   setBookingSettlementTargetBarberId('all');
                                   setBookingSettlementAmount(String(bookingCredit.totalOwedMAD));
                                   setBookingSettlementNote('');
@@ -5933,7 +6122,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <div className="grid grid-cols-2 gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() => setBookingSettlementAction('pay')}
+                                  onClick={() => {
+                                    setBookingSettlementAction('pay');
+                                    setBookingSettlementPaymentMethod('cash');
+                                  }}
                                   className={`py-1.5 px-2 rounded-lg font-black text-[11px] border cursor-pointer ${
                                     bookingSettlementAction === 'pay'
                                       ? 'bg-emerald-600 text-white border-emerald-600'
@@ -5954,6 +6146,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   يفك من الكريدي (تسوية)
                                 </button>
                               </div>
+
+                              {bookingSettlementAction === 'pay' && (
+                                <PaymentMethodToggle
+                                  compact
+                                  value={bookingSettlementPaymentMethod}
+                                  onChange={setBookingSettlementPaymentMethod}
+                                />
+                              )}
 
                               <div className="flex flex-wrap items-center gap-2">
                                 {bookingCredit.creditorBreakdowns.length > 1 && (
@@ -6014,6 +6214,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         clientName: booking.clientName,
                                         clientPhone: booking.clientPhone,
                                         actionType: bookingSettlementAction,
+                                        paymentMethod: bookingSettlementAction === 'pay' ? bookingSettlementPaymentMethod : undefined,
                                         originalRemainingMAD: maxTarget,
                                         requestedAmountMAD: amt,
                                         note: bookingSettlementNote.trim() || undefined,
@@ -6026,6 +6227,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             : 'barber',
                                       });
                                       setBookingSettlementOpenId(null);
+                                      setBookingSettlementPaymentMethod('cash');
                                       showToast(
                                         'تم إرسال طلب خلاص/فك الكريدي للمشرف العام ✓',
                                         '',
@@ -7443,6 +7645,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       type="button"
                       onClick={() => {
                         setPromptCreditActionOpen((p) => !p);
+                        setPromptCreditPaymentMethod('cash');
                         if (!promptCreditActionAmount) {
                           setPromptCreditActionAmount(String(promptCredit.totalOwedMAD));
                         }
@@ -7467,7 +7670,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="grid grid-cols-2 gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setPromptCreditActionType('pay')}
+                          onClick={() => {
+                            setPromptCreditActionType('pay');
+                            setPromptCreditPaymentMethod('cash');
+                          }}
                           className={`py-1.5 px-2 rounded-lg font-black text-[11px] border cursor-pointer ${
                             promptCreditActionType === 'pay'
                               ? 'bg-emerald-600 text-white border-emerald-600'
@@ -7488,6 +7694,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           يفك من الكريدي (تسوية)
                         </button>
                       </div>
+                      {promptCreditActionType === 'pay' && (
+                        <PaymentMethodToggle
+                          compact
+                          value={promptCreditPaymentMethod}
+                          onChange={setPromptCreditPaymentMethod}
+                        />
+                      )}
                       <div className="flex flex-wrap items-center gap-2">
                         {promptCredit.creditorBreakdowns.length > 1 && (
                           <select
@@ -7547,6 +7760,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 clientName: caissePromptBooking.clientName,
                                 clientPhone: caissePromptBooking.clientPhone,
                                 actionType: promptCreditActionType,
+                                paymentMethod: promptCreditActionType === 'pay' ? promptCreditPaymentMethod : undefined,
                                 originalRemainingMAD: maxTarget,
                                 requestedAmountMAD: amt,
                                 note: promptCreditActionNote.trim() || undefined,
@@ -7559,6 +7773,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     : 'barber',
                               });
                               setPromptCreditActionOpen(false);
+                              setPromptCreditPaymentMethod('cash');
                               showToast(
                                 'تم إرسال طلب خلاص/فك الكريدي للمشرف العام ✓',
                                 '',
@@ -7655,6 +7870,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       />
                     </div>
                   </div>
+
+                  <PaymentMethodToggle
+                    value={caissePromptPaymentMethod}
+                    onChange={setCaissePromptPaymentMethod}
+                  />
 
                   <button
                     type="button"
@@ -7780,17 +8000,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 type="submit"
                 disabled={caissePromptBusy}
-                className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className={`flex-1 min-h-[42px] px-4 py-2 rounded-xl text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer ${
+                  caissePromptPaymentMethod === 'online_bank'
+                    ? 'bg-sky-600 hover:bg-sky-500'
+                    : 'bg-emerald-600 hover:bg-emerald-500'
+                }`}
               >
                 {caissePromptBusy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                 <span>
-                  {pickLang(lang, {
-                    ar: 'تأكيد وإضافة للاكيس',
-                    fr: 'Confirmer & Ajouter en Caisse',
-                    amz: 'ⵙⵏⵜⵎ & ⵔⵏⵓ ⵉ ⵍⴰⴽⵉⵙ',
-                    en: 'Confirm & Add to Caisse',
-                    es: 'Confirmar y Añadir a Caja',
-                  })}
+                  {caissePromptPaymentMethod === 'online_bank'
+                    ? pickLang(lang, {
+                        ar: 'تأكيد الدفع أونلاين (كونط حسن)',
+                        fr: 'Confirmer Paiement En ligne (Hassan)',
+                        amz: 'ⵙⵏⵜⵎ ⴰⴼⵔⴰ ⴰⵏⵜⵉⵔⵏⵉⵜ (ⵃⴰⵙⴰⵏ)',
+                        en: 'Confirm Online Payment (Hassan Bank)',
+                        es: 'Confirmar Pago En línea (Hassan)',
+                      })
+                    : pickLang(lang, {
+                        ar: 'تأكيد وإضافة للاكيس',
+                        fr: 'Confirmer & Ajouter en Caisse',
+                        amz: 'ⵙⵏⵜⵎ & ⵔⵏⵓ ⵉ ⵍⴰⴽⵉⵙ',
+                        en: 'Confirm & Add to Caisse',
+                        es: 'Confirmar y Añadir a Caja',
+                      })}
                 </span>
               </button>
               <button
@@ -7940,20 +8172,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     className="w-full bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
                   />
                 </div>
+
+                <PaymentMethodToggle
+                  value={advancePromptPaymentMethod}
+                  onChange={setAdvancePromptPaymentMethod}
+                />
               </div>
 
               <div className="flex gap-2 pt-1">
                 <button
                   type="submit"
                   disabled={advancePromptBusy}
-                  className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className={`flex-1 min-h-[42px] px-4 py-2 rounded-xl text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                    advancePromptPaymentMethod === 'online_bank'
+                      ? 'bg-sky-600 hover:bg-sky-500'
+                      : 'bg-amber-600 hover:bg-amber-500'
+                  }`}
                 >
                   {advancePromptBusy ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
                   ) : (
                     <Save className="w-4 h-4" />
                   )}
-                  <span>تأكيد وتسجيل التسبيق</span>
+                  <span>
+                    {advancePromptPaymentMethod === 'online_bank'
+                      ? 'تأكيد التسبيق أونلاين (كونط حسن)'
+                      : 'تأكيد وتسجيل التسبيق'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -8626,9 +8871,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         );
       })()}
 
-      {/* Barber Lock & Biometric Security Settings Modal (Switch Fingerprint <-> Face ID on demand) */}
-      {isBarberSecurityModalOpen && session?.role === 'barber' && (() => {
-        const ownMemberId = session.memberId || session.barberId;
+      {/* Lock & Biometric Security Settings Modal (Switch Fingerprint <-> Face ID on demand for Master & Barbers) */}
+      {isBarberSecurityModalOpen && (session?.role === 'barber' || session?.role === 'master') && (() => {
+        const ownMemberId =
+          session.memberId || (session.role === 'master' ? 'hassan' : session.barberId);
         return (
           <ModalPortal>
             <div
@@ -8717,8 +8963,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         );
       })()}
 
-      {/* First-Time Biometric Setup / Configuration Modal (Shown ONLY ONCE per barber/device) */}
-      {firstTimeBiometricSetupBarberId && session?.role === 'barber' && (() => {
+      {/* First-Time Biometric Setup / Configuration Modal (Shown ONLY ONCE per staff member/device) */}
+      {firstTimeBiometricSetupBarberId && (session?.role === 'barber' || session?.role === 'master') && (() => {
         const setupId = firstTimeBiometricSetupBarberId;
         const selectedMethod: BiometricMethod =
           barberBiometricsMap[setupId]?.preferredMethod || 'fingerprint';
@@ -8962,7 +9208,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       })()}
 
       {/* One-Time New Update ("ميزاجور") Notice Modal (Shown ONLY on first entry after an update) */}
-      {barberUpdateNoticeOpen && session?.role === 'barber' && (
+      {barberUpdateNoticeOpen && (session?.role === 'barber' || session?.role === 'master') && (
         <ModalPortal>
           <div
             dir={isRtl ? 'rtl' : 'ltr'}

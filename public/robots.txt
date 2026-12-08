@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+
+# Prevent indexing of admin, staff, security, biometric, PIN, and financial views
+Disallow: /admin
+Disallow: /admin/
+Disallow: /private
+Disallow: /internal
+Disallow: /staff
+Disallow: /barber
+Disallow: /caisse
+Disallow: /security
+Disallow: /pin
+Disallow: /biometric
+Disallow: /api/
+
+Sitemap: https://www.salonboumlik.com/sitemap.xml

@@ -522,6 +522,43 @@ export function findBookingsUniversal(
 }
 
 /**
+ * Restricted client-facing lookup: prevents partial-name/prefix enumeration
+ * on public tracking, lookup, and loyalty screens by matching ONLY:
+ * - exact ticket code / check-in token / booking ID, OR
+ * - a full >= 8-digit Moroccan phone number, OR
+ * - an explicit QR client ID (`c_<digits>=8+`).
+ */
+export function findPublicClientBookings(
+  rawQuery: string,
+  sourceBookings: AppointmentBooking[] = memoryCache
+): AppointmentBooking[] {
+  const q = rawQuery.trim();
+  if (!q) return [];
+
+  const results: AppointmentBooking[] = [];
+  const seen = new Set<string>();
+
+  const byExactTicket = getBookingByTicket(q, sourceBookings);
+  if (byExactTicket) {
+    seen.add(byExactTicket.id);
+    results.push(byExactTicket);
+  }
+
+  const digitsSource = /^c_\d+$/i.test(q) ? q.slice(2) : q;
+  const normalizedPhone = normalizeMoroccanPhoneDigits(digitsSource);
+  if (normalizedPhone.length >= 8) {
+    getBookingsByPhone(digitsSource, sourceBookings).forEach((b) => {
+      if (!seen.has(b.id)) {
+        seen.add(b.id);
+        results.push(b);
+      }
+    });
+  }
+
+  return results;
+}
+
+/**
  * Writes a new booking directly to Cloud Firestore (`bookings/{id}`).
  */
 export async function createNewBooking(

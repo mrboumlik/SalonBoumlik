@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   getDocsFromServer,
   onSnapshot,
@@ -55,6 +56,25 @@ export function findCrmProfileByPhone(
     );
     return pDigits === canonicalDigits;
   });
+}
+
+export async function fetchCrmProfileByPhone(
+  rawPhone: string
+): Promise<CrmClientProfile | undefined> {
+  const canonicalDigits = normalizeMoroccanPhoneDigits(rawPhone);
+  if (canonicalDigits.length < 8) return undefined;
+
+  const fromCache = findCrmProfileByPhone(rawPhone, cachedCrmMap);
+  if (fromCache) return fromCache;
+
+  const docId = getCrmDocId(rawPhone);
+  try {
+    const snap = await getDoc(doc(db, CRM_COLLECTION, docId));
+    if (!snap.exists()) return undefined;
+    return coerceCrmProfileDoc(snap.data(), snap.id);
+  } catch {
+    return undefined;
+  }
 }
 
 let cachedCrmMap: Record<string, CrmClientProfile> = {};
@@ -182,15 +202,21 @@ export function subscribeToCrmClients(
   };
 }
 
-export function useCrmClients(): Record<string, CrmClientProfile> {
-  const [clients, setClients] = useState<Record<string, CrmClientProfile>>(cachedCrmMap);
+export function useCrmClients(enabled = true): Record<string, CrmClientProfile> {
+  const [clients, setClients] = useState<Record<string, CrmClientProfile>>(() =>
+    enabled ? cachedCrmMap : {}
+  );
 
   useEffect(() => {
+    if (!enabled) {
+      setClients({});
+      return;
+    }
     const unsub = subscribeToCrmClients((map) => {
       setClients({ ...map });
     });
     return () => unsub();
-  }, []);
+  }, [enabled]);
 
   return clients;
 }
@@ -472,13 +498,13 @@ export async function upsertEarlyClientDirectoryEntry(params: {
   }
 
   const map = params.crmMap || cachedCrmMap;
-  const existing = findCrmProfileByPhone(cleanPhone, map);
+  let existing = findCrmProfileByPhone(cleanPhone, map);
+  if (!existing) {
+    existing = await fetchCrmProfileByPhone(cleanPhone);
+  }
 
-  if (
-    existing &&
-    existing.clientName.trim().toLowerCase() === cleanName.toLowerCase() &&
-    existing.phoneDisplay.trim().length > 0
-  ) {
+  // Never allow unauthenticated Step 1 typing to overwrite an existing client's registered name
+  if (existing) {
     return existing;
   }
 
@@ -487,9 +513,9 @@ export async function upsertEarlyClientDirectoryEntry(params: {
     cleanName,
     {
       clientName: cleanName,
-      phoneDisplay: cleanPhone || existing?.phoneDisplay || normalizedDigits,
+      phoneDisplay: cleanPhone || normalizedDigits,
     },
-    existing
+    undefined
   );
   return persistCrmProfile(profile);
 }

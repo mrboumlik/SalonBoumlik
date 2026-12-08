@@ -8,6 +8,7 @@ import {
   CreditCard,
   Edit3,
   FileUp,
+  Landmark,
   MessageCircle,
   Phone,
   Plus,
@@ -20,7 +21,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { AppointmentBooking, CaisseEntry, ClientCreditRecord, CreditSettlementRequest } from '../types';
+import { AppointmentBooking, CaisseEntry, ClientCreditRecord, CreditSettlementRequest, PaymentMethod } from '../types';
 import {
   addManualClientCredit,
   confirmCreditSettlementRequest,
@@ -55,6 +56,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
 import { ModalPortal } from './ModalPortal';
+import { PaymentMethodToggle } from './PaymentMethodToggle';
 import { ClearableSearchInput } from './SearchInputBar';
 import { matchesClientSearch } from '../utils/searchMatch';
 import { asDateString, asIsoString, asStr } from '../utils/safeCoerce';
@@ -144,6 +146,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
   const [disputeNoteDrafts, setDisputeNoteDrafts] = useState<Record<string, string>>({});
   const [reqAmountDrafts, setReqAmountDrafts] = useState<Record<string, string>>({});
   const [reqNoteDrafts, setReqNoteDrafts] = useState<Record<string, string>>({});
+  const [reqPayMethodDrafts, setReqPayMethodDrafts] = useState<Record<string, PaymentMethod>>({});
 
   // Add new debtor form
   const [newName, setNewName] = useState('');
@@ -169,6 +172,8 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
   // Inline payment / edit / delete confirmation state
   const [payingId, setPayingId] = useState<string | null>(null);
   const [payAmountInput, setPayAmountInput] = useState('');
+  const [manualPayMethodById, setManualPayMethodById] = useState<Record<string, PaymentMethod>>({});
+  const [caissePayMethodById, setCaissePayMethodById] = useState<Record<string, PaymentMethod>>({});
   const [editingRecord, setEditingRecord] = useState<ClientCreditRecord | null>(null);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
@@ -455,13 +460,20 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
         : Math.max(0, Number(payAmountInput) || 0);
     if (payVal <= 0) return;
 
+    const chosenMethod: PaymentMethod = manualPayMethodById[record.id] || 'cash';
     setBusyId(record.id);
     try {
-      await recordManualCreditPayment(record, payVal);
+      await recordManualCreditPayment(record, payVal, {
+        paymentMethod: chosenMethod,
+        actorName: staffName,
+      });
       setPayingId(null);
       setPayAmountInput('');
+      setManualPayMethodById((prev) => ({ ...prev, [record.id]: 'cash' }));
       showToast(
-        payVal >= record.amountOwedMAD
+        chosenMethod === 'online_bank'
+          ? `تم تسجيل خلاص أونلاين (${payVal} MAD) للكونط البنكي لحسن ✓`
+          : payVal >= record.amountOwedMAD
           ? `تمت تسوية كريدي ${record.clientName} بالكامل ✓`
           : `تم تسجيل دفعة ${payVal} MAD من كريدي ${record.clientName} ✓`,
         '',
@@ -574,16 +586,25 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
   };
 
   const handlePayCaisseCredit = async (entry: CaisseEntry) => {
+    const chosenMethod: PaymentMethod = caissePayMethodById[entry.id] || 'cash';
     setBusyId(entry.id);
     try {
       await recordCaisseCreditRepayment({
         creditEntry: entry,
         amountRepaidMAD: entry.creditRemainingMAD,
         repaidDate: getSalonBusinessDate(),
+        paymentMethod: chosenMethod,
         actorRole: 'master',
         actorName: staffName,
       });
-      showToast(`تمت تسوية كريدي الموعد (${entry.clientName || 'زبون'}) ✓`, '', 'success');
+      setCaissePayMethodById((prev) => ({ ...prev, [entry.id]: 'cash' }));
+      showToast(
+        chosenMethod === 'online_bank'
+          ? `تمت تسوية كريدي الموعد أونلاين (${entry.clientName || 'زبون'}) لكونط حسن ✓`
+          : `تمت تسوية كريدي الموعد (${entry.clientName || 'زبون'}) ✓`,
+        '',
+        'success'
+      );
     } catch (err) {
       console.error('Failed to settle caisse credit:', err);
     } finally {
@@ -681,11 +702,16 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
             showToast('أدخل مبلغاً أكبر من 0 درهم للتأكيد.', '', 'warning');
             return;
           }
+          const resolvedMethod: PaymentMethod =
+            req.actionType === 'pay'
+              ? reqPayMethodDrafts[req.id] || req.paymentMethod || 'cash'
+              : 'cash';
           setBusyId(req.id);
           try {
             const applied = await confirmCreditSettlementRequest({
               request: req,
               approvedAmountMAD: approvedAmt,
+              paymentMethod: req.actionType === 'pay' ? resolvedMethod : undefined,
               reviewedBy: staffName,
               reviewerNote: reqNoteDrafts[req.id],
               caisseEntries,
@@ -693,7 +719,9 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
             });
             showToast(
               req.actionType === 'pay'
-                ? `تم تأكيد خلاص ${applied} MAD للزبون ${req.clientName} ✓`
+                ? resolvedMethod === 'online_bank'
+                  ? `تم تأكيد خلاص أونلاين (${applied} MAD) للكونط البنكي — ${req.clientName} ✓`
+                  : `تم تأكيد خلاص ${applied} MAD للزبون ${req.clientName} ✓`
                 : `تم تأكيد فك ${applied} MAD من كريدي ${req.clientName} ✓`,
               '',
               'success'
@@ -794,6 +822,12 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                         >
                           {isPay ? 'يخلص الكريدي (أداء)' : 'يفك من الكريدي (إسقاط/تسوية)'}
                         </span>
+                        {isPay && (reqPayMethodDrafts[req.id] || req.paymentMethod) === 'online_bank' && (
+                          <span className="px-2 py-0.5 rounded-md bg-sky-100 dark:bg-sky-500/20 border border-sky-300 dark:border-sky-500/40 text-sky-900 dark:text-sky-200 text-[10px] font-black inline-flex items-center gap-1">
+                            <Landmark className="w-3 h-3 shrink-0" />
+                            <span>أونلاين / الكونط</span>
+                          </span>
+                        )}
                         <span className="px-2 py-0.5 rounded-md bg-zinc-200/80 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[10px] font-bold">
                           الحلاق: {barberLabel}
                         </span>
@@ -802,10 +836,16 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono font-black text-orange-700 dark:text-orange-300">
                           المطلوب: {req.requestedAmountMAD} MAD
                         </span>
+                        {isPay && req.paymentMethod === 'online_bank' && (
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-sky-100 text-sky-900 border border-sky-300 inline-flex items-center gap-1">
+                            <Landmark className="w-3 h-3" />
+                            <span>أونلاين / الكونط</span>
+                          </span>
+                        )}
                         {!isPending && (
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
@@ -829,48 +869,65 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                     )}
 
                     {isPending ? (
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-zinc-700 dark:text-zinc-300">
-                            تعديل المبلغ (MAD):
-                          </span>
+                      <div className="space-y-2 pt-1">
+                        {isPay && (
+                          <PaymentMethodToggle
+                            compact
+                            value={reqPayMethodDrafts[req.id] || req.paymentMethod || 'cash'}
+                            onChange={(next) =>
+                              setReqPayMethodDrafts((prev) => ({
+                                ...prev,
+                                [req.id]: next,
+                              }))
+                            }
+                          />
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-zinc-700 dark:text-zinc-300">
+                              تعديل المبلغ (MAD):
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={Math.max(req.originalRemainingMAD || 10000, req.requestedAmountMAD || 10000)}
+                              value={amountVal}
+                              onChange={(e) =>
+                                setReqAmountDrafts((prev) => ({
+                                  ...prev,
+                                  [req.id]: e.target.value,
+                                }))
+                              }
+                              className="w-24 bg-white dark:bg-zinc-950 border border-emerald-300 dark:border-emerald-500/40 rounded-lg px-2 py-1.5 font-mono font-black text-zinc-900 dark:text-white"
+                            />
+                          </div>
+
                           <input
-                            type="number"
-                            min={1}
-                            max={Math.max(req.originalRemainingMAD || 10000, req.requestedAmountMAD || 10000)}
-                            value={amountVal}
+                            type="text"
+                            value={noteVal}
                             onChange={(e) =>
-                              setReqAmountDrafts((prev) => ({
+                              setReqNoteDrafts((prev) => ({
                                 ...prev,
                                 [req.id]: e.target.value,
                               }))
                             }
-                            className="w-24 bg-white dark:bg-zinc-950 border border-emerald-300 dark:border-emerald-500/40 rounded-lg px-2 py-1.5 font-mono font-black text-zinc-900 dark:text-white"
+                            placeholder="ملاحظة المشرف (اختياري)..."
+                            className="flex-1 min-w-[160px] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-zinc-900 dark:text-white"
                           />
-                        </div>
 
-                        <input
-                          type="text"
-                          value={noteVal}
-                          onChange={(e) =>
-                            setReqNoteDrafts((prev) => ({
-                              ...prev,
-                              [req.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="ملاحظة المشرف (اختياري)..."
-                          className="flex-1 min-w-[160px] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-zinc-900 dark:text-white"
-                        />
-
-                        <button
-                          type="button"
-                          disabled={busyId === req.id}
-                          onClick={() => handleConfirmRequest(req)}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>تأكيد ({amountVal || 0} MAD)</span>
-                        </button>
+                          <button
+                            type="button"
+                            disabled={busyId === req.id}
+                            onClick={() => handleConfirmRequest(req)}
+                            className={`px-3 py-1.5 rounded-lg text-white font-black flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                              isPay && (reqPayMethodDrafts[req.id] || req.paymentMethod) === 'online_bank'
+                                ? 'bg-sky-600 hover:bg-sky-500'
+                                : 'bg-emerald-600 hover:bg-emerald-500'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>تأكيد ({amountVal || 0} MAD)</span>
+                          </button>
 
                         <button
                           type="button"
@@ -881,6 +938,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                           <X className="w-3.5 h-3.5" />
                           <span>نفي</span>
                         </button>
+                        </div>
                       </div>
                     ) : (
                       <div className="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
@@ -1898,6 +1956,12 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                             <span className="text-zinc-600 dark:text-zinc-300">{rec.note}</span>
                           </>
                         )}
+                        {rec.lastPaymentMethod === 'online_bank' && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-500/20 border border-sky-300 dark:border-sky-500/40 text-sky-900 dark:text-sky-200 text-[10px] font-black inline-flex items-center gap-1">
+                            <Landmark className="w-2.5 h-2.5 shrink-0" />
+                            <span>أونلاين / الكونط</span>
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1911,12 +1975,42 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                       <>
                         <button
                           type="button"
+                          onClick={() =>
+                            setManualPayMethodById((prev) => ({
+                              ...prev,
+                              [rec.id]: prev[rec.id] === 'online_bank' ? 'cash' : 'online_bank',
+                            }))
+                          }
+                          title="اختيار طريقة الأداء: نقداً أو أونلاين لكونط حسن"
+                          className={`min-h-[34px] px-2.5 py-1.5 rounded-xl border font-black text-[11px] flex items-center gap-1 cursor-pointer transition-colors ${
+                            (manualPayMethodById[rec.id] || 'cash') === 'online_bank'
+                              ? 'bg-sky-100 dark:bg-sky-500/20 border-sky-500 text-sky-950 dark:text-sky-100'
+                              : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-sky-300'
+                          }`}
+                        >
+                          <Landmark className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {(manualPayMethodById[rec.id] || 'cash') === 'online_bank'
+                              ? 'أونلاين / الكونط ✓'
+                              : 'نقداً | أونلاين'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
                           disabled={busyId === rec.id}
                           onClick={() => handlePayManualCredit(rec, rec.amountOwedMAD)}
-                          className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-1 cursor-pointer"
+                          className={`min-h-[34px] px-3 py-1.5 rounded-xl text-white font-black flex items-center gap-1 cursor-pointer ${
+                            (manualPayMethodById[rec.id] || 'cash') === 'online_bank'
+                              ? 'bg-sky-600 hover:bg-sky-500'
+                              : 'bg-emerald-600 hover:bg-emerald-500'
+                          }`}
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>خلص الكل</span>
+                          <span>
+                            {(manualPayMethodById[rec.id] || 'cash') === 'online_bank'
+                              ? 'خلص الكل أونلاين'
+                              : 'خلص الكل'}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -1966,34 +2060,50 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                 </div>
 
                 {isPayingThis && !isPaid && (
-                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-zinc-600 dark:text-zinc-300">
-                      شحال عطا دابا (MAD):
-                    </span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={rec.amountOwedMAD}
-                      value={payAmountInput}
-                      onChange={(e) => setPayAmountInput(e.target.value)}
-                      placeholder={`أقصى مبلغ: ${rec.amountOwedMAD}`}
-                      className="w-32 bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
+                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
+                    <PaymentMethodToggle
+                      compact
+                      value={manualPayMethodById[rec.id] || 'cash'}
+                      onChange={(next) =>
+                        setManualPayMethodById((prev) => ({
+                          ...prev,
+                          [rec.id]: next,
+                        }))
+                      }
                     />
-                    <button
-                      type="button"
-                      disabled={busyId === rec.id}
-                      onClick={() => handlePayManualCredit(rec)}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer"
-                    >
-                      تأكيد الدفعة ✓
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPayingId(null)}
-                      className="px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
-                    >
-                      إلغاء
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-zinc-600 dark:text-zinc-300">
+                        شحال عطا دابا (MAD):
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={rec.amountOwedMAD}
+                        value={payAmountInput}
+                        onChange={(e) => setPayAmountInput(e.target.value)}
+                        placeholder={`أقصى مبلغ: ${rec.amountOwedMAD}`}
+                        className="w-32 bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={busyId === rec.id}
+                        onClick={() => handlePayManualCredit(rec)}
+                        className={`px-3 py-1.5 rounded-lg text-white font-black cursor-pointer ${
+                          (manualPayMethodById[rec.id] || 'cash') === 'online_bank'
+                            ? 'bg-sky-600 hover:bg-sky-500'
+                            : 'bg-emerald-600 hover:bg-emerald-500'
+                        }`}
+                      >
+                        تأكيد الدفعة ✓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPayingId(null)}
+                        className="px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                      >
+                        إلغاء
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2063,12 +2173,42 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                     )}
                     <button
                       type="button"
+                      onClick={() =>
+                        setCaissePayMethodById((prev) => ({
+                          ...prev,
+                          [entry.id]: prev[entry.id] === 'online_bank' ? 'cash' : 'online_bank',
+                        }))
+                      }
+                      title="اختيار طريقة التسوية: نقداً أو أونلاين لكونط حسن"
+                      className={`px-2.5 py-1.5 rounded-lg border font-black flex items-center gap-1 cursor-pointer transition-colors ${
+                        (caissePayMethodById[entry.id] || 'cash') === 'online_bank'
+                          ? 'bg-sky-100 dark:bg-sky-500/20 border-sky-500 text-sky-950 dark:text-sky-100'
+                          : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-sky-300'
+                      }`}
+                    >
+                      <Landmark className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {(caissePayMethodById[entry.id] || 'cash') === 'online_bank'
+                          ? 'أونلاين / الكونط ✓'
+                          : 'نقداً | أونلاين'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
                       disabled={busyId === entry.id}
                       onClick={() => handlePayCaisseCredit(entry)}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-1 cursor-pointer"
+                      className={`px-3 py-1.5 rounded-lg text-white font-black flex items-center gap-1 cursor-pointer ${
+                        (caissePayMethodById[entry.id] || 'cash') === 'online_bank'
+                          ? 'bg-sky-600 hover:bg-sky-500'
+                          : 'bg-emerald-600 hover:bg-emerald-500'
+                      }`}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>تسوية في لاكيس</span>
+                      <span>
+                        {(caissePayMethodById[entry.id] || 'cash') === 'online_bank'
+                          ? 'تسوية أونلاين (الكونط)'
+                          : 'تسوية في لاكيس'}
+                      </span>
                     </button>
                     <button
                       type="button"

@@ -30,37 +30,37 @@ export interface BarberUpdateNoticeConfig {
 }
 
 export const BARBER_LATEST_UPDATE_NOTICE: BarberUpdateNoticeConfig = {
-  id: '2026-12-biometric-quick-unlock-v1',
+  id: '2026-12-biometric-online-bank-v2',
   dateLabel: '2026-12-07',
-  titleAr: 'تحديث جديد لحسابات الحلاقين (ميزاجور)',
-  titleFr: 'Nouvelle mise à jour pour les barbiers',
-  titleEn: 'New Update for Barbers',
-  titleAmz: 'ⴰⵙⵎⴰⵢⵏⵓ ⴰⵎⴰⵢⵏⵓ ⵉ ⵉⵎⴽⵕⴰⴹⵏ',
-  titleEs: 'Nueva actualización para barberos',
+  titleAr: 'تحديث جديد للصالون (ميزاجور)',
+  titleFr: 'Nouvelle mise à jour du salon',
+  titleEn: 'New Salon Update',
+  titleAmz: 'ⴰⵙⵎⴰⵢⵏⵓ ⴰⵎⴰⵢⵏⵓ ⵏ ⵓⵙⴰⵍⵓⵏ',
+  titleEs: 'Nueva actualización del salón',
   highlightsAr: [
-    'فتح الحساب فوراً بمجرد كتابة رمز PIN الصحيح دون حاجة للضغط على زر إضافي.',
-    'إمكانية اختيار وتبديل طريقة القفل السريع بين البصمة والتعرف على الوجه من إعدادات الأمان.',
-    'إشعارات التحديثات وإعداد البصمة الأولي تظهر لك مرة واحدة فقط ولا تتكرر في كل دخول.',
+    'تفعيل الدخول بالبصمة والتعرف على الوجه مع إعدادات الأمان لحساب المشرف العام حسن أيت بومليك والحلاقين (تظهر مرة واحدة فقط).',
+    'زر جديد «أونلاين / الكونط» في كل خانات إدخال الفلوس: الوضع الافتراضي يبقى نقداً في المجر، والتحويل البنكي يُحسب للحلاق ولا يدخل للمجر.',
+    'بطاقة خاصة في فضاء حسن تعرض مجموع التحويلات البنكية وتفاصيل كل عملية مسجلة بالوقت الفعلي.',
   ],
   highlightsFr: [
-    'Ouverture immédiate du compte dès la saisie du code PIN correct, sans clic supplémentaire.',
-    'Possibilité de basculer à tout moment entre Empreinte digitale et Reconnaissance faciale dans les paramètres de sécurité.',
-    'La configuration initiale et les notes de mise à jour ne s’affichent qu’une seule fois.',
+    'Déverrouillage Empreinte / Reconnaissance faciale activé pour Hassan Ait Boumlik et les barbiers (invites uniques).',
+    'Nouveau sélecteur « En ligne / Compte » sur chaque encaissement : espèces en caisse par défaut, virement crédité au barbier sans entrer dans le tiroir physique.',
+    'Carte récapitulative dédiée pour Hassan affichant en direct les montants reçus sur son compte bancaire.',
   ],
   highlightsAmz: [
-    'ⴰⵕⵥⵥⵓⵎ ⵓⵙⵔⵉⴷ ⵏ ⵓⵎⵉⴹⴰⵏ ⵙ ⵓⵙⴽⵛⵎ ⵏ PIN ⴱⵍⴰ ⴰⵜⵜⵓⵢ ⵢⴰⴹⵏ.',
-    'ⴰⵙⵏⴼⵍ ⵏ ⵓⵇⴼⵍ ⴳⵔ ⵓⴱⵔⵉⴷ ⵏ ⵜⴱⴰⵚⵎⵜ ⴷ ⵡⵓⴷⵎ ⵙⴳ ⵉⵙⵖⴰⵍⵏ ⵏ ⵜⵏⴼⵔⵓⵜ.',
-    'ⵉⵙⵖⴰⵍⵏ ⵉⵎⴰⵢⵏⵓⵜⵏ ⵜⵜⵓⵙⴽⴰⵏⵏ ⵢⴰⵜ ⵜⵉⴽⵍⵜ ⴽⴰ.',
+    'ⴰⵕⵥⵥⵓⵎ ⵙ ⵜⴱⴰⵚⵎⵜ ⴷ ⵡⵓⴷⵎ ⵉ ⵃⴰⵙⴰⵏ ⴰⵢⵜ ⴱⵓⵎⵍⵉⴽ ⴷ ⵉⵎⴽⵕⴰⴹⵏ.',
+    'ⵜⴰⵙⵖⵍⵜ « ⴰⵏⵜⵉⵔⵏⵉⵜ / ⵍⴽⵓⵏⵟ » ⴳ ⴽⵓⵍⵍⵓ ⵉⵎⵓⵔⴰ ⵏ ⵉⴷⵔⵉⵎⵏ ⴱⵍⴰ ⴰⴷ ⴽⵛⵎⵏ ⵖⵔ ⵍⴰⴽⵉⵙ.',
+    'ⵜⴰⴽⴰⵕⴹⴰ ⵜⴰⵎⵥⵍⴰⵢⵜ ⵉ ⵃⴰⵙⴰⵏ ⵉ ⵓⴹⴼⵓⵕ ⵏ ⵉⴷⵔⵉⵎⵏ ⵏ ⵍⴽⵓⵏⵟ ⴰⴱⴰⵏⴽⵉ.',
   ],
   highlightsEn: [
-    'Instant unlock as soon as your correct PIN is entered—no extra confirmation tap needed.',
-    'Switch on demand between Fingerprint and Face ID inside Lock & Security settings.',
-    'Initial biometric setup and update notices appear only once instead of every login.',
+    'Fingerprint & Face ID quick unlock and Lock & Security controls enabled for Hassan Ait Boumlik and all barbers (once-only prompts).',
+    'New "Online / Hassan Bank" toggle on every money-entry flow: cash to physical drawer stays default; online payments credit the barber while bypassing drawer cash.',
+    'Dedicated real-time summary card for Hassan tracking every payment sent to his bank account.',
   ],
   highlightsEs: [
-    'Desbloqueo inmediato al ingresar tu PIN correcto, sin clics adicionales.',
-    'Cambia en cualquier momento entre Huella y Reconocimiento facial desde Ajustes de seguridad.',
-    'La configuración inicial y los avisos de actualización se muestran solo una vez.',
+    'Huella y Reconocimiento facial activados para Hassan Ait Boumlik y los barberos (avisos una sola vez).',
+    'Nuevo botón «En línea / Cuenta» en cada ingreso: efectivo en caja por defecto; transferencias acreditan al barbero sin entrar en la caja física.',
+    'Tarjeta resumen en tiempo real para Hassan con todos los pagos recibidos en su cuenta bancaria.',
   ],
 } as BarberUpdateNoticeConfig;
 

@@ -784,6 +784,11 @@
           "type": "string",
           "enum": ["income", "expense", "float_adjustment", "float_return", "credit_repayment", "barber_adjustment", "barber_balance_return"]
         },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "online_bank"],
+          "description": "Whether paid in physical cash drawer (default) or sent directly to Hassan online bank account"
+        },
         "adjustmentDirection": {
           "type": "string",
           "enum": ["credit", "debit"],
@@ -1562,6 +1567,22 @@
           "type": "string",
           "maxLength": 20
         },
+        "lastPaymentMethod": {
+          "type": "string",
+          "enum": ["cash", "online_bank"]
+        },
+        "onlineBankPaidMAD": {
+          "type": "number"
+        },
+        "lastPaidAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "lastPaidBy": {
+          "type": "string",
+          "maxLength": 100
+        },
         "note": {
           "type": "string",
           "maxLength": 400
@@ -1723,6 +1744,7 @@
         "clientPhone": { "type": "string", "maxLength": 40 },
         "normalizedPhone": { "type": "string", "maxLength": 32 },
         "actionType": { "type": "string", "enum": ["pay", "clear"] },
+        "paymentMethod": { "type": "string", "enum": ["cash", "online_bank"] },
         "originalRemainingMAD": { "type": "number" },
         "requestedAmountMAD": { "type": "number" },
         "approvedAmountMAD": { "type": "number" },

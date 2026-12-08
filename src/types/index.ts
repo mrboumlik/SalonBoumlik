@@ -257,11 +257,14 @@ export type CaisseEntryType =
 
 export type CaisseCreditStatus = 'none' | 'open' | 'partial' | 'paid';
 
+export type PaymentMethod = 'cash' | 'online_bank';
+
 export interface CaisseEntry {
   id: string;
   barberId: CaisseBarberId;
   barberName: string;
   type: CaisseEntryType;
+  paymentMethod?: PaymentMethod;
   adjustmentDirection?: 'credit' | 'debit';
   date: string; // YYYY-MM-DD
   serviceIds?: string[];
@@ -643,6 +646,10 @@ export interface ClientCreditRecord {
   originalAmountMAD: number;
   status: ManualCreditStatus;
   creditDate?: string;
+  lastPaymentMethod?: PaymentMethod;
+  onlineBankPaidMAD?: number;
+  lastPaidAt?: string;
+  lastPaidBy?: string;
   note?: string;
   createdBy: string;
   createdAt: string;
@@ -663,6 +670,7 @@ export interface CreditSettlementRequest {
   clientPhone: string;
   normalizedPhone: string;
   actionType: CreditSettlementActionType;
+  paymentMethod?: PaymentMethod;
   originalRemainingMAD: number;
   requestedAmountMAD: number;
   approvedAmountMAD?: number;

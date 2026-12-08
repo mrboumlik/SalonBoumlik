@@ -5,12 +5,22 @@ import { subscribeToCrmClients } from './crmStore';
 import { computeClientPointsSummary } from './loyaltyEngine';
 import { sendDualAlert } from './notifications';
 import { pickLang } from './i18n';
-import { safeStorageGet, safeStorageSet } from './safeBrowser';
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from './safeBrowser';
 
 const TRACKED_TICKETS_KEY = 'salon_boumlik_tracked_tickets_v1';
 const TRACKED_PHONES_KEY = 'salon_boumlik_tracked_phones_v1';
 const TRACKED_CLIENT_NAME_KEY = 'salon_boumlik_tracked_client_name_v1';
 const NOTIFIED_EVENTS_KEY = 'salon_boumlik_notified_events_v1';
+export const TRACKED_DEVICE_CHANGED_EVENT = 'sb:tracked-device-changed';
+
+function notifyTrackedDeviceChanged(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent(TRACKED_DEVICE_CHANGED_EVENT));
+  } catch {
+    // Ignore event dispatch failures on older embedded browsers
+  }
+}
 
 function readStringArray(key: string): string[] {
   try {
@@ -32,10 +42,19 @@ function writeStringArray(key: string, items: string[], maxItems = 40): void {
   }
 }
 
+export function clearDeviceRememberedData(): void {
+  safeStorageRemove(TRACKED_TICKETS_KEY, 'local');
+  safeStorageRemove(TRACKED_PHONES_KEY, 'local');
+  safeStorageRemove(TRACKED_CLIENT_NAME_KEY, 'local');
+  safeStorageRemove(NOTIFIED_EVENTS_KEY, 'local');
+  notifyTrackedDeviceChanged();
+}
+
 export function rememberClientName(clientName?: string): void {
   const clean = String(clientName || '').trim();
   if (clean.length >= 2 && clean.toLowerCase() !== 'client') {
     safeStorageSet(TRACKED_CLIENT_NAME_KEY, clean.slice(0, 120), 'local');
+    notifyTrackedDeviceChanged();
   }
 }
 
@@ -62,6 +81,7 @@ export function rememberTrackedTicket(
   if (clientName) {
     rememberClientName(clientName);
   }
+  notifyTrackedDeviceChanged();
 }
 
 export function getRememberedPhones(): string[] {
@@ -77,6 +97,7 @@ export function rememberTrackedPhone(rawPhone: string): void {
   if (normalized.length >= 6) {
     const existing = readStringArray(TRACKED_PHONES_KEY);
     writeStringArray(TRACKED_PHONES_KEY, [...existing, normalized], 10);
+    notifyTrackedDeviceChanged();
   }
 }
 
@@ -263,91 +284,130 @@ export function useClientAppointmentReminders(lang: Language): void {
   const hydratedCrmRef = useRef(false);
 
   useEffect(() => {
-    const unsub = subscribeToBookings((bookings) => {
-      latestBookingsRef.current = bookings;
+    let unsubBookings: (() => void) | null = null;
+    let unsubCrm: (() => void) | null = null;
+    let intervalId: number | null = null;
 
-      if (!hydratedRef.current) {
-        const seed: Record<string, string> = {};
+    const teardown = () => {
+      if (unsubBookings) {
+        unsubBookings();
+        unsubBookings = null;
+      }
+      if (unsubCrm) {
+        unsubCrm();
+        unsubCrm = null;
+      }
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+
+    const syncSubscriptions = () => {
+      const hasHints =
+        readStringArray(TRACKED_TICKETS_KEY).length > 0 ||
+        readStringArray(TRACKED_PHONES_KEY).length > 0;
+
+      if (!hasHints) {
+        teardown();
+        hydratedRef.current = false;
+        hydratedCrmRef.current = false;
+        latestBookingsRef.current = [];
+        return;
+      }
+
+      if (unsubBookings) return;
+
+      unsubBookings = subscribeToBookings((bookings) => {
+        latestBookingsRef.current = bookings;
+
+        if (!hydratedRef.current) {
+          const seed: Record<string, string> = {};
+          bookings.forEach((b) => {
+            seed[b.id] = b.status;
+          });
+          prevStatusMapRef.current = seed;
+          hydratedRef.current = true;
+          checkUpcomingAppointmentReminders(bookings, lang);
+          return;
+        }
+
         bookings.forEach((b) => {
-          seed[b.id] = b.status;
-        });
-        prevStatusMapRef.current = seed;
-        hydratedRef.current = true;
-        checkUpcomingAppointmentReminders(bookings, lang);
-        return;
-      }
-
-      bookings.forEach((b) => {
-        const previousStatus = prevStatusMapRef.current[b.id];
-        if (previousStatus && previousStatus !== b.status && isBookingTrackedByDevice(b)) {
-          notifyBookingStatusUpdate(b, lang);
-        }
-        prevStatusMapRef.current[b.id] = b.status;
-      });
-    });
-
-    const unsubCrm = subscribeToCrmClients((crmMap: Record<string, CrmClientProfile>) => {
-      const trackedPhones = readStringArray(TRACKED_PHONES_KEY);
-      if (!hydratedCrmRef.current) {
-        const seedPts: Record<string, number> = {};
-        Object.values(crmMap).forEach((profile) => {
-          const pts = computeClientPointsSummary(profile.verifiedVisits ?? 0, profile).pointsBalance;
-          seedPts[profile.id] = pts;
-        });
-        prevPointsMapRef.current = seedPts;
-        hydratedCrmRef.current = true;
-        return;
-      }
-
-      Object.values(crmMap).forEach((profile) => {
-        const currentPts = computeClientPointsSummary(profile.verifiedVisits ?? 0, profile).pointsBalance;
-        const previousPts = prevPointsMapRef.current[profile.id];
-        if (
-          previousPts !== undefined &&
-          previousPts !== currentPts &&
-          trackedPhones.includes(profile.normalizedPhone)
-        ) {
-          const delta = currentPts - previousPts;
-          const eventKey = `pts:${profile.id}:${currentPts}:${profile.updatedAt}`;
-          if (!hasNotifiedEvent(eventKey)) {
-            markEventNotified(eventKey);
-            sendDualAlert(
-              pickLang(lang, {
-                ar: '🪙 تحديث رصيد نقاط الولاء!',
-                fr: '🪙 Points de Fidélité Mis à Jour !',
-                amz: '🪙 ⵉⵙⴷⵖⴰ ⵓⵎⵉⴹⴰⵏ ⵏ ⵜⵖⵓⵏⵉ!',
-                en: '🪙 Loyalty Points Updated!',
-                es: '🪙 ¡Puntos de fidelidad actualizados!',
-              }),
-              {
-                body: pickLang(lang, {
-                  ar: `${delta > 0 ? `+${delta}` : delta} نقطة — رصيدك الحالي: ${currentPts} نقطة.`,
-                  fr: `${delta > 0 ? `+${delta}` : delta} pts — Nouveau solde : ${currentPts} pts.`,
-                  amz: `${delta > 0 ? `+${delta}` : delta} pts — ⴰⵎⵉⴹⴰⵏ : ${currentPts} pts.`,
-                  en: `${delta > 0 ? `+${delta}` : delta} pts — New balance: ${currentPts} pts.`,
-                  es: `${delta > 0 ? `+${delta}` : delta} pts — Nuevo saldo: ${currentPts} pts.`,
-                }),
-                type: 'success',
-                tag: `sb-points-${profile.id}-${currentPts}`,
-                data: { url: `/#track=${encodeURIComponent(profile.normalizedPhone)}` },
-              }
-            );
+          const previousStatus = prevStatusMapRef.current[b.id];
+          if (previousStatus && previousStatus !== b.status && isBookingTrackedByDevice(b)) {
+            notifyBookingStatusUpdate(b, lang);
           }
-        }
-        prevPointsMapRef.current[profile.id] = currentPts;
+          prevStatusMapRef.current[b.id] = b.status;
+        });
       });
-    });
 
-    const intervalId = window.setInterval(() => {
-      if (latestBookingsRef.current.length > 0) {
-        checkUpcomingAppointmentReminders(latestBookingsRef.current, lang);
-      }
-    }, 60 * 1000);
+      unsubCrm = subscribeToCrmClients((crmMap: Record<string, CrmClientProfile>) => {
+        const trackedPhones = readStringArray(TRACKED_PHONES_KEY);
+        if (!hydratedCrmRef.current) {
+          const seedPts: Record<string, number> = {};
+          Object.values(crmMap).forEach((profile) => {
+            const pts = computeClientPointsSummary(profile.verifiedVisits ?? 0, profile).pointsBalance;
+            seedPts[profile.id] = pts;
+          });
+          prevPointsMapRef.current = seedPts;
+          hydratedCrmRef.current = true;
+          return;
+        }
+
+        Object.values(crmMap).forEach((profile) => {
+          const currentPts = computeClientPointsSummary(profile.verifiedVisits ?? 0, profile).pointsBalance;
+          const previousPts = prevPointsMapRef.current[profile.id];
+          if (
+            previousPts !== undefined &&
+            previousPts !== currentPts &&
+            trackedPhones.includes(profile.normalizedPhone)
+          ) {
+            const delta = currentPts - previousPts;
+            const eventKey = `pts:${profile.id}:${currentPts}:${profile.updatedAt}`;
+            if (!hasNotifiedEvent(eventKey)) {
+              markEventNotified(eventKey);
+              sendDualAlert(
+                pickLang(lang, {
+                  ar: '🪙 تحديث رصيد نقاط الولاء!',
+                  fr: '🪙 Points de Fidélité Mis à Jour !',
+                  amz: '🪙 ⵉⵙⴷⵖⴰ ⵓⵎⵉⴹⴰⵏ ⵏ ⵜⵖⵓⵏⵉ!',
+                  en: '🪙 Loyalty Points Updated!',
+                  es: '🪙 ¡Puntos de fidelidad actualizados!',
+                }),
+                {
+                  body: pickLang(lang, {
+                    ar: `${delta > 0 ? `+${delta}` : delta} نقطة — رصيدك الحالي: ${currentPts} نقطة.`,
+                    fr: `${delta > 0 ? `+${delta}` : delta} pts — Nouveau solde : ${currentPts} pts.`,
+                    amz: `${delta > 0 ? `+${delta}` : delta} pts — ⴰⵎⵉⴹⴰⵏ : ${currentPts} pts.`,
+                    en: `${delta > 0 ? `+${delta}` : delta} pts — New balance: ${currentPts} pts.`,
+                    es: `${delta > 0 ? `+${delta}` : delta} pts — Nuevo saldo: ${currentPts} pts.`,
+                  }),
+                  type: 'success',
+                  tag: `sb-points-${profile.id}-${currentPts}`,
+                  data: { url: `/#track=${encodeURIComponent(profile.normalizedPhone)}` },
+                }
+              );
+            }
+          }
+          prevPointsMapRef.current[profile.id] = currentPts;
+        });
+      });
+
+      intervalId = window.setInterval(() => {
+        if (latestBookingsRef.current.length > 0) {
+          checkUpcomingAppointmentReminders(latestBookingsRef.current, lang);
+        }
+      }, 60 * 1000);
+    };
+
+    syncSubscriptions();
+    window.addEventListener(TRACKED_DEVICE_CHANGED_EVENT, syncSubscriptions);
+    window.addEventListener('storage', syncSubscriptions);
 
     return () => {
-      unsub();
-      unsubCrm();
-      window.clearInterval(intervalId);
+      window.removeEventListener(TRACKED_DEVICE_CHANGED_EVENT, syncSubscriptions);
+      window.removeEventListener('storage', syncSubscriptions);
+      teardown();
     };
   }, [lang]);
 }

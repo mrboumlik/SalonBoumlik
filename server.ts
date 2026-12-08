@@ -15,7 +15,61 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+function parseCliServerArgs(argv: string[]): { port?: number; host?: string } {
+  let cliPort: number | undefined;
+  let cliHost: string | undefined;
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i] || '';
+    if (arg === '--port' && argv[i + 1]) {
+      const parsed = Number(argv[i + 1]);
+      if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) {
+        cliPort = parsed;
+      }
+      i += 1;
+    } else if (arg.startsWith('--port=')) {
+      const parsed = Number(arg.slice('--port='.length));
+      if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) {
+        cliPort = parsed;
+      }
+    } else if (arg === '--host' && argv[i + 1]) {
+      const nextHost = argv[i + 1].trim();
+      if (nextHost) cliHost = nextHost;
+      i += 1;
+    } else if (arg.startsWith('--host=')) {
+      const nextHost = arg.slice('--host='.length).trim();
+      if (nextHost) cliHost = nextHost;
+    }
+  }
+
+  return { port: cliPort, host: cliHost };
+}
+
+function resolveServerBindConfig(): { port: number; host: string } {
+  const { port: cliPort, host: cliHost } = parseCliServerArgs(process.argv.slice(2));
+  const nginxPort = Number(process.env.NGINX_PORT);
+  const envPort = Number(process.env.PORT);
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT);
+
+  const isPortValid = (value: number) =>
+    Number.isInteger(value) && value > 0 && value <= 65535;
+
+  let resolvedPort = 3000;
+  if (cliPort !== undefined) {
+    resolvedPort = cliPort;
+  } else if (isPortValid(envPort) && envPort !== nginxPort) {
+    resolvedPort = envPort;
+  } else if (isPortValid(defaultAppPort) && defaultAppPort !== nginxPort) {
+    resolvedPort = defaultAppPort;
+  }
+
+  const resolvedHost =
+    cliHost || (process.env.HOST && process.env.HOST.trim()) || '0.0.0.0';
+
+  return { port: resolvedPort, host: resolvedHost };
+}
+
+const { port: PORT, host: HOST } = resolveServerBindConfig();
 const DIST_DIR = path.join(__dirname, 'dist');
 const DIST_INDEX = path.join(DIST_DIR, 'index.html');
 const IS_PRODUCTION =
@@ -701,6 +755,26 @@ async function startServer() {
 
   app.use(express.json({ limit: '512kb' }));
 
+  const PRIVATE_NOINDEX_PATH_RE =
+    /^\/(?:admin|private|internal|staff|barber|caisse|security|pin|biometric|api)(?:\/|$)/i;
+
+  app.use((req, res, next) => {
+    const rawHost = String(req.headers.host || '').split(':')[0].toLowerCase();
+    const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    if (
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      (rawHost === 'salonboumlik.com' || (rawHost === 'www.salonboumlik.com' && protoHeader === 'http'))
+    ) {
+      res.redirect(301, `https://www.salonboumlik.com${req.originalUrl || '/'}`);
+      return;
+    }
+
+    if (PRIVATE_NOINDEX_PATH_RE.test(req.path)) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
+    next();
+  });
+
   const FALLBACK_SERVICE_WORKER_JS = [
     "self.addEventListener('install', () => { self.skipWaiting(); });",
     "self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()); });",
@@ -1345,7 +1419,7 @@ async function startServer() {
       if (
         req.path.startsWith('/api/') ||
         req.path.startsWith('/assets/') ||
-        /\.(?:js|mjs|css|map|png|jpg|jpeg|webp|svg|ico|json|webmanifest|woff2?|ttf|eot)$/i.test(
+        /\.(?:js|mjs|css|map|png|jpg|jpeg|webp|svg|ico|json|webmanifest|woff2?|ttf|eot|xml|txt)$/i.test(
           req.path
         )
       ) {
@@ -1361,8 +1435,8 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Salon Boumlik server running on http://0.0.0.0:${PORT}`);
+  app.listen(PORT, HOST, () => {
+    console.log(`Salon Boumlik server running on http://${HOST}:${PORT}`);
   });
 }
 

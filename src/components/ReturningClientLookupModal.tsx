@@ -17,7 +17,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { AppointmentBooking, CrmClientProfile, Language } from '../types';
 import {
   fetchAllBookingsOnce,
-  findBookingsUniversal,
+  findPublicClientBookings,
   normalizeMoroccanPhoneDigits,
 } from '../utils/bookingStore';
 import { getCrmDocId } from '../utils/crmStore';
@@ -162,10 +162,16 @@ export const ReturningClientLookupModal: React.FC<ReturningClientLookupModalProp
         // Fallback smoothly to subscribed snapshot cache
       }
 
-      const matchedBookings = findBookingsUniversal(searchKey, sourceBookings);
+      const matchedBookings = findPublicClientBookings(searchKey, sourceBookings);
       const firstMatch = matchedBookings[0];
 
       // Determine canonical phone & CRM doc ID to also verify directly in crm_clients collection
+      const searchNormDigits = normalizeMoroccanPhoneDigits(searchKey);
+      const canQueryCrmDirectly =
+        Boolean(firstMatch) ||
+        Boolean(parsedQr.clientId) ||
+        searchNormDigits.length >= 8;
+
       const candidateCid =
         parsedQr.clientId ||
         (firstMatch ? getCrmDocId(firstMatch.clientPhone) : getCrmDocId(searchKey));
@@ -173,11 +179,10 @@ export const ReturningClientLookupModal: React.FC<ReturningClientLookupModalProp
       let crmProfile: CrmClientProfile | undefined =
         crmClientsMap[candidateCid] ||
         Object.values(crmClientsMap).find((c) => {
-          const norm = normalizeMoroccanPhoneDigits(searchKey);
-          return norm.length >= 6 && c.normalizedPhone === norm;
+          return searchNormDigits.length >= 8 && c.normalizedPhone === searchNormDigits;
         });
 
-      if (!crmProfile && candidateCid && /^c_[a-zA-Z0-9_-]+$/.test(candidateCid)) {
+      if (!crmProfile && canQueryCrmDirectly && candidateCid && /^c_[a-zA-Z0-9_-]+$/.test(candidateCid)) {
         try {
           const crmSnap = await getDoc(doc(db, 'crm_clients', candidateCid));
           if (crmSnap.exists()) {

@@ -300,7 +300,7 @@ service cloud.firestore {
         'createdByRole', 'createdByName', 'createdAt', 'updatedAt'
       ])
       && data.keys().hasOnly([
-        'id', 'barberId', 'barberName', 'type', 'adjustmentDirection', 'date',
+        'id', 'barberId', 'barberName', 'type', 'paymentMethod', 'adjustmentDirection', 'date',
         'serviceIds', 'serviceNames',
         'expectedAmountMAD', 'amountPaidMAD', 'creditAmountMAD', 'creditRemainingMAD',
         'creditStatus', 'clientName', 'clientPhone', 'expectedRepaymentDate',
@@ -315,6 +315,7 @@ service cloud.firestore {
       && isValidBarberSlug(data.barberId)
       && data.barberName is string && data.barberName.size() >= 1 && data.barberName.size() <= 100
       && data.type in ['income', 'expense', 'float_adjustment', 'float_return', 'credit_repayment', 'barber_adjustment', 'barber_balance_return']
+      && (!('paymentMethod' in data) || data.paymentMethod in ['cash', 'online_bank'])
       && (!('adjustmentDirection' in data) || data.adjustmentDirection in ['credit', 'debit'])
       && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
       && (!('serviceIds' in data) || (data.serviceIds is list && data.serviceIds.size() <= 20))
@@ -594,7 +595,8 @@ service cloud.firestore {
         'additionalPhones', 'normalizedAdditionalPhones',
         'barberId', 'barberName',
         'amountOwedMAD', 'originalAmountMAD', 'status',
-        'creditDate', 'note', 'createdBy', 'createdAt', 'updatedAt'
+        'creditDate', 'lastPaymentMethod', 'onlineBankPaidMAD', 'lastPaidAt', 'lastPaidBy',
+        'note', 'createdBy', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.id)
       && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
@@ -616,6 +618,10 @@ service cloud.firestore {
       && data.originalAmountMAD is number && data.originalAmountMAD >= 0 && data.originalAmountMAD <= 100000
       && data.status in ['open', 'partial', 'paid']
       && (!('creditDate' in data) || (data.creditDate is string && data.creditDate.size() <= 20))
+      && (!('lastPaymentMethod' in data) || data.lastPaymentMethod in ['cash', 'online_bank'])
+      && (!('onlineBankPaidMAD' in data) || (data.onlineBankPaidMAD is number && data.onlineBankPaidMAD >= 0 && data.onlineBankPaidMAD <= 100000))
+      && (!('lastPaidAt' in data) || (data.lastPaidAt is string && data.lastPaidAt.size() <= 64))
+      && (!('lastPaidBy' in data) || (data.lastPaidBy is string && data.lastPaidBy.size() <= 100))
       && (!('note' in data) || (data.note is string && data.note.size() <= 400))
       && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 100
       && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
@@ -631,7 +637,7 @@ service cloud.firestore {
       && data.keys().hasOnly([
         'id', 'sourceType', 'sourceId', 'barberId', 'barberName',
         'clientName', 'clientPhone', 'normalizedPhone',
-        'actionType', 'originalRemainingMAD', 'requestedAmountMAD',
+        'actionType', 'paymentMethod', 'originalRemainingMAD', 'requestedAmountMAD',
         'approvedAmountMAD', 'status', 'note',
         'submittedBy', 'submittedRole',
         'reviewerNote', 'reviewedBy', 'reviewedAt',
@@ -646,6 +652,7 @@ service cloud.firestore {
       && data.clientPhone is string && data.clientPhone.size() <= 40
       && data.normalizedPhone is string && data.normalizedPhone.size() <= 32
       && data.actionType in ['pay', 'clear']
+      && (!('paymentMethod' in data) || data.paymentMethod in ['cash', 'online_bank'])
       && data.originalRemainingMAD is number && data.originalRemainingMAD >= 0 && data.originalRemainingMAD <= 100000
       && data.requestedAmountMAD is number && data.requestedAmountMAD >= 0 && data.requestedAmountMAD <= 100000
       && (!('approvedAmountMAD' in data) || (data.approvedAmountMAD is number && data.approvedAmountMAD >= 0 && data.approvedAmountMAD <= 100000))
@@ -715,9 +722,13 @@ service cloud.firestore {
     match /crm_clients/{clientId} {
       allow get: if isValidId(clientId) && request.time != null;
       allow list: if request.time != null;
-      allow create, update: if isValidId(clientId)
+      allow create: if isValidId(clientId)
         && isValidCrmClient(incoming())
         && incoming().id == clientId;
+      allow update: if isValidId(clientId)
+        && isValidCrmClient(incoming())
+        && incoming().id == existing().id
+        && incoming().normalizedPhone == existing().normalizedPhone;
       allow delete: if isValidId(clientId) && request.time != null;
     }
 
@@ -780,6 +791,16 @@ service cloud.firestore {
         && incoming().barberId == existing().barberId
         && incoming().clientName == existing().clientName
         && incoming().clientPhone == existing().clientPhone
+        && (('isAdminWalkIn' in existing()) == ('isAdminWalkIn' in incoming()))
+        && (!('isAdminWalkIn' in existing()) || incoming().isAdminWalkIn == existing().isAdminWalkIn)
+        && (('deviceFingerprint' in existing()) == ('deviceFingerprint' in incoming()))
+        && (!('deviceFingerprint' in existing()) || incoming().deviceFingerprint == existing().deviceFingerprint)
+        && (('clientIpHash' in existing()) == ('clientIpHash' in incoming()))
+        && (!('clientIpHash' in existing()) || incoming().clientIpHash == existing().clientIpHash)
+        && (('checkInToken' in existing()) == ('checkInToken' in incoming()))
+        && (!('checkInToken' in existing()) || incoming().checkInToken == existing().checkInToken)
+        && (('clientLanguage' in existing()) == ('clientLanguage' in incoming()))
+        && (!('clientLanguage' in existing()) || incoming().clientLanguage == existing().clientLanguage)
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'adminNotes', 'rescheduledTo', 'date', 'timeSlot',
           'cihReceiptName', 'cihReceiptPreview', 'cihReceiptUploadedAt',
@@ -824,7 +845,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'barberId', 'barberName', 'type', 'adjustmentDirection', 'date',
+          'barberId', 'barberName', 'type', 'paymentMethod', 'adjustmentDirection', 'date',
           'serviceIds', 'serviceNames',
           'expectedAmountMAD', 'amountPaidMAD', 'creditAmountMAD', 'creditRemainingMAD',
           'creditStatus', 'clientName', 'clientPhone', 'expectedRepaymentDate',
@@ -909,9 +930,15 @@ service cloud.firestore {
     match /barber_roster/{memberId} {
       allow get: if isValidId(memberId) && request.time != null;
       allow list: if request.time != null;
-      allow create, update: if isValidId(memberId)
+      allow create: if isValidId(memberId)
         && isValidRosterMember(incoming())
         && incoming().id == memberId;
+      allow update: if isValidId(memberId)
+        && isValidRosterMember(incoming())
+        && incoming().id == existing().id
+        && incoming().role == existing().role
+        && (memberId != 'hassan' || (incoming().role == 'master' && incoming().status == 'active'))
+        && (memberId != 'caisse_register' || (incoming().role == 'caisse' && incoming().status == 'active'));
       allow delete: if isValidId(memberId)
         && isValidBarberSlug(memberId)
         && memberId != 'hassan'
@@ -930,12 +957,14 @@ service cloud.firestore {
         && isValidClientCredit(incoming())
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'clientName', 'clientPhone', 'normalizedPhone',
           'additionalPhones', 'normalizedAdditionalPhones',
           'barberId', 'barberName',
           'amountOwedMAD', 'originalAmountMAD', 'status',
-          'creditDate', 'note', 'updatedAt'
+          'creditDate', 'lastPaymentMethod', 'onlineBankPaidMAD', 'lastPaidAt', 'lastPaidBy',
+          'note', 'updatedAt'
         ]);
       allow delete: if isValidId(creditId) && request.time != null;
     }
@@ -977,7 +1006,7 @@ service cloud.firestore {
         && incoming().actionType == existing().actionType
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'status', 'approvedAmountMAD', 'reviewerNote', 'reviewedBy', 'reviewedAt', 'updatedAt'
+          'status', 'approvedAmountMAD', 'paymentMethod', 'reviewerNote', 'reviewedBy', 'reviewedAt', 'updatedAt'
         ]);
       allow delete: if isValidId(requestId) && request.time != null;
     }

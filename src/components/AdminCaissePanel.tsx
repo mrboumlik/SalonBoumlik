@@ -19,6 +19,7 @@ import {
   Eye,
   EyeOff,
   History,
+  Landmark,
   Lock,
   MessageCircle,
   MessageSquare,
@@ -48,6 +49,7 @@ import {
   CaissePeriodReportBarberRow,
   ClientCreditRecord,
   CommissionPeriodOverride,
+  PaymentMethod,
   StaffRole,
 } from '../types';
 import {
@@ -130,6 +132,8 @@ import { pickLang } from '../utils/i18n';
 import { asDateString, asIsoString, asStr, safeCompareDesc, safeFormatTime } from '../utils/safeCoerce';
 import { showToast } from '../utils/notifications';
 import { ModalPortal } from './ModalPortal';
+import { OnlineBankSummaryCard } from './OnlineBankSummaryCard';
+import { PaymentMethodToggle } from './PaymentMethodToggle';
 import {
   CAISSE_QUICK_AMOUNTS,
   CaisseAmountField,
@@ -534,6 +538,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const openQuickIncomeForm = (withCredit = false) => {
     setDuplicateWarning(null);
     setHasCreditToggle(withCredit);
+    setIncomePaymentMethod('cash');
     setOpenForm('income');
   };
 
@@ -584,6 +589,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [creditClientName, setCreditClientName] = useState<string>('');
   const [creditClientPhone, setCreditClientPhone] = useState<string>('');
   const [creditExpectedDate, setCreditExpectedDate] = useState<string>('');
+  const [incomePaymentMethod, setIncomePaymentMethod] = useState<PaymentMethod>('cash');
   const [incomeSubmitting, setIncomeSubmitting] = useState<boolean>(false);
 
   // Expense form state ("هزيت الفلوس")
@@ -625,18 +631,22 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   // Repayment inline state + Pay/Clear settlement request state
   const [repayingEntryId, setRepayingEntryId] = useState<string | null>(null);
   const [repayAmountInput, setRepayAmountInput] = useState<string>('');
+  const [repayPaymentMethod, setRepayPaymentMethod] = useState<PaymentMethod>('cash');
   const [repayBusy, setRepayBusy] = useState<boolean>(false);
   const [settleReqEntryId, setSettleReqEntryId] = useState<string | null>(null);
   const [settleReqAction, setSettleReqAction] = useState<'pay' | 'clear'>('pay');
+  const [settleReqPaymentMethod, setSettleReqPaymentMethod] = useState<PaymentMethod>('cash');
   const [settleReqAmountInput, setSettleReqAmountInput] = useState<string>('');
   const [settleReqNoteInput, setSettleReqNoteInput] = useState<string>('');
   const [settleReqBusy, setSettleReqBusy] = useState<boolean>(false);
   // Manual credit record inline repayment & request states
   const [repayingManualId, setRepayingManualId] = useState<string | null>(null);
   const [repayManualAmountInput, setRepayManualAmountInput] = useState<string>('');
+  const [repayManualPaymentMethod, setRepayManualPaymentMethod] = useState<PaymentMethod>('cash');
   const [repayManualBusy, setRepayManualBusy] = useState<boolean>(false);
   const [settleReqManualId, setSettleReqManualId] = useState<string | null>(null);
   const [settleReqManualAction, setSettleReqManualAction] = useState<'pay' | 'clear'>('pay');
+  const [settleReqManualPaymentMethod, setSettleReqManualPaymentMethod] = useState<PaymentMethod>('cash');
   const [settleReqManualAmountInput, setSettleReqManualAmountInput] = useState<string>('');
   const [settleReqManualNoteInput, setSettleReqManualNoteInput] = useState<string>('');
   const [settleReqManualBusy, setSettleReqManualBusy] = useState<boolean>(false);
@@ -689,6 +699,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [editRepayDate, setEditRepayDate] = useState<string>('');
   const [editNote, setEditNote] = useState<string>('');
   const [editDate, setEditDate] = useState<string>('');
+  const [editPaymentMethod, setEditPaymentMethod] = useState<PaymentMethod>('cash');
   const [editBusy, setEditBusy] = useState<boolean>(false);
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState<CaisseEntry | null>(null);
   const [deleteEntryBusy, setDeleteEntryBusy] = useState<boolean>(false);
@@ -711,6 +722,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [dayModalAddAmount, setDayModalAddAmount] = useState<string>('');
   const [dayModalAddNote, setDayModalAddNote] = useState<string>('');
   const [dayModalAddClientName, setDayModalAddClientName] = useState<string>('');
+  const [dayModalPaymentMethod, setDayModalPaymentMethod] = useState<PaymentMethod>('cash');
   const [dayModalAddBusy, setDayModalAddBusy] = useState<boolean>(false);
 
   // Transaction Device / Account Origin Inspector Modal
@@ -822,6 +834,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             incomeMAD: 0,
             directIncomeMAD: 0,
             repaymentIncomeMAD: 0,
+            onlineBankIncomeMAD: 0,
+            cashIncomeMAD: 0,
             creditsIssuedMAD: 0,
             grossExpensesMAD: 0,
             balanceReturnMAD: 0,
@@ -865,6 +879,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             incomeMAD: 0,
             directIncomeMAD: 0,
             repaymentIncomeMAD: 0,
+            onlineBankIncomeMAD: 0,
+            cashIncomeMAD: 0,
             creditsIssuedMAD: 0,
             grossExpensesMAD: 0,
             balanceReturnMAD: 0,
@@ -901,6 +917,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         hasAnyDailyClose: Boolean(activeBarberOpenDailyStats.lastDailyCloseIso),
         lastDailyCloseDate: activeBarberOpenDailyStats.lastDailyCloseDate,
         displayedIncomeMAD: activeBarberOpenDailyStats.incomeMAD,
+        displayedOnlineBankMAD: activeBarberOpenDailyStats.onlineBankIncomeMAD,
+        displayedCashIncomeMAD: activeBarberOpenDailyStats.cashIncomeMAD,
         displayedExpensesMAD: activeBarberOpenDailyStats.expensesMAD,
         displayedFloatInMAD: activeBarberOpenDailyStats.floatInMAD,
         displayedFloatOutMAD: activeBarberOpenDailyStats.floatOutMAD,
@@ -920,6 +938,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         hasAnyDailyClose: false,
         lastDailyCloseDate: null as string | null,
         displayedIncomeMAD: selectedDayStats.incomeMAD,
+        displayedOnlineBankMAD: selectedDayStats.onlineBankIncomeMAD,
+        displayedCashIncomeMAD: selectedDayStats.cashIncomeMAD,
         displayedExpensesMAD: selectedDayStats.expensesMAD,
         displayedFloatInMAD: selectedDayStats.floatInMAD,
         displayedFloatOutMAD: selectedDayStats.floatOutMAD,
@@ -941,13 +961,18 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         (!closedIso || e.createdAt > closedIso)
     );
     let postIncome = 0;
+    let postOnlineBank = 0;
     let postExpenses = 0;
     let postBalanceReturn = 0;
     let postFloatIn = 0;
     let postFloatOut = 0;
     postCloseEntries.forEach((e) => {
       if (e.type === 'income' || e.type === 'credit_repayment') {
-        postIncome += Number(e.amountPaidMAD) || 0;
+        const paidAmt = Number(e.amountPaidMAD) || 0;
+        postIncome += paidAmt;
+        if (e.paymentMethod === 'online_bank') {
+          postOnlineBank += paidAmt;
+        }
       } else if (e.type === 'expense') {
         postExpenses += Number(e.amountPaidMAD) || 0;
       } else if (e.type === 'barber_balance_return') {
@@ -959,6 +984,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       }
     });
     const postFloat = Math.round(postFloatIn - postFloatOut);
+    const roundedPostOnline = Math.round(postOnlineBank);
+    const roundedPostIncome = Math.round(postIncome);
     const pct = Math.max(0, Math.min(100, effectivePct));
     const postBarberGross = Math.round(postIncome * (pct / 100));
     const postShopShare = Math.max(0, Math.round(postIncome - postBarberGross));
@@ -966,13 +993,15 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       isIntakeClosed: postCloseEntries.length === 0,
       hasAnyDailyClose: true,
       lastDailyCloseDate: selectedDaySettlement.date || selectedDate,
-      displayedIncomeMAD: Math.round(postIncome),
+      displayedIncomeMAD: roundedPostIncome,
+      displayedOnlineBankMAD: roundedPostOnline,
+      displayedCashIncomeMAD: Math.max(0, roundedPostIncome - roundedPostOnline),
       displayedExpensesMAD: Math.max(0, Math.round(postExpenses - postBalanceReturn)),
       displayedFloatInMAD: Math.round(postFloatIn),
       displayedFloatOutMAD: Math.round(postFloatOut),
       displayedFloatMAD: postFloat,
       displayedShopShareMAD: postShopShare,
-      displayedDrawerCashMAD: Math.round(postIncome + postFloat - postExpenses + postBalanceReturn),
+      displayedDrawerCashMAD: Math.round(postIncome - postOnlineBank + postFloat - postExpenses + postBalanceReturn),
       closedAtAmountMAD:
         Number(selectedDaySettlement.grossIntakeClosedMAD) || selectedDayStats.incomeMAD,
       closedExpensesMAD:
@@ -1089,6 +1118,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             commissionPercent: 50,
             incomeMAD: 0,
             repaymentIncomeMAD: 0,
+            onlineBankIncomeMAD: 0,
+            cashIncomeMAD: 0,
             grossExpensesMAD: 0,
             balanceReturnMAD: 0,
             expensesMAD: 0,
@@ -1602,7 +1633,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           totalLabel: fmt(drawerVal),
           subtitle: `المداخيل (${fmt(displayedDayIntakeStats.displayedIncomeMAD)}) + فلوس الصرف (${fmt(
             displayedDayIntakeStats.displayedFloatMAD
-          )}) − مصاريف حسن فقط (${fmt(displayedDayIntakeStats.displayedExpensesMAD)})`,
+          )}) − مصاريف حسن فقط (${fmt(displayedDayIntakeStats.displayedExpensesMAD)})${
+            displayedDayIntakeStats.displayedOnlineBankMAD > 0
+              ? ` − أونلاين للكونط (${fmt(displayedDayIntakeStats.displayedOnlineBankMAD)})`
+              : ''
+          }`,
           accentCls:
             drawerVal < 0
               ? 'text-rose-700 dark:text-rose-400'
@@ -1891,6 +1926,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     setDayModalAddAmount('');
     setDayModalAddNote('');
     setDayModalAddClientName('');
+    setDayModalPaymentMethod('cash');
   };
 
   const handleAddEntryInDayModal = (e: React.FormEvent) => {
@@ -1906,6 +1942,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       return;
     }
 
+    const usedMethod: PaymentMethod | undefined =
+      dayModalAddType === 'expense' ? undefined : dayModalPaymentMethod;
     setDayModalAddBusy(true);
     try {
       const { barberId, date } = dayDetailTarget;
@@ -1929,6 +1967,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         creditAmountMAD: 0,
         creditRemainingMAD: 0,
         creditStatus: 'none',
+        paymentMethod: usedMethod,
         clientName: dayModalAddClientName.trim() || undefined,
         note: dayModalAddNote.trim() || undefined,
         createdByRole: 'master',
@@ -1948,12 +1987,17 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       setDayModalAddAmount('');
       setDayModalAddNote('');
       setDayModalAddClientName('');
+      setDayModalPaymentMethod('cash');
       showToast(
         createdEntry.offlineCreated
           ? 'تم الحفظ في الكاش المحلي (بدون إنترنت) ✓'
+          : usedMethod === 'online_bank'
+          ? `تمت إضافة العملية أونلاين ليوم ${date} ✓`
           : `تمت إضافة العملية ليوم ${date} ✓`,
         createdEntry.offlineCreated
           ? `${amt} MAD · ستتم المزامنة تلقائياً فور عودة الإنترنت`
+          : usedMethod === 'online_bank'
+          ? `أونلاين / كونط حسن: ${amt} MAD`
           : `${dayModalAddType === 'expense' ? 'سحب (هز)' : 'إيداع (حط)'}: ${amt} MAD`,
         createdEntry.offlineCreated ? 'info' : 'success'
       );
@@ -1977,6 +2021,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     setEditRepayDate(entry.expectedRepaymentDate || '');
     setEditDate(entry.date);
     setEditNote(entry.note || '');
+    setEditPaymentMethod(entry.paymentMethod === 'online_bank' ? 'online_bank' : 'cash');
   };
 
   const canTransferEntry = (entry: CaisseEntry): boolean =>
@@ -2076,6 +2121,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       })
       .filter(Boolean);
 
+    const usedMethod: PaymentMethod = incomePaymentMethod;
     try {
       const createdEntry = queueCaisseEntryInstant({
         barberId: activeBarberId,
@@ -2090,6 +2136,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         creditRemainingMAD: computedCreditRemaining,
         creditStatus:
           computedCreditRemaining > 0 ? (paidNum > 0 ? 'partial' : 'open') : 'none',
+        paymentMethod: usedMethod,
         clientName: creditClientName.trim() || undefined,
         clientPhone: creditClientPhone.trim() || undefined,
         expectedRepaymentDate: creditExpectedDate.trim() || undefined,
@@ -2109,12 +2156,21 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       setCreditClientName('');
       setCreditClientPhone('');
       setCreditExpectedDate('');
+      setIncomePaymentMethod('cash');
       setIncomeSubmitting(false);
       startPostEntryTimer();
 
       showToast(
         createdEntry.offlineCreated
           ? 'تم الحفظ في الكاش المحلي (بدون إنترنت) ✓'
+          : usedMethod === 'online_bank'
+          ? pickLang(lang, {
+              ar: 'تم التسجيل أونلاين لكونط حسن ✓',
+              fr: 'Enregistré en ligne (Compte Hassan) ✓',
+              amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⴰⵏⵜⵉⵔⵏⵉⵜ ✓',
+              en: 'Recorded online (Hassan Bank) ✓',
+              es: 'Registrado en línea (Cuenta Hassan) ✓',
+            })
           : pickLang(lang, {
               ar: 'تم التسجيل في لاكيس ✓',
               fr: 'Enregistré en Caisse ✓',
@@ -2124,6 +2180,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             }),
         createdEntry.offlineCreated
           ? `${formatMAD(paidNum)} · ستتم المزامنة تلقائياً فور عودة الإنترنت`
+          : usedMethod === 'online_bank'
+          ? `${formatMAD(paidNum)} — محسوب للحلاق وخارج المجر`
           : formatMAD(paidNum),
         createdEntry.offlineCreated ? 'info' : 'success'
       );
@@ -2421,20 +2479,25 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const handleConfirmRepay = (creditEntry: CaisseEntry) => {
     const amt = Math.max(0, Number(repayAmountInput) || 0);
     if (amt <= 0) return;
+    const usedMethod: PaymentMethod = repayPaymentMethod;
     try {
       const repayment = queueCaisseCreditRepaymentInstant({
         creditEntry,
         amountRepaidMAD: amt,
         repaidDate: businessTodayStr,
+        paymentMethod: usedMethod,
         actorRole: sessionRole,
         actorName: staffName,
       });
       setRepayingEntryId(null);
       setRepayAmountInput('');
+      setRepayPaymentMethod('cash');
       setRepayBusy(false);
       showToast(
         repayment.offlineCreated
           ? 'تم حفظ خلاص الكريدي في الكاش المحلي (بدون إنترنت) ✓'
+          : usedMethod === 'online_bank'
+          ? 'تم تسجيل خلاص الكريدي أونلاين لكونط حسن ✓'
           : pickLang(lang, {
               ar: 'تم تسجيل خلاص الكريدي ✓',
               fr: 'Remboursement enregistré ✓',
@@ -3321,6 +3384,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         clientName: entry.clientName || 'زبون',
         clientPhone: entry.clientPhone || '',
         actionType: settleReqAction,
+        paymentMethod: settleReqAction === 'pay' ? settleReqPaymentMethod : undefined,
         originalRemainingMAD: maxRem,
         requestedAmountMAD: cleanAmt,
         note: settleReqNoteInput.trim() || undefined,
@@ -3328,6 +3392,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         submittedRole: sessionRole === 'master' ? 'master' : sessionRole === 'caisse' ? 'caisse' : 'barber',
       });
       setSettleReqEntryId(null);
+      setSettleReqPaymentMethod('cash');
       setSettleReqNoteInput('');
       showToast(
         settleReqAction === 'pay'
@@ -3348,19 +3413,26 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const maxRem = getEffectiveManualCreditRemaining(rec);
     const amt = Math.min(maxRem, Math.max(0, Number(repayManualAmountInput) || 0));
     if (amt <= 0) return;
+    const usedMethod: PaymentMethod = repayManualPaymentMethod;
     setRepayManualBusy(true);
     try {
-      await recordManualCreditPayment(rec, amt);
+      await recordManualCreditPayment(rec, amt, {
+        paymentMethod: usedMethod,
+        actorName: staffName,
+      });
       setRepayingManualId(null);
       setRepayManualAmountInput('');
+      setRepayManualPaymentMethod('cash');
       showToast(
-        pickLang(lang, {
-          ar: 'تم تسجيل خلاص الكريدي ✓',
-          fr: 'Remboursement enregistré ✓',
-          amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⴼⵔⵓ ⵏ ⵓⴽⵔⵉⴷⵉ ✓',
-          en: 'Credit payment recorded ✓',
-          es: 'Pago de crédito registrado ✓',
-        }),
+        usedMethod === 'online_bank'
+          ? 'تم تسجيل خلاص الكريدي أونلاين لكونط حسن ✓'
+          : pickLang(lang, {
+              ar: 'تم تسجيل خلاص الكريدي ✓',
+              fr: 'Remboursement enregistré ✓',
+              amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⴼⵔⵓ ⵏ ⵓⴽⵔⵉⴷⵉ ✓',
+              en: 'Credit payment recorded ✓',
+              es: 'Pago de crédito registrado ✓',
+            }),
         `${amt} MAD`,
         'success'
       );
@@ -3389,6 +3461,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         clientName: rec.clientName || 'زبون',
         clientPhone: rec.clientPhone || '',
         actionType: settleReqManualAction,
+        paymentMethod: settleReqManualAction === 'pay' ? settleReqManualPaymentMethod : undefined,
         originalRemainingMAD: maxRem,
         requestedAmountMAD: cleanAmt,
         note: settleReqManualNoteInput.trim() || undefined,
@@ -3397,6 +3470,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           sessionRole === 'master' ? 'master' : sessionRole === 'caisse' ? 'caisse' : 'barber',
       });
       setSettleReqManualId(null);
+      setSettleReqManualPaymentMethod('cash');
       setSettleReqManualNoteInput('');
       showToast(
         settleReqManualAction === 'pay'
@@ -3505,6 +3579,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         clientName: editClientName.trim() || '',
         clientPhone: editClientPhone.trim() || '',
         expectedRepaymentDate: editRepayDate.trim() || '',
+        paymentMethod: isCreditCapable ? editPaymentMethod : undefined,
         date: targetNewDate,
         note: editNote.trim(),
       });
@@ -4208,6 +4283,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   <strong dir="ltr" className="text-base font-mono font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
                     {formatMAD(activeDrawerSummary.totalIncomeMAD, 'drawer_income')}
                   </strong>
+                  {activeDrawerSummary.totalOnlineBankIncomeMAD > 0 && (
+                    <span className="block text-[10px] font-bold text-sky-700 dark:text-sky-300 mt-0.5">
+                      منها أونلاين (كونط حسن): {formatMAD(activeDrawerSummary.totalOnlineBankIncomeMAD, 'drawer_income')}
+                    </span>
+                  )}
                 </div>
 
                 <div className="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-500/35">
@@ -4232,6 +4312,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   <strong dir="ltr" className="text-lg font-mono font-black text-white tabular-nums">
                     {formatMAD(activeDrawerSummary.netTotalMAD, 'drawer_net_total')}
                   </strong>
+                  {activeDrawerSummary.totalOnlineBankIncomeMAD > 0 && (
+                    <span className="block text-[10px] font-bold text-sky-300 dark:text-emerald-100 mt-0.5">
+                      (نقدي بالمجر بدون أونلاين)
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -4529,20 +4614,40 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       />
     ) : null;
 
+  const renderEntryPaymentBadge = (entry: CaisseEntry) => {
+    if (entry.paymentMethod !== 'online_bank') return null;
+    if (entry.type !== 'income' && entry.type !== 'credit_repayment') return null;
+    return (
+      <span
+        title="أداء أونلاين / لكونط حسن البنكي (محسوب للحلاق وخارج المجر)"
+        className="px-1.5 py-0.5 rounded-md text-[10px] font-black border border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200 inline-flex items-center gap-1 shrink-0"
+      >
+        <Landmark className="w-3 h-3 shrink-0" />
+        <span>أونلاين / الكونط</span>
+      </span>
+    );
+  };
+
   const renderEntryOriginBadge = (entry: CaisseEntry) => {
+    const paymentBadge = renderEntryPaymentBadge(entry);
     if (sessionRole === 'barber') {
-      if (!entry.offlinePending) return null;
+      if (!entry.offlinePending && !paymentBadge) return null;
       return (
-        <span
-          title="محفوظ محلياً — في انتظار المزامنة مع السحابة"
-          className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 inline-flex items-center gap-1 shrink-0"
-        >
-          <CloudOff className="w-3 h-3 shrink-0" />
-          <span>
-            {caisseOffline.isOnline && caisseOffline.isSyncing && !caisseOffline.lastSyncError
-              ? 'قيد المزامنة'
-              : 'معلق'}
-          </span>
+        <span className="inline-flex items-center gap-1 shrink-0">
+          {paymentBadge}
+          {entry.offlinePending && (
+            <span
+              title="محفوظ محلياً — في انتظار المزامنة مع السحابة"
+              className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 inline-flex items-center gap-1 shrink-0"
+            >
+              <CloudOff className="w-3 h-3 shrink-0" />
+              <span>
+                {caisseOffline.isOnline && caisseOffline.isSyncing && !caisseOffline.lastSyncError
+                  ? 'قيد المزامنة'
+                  : 'معلق'}
+              </span>
+            </span>
+          )}
         </span>
       );
     }
@@ -4555,6 +4660,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       : 'bg-zinc-100 text-zinc-600 border-zinc-200 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700';
     return (
       <span className="inline-flex items-center gap-1 shrink-0">
+        {paymentBadge}
         <button
           type="button"
           onClick={(e) => {
@@ -5473,6 +5579,23 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             );
           })}
         </div>
+
+        {sessionRole === 'master' && (
+          <OnlineBankSummaryCard
+            entries={entries}
+            manualCredits={manualCredits}
+            cycles={cycles}
+            settlementsMap={settlementsMap}
+            rosterMembers={roster}
+            businessTodayStr={businessTodayStr}
+            formatMAD={formatMAD}
+            renderBoxEyeButton={renderBoxEyeButton}
+            onSelectBarber={(bId) => {
+              setAutoTimerSecondsLeft(null);
+              setSelectedBarberId(bId);
+            }}
+          />
+        )}
 
         {drawerBreakdownModalNode}
         {hassanPinModalNode}
@@ -6619,7 +6742,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               >
                 {displayedDayIntakeStats.displayedDrawerCashMAD < 0
                   ? 'رصيد المجر سالب — اضغط للتفاصيل'
-                  : `المداخيل (${formatMAD(displayedDayIntakeStats.displayedIncomeMAD, 'kpi_net')}) + الصرف (${formatMAD(displayedDayIntakeStats.displayedFloatMAD, 'kpi_net')}) − مصاريف حسن (${formatMAD(displayedDayIntakeStats.displayedExpensesMAD, 'kpi_net')})`}
+                  : `المداخيل (${formatMAD(displayedDayIntakeStats.displayedIncomeMAD, 'kpi_net')}) + الصرف (${formatMAD(displayedDayIntakeStats.displayedFloatMAD, 'kpi_net')}) − مصاريف حسن (${formatMAD(displayedDayIntakeStats.displayedExpensesMAD, 'kpi_net')})${
+                      displayedDayIntakeStats.displayedOnlineBankMAD > 0
+                        ? ` − أونلاين (${formatMAD(displayedDayIntakeStats.displayedOnlineBankMAD, 'kpi_net')})`
+                        : ''
+                    }`}
               </span>
             </div>
           ) : (
@@ -6793,6 +6920,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               {cycleBalance.barberNetOwedMAD < 0
                 ? 'رصيد سالب — السحوبات تجاوزت المستحقات · اضغط للتفاصيل'
                 : `في المجر حالياً: ${formatMAD(displayedDayIntakeStats.displayedDrawerCashMAD, 'kpi_net')}${
+                    displayedDayIntakeStats.displayedOnlineBankMAD > 0
+                      ? ` · أونلاين (كونط حسن): ${formatMAD(displayedDayIntakeStats.displayedOnlineBankMAD, 'kpi_net')}`
+                      : ''
+                  }${
                     activeBarberId === 'hassan' && cycleBalance.floatMAD !== 0
                       ? ` · يتضمن الصرف الشخصي: ${formatMAD(cycleBalance.floatMAD, 'kpi_net')} (غير محسوب في المداخيل)`
                       : ''
@@ -6855,9 +6986,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             {(() => {
               const formulaVisible = isBoxVisible('kpi_income');
               const incomeVal = Math.round(displayedDayIntakeStats.displayedIncomeMAD);
+              const onlineBankVal = Math.round(displayedDayIntakeStats.displayedOnlineBankMAD);
               const floatVal = Math.round(displayedDayIntakeStats.displayedFloatMAD);
               const expenseVal = Math.round(displayedDayIntakeStats.displayedExpensesMAD);
-              const totalVal = incomeVal + floatVal - expenseVal;
+              const totalVal = incomeVal - onlineBankVal + floatVal - expenseVal;
               const halfIncomeVal = incomeVal / 2;
               const fmtNum = (n: number) =>
                 formulaVisible ? n.toLocaleString('en-US') : '•••';
@@ -6878,6 +7010,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     <span className="text-amber-700 dark:text-amber-300">الصرف</span>
                     <span className="text-zinc-400">−</span>
                     <span className="text-rose-700 dark:text-rose-400">هز</span>
+                    {onlineBankVal > 0 && (
+                      <>
+                        <span className="text-zinc-400">−</span>
+                        <span className="text-sky-700 dark:text-sky-300">أونلاين</span>
+                      </>
+                    )}
                     <span className="text-zinc-400">=</span>
                     <span className="text-sky-700 dark:text-sky-300">المجموع</span>
                     <span className="text-zinc-300 dark:text-zinc-700 mx-0.5">|</span>
@@ -6910,9 +7048,20 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     >
                       {fmtNum(expenseVal)}
                     </span>
+                    {onlineBankVal > 0 && (
+                      <>
+                        <span className="text-zinc-500 dark:text-zinc-400">−</span>
+                        <span
+                          title="أونلاين (كونط حسن)"
+                          className="px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-500/35"
+                        >
+                          {fmtNum(onlineBankVal)}
+                        </span>
+                      </>
+                    )}
                     <span className="text-zinc-500 dark:text-zinc-400">=</span>
                     <span
-                      title="المجموع"
+                      title="المجموع بالمجر"
                       className="px-1.5 py-0.5 rounded-md bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-500/35"
                     >
                       {fmtNum(totalVal)}
@@ -7256,6 +7405,23 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           })()}
           </div>
         </div>
+      )}
+
+      {sessionRole === 'master' && (
+        <OnlineBankSummaryCard
+          entries={entries}
+          manualCredits={manualCredits}
+          cycles={cycles}
+          settlementsMap={settlementsMap}
+          rosterMembers={roster}
+          businessTodayStr={businessTodayStr}
+          formatMAD={formatMAD}
+          renderBoxEyeButton={renderBoxEyeButton}
+          onSelectBarber={(bId) => {
+            setAutoTimerSecondsLeft(null);
+            setSelectedBarberId(bId);
+          }}
+        />
       )}
 
       {/* Dedicated "الصرف (فلوس الفكة في المجر)" Tracking Section — Shown standalone when Master/Barber views Hassan */}
@@ -7697,6 +7863,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </div>
             </div>
 
+            <PaymentMethodToggle
+              value={incomePaymentMethod}
+              onChange={setIncomePaymentMethod}
+            />
+
             {/* Optional Credit Toggle ("واش عندو كريدي؟") — easy dual input for barbers */}
             <div className="space-y-3">
               <button
@@ -7845,14 +8016,22 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <button
                 type="submit"
                 disabled={incomeSubmitting}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
+                className={`px-5 py-2.5 rounded-xl text-white font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60 ${
+                  incomePaymentMethod === 'online_bank'
+                    ? 'bg-sky-600 hover:bg-sky-500'
+                    : 'bg-emerald-600 hover:bg-emerald-500'
+                }`}
               >
                 {incomeSubmitting ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
                 ) : (
                   <Check className="w-4 h-4" />
                 )}
-                <span>تأكيد وحط في المجر</span>
+                <span>
+                  {incomePaymentMethod === 'online_bank'
+                    ? 'تأكيد وحساب أونلاين (كونط حسن)'
+                    : 'تأكيد وحط في المجر'}
+                </span>
               </button>
             </div>
           </form>
@@ -8237,6 +8416,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         type="button"
                         onClick={() => {
                           setSettleReqEntryId(null);
+                          setRepayPaymentMethod('cash');
                           if (isRepaying) {
                             setRepayingEntryId(null);
                           } else {
@@ -8253,6 +8433,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           type="button"
                           onClick={() => {
                             setRepayingEntryId(null);
+                            setSettleReqPaymentMethod('cash');
                             if (isReqOpen) {
                               setSettleReqEntryId(null);
                             } else {
@@ -8277,30 +8458,45 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   )}
 
                   {isRepaying && (
-                    <div className="pt-2 border-t border-orange-200/60 dark:border-zinc-800 flex flex-wrap items-center gap-2">
-                      <input
-                        type="number"
-                        min={1}
-                        max={effRem}
-                        value={repayAmountInput}
-                        onChange={(e) => setRepayAmountInput(e.target.value)}
-                        className="w-28 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
+                    <div className="pt-2 border-t border-orange-200/60 dark:border-zinc-800 space-y-2">
+                      <PaymentMethodToggle
+                        compact
+                        value={repayPaymentMethod}
+                        onChange={setRepayPaymentMethod}
                       />
-                      <button
-                        type="button"
-                        disabled={repayBusy}
-                        onClick={() => handleConfirmRepay(ce)}
-                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer"
-                      >
-                        {repayBusy ? '...' : `تأكيد الأداء ليوم ${businessTodayStr}`}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRepayingEntryId(null)}
-                        className="px-2.5 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs cursor-pointer"
-                      >
-                        إلغاء
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={effRem}
+                          value={repayAmountInput}
+                          onChange={(e) => setRepayAmountInput(e.target.value)}
+                          className="w-28 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={repayBusy}
+                          onClick={() => handleConfirmRepay(ce)}
+                          className={`px-3.5 py-1.5 rounded-lg text-white font-black text-xs cursor-pointer ${
+                            repayPaymentMethod === 'online_bank'
+                              ? 'bg-sky-600 hover:bg-sky-500'
+                              : 'bg-emerald-600 hover:bg-emerald-500'
+                          }`}
+                        >
+                          {repayBusy
+                            ? '...'
+                            : repayPaymentMethod === 'online_bank'
+                            ? `تأكيد الأداء أونلاين (كونط حسن)`
+                            : `تأكيد الأداء ليوم ${businessTodayStr}`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRepayingEntryId(null)}
+                          className="px-2.5 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -8309,7 +8505,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setSettleReqAction('pay')}
+                          onClick={() => {
+                            setSettleReqAction('pay');
+                            setSettleReqPaymentMethod('cash');
+                          }}
                           className={`px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
                             settleReqAction === 'pay'
                               ? 'bg-emerald-600 text-white border-emerald-600'
@@ -8330,6 +8529,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           يفك من الكريدي (إسقاط / تسوية للمشرف)
                         </button>
                       </div>
+                      {settleReqAction === 'pay' && (
+                        <PaymentMethodToggle
+                          compact
+                          value={settleReqPaymentMethod}
+                          onChange={setSettleReqPaymentMethod}
+                        />
+                      )}
                       <div className="flex flex-wrap items-center gap-2">
                         <input
                           type="number"
@@ -8446,6 +8652,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            setRepayManualPaymentMethod('cash');
                             if (isManualRepaying) {
                               setRepayingManualId(null);
                             } else {
@@ -8461,6 +8668,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            setSettleReqManualPaymentMethod('cash');
                             if (isManualReqOpen) {
                               setSettleReqManualId(null);
                             } else {
@@ -8485,30 +8693,45 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   )}
 
                   {isManualRepaying && sessionRole === 'master' && (
-                    <div className="pt-2 border-t border-amber-200/60 dark:border-zinc-800 flex flex-wrap items-center gap-2">
-                      <input
-                        type="number"
-                        min={1}
-                        max={effRem}
-                        value={repayManualAmountInput}
-                        onChange={(e) => setRepayManualAmountInput(e.target.value)}
-                        className="w-28 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
+                    <div className="pt-2 border-t border-amber-200/60 dark:border-zinc-800 space-y-2">
+                      <PaymentMethodToggle
+                        compact
+                        value={repayManualPaymentMethod}
+                        onChange={setRepayManualPaymentMethod}
                       />
-                      <button
-                        type="button"
-                        disabled={repayManualBusy}
-                        onClick={() => void handleConfirmManualCreditRepay(rec)}
-                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer"
-                      >
-                        {repayManualBusy ? '...' : 'تأكيد الأداء ✓'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRepayingManualId(null)}
-                        className="px-2.5 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs cursor-pointer"
-                      >
-                        إلغاء
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={effRem}
+                          value={repayManualAmountInput}
+                          onChange={(e) => setRepayManualAmountInput(e.target.value)}
+                          className="w-28 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={repayManualBusy}
+                          onClick={() => void handleConfirmManualCreditRepay(rec)}
+                          className={`px-3.5 py-1.5 rounded-lg text-white font-black text-xs cursor-pointer ${
+                            repayManualPaymentMethod === 'online_bank'
+                              ? 'bg-sky-600 hover:bg-sky-500'
+                              : 'bg-emerald-600 hover:bg-emerald-500'
+                          }`}
+                        >
+                          {repayManualBusy
+                            ? '...'
+                            : repayManualPaymentMethod === 'online_bank'
+                            ? 'تأكيد الأداء أونلاين (الكونط) ✓'
+                            : 'تأكيد الأداء ✓'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRepayingManualId(null)}
+                          className="px-2.5 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -8517,7 +8740,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setSettleReqManualAction('pay')}
+                          onClick={() => {
+                            setSettleReqManualAction('pay');
+                            setSettleReqManualPaymentMethod('cash');
+                          }}
                           className={`px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
                             settleReqManualAction === 'pay'
                               ? 'bg-emerald-600 text-white border-emerald-600'
@@ -8538,6 +8764,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           يفك من الكريدي (إسقاط / تسوية للمشرف)
                         </button>
                       </div>
+                      {settleReqManualAction === 'pay' && (
+                        <PaymentMethodToggle
+                          compact
+                          value={settleReqManualPaymentMethod}
+                          onChange={setSettleReqManualPaymentMethod}
+                        />
+                      )}
                       <div className="flex flex-wrap items-center gap-2">
                         <input
                           type="number"
@@ -9063,6 +9296,15 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 />
               </div>
             </div>
+
+            {((sessionRole === 'master' ? editType : editingEntry.type) === 'income' ||
+              (sessionRole === 'master' ? editType : editingEntry.type) === 'credit_repayment') && (
+              <PaymentMethodToggle
+                compact
+                value={editPaymentMethod}
+                onChange={setEditPaymentMethod}
+              />
+            )}
 
             <div>
               <label className="block font-bold text-zinc-600 dark:text-zinc-400 mb-1">
@@ -11957,6 +12199,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
                         />
                       </div>
+                      {dayModalAddType !== 'expense' && (
+                        <PaymentMethodToggle
+                          compact
+                          value={dayModalPaymentMethod}
+                          onChange={setDayModalPaymentMethod}
+                        />
+                      )}
                     </div>
 
                     <div className="flex justify-end">

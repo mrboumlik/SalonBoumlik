@@ -29,6 +29,7 @@ import {
   CaissePeriodReportType,
   ClientCreditRecord,
   CommissionPeriodOverride,
+  PaymentMethod,
   RosterMemberAccount,
   StaffRole,
 } from '../types';
@@ -315,7 +316,7 @@ export function getEffectiveCaisseCreditRemaining(
   return 0;
 }
 
-function coerceCaisseEntryDoc(rawInput: unknown, docId: string): CaisseEntry {
+export function coerceCaisseEntryDoc(rawInput: unknown, docId: string): CaisseEntry {
   const raw = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Record<string, unknown>;
   const id = asStr(raw.id, docId) || docId;
   const firestoreServerCreatedAt =
@@ -356,6 +357,12 @@ function coerceCaisseEntryDoc(rawInput: unknown, docId: string): CaisseEntry {
     parentCreditEntryId: raw.parentCreditEntryId !== undefined ? asStr(raw.parentCreditEntryId, '') : undefined,
     sourceBookingId: raw.sourceBookingId !== undefined ? asStr(raw.sourceBookingId, '') : undefined,
     note: raw.note !== undefined ? asStr(raw.note, '') : undefined,
+    paymentMethod:
+      raw.paymentMethod === 'online_bank'
+        ? 'online_bank'
+        : raw.paymentMethod === 'cash'
+        ? 'cash'
+        : undefined,
     createdByRole: (asStr(raw.createdByRole, 'barber') || 'barber') as StaffRole,
     createdByName: asStr(raw.createdByName, 'Staff'),
     createdAt,
@@ -1593,9 +1600,15 @@ export function subscribeToCaisseEntries(cb: (entries: CaisseEntry[]) => void): 
   };
 }
 
-export function useCaisseEntries(): CaisseEntry[] {
-  const [entries, setEntries] = useState<CaisseEntry[]>(entriesCache);
-  useEffect(() => subscribeToCaisseEntries(setEntries), []);
+export function useCaisseEntries(enabled = true): CaisseEntry[] {
+  const [entries, setEntries] = useState<CaisseEntry[]>(() => (enabled ? entriesCache : []));
+  useEffect(() => {
+    if (!enabled) {
+      setEntries([]);
+      return;
+    }
+    return subscribeToCaisseEntries(setEntries);
+  }, [enabled]);
   return entries;
 }
 
@@ -2318,6 +2331,7 @@ export interface CreateCaisseEntryInput {
   sourceBookingId?: string;
   sourceTicketNumber?: string;
   note?: string;
+  paymentMethod?: PaymentMethod;
   createdByRole: StaffRole;
   createdByName: string;
   createdAtOverride?: string;
@@ -2437,6 +2451,13 @@ export function queueCaisseEntryInstant(input: CreateCaisseEntryInput): CaisseEn
   if (input.note && input.note.trim()) {
     payload.note = input.note.trim().slice(0, 400);
   }
+  if (input.type === 'income' || input.type === 'credit_repayment') {
+    if (input.paymentMethod === 'online_bank') {
+      payload.paymentMethod = 'online_bank';
+    } else if (input.paymentMethod === 'cash') {
+      payload.paymentMethod = 'cash';
+    }
+  }
 
   const perfNow = typeof performance !== 'undefined' ? performance.now() : trustedNowMs;
   const queuedAtEpochMs = Date.now();
@@ -2504,6 +2525,7 @@ export interface UpdateCaisseEntryPatch {
   repaidDate?: string;
   repaidAmountMAD?: number;
   note?: string;
+  paymentMethod?: PaymentMethod;
 }
 
 export async function updateCaisseEntry(
@@ -2590,6 +2612,14 @@ export async function updateCaisseEntry(
     if (patch.note !== undefined) {
       updatePayload.note = patch.note.trim() ? patch.note.trim().slice(0, 400) : deleteField();
     }
+    if (patch.paymentMethod !== undefined) {
+      if (resolvedPatchType === 'income' || resolvedPatchType === 'credit_repayment') {
+        updatePayload.paymentMethod =
+          patch.paymentMethod === 'online_bank' ? 'online_bank' : 'cash';
+      } else {
+        updatePayload.paymentMethod = deleteField();
+      }
+    }
 
     await updateDoc(doc(db, CAISSE_ENTRIES_COLLECTION, entryId), updatePayload);
     rebuildEntriesCacheFromBase(
@@ -2634,6 +2664,14 @@ export async function updateCaisseEntry(
         if (patch.repaidAmountMAD !== undefined) merged.repaidAmountMAD = Number(updatePayload.repaidAmountMAD);
         if (patch.note !== undefined) {
           merged.note = patch.note.trim() ? patch.note.trim().slice(0, 400) : undefined;
+        }
+        if (patch.paymentMethod !== undefined) {
+          merged.paymentMethod =
+            resolvedPatchType === 'income' || resolvedPatchType === 'credit_repayment'
+              ? patch.paymentMethod === 'online_bank'
+                ? 'online_bank'
+                : 'cash'
+              : undefined;
         }
         return merged;
       })
@@ -2694,8 +2732,9 @@ export function queueCaisseCreditRepaymentInstant(params: {
   actorRole: StaffRole;
   actorName: string;
   note?: string;
+  paymentMethod?: PaymentMethod;
 }): CaisseEntry {
-  const { creditEntry, amountRepaidMAD, repaidDate, actorRole, actorName, note } = params;
+  const { creditEntry, amountRepaidMAD, repaidDate, actorRole, actorName, note, paymentMethod } = params;
   const applied = Math.min(
     clampAmount(creditEntry.creditRemainingMAD),
     clampAmount(amountRepaidMAD)
@@ -2728,6 +2767,12 @@ export function queueCaisseCreditRepaymentInstant(params: {
     'ce'
   );
   const meta = getCaisseBarberMeta(creditEntry.barberId);
+  const resolvedPaymentMethod: PaymentMethod | undefined =
+    paymentMethod === 'online_bank'
+      ? 'online_bank'
+      : paymentMethod === 'cash'
+      ? 'cash'
+      : undefined;
   const repaymentPayload: CaisseEntry = {
     id: repaymentId,
     barberId: creditEntry.barberId,
@@ -2744,8 +2789,11 @@ export function queueCaisseCreditRepaymentInstant(params: {
     repaidAmountMAD: applied,
     note: (
       note?.trim() ||
-      `أداء كريدي (${creditEntry.clientName || 'زبون'}) • ${serviceDesc} • أصل الدين يوم ${creditEntry.date}`
+      `أداء كريدي (${creditEntry.clientName || 'زبون'}) • ${serviceDesc} • أصل الدين يوم ${creditEntry.date}${
+        resolvedPaymentMethod === 'online_bank' ? ' · أونلاين / الكونط' : ''
+      }`
     ).slice(0, 400),
+    ...(resolvedPaymentMethod ? { paymentMethod: resolvedPaymentMethod } : {}),
     createdByRole: actorRole,
     createdByName: String(actorName || meta.name).trim().slice(0, 100),
     createdAt: nowIso,
@@ -2815,6 +2863,7 @@ export async function recordCaisseCreditRepayment(params: {
   actorRole: StaffRole;
   actorName: string;
   note?: string;
+  paymentMethod?: PaymentMethod;
 }): Promise<CaisseEntry> {
   return queueCaisseCreditRepaymentInstant(params);
 }
@@ -3418,6 +3467,8 @@ export interface BarberDayStats {
   incomeMAD: number;
   directIncomeMAD: number;
   repaymentIncomeMAD: number;
+  onlineBankIncomeMAD: number;
+  cashIncomeMAD: number;
   creditsIssuedMAD: number;
   grossExpensesMAD: number;
   balanceReturnMAD: number;
@@ -3450,6 +3501,7 @@ export function computeBarberDayStats(
 
   let directIncomeMAD = 0;
   let repaymentIncomeMAD = 0;
+  let onlineBankIncomeMAD = 0;
   let creditsIssuedMAD = 0;
   let expensesMAD = 0;
   let balanceReturnMAD = 0;
@@ -3459,10 +3511,14 @@ export function computeBarberDayStats(
 
   for (const e of dayEntries) {
     if (e.type === 'income') {
-      directIncomeMAD += Number(e.amountPaidMAD) || 0;
+      const paid = Number(e.amountPaidMAD) || 0;
+      directIncomeMAD += paid;
+      if (e.paymentMethod === 'online_bank') onlineBankIncomeMAD += paid;
       creditsIssuedMAD += Number(e.creditAmountMAD) || 0;
     } else if (e.type === 'credit_repayment') {
-      repaymentIncomeMAD += Number(e.amountPaidMAD) || 0;
+      const paid = Number(e.amountPaidMAD) || 0;
+      repaymentIncomeMAD += paid;
+      if (e.paymentMethod === 'online_bank') onlineBankIncomeMAD += paid;
     } else if (e.type === 'expense') {
       expensesMAD += Number(e.amountPaidMAD) || 0;
     } else if (e.type === 'barber_balance_return') {
@@ -3479,6 +3535,8 @@ export function computeBarberDayStats(
 
   const floatMAD = Math.round(floatInMAD - floatOutMAD);
   const incomeMAD = clampAmount(directIncomeMAD + repaymentIncomeMAD);
+  const cleanOnlineBankIncomeMAD = clampAmount(onlineBankIncomeMAD);
+  const cashIncomeMAD = Math.max(0, clampAmount(incomeMAD - cleanOnlineBankIncomeMAD));
   const pct = Math.max(0, Math.min(100, commissionPercent));
   const barberGrossShareMAD = Math.round(incomeMAD * (pct / 100));
   const shopShareMAD = Math.max(0, Math.round(incomeMAD - barberGrossShareMAD));
@@ -3490,7 +3548,9 @@ export function computeBarberDayStats(
     barberId === 'hassan'
       ? Math.round(barberGrossShareMAD + floatMAD - expensesMAD + balanceReturnMAD + roundedAdj)
       : Math.round(barberGrossShareMAD - expensesMAD + balanceReturnMAD + roundedAdj);
-  const drawerCashMAD = Math.round(incomeMAD + floatMAD - expensesMAD + balanceReturnMAD);
+  const drawerCashMAD = Math.round(
+    incomeMAD - cleanOnlineBankIncomeMAD + floatMAD - expensesMAD + balanceReturnMAD
+  );
 
   return {
     barberId,
@@ -3498,6 +3558,8 @@ export function computeBarberDayStats(
     incomeMAD,
     directIncomeMAD: clampAmount(directIncomeMAD),
     repaymentIncomeMAD: clampAmount(repaymentIncomeMAD),
+    onlineBankIncomeMAD: cleanOnlineBankIncomeMAD,
+    cashIncomeMAD,
     creditsIssuedMAD: clampAmount(creditsIssuedMAD),
     grossExpensesMAD,
     balanceReturnMAD: roundedBalanceReturnMAD,
@@ -3834,6 +3896,8 @@ export interface BarberCycleBalance {
   commissionPercent: number;
   openCycleEntries: CaisseEntry[];
   incomeMAD: number;
+  onlineBankIncomeMAD: number;
+  cashIncomeMAD: number;
   grossExpensesMAD: number;
   balanceReturnMAD: number;
   expensesMAD: number;
@@ -3858,6 +3922,8 @@ export function summarizeBarberEntriesWithSettings(
   rosterMembers?: RosterMemberAccount[]
 ): {
   incomeMAD: number;
+  onlineBankIncomeMAD: number;
+  cashIncomeMAD: number;
   grossExpensesMAD: number;
   balanceReturnMAD: number;
   expensesMAD: number;
@@ -3874,6 +3940,7 @@ export function summarizeBarberEntriesWithSettings(
 } {
   const uniqueDates = Array.from(new Set(targetEntries.map((e) => e.date))).sort();
   let incomeMAD = 0;
+  let onlineBankIncomeMAD = 0;
   let grossExpensesMAD = 0;
   let balanceReturnMAD = 0;
   let floatInMAD = 0;
@@ -3890,6 +3957,7 @@ export function summarizeBarberEntriesWithSettings(
     const dayPct = getEffectiveCommissionPercentForDate(barberId, d, settingsMap);
     const ds = computeBarberDayStats(barberId, d, targetEntries, dayPct, rosterMembers);
     incomeMAD += ds.incomeMAD;
+    onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
     grossExpensesMAD += ds.grossExpensesMAD;
     balanceReturnMAD += ds.balanceReturnMAD;
     floatInMAD += ds.floatInMAD;
@@ -3904,9 +3972,13 @@ export function summarizeBarberEntriesWithSettings(
   }
 
   const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
+  const roundedOnlineBank = Math.round(onlineBankIncomeMAD);
+  const roundedIncome = Math.round(incomeMAD);
 
   return {
-    incomeMAD: Math.round(incomeMAD),
+    incomeMAD: roundedIncome,
+    onlineBankIncomeMAD: roundedOnlineBank,
+    cashIncomeMAD: Math.max(0, roundedIncome - roundedOnlineBank),
     grossExpensesMAD: Math.round(grossExpensesMAD),
     balanceReturnMAD: Math.round(balanceReturnMAD),
     expensesMAD,
@@ -3980,6 +4052,8 @@ export function computeBarberCycleBalance(
     commissionPercent: summary.commissionPercent,
     openCycleEntries,
     incomeMAD: summary.incomeMAD,
+    onlineBankIncomeMAD: summary.onlineBankIncomeMAD,
+    cashIncomeMAD: summary.cashIncomeMAD,
     grossExpensesMAD: summary.grossExpensesMAD,
     balanceReturnMAD: summary.balanceReturnMAD,
     expensesMAD: summary.expensesMAD,
@@ -5113,6 +5187,7 @@ export function computeBarberOpenDailyStats(params: {
   const uniqueDates = Array.from(new Set(openEntries.map((e) => e.date))).sort();
   let directIncomeMAD = 0;
   let repaymentIncomeMAD = 0;
+  let onlineBankIncomeMAD = 0;
   let creditsIssuedMAD = 0;
   let grossExpensesMAD = 0;
   let balanceReturnMAD = 0;
@@ -5131,6 +5206,7 @@ export function computeBarberOpenDailyStats(params: {
     const ds = computeBarberDayStats(barberId, d, openEntries, dayPct, rosterMembers);
     directIncomeMAD += ds.directIncomeMAD;
     repaymentIncomeMAD += ds.repaymentIncomeMAD;
+    onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
     creditsIssuedMAD += ds.creditsIssuedMAD;
     grossExpensesMAD += ds.grossExpensesMAD;
     balanceReturnMAD += ds.balanceReturnMAD;
@@ -5146,14 +5222,18 @@ export function computeBarberOpenDailyStats(params: {
   }
 
   const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
+  const roundedOnlineBank = Math.round(onlineBankIncomeMAD);
+  const roundedIncome = Math.round(incomeMAD);
   const pct = getEffectiveCommissionPercentForDate(barberId, referenceDate, settingsMap);
 
   return {
     barberId,
     date: referenceDate,
-    incomeMAD: Math.round(incomeMAD),
+    incomeMAD: roundedIncome,
     directIncomeMAD: Math.round(directIncomeMAD),
     repaymentIncomeMAD: Math.round(repaymentIncomeMAD),
+    onlineBankIncomeMAD: roundedOnlineBank,
+    cashIncomeMAD: Math.max(0, roundedIncome - roundedOnlineBank),
     creditsIssuedMAD: Math.round(creditsIssuedMAD),
     grossExpensesMAD: Math.round(grossExpensesMAD),
     balanceReturnMAD: Math.round(balanceReturnMAD),
@@ -5189,6 +5269,8 @@ export interface ShopDrawerBarberRow {
   floatMAD: number;
   directIncomeMAD: number;
   repaymentIncomeMAD: number;
+  onlineBankIncomeMAD: number;
+  cashIncomeMAD: number;
   incomeMAD: number;
   grossExpensesMAD: number;
   balanceReturnMAD: number;
@@ -5209,6 +5291,8 @@ export interface ShopDrawerSummary {
   totalFloatMAD: number;
   totalDirectIncomeMAD: number;
   totalRepaymentIncomeMAD: number;
+  totalOnlineBankIncomeMAD: number;
+  totalCashIncomeMAD: number;
   totalIncomeMAD: number;
   totalExpensesMAD: number;
   totalShopShareMAD: number;
@@ -5261,6 +5345,8 @@ export function computeShopDrawerTotals(params: {
         floatMAD: openStats.floatMAD,
         directIncomeMAD: openStats.directIncomeMAD,
         repaymentIncomeMAD: openStats.repaymentIncomeMAD,
+        onlineBankIncomeMAD: openStats.onlineBankIncomeMAD,
+        cashIncomeMAD: openStats.cashIncomeMAD,
         incomeMAD: openStats.incomeMAD,
         grossExpensesMAD: openStats.grossExpensesMAD,
         balanceReturnMAD: openStats.balanceReturnMAD,
@@ -5307,6 +5393,7 @@ export function computeShopDrawerTotals(params: {
     let floatMAD = 0;
     let directIncomeMAD = 0;
     let repaymentIncomeMAD = 0;
+    let onlineBankIncomeMAD = 0;
     let incomeMAD = 0;
     let grossExpensesMAD = 0;
     let balanceReturnMAD = 0;
@@ -5322,6 +5409,7 @@ export function computeShopDrawerTotals(params: {
       floatMAD += ds.floatMAD;
       directIncomeMAD += ds.directIncomeMAD;
       repaymentIncomeMAD += ds.repaymentIncomeMAD;
+      onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
       incomeMAD += ds.incomeMAD;
       grossExpensesMAD += ds.grossExpensesMAD;
       balanceReturnMAD += ds.balanceReturnMAD;
@@ -5331,6 +5419,8 @@ export function computeShopDrawerTotals(params: {
     }
 
     const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
+    const roundedOnlineBank = Math.round(onlineBankIncomeMAD);
+    const roundedIncome = Math.round(incomeMAD);
 
     return {
       barberId: barber.id,
@@ -5342,14 +5432,18 @@ export function computeShopDrawerTotals(params: {
       floatMAD: Math.round(floatMAD),
       directIncomeMAD: Math.round(directIncomeMAD),
       repaymentIncomeMAD: Math.round(repaymentIncomeMAD),
-      incomeMAD: Math.round(incomeMAD),
+      onlineBankIncomeMAD: roundedOnlineBank,
+      cashIncomeMAD: Math.max(0, roundedIncome - roundedOnlineBank),
+      incomeMAD: roundedIncome,
       grossExpensesMAD: Math.round(grossExpensesMAD),
       balanceReturnMAD: Math.round(balanceReturnMAD),
       expensesMAD,
       barberGrossShareMAD: Math.round(barberGrossShareMAD),
       shopShareMAD: Math.round(shopShareMAD),
       barberNetShareMAD: Math.round(barberNetShareMAD),
-      netDrawerContributionMAD: Math.round(floatMAD + incomeMAD - grossExpensesMAD + balanceReturnMAD),
+      netDrawerContributionMAD: Math.round(
+        floatMAD + incomeMAD - roundedOnlineBank - grossExpensesMAD + balanceReturnMAD
+      ),
       entryCount: scopedEntries.length,
     };
   });
@@ -5359,6 +5453,8 @@ export function computeShopDrawerTotals(params: {
   const totalFloatMAD = byBarber.reduce((s, r) => s + r.floatMAD, 0);
   const totalDirectIncomeMAD = byBarber.reduce((s, r) => s + r.directIncomeMAD, 0);
   const totalRepaymentIncomeMAD = byBarber.reduce((s, r) => s + r.repaymentIncomeMAD, 0);
+  const totalOnlineBankIncomeMAD = byBarber.reduce((s, r) => s + r.onlineBankIncomeMAD, 0);
+  const totalCashIncomeMAD = byBarber.reduce((s, r) => s + r.cashIncomeMAD, 0);
   const totalIncomeMAD = byBarber.reduce((s, r) => s + r.incomeMAD, 0);
   const totalExpensesMAD = byBarber.reduce((s, r) => s + r.expensesMAD, 0);
   const totalShopShareMAD = byBarber.reduce((s, r) => s + r.shopShareMAD, 0);
@@ -5373,6 +5469,8 @@ export function computeShopDrawerTotals(params: {
     totalFloatMAD,
     totalDirectIncomeMAD,
     totalRepaymentIncomeMAD,
+    totalOnlineBankIncomeMAD,
+    totalCashIncomeMAD,
     totalIncomeMAD,
     totalExpensesMAD,
     totalShopShareMAD,
