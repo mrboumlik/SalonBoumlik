@@ -3,6 +3,7 @@ import { safeMatchMedia } from './safeBrowser';
 import { Language } from '../types';
 
 export const GTM_CONTAINER_ID = 'GTM-MM52NBXL';
+export const DEFAULT_GA4_MEASUREMENT_ID = 'G-PPCC1MLHKN';
 
 const PRIVATE_PATH_REGEX =
   /^\/(?:admin|private|internal|staff|barber|caisse|security|pin|biometric)(?:\/|$)/i;
@@ -25,13 +26,13 @@ export function isPrivateAnalyticsPath(pathname: string): boolean {
 
 export function getConfiguredGaMeasurementId(): string | null {
   try {
-    const raw = (import.meta.env.VITE_GA_MEASUREMENT_ID || '').trim();
+    const raw = (import.meta.env.VITE_GA_MEASUREMENT_ID || DEFAULT_GA4_MEASUREMENT_ID || '').trim();
     if (!raw || !COMPLETE_GA4_ID_REGEX.test(raw)) {
       return null;
     }
     return raw.toUpperCase();
   } catch {
-    return null;
+    return DEFAULT_GA4_MEASUREMENT_ID;
   }
 }
 
