@@ -174,6 +174,21 @@ export interface SelectedCartItem {
   discountApplied?: string;
   colorConfig?: HairColorConfig;
   proteinOption?: string;
+  isComplimentaryGift?: boolean;
+  isLockedNoWaitFee?: boolean;
+}
+
+export interface NoWaitSummary {
+  applied: boolean;
+  locked: boolean;
+  canClientToggle: boolean;
+  serviceId?: string;
+  feeMAD: number;
+  autoDiscountMAD: number;
+  promoFinalPriceMAD?: number;
+  labelAr: string;
+  labelFr: string;
+  labelEn: string;
 }
 
 export interface PricingEngineResult {
@@ -184,6 +199,7 @@ export interface PricingEngineResult {
   comboApplied?: string;
   overridesApplied: string[];
   discountsBreakdown: { title: string; savedMAD: number }[];
+  noWaitSummary?: NoWaitSummary;
 }
 
 export interface AppointmentBooking {
@@ -204,6 +220,9 @@ export interface AppointmentBooking {
   originalTotalMAD?: number;
   finalTotalMAD?: number;
   totalSavingsMAD?: number;
+  noWaitApplied?: boolean;
+  noWaitLocked?: boolean;
+  noWaitFeeMAD?: number;
   bookingMethod?: 'site' | 'whatsapp';
   drinkPreference?: DrinkPreference;
   totalDurationMinutes?: number;
@@ -229,6 +248,7 @@ export interface AppointmentBooking {
   clientIpHash?: string;
   isAdminWalkIn?: boolean;
   createdAt: string;
+  firestoreServerCreatedAt?: string;
 }
 
 export type CaisseBarberId = string;
@@ -298,8 +318,11 @@ export interface CaisseEntry {
   deviceClockISO?: string;
   offlineCreated?: boolean;
   firestoreServerCreatedAt?: string;
+  firestoreServerUpdatedAt?: string;
   /** Client-only UI flag indicating entry is queued locally awaiting internet sync (never stored in Firestore) */
   offlinePending?: boolean;
+  /** Client-only UI flag indicating Firestore snapshot still has pending serverTimestamp estimation (never stored in Firestore) */
+  serverTimestampPending?: boolean;
 }
 
 export interface CommissionPeriodOverride {
@@ -341,6 +364,7 @@ export interface CaisseDailySettlement {
   confirmedBy: string;
   confirmedAt: string;
   updatedAt: string;
+  firestoreServerCreatedAt?: string;
 }
 
 export interface BarberBreakRange {
@@ -462,6 +486,8 @@ export interface BarberCustomServiceOverride {
   durationMinutes?: number;
 }
 
+export type ColorTierPricesMap = Partial<Record<'grey_white' | 'blue_red' | 'brown_blonde', number>>;
+
 export interface BarberProfileOverride {
   id: CaisseBarberId;
   barberId: CaisseBarberId;
@@ -477,6 +503,7 @@ export interface BarberProfileOverride {
   customServiceOverrides?: Record<string, BarberCustomServiceOverride>;
   customHiddenServiceIds?: string[];
   customBundles?: ServiceBundleRule[];
+  customColorTierPrices?: ColorTierPricesMap;
   enableNoWaitOption?: boolean;
   updatedBy: string;
   updatedAt: string;
@@ -507,13 +534,31 @@ export interface ServiceBundleRule {
   active: boolean;
 }
 
+export interface StandaloneNoWaitRule {
+  serviceId: string;
+  enabled: boolean;
+  lockWhenStandalone: boolean;
+  standaloneBasePriceMAD?: number;
+  noWaitFeeMAD: number;
+  promoFinalPriceMAD?: number | null;
+}
+
+export interface ShopUpsellConfig {
+  haircutBeardUpsellEnabled: boolean;
+  proteinFreeHaircutEnabled: boolean;
+  proteinGiftSwapServiceIds?: string[];
+}
+
 export interface ShopPricingConfig {
   id: string; // 'default'
   servicePriceOverrides: Record<string, number>;
+  colorTierPrices?: ColorTierPricesMap;
   hiddenServiceIds?: string[];
   serviceBundles?: ServiceBundleRule[];
   specialRules: SpecialDayPricingRule[];
   enableNoWaitOption?: boolean;
+  standaloneNoWaitRules?: StandaloneNoWaitRule[];
+  upsellConfig?: ShopUpsellConfig;
   giftWithHaircutBeardServiceId?: string;
   updatedBy: string;
   updatedAt: string;
@@ -561,6 +606,7 @@ export interface CaisseCycleSettlement {
   note?: string;
   confirmedBy: string;
   confirmedAt: string;
+  firestoreServerCreatedAt?: string;
 }
 
 export type CaissePeriodReportType = 'monthly' | 'annual';
@@ -654,6 +700,9 @@ export interface ClientCreditRecord {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  firestoreServerCreatedAt?: string;
+  firestoreServerPaidAt?: string;
+  serverTimestampPending?: boolean;
 }
 
 export type CreditSettlementActionType = 'pay' | 'clear';
@@ -683,6 +732,7 @@ export interface CreditSettlementRequest {
   reviewedAt?: string;
   createdAt: string;
   updatedAt: string;
+  firestoreServerCreatedAt?: string;
 }
 
 export type CreditDisputeStatus = 'open' | 'reviewed' | 'resolved';

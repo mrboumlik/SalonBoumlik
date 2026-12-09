@@ -3,6 +3,9 @@ import {
   PricingEngineResult,
   HairColorConfig,
   ServiceBundleRule,
+  StandaloneNoWaitRule,
+  ShopUpsellConfig,
+  NoWaitSummary,
 } from '../types';
 import { pickLang } from './i18n';
 
@@ -104,7 +107,7 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       es: 'Peinado',
     },
     category: 'haircut',
-    basePrice: 15,
+    basePrice: 10,
     durationMinutes: 15,
     description: {
       fr: 'Séchage professionnel, mise en forme et cire coiffante texturisante.',
@@ -271,11 +274,11 @@ export const BASE_SERVICES: ServiceDefinition[] = [
     basePrice: 150, // default tone grey/white
     durationMinutes: 100,
     description: {
-      fr: 'Gris/Blanc (150 DH), Bleu/Rouge (100 DH), Marron/Blond (50 DH) - Cheveux complets ou mèches.',
-      ar: 'رمادي/أبيض (150 درهم)، أزرق/أحمر (100 درهم)، بني/أشقر (50 درهم) - شعر كامل أو ميش.',
-      en: 'Grey/White (150 DH), Blue/Red (100 DH), Brown/Blonde (50 DH) - Full hair or highlights.',
-      amz: 'ⴰⴽⵍⵓ ⵏ ⵓⵣⵣⴰⵔ: ⴰⵎⵍⵍⴰⵍ (150 DH), ⴰⵥⵕⵡⴰⵍ (100 DH), ⴰⵡⵔⴰⵖ (50 DH).',
-      es: 'Gris/Blanco (150 DH), Azul/Rojo (100 DH), Castaño/Rubio (50 DH) - Cabello completo o mechas.',
+      fr: 'Gris/Blanc (150 DH), Bleu/Rouge/Blond (100 DH), Marron/Jaune (50 DH) - Cheveux complets ou mèches.',
+      ar: 'رمادي/أبيض (150 درهم)، أزرق/أحمر/أشقر (100 درهم)، بني/أصفر (50 درهم) - شعر كامل أو ميش.',
+      en: 'Grey/White (150 DH), Blue/Red/Blonde (100 DH), Brown/Yellow (50 DH) - Full hair or highlights.',
+      amz: 'ⴰⴽⵍⵓ ⵏ ⵓⵣⵣⴰⵔ: ⴰⵎⵍⵍⴰⵍ (150 DH), ⴰⵥⵕⵡⴰⵍ/ⴰⵣⴳⴳⵯⴰⵖ/ⴰⵛⵇⵇⴰⵔ (100 DH), ⴰⵎⴰⵔⵓ/ⴰⵡⵔⴰⵖ (50 DH).',
+      es: 'Gris/Blanco (150 DH), Azul/Rojo/Rubio (100 DH), Castaño/Amarillo (50 DH) - Cabello completo o mechas.',
     },
   },
 ];
@@ -294,19 +297,19 @@ export const COLOR_LABELS = {
     amz: 'ⴰⵎⵍⵍⴰⵍ / ⴰⵎⵖⴷⴰⴷ',
     es: 'Gris / Blanco',
   },
-  brown_blonde: {
-    fr: 'Marron / Blond',
-    ar: 'بني / أشقر',
-    en: 'Brown / Blonde',
-    amz: 'ⴰⵡⵔⴰⵖ',
-    es: 'Castaño / Rubio',
-  },
   blue_red: {
-    fr: 'Bleu / Rouge',
-    ar: 'أزرق / أحمر',
-    en: 'Blue / Red',
-    amz: 'ⴰⵥⵕⵡⴰⵍ / ⴰⵣⴳⴳⵯⴰⵖ',
-    es: 'Azul / Rojo',
+    fr: 'Bleu / Rouge / Blond',
+    ar: 'أزرق / أحمر / أشقر',
+    en: 'Blue / Red / Blonde',
+    amz: 'ⴰⵥⵕⵡⴰⵍ / ⴰⵣⴳⴳⵯⴰⵖ / ⴰⵛⵇⵇⴰⵔ',
+    es: 'Azul / Rojo / Rubio',
+  },
+  brown_blonde: {
+    fr: 'Marron / Jaune',
+    ar: 'بني / أصفر',
+    en: 'Brown / Yellow',
+    amz: 'ⴰⵎⴰⵔⵓ / ⴰⵡⵔⴰⵖ',
+    es: 'Castaño / Amarillo',
   },
 };
 
@@ -327,15 +330,125 @@ export const COVERAGE_LABELS = {
   },
 };
 
+export function resolveColorTierPricesMap(
+  colorTierPrices?: Partial<Record<HairColorConfig['tone'], number>> | null
+): Record<HairColorConfig['tone'], number> {
+  const out: Record<HairColorConfig['tone'], number> = { ...COLOR_PRICES };
+  if (colorTierPrices && typeof colorTierPrices === 'object') {
+    (['grey_white', 'blue_red', 'brown_blonde'] as const).forEach((tone) => {
+      const val = colorTierPrices[tone];
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 20000) {
+        out[tone] = Math.round(val);
+      }
+    });
+  }
+  return out;
+}
+
+export const DEFAULT_STANDALONE_NO_WAIT_RULES: StandaloneNoWaitRule[] = [
+  {
+    serviceId: 'haircut',
+    enabled: true,
+    lockWhenStandalone: true,
+    standaloneBasePriceMAD: 20,
+    noWaitFeeMAD: 10,
+    promoFinalPriceMAD: 30,
+  },
+  {
+    serviceId: 'beard',
+    enabled: true,
+    lockWhenStandalone: true,
+    standaloneBasePriceMAD: 15,
+    noWaitFeeMAD: 10,
+    promoFinalPriceMAD: 20,
+  },
+  {
+    serviceId: 'face-mask',
+    enabled: true,
+    lockWhenStandalone: true,
+    standaloneBasePriceMAD: 15,
+    noWaitFeeMAD: 10,
+    promoFinalPriceMAD: 20,
+  },
+  {
+    serviceId: 'blowout',
+    enabled: true,
+    lockWhenStandalone: true,
+    standaloneBasePriceMAD: 10,
+    noWaitFeeMAD: 10,
+    promoFinalPriceMAD: 20,
+  },
+  {
+    serviceId: 'black-mask',
+    enabled: true,
+    lockWhenStandalone: true,
+    standaloneBasePriceMAD: 10,
+    noWaitFeeMAD: 10,
+    promoFinalPriceMAD: 20,
+  },
+];
+
+export const DEFAULT_UPSELL_CONFIG: ShopUpsellConfig = {
+  haircutBeardUpsellEnabled: true,
+  proteinFreeHaircutEnabled: true,
+  proteinGiftSwapServiceIds: ['beard', 'wash', 'black-mask', 'face-mask'],
+};
+
 export interface PricingInput {
   selectedIds: string[];
   colorConfig?: HairColorConfig;
   proteinPrice?: number;
   lang?: 'fr' | 'ar' | 'en' | 'amz' | 'es';
   effectiveServicePrices?: Record<string, number>;
+  colorTierPrices?: Partial<Record<HairColorConfig['tone'], number>>;
+  hairColorLockedBySpecialRule?: boolean;
   specialRuleLabel?: string;
   hiddenServiceIds?: string[];
   serviceBundles?: ServiceBundleRule[];
+  standaloneNoWaitRules?: StandaloneNoWaitRule[];
+  noWaitRequested?: boolean;
+  proteinGiftServiceId?: string | null;
+}
+
+export function resolveDisplayServicePrice(
+  serviceId: string,
+  effectiveServicePrices?: Record<string, number>,
+  colorConfig: HairColorConfig = { tone: 'grey_white', coverage: 'full' },
+  proteinPrice = 200,
+  colorTierPrices?: Partial<Record<HairColorConfig['tone'], number>>,
+  hairColorLockedBySpecialRule = false
+): number {
+  const serviceDef = BASE_SERVICES.find((s) => s.id === serviceId);
+  const fallback = serviceDef?.basePrice ?? 0;
+  const override = effectiveServicePrices?.[serviceId];
+  const hasOverride = typeof override === 'number' && Number.isFinite(override) && override >= 0;
+  const cleanOverride = hasOverride ? Math.round(override) : fallback;
+
+  if (serviceId === 'protein') {
+    if (hasOverride && cleanOverride !== 200) {
+      return cleanOverride;
+    }
+    return typeof proteinPrice === 'number' && Number.isFinite(proteinPrice) && proteinPrice >= 0
+      ? Math.round(proteinPrice)
+      : 200;
+  }
+
+  if (serviceId === 'hair-color') {
+    if (hairColorLockedBySpecialRule && hasOverride) {
+      return cleanOverride;
+    }
+    if (colorTierPrices) {
+      const resolvedTiers = resolveColorTierPricesMap(colorTierPrices);
+      return resolvedTiers[colorConfig.tone] ?? COLOR_PRICES[colorConfig.tone] ?? 150;
+    }
+    if (hasOverride && cleanOverride !== 150) {
+      return cleanOverride;
+    }
+    const tonePrice = COLOR_PRICES[colorConfig.tone];
+    return typeof tonePrice === 'number' && Number.isFinite(tonePrice) ? tonePrice : 150;
+  }
+
+  return cleanOverride;
 }
 
 /**
@@ -348,24 +461,25 @@ export function calculateCartPricing({
   proteinPrice = 200,
   lang = 'fr',
   effectiveServicePrices,
+  colorTierPrices,
+  hairColorLockedBySpecialRule = false,
   specialRuleLabel,
   hiddenServiceIds = [],
   serviceBundles,
+  standaloneNoWaitRules,
+  noWaitRequested = true,
+  proteinGiftServiceId = 'haircut',
 }: PricingInput): PricingEngineResult {
   const hiddenSet = new Set(hiddenServiceIds || []);
-  const visibleSelectedIds = (selectedIds || []).filter((id) => !hiddenSet.has(id));
-
-  const getPrice = (id: string, fallback: number) => {
-    const val = effectiveServicePrices?.[id];
-    return typeof val === 'number' && Number.isFinite(val) && val >= 0
-      ? Math.round(val)
-      : fallback;
-  };
+  const visibleSelectedIds = Array.from(
+    new Set((selectedIds || []).filter((id) => Boolean(id) && !hiddenSet.has(id)))
+  );
 
   const items: SelectedCartItem[] = [];
   const discountsBreakdown: { title: string; savedMAD: number }[] = [];
   const overridesApplied: string[] = [];
   let comboApplied: string | undefined = undefined;
+  let noWaitSummary: NoWaitSummary | undefined = undefined;
 
   if (specialRuleLabel) {
     overridesApplied.push(specialRuleLabel);
@@ -377,21 +491,17 @@ export function calculateCartPricing({
     if (!serviceDef) continue;
 
     const localizedName = serviceDef.name[lang] || serviceDef.name.fr;
-    let orig = getPrice(id, serviceDef.basePrice);
+    const orig = resolveDisplayServicePrice(
+      id,
+      effectiveServicePrices,
+      colorConfig,
+      proteinPrice,
+      colorTierPrices,
+      hairColorLockedBySpecialRule
+    );
     let discountStr: string | undefined = undefined;
 
-    if (id === 'protein') {
-      const effectiveProt = effectiveServicePrices?.protein;
-      orig =
-        typeof effectiveProt === 'number' && effectiveProt !== 200
-          ? effectiveProt
-          : proteinPrice || 200;
-    } else if (id === 'hair-color') {
-      const effectiveColor = effectiveServicePrices?.['hair-color'];
-      orig =
-        typeof effectiveColor === 'number' && effectiveColor !== 150
-          ? effectiveColor
-          : COLOR_PRICES[colorConfig.tone] || 150;
+    if (id === 'hair-color') {
       const toneLabel = COLOR_LABELS[colorConfig.tone][lang] || COLOR_LABELS[colorConfig.tone].fr;
       const covLabel = COVERAGE_LABELS[colorConfig.coverage][lang] || COVERAGE_LABELS[colorConfig.coverage].fr;
       discountStr = `${toneLabel} (${covLabel})`;
@@ -411,6 +521,44 @@ export function calculateCartPricing({
 
   const findItem = (id: string) => items.find((it) => it.serviceId === id);
 
+  // 1.5 Apply complimentary protein gift (haircut or swapped gift service -> 0 MAD)
+  const hasProtein = visibleSelectedIds.includes('protein');
+  const consumedGiftServiceId =
+    hasProtein &&
+    proteinGiftServiceId &&
+    proteinGiftServiceId !== 'removed' &&
+    proteinGiftServiceId !== 'haircut' &&
+    visibleSelectedIds.includes(proteinGiftServiceId)
+      ? proteinGiftServiceId
+      : null;
+
+  if (!specialRuleLabel && consumedGiftServiceId) {
+    const giftItem = findItem(consumedGiftServiceId);
+    if (giftItem && giftItem.finalPrice > 0) {
+      const saved = giftItem.finalPrice;
+      giftItem.finalPrice = 0;
+      giftItem.isComplimentaryGift = true;
+      giftItem.discountApplied = pickLang(lang, {
+        ar: '🎁 مجاناً (فابور) مع البروتين',
+        fr: '🎁 Offert avec Protéine',
+        amz: '🎁 ⴼⴰⴱⵓⵔ ⵙ ⵓⴱⵔⵓⵜⵉⵏ',
+        en: '🎁 Free with Protein',
+        es: '🎁 Gratis con Proteína',
+      });
+      overridesApplied.push(giftItem.discountApplied);
+      discountsBreakdown.push({
+        title: pickLang(lang, {
+          ar: `تخفيض تلقائي — ${giftItem.name} مجانية مع البروتين`,
+          fr: `Remise automatique — ${giftItem.name} offert`,
+          amz: `ⴰⵙⵙⵏⵇⵙ — ${giftItem.name} ⴼⴰⴱⵓⵔ`,
+          en: `Automatic discount — Free ${giftItem.name}`,
+          es: `Descuento automático — ${giftItem.name} gratis`,
+        }),
+        savedMAD: saved,
+      });
+    }
+  }
+
   // 2. Apply Bundles & Overrides (when no special Eid/day pricing rule locks rates)
   if (!specialRuleLabel && items.length >= 2) {
     const useBundlesList: ServiceBundleRule[] =
@@ -419,9 +567,9 @@ export function calculateCartPricing({
         : [
             {
               id: 'bundle-haircut-protein',
-              labelAr: 'باقة حسانة + بروتين (حسانة مجانية)',
-              labelFr: 'Pack Coupe + Protéine',
-              labelEn: 'Haircut + Protein Pack',
+              labelAr: 'باقة حسانة مجانية (فابور) + بروتين',
+              labelFr: 'Coupe offerte + Protéine',
+              labelEn: 'Free Haircut + Protein',
               serviceIds: ['haircut', 'protein'],
               bundlePriceMAD: 200,
               active: true,
@@ -437,7 +585,7 @@ export function calculateCartPricing({
             },
             {
               id: 'bundle-haircut-beard',
-              labelAr: 'باقة حسانة + لحية',
+              labelAr: 'باقة حسانة + طراساج اللحية',
               labelFr: 'Pack Coupe + Barbe',
               labelEn: 'Haircut + Beard Pack',
               serviceIds: ['haircut', 'beard'],
@@ -464,17 +612,19 @@ export function calculateCartPricing({
             },
             {
               id: 'bundle-haircut-blowout',
-              labelAr: 'باقة حسانة + تجفيف وتصفيف',
+              labelAr: 'باقة حسانة + سوشوار',
               labelFr: 'Pack Coupe + Brushing',
               labelEn: 'Haircut + Blowout Pack',
               serviceIds: ['haircut', 'blowout'],
-              bundlePriceMAD: 35,
+              bundlePriceMAD: 30,
               active: true,
             },
           ];
 
     const selectedSet = new Set(items.map((it) => it.serviceId));
-    const consumedServiceIds = new Set<string>();
+    const consumedServiceIds = new Set<string>(
+      consumedGiftServiceId ? [consumedGiftServiceId] : []
+    );
     const activeMatchingBundles = useBundlesList
       .filter(
         (b) =>
@@ -487,7 +637,14 @@ export function calculateCartPricing({
         const standaloneSum = b.serviceIds.reduce((sum, sid) => {
           return sum + (findItem(sid)?.originalPrice || 0);
         }, 0);
-        const targetBundlePrice = Math.max(0, Math.round(Number(b.bundlePriceMAD) || 0));
+        let targetBundlePrice = Math.max(0, Math.round(Number(b.bundlePriceMAD) || 0));
+        // Free-haircut protein pack scales with selected protein tier (200/250/300 MAD) instead of discounting protein itself
+        if (b.id === 'bundle-haircut-protein' && targetBundlePrice === 200) {
+          const proteinItem = findItem('protein');
+          if (proteinItem && proteinItem.originalPrice > 200) {
+            targetBundlePrice = proteinItem.originalPrice;
+          }
+        }
         const potentialSaving = standaloneSum - targetBundlePrice;
         return {
           bundle: b,
@@ -508,21 +665,28 @@ export function calculateCartPricing({
 
     for (const match of activeMatchingBundles) {
       const { bundle, potentialSaving, targetBundlePrice } = match;
+      // Skip bundle-haircut-protein if client explicitly removed or swapped the free haircut
+      if (
+        bundle.id === 'bundle-haircut-protein' &&
+        hasProtein &&
+        proteinGiftServiceId !== 'haircut'
+      ) {
+        continue;
+      }
+
       const nonHaircutIds = bundle.serviceIds.filter((sid) => sid !== 'haircut');
       const includesHaircut = bundle.serviceIds.includes('haircut');
 
-      // Non-haircut item in this bundle must not already be consumed by an earlier bundle
+      // Non-haircut item in this bundle must not already be consumed by an earlier bundle or swapped gift
       const nonHaircutConflict = nonHaircutIds.some((sid) => consumedServiceIds.has(sid));
       if (nonHaircutConflict) continue;
       if (!includesHaircut && bundle.serviceIds.some((sid) => consumedServiceIds.has(sid))) {
         continue;
       }
 
-      // Compute currently remaining price capacity on non-consumed items in this bundle
       const haircutItem = includesHaircut ? findItem('haircut') : undefined;
       let savingLeft = potentialSaving;
 
-      // Apply discount cleanly:
       // 1) If haircut hasn't already absorbed a primary bundle, take from haircut first unless secondary add-on
       if (
         includesHaircut &&
@@ -535,13 +699,25 @@ export function calculateCartPricing({
           haircutItem.finalPrice -= deduct;
           savingLeft -= deduct;
           haircutDiscountedByPrimaryBundle = true;
+          if (bundle.id === 'bundle-haircut-protein' && haircutItem.finalPrice === 0) {
+            haircutItem.isComplimentaryGift = true;
+          }
           const lbl =
             lang === 'ar'
               ? bundle.labelAr
               : lang === 'en'
               ? bundle.labelEn || bundle.labelFr || bundle.labelAr
               : bundle.labelFr || bundle.labelAr;
-          haircutItem.discountApplied = `${lbl} (${targetBundlePrice} DH)`;
+          haircutItem.discountApplied =
+            bundle.id === 'bundle-haircut-protein' && haircutItem.finalPrice === 0
+              ? pickLang(lang, {
+                  ar: '🎁 حسانة مجانية (فابور) مع البروتين',
+                  fr: '🎁 Coupe offerte avec Protéine',
+                  amz: '🎁 ⵜⴰⴽⵔⴹⴰ ⴼⴰⴱⵓⵔ ⵙ ⵓⴱⵔⵓⵜⵉⵏ',
+                  en: '🎁 Free Haircut with Protein',
+                  es: '🎁 Corte gratis con Proteína',
+                })
+              : `${lbl} (${targetBundlePrice} MAD)`;
         }
       }
 
@@ -561,12 +737,12 @@ export function calculateCartPricing({
               ? bundle.labelEn || bundle.labelFr || bundle.labelAr
               : bundle.labelFr || bundle.labelAr;
           if (!targetItem.discountApplied) {
-            targetItem.discountApplied = `${lbl} (-${deduct} DH)`;
+            targetItem.discountApplied = `${lbl} (\u200E-${deduct} MAD\u200E)`;
           }
         }
       }
 
-      // 3) If haircut wasn't discounted yet and saving still remains (e.g. a single add-on bundle like haircut+wash with custom price)
+      // 3) If haircut wasn't discounted yet and saving still remains
       if (savingLeft > 0 && includesHaircut && haircutItem && haircutItem.finalPrice > 0) {
         const deduct = Math.min(haircutItem.finalPrice, savingLeft);
         haircutItem.finalPrice -= deduct;
@@ -579,7 +755,7 @@ export function calculateCartPricing({
             ? bundle.labelEn || bundle.labelFr || bundle.labelAr
             : bundle.labelFr || bundle.labelAr;
         if (!haircutItem.discountApplied) {
-          haircutItem.discountApplied = `${lbl} (-${deduct} DH)`;
+          haircutItem.discountApplied = `${lbl} (\u200E-${deduct} MAD\u200E)`;
         }
       }
 
@@ -598,11 +774,17 @@ export function calculateCartPricing({
             : bundle.labelFr || bundle.labelAr;
 
         if (!comboApplied) {
-          comboApplied = `${bundleDisplay} (${targetBundlePrice} DH)`;
+          comboApplied = `${bundleDisplay} (${targetBundlePrice} MAD)`;
         }
         overridesApplied.push(bundleDisplay);
         discountsBreakdown.push({
-          title: `${bundleDisplay} (-${actualSaved} DH)`,
+          title: pickLang(lang, {
+            ar: `تخفيض تلقائي — ${bundleDisplay}`,
+            fr: `Remise automatique — ${bundleDisplay}`,
+            amz: `ⴰⵙⵙⵏⵇⵙ — ${bundleDisplay}`,
+            en: `Automatic discount — ${bundleDisplay}`,
+            es: `Descuento automático — ${bundleDisplay}`,
+          }),
           savedMAD: actualSaved,
         });
       }
@@ -621,23 +803,147 @@ export function calculateCartPricing({
       const saved = haircutItem.finalPrice - 15;
       haircutItem.finalPrice = 15;
       haircutItem.discountApplied = pickLang(lang, {
-        ar: 'تخفيض مع الصباغة البيضاء/الرمادية (15 DH)',
-        fr: 'Tarif réduit avec Coloration Grise (15 DH)',
-        amz: 'ⴰⵙⵙⵏⵇⵙ ⵙ ⵓⴽⵍⵓ ⵓⵎⵍⵉⵍ (15 DH)',
-        en: 'Discount with Grey/White Color (15 DH)',
-        es: 'Descuento con Color Gris/Blanco (15 DH)',
+        ar: 'تخفيض مع الصباغة البيضاء/الرمادية (15 MAD)',
+        fr: 'Tarif réduit avec Coloration Grise (15 MAD)',
+        amz: 'ⴰⵙⵙⵏⵇⵙ ⵙ ⵓⴽⵍⵓ ⵓⵎⵍⵉⵍ (15 MAD)',
+        en: 'Discount with Grey/White Color (15 MAD)',
+        es: 'Descuento con Color Gris/Blanco (15 MAD)',
       });
-      overridesApplied.push('Grey/White Color Override: Haircut 15 DH');
+      overridesApplied.push('Grey/White Color Override: Haircut 15 MAD');
       discountsBreakdown.push({
         title: pickLang(lang, {
-          ar: 'تخفيض الحسانة مع الصباغة الرمادية (-10 DH)',
-          fr: 'Remise coupe avec Coloration Grise (-10 DH)',
-          amz: 'ⴰⵙⵙⵏⵇⵙ ⵏ ⵜⴽⵔⴹⴰ ⵙ ⵓⴽⵍⵓ (-10 DH)',
-          en: 'Haircut discount with Grey Color (-10 DH)',
-          es: 'Descuento en corte con tinte blanco (-10 DH)',
+          ar: `تخفيض تلقائي — الحسانة مع الصباغة الرمادية`,
+          fr: `Remise automatique — Coupe avec Coloration Grise`,
+          amz: `ⴰⵙⵙⵏⵇⵙ ⵏ ⵜⴽⵔⴹⴰ ⵙ ⵓⴽⵍⵓ`,
+          en: `Automatic discount — Haircut with Grey Color`,
+          es: `Descuento automático — Corte con Tinte Gris`,
         }),
         savedMAD: saved,
       });
+    }
+  }
+
+  // 3. Apply Standalone Mandatory "موعد دون انتظار" (+10 MAD) & Standalone Auto-Discounts
+  if (!specialRuleLabel && items.length === 1) {
+    const singleItem = items[0];
+    const activeNoWaitRules =
+      standaloneNoWaitRules && standaloneNoWaitRules.length > 0
+        ? standaloneNoWaitRules
+        : DEFAULT_STANDALONE_NO_WAIT_RULES;
+    const rule = activeNoWaitRules.find((r) => r.serviceId === singleItem.serviceId);
+
+    if (rule && rule.enabled) {
+      const feeMAD = Math.max(0, Math.round(Number(rule.noWaitFeeMAD) || 0));
+      const basePrice =
+        typeof rule.standaloneBasePriceMAD === 'number' &&
+        Number.isFinite(rule.standaloneBasePriceMAD) &&
+        rule.standaloneBasePriceMAD >= 0
+          ? Math.round(rule.standaloneBasePriceMAD)
+          : singleItem.originalPrice;
+
+      // Sync singleItem baseline price with configured standalone base rate
+      singleItem.originalPrice = basePrice;
+      singleItem.finalPrice = basePrice;
+
+      const isLocked = rule.lockWhenStandalone !== false;
+      const applyFeeNow = isLocked ? true : Boolean(noWaitRequested);
+      const preDiscountSum = applyFeeNow ? basePrice + feeMAD : basePrice;
+
+      const hasPromoTarget =
+        applyFeeNow &&
+        typeof rule.promoFinalPriceMAD === 'number' &&
+        Number.isFinite(rule.promoFinalPriceMAD) &&
+        rule.promoFinalPriceMAD >= 0 &&
+        rule.promoFinalPriceMAD < preDiscountSum;
+
+      const targetFinal = hasPromoTarget
+        ? Math.round(Number(rule.promoFinalPriceMAD))
+        : preDiscountSum;
+      const autoDiscountMAD = Math.max(0, preDiscountSum - targetFinal);
+
+      if (applyFeeNow && feeMAD > 0) {
+        let feeFinalPrice = feeMAD;
+        if (autoDiscountMAD > 0) {
+          const fromService = Math.min(singleItem.finalPrice, autoDiscountMAD);
+          singleItem.finalPrice -= fromService;
+          const remaining = autoDiscountMAD - fromService;
+          if (remaining > 0) {
+            feeFinalPrice = Math.max(0, feeMAD - remaining);
+          }
+          singleItem.discountApplied = pickLang(lang, {
+            ar: `تخفيض تلقائي (\u200E-${autoDiscountMAD} MAD\u200E)`,
+            fr: `Remise automatique (-${autoDiscountMAD} MAD)`,
+            amz: `ⴰⵙⵙⵏⵇⵙ (-${autoDiscountMAD} MAD)`,
+            en: `Automatic discount (-${autoDiscountMAD} MAD)`,
+            es: `Descuento automático (-${autoDiscountMAD} MAD)`,
+          });
+          discountsBreakdown.push({
+            title: pickLang(lang, {
+              ar: `تخفيض تلقائي (${singleItem.name} دون انتظار)`,
+              fr: `Remise automatique (${singleItem.name} sans attente)`,
+              amz: `ⴰⵙⵙⵏⵇⵙ (${singleItem.name})`,
+              en: `Automatic discount (${singleItem.name} priority)`,
+              es: `Descuento automático (${singleItem.name})`,
+            }),
+            savedMAD: autoDiscountMAD,
+          });
+        }
+
+        const feeNameAr = isLocked ? 'موعد دون انتظار (إلزامي)' : 'موعد دون انتظار (أولوية)';
+        const feeNameFr = isLocked ? 'Rendez-vous Sans Attente (Obligatoire)' : 'Rendez-vous Sans Attente';
+        const feeNameEn = isLocked ? 'No-Wait Priority (Mandatory)' : 'No-Wait Priority';
+
+        items.push({
+          serviceId: 'no-wait-fee',
+          name: pickLang(lang, {
+            ar: feeNameAr,
+            fr: feeNameFr,
+            amz: 'ⴰⵙⵉⵀⵍ ⴱⵍⴰ ⴰⵇⵇⵍ',
+            en: feeNameEn,
+            es: isLocked ? 'Cita Sin Espera (Obligatoria)' : 'Cita Sin Espera',
+          }),
+          category: 'priority',
+          originalPrice: feeMAD,
+          finalPrice: feeFinalPrice,
+          isLockedNoWaitFee: true,
+          discountApplied: isLocked
+            ? pickLang(lang, {
+                ar: 'مفعل تلقائياً ومقفل للخدمة الفردية',
+                fr: 'Activé et verrouillé pour prestation seule',
+                amz: 'ⵉⵜⵜⵓⵙⴽⵔ ⵉ ⵜⵡⵓⵔⵉ ⵜⴰⵢⵉⵡⵏⵜ',
+                en: 'Auto-enabled & locked for single service',
+                es: 'Activado y bloqueado para servicio único',
+              })
+            : undefined,
+        });
+
+        overridesApplied.push(feeNameAr);
+        noWaitSummary = {
+          applied: true,
+          locked: isLocked,
+          canClientToggle: !isLocked,
+          serviceId: singleItem.serviceId,
+          feeMAD,
+          autoDiscountMAD,
+          promoFinalPriceMAD: targetFinal,
+          labelAr: feeNameAr,
+          labelFr: feeNameFr,
+          labelEn: feeNameEn,
+        };
+      } else {
+        noWaitSummary = {
+          applied: false,
+          locked: false,
+          canClientToggle: !isLocked,
+          serviceId: singleItem.serviceId,
+          feeMAD,
+          autoDiscountMAD: 0,
+          promoFinalPriceMAD: targetFinal,
+          labelAr: 'موعد دون انتظار',
+          labelFr: 'Rendez-vous Sans Attente',
+          labelEn: 'No-Wait Priority',
+        };
+      }
     }
   }
 
@@ -653,6 +959,7 @@ export function calculateCartPricing({
     comboApplied,
     overridesApplied,
     discountsBreakdown,
+    noWaitSummary,
   };
 }
 

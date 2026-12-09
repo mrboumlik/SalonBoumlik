@@ -298,7 +298,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
         rewardKind: tier.rewardKind,
         label:
           tier.discountMAD > 0
-            ? `🎟️ ${tier.rewardTitle || `-${tier.discountMAD} MAD`} · ${tier.pointsCost} pts`
+            ? `🎟️ ${tier.rewardTitle || `\u200E-${tier.discountMAD} MAD\u200E`} · ${tier.pointsCost} pts`
             : `🎁 ${tier.rewardTitle || 'Reward'} · ${tier.pointsCost} pts`,
         verifiedVisits,
         crmMap: crmProfile ? { [crmProfile.id]: crmProfile } : {},
@@ -309,7 +309,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
       sendDualAlert(
         tier.discountMAD > 0
           ? pickLang(lang, {
-              ar: `تم استبدال ${tier.pointsCost} نقطة بخصم -${tier.discountMAD} MAD!`,
+              ar: `تم استبدال ${tier.pointsCost} نقطة بخصم \u200E-${tier.discountMAD} MAD\u200E!`,
               fr: `${tier.pointsCost} pts échangés contre -${tier.discountMAD} MAD !`,
               amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ${tier.pointsCost} ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ ⵙ -${tier.discountMAD} MAD!`,
               en: `Redeemed ${tier.pointsCost} pts for -${tier.discountMAD} MAD!`,
@@ -568,7 +568,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
 
           <p className="text-sm sm:text-base text-slate-600 dark:text-zinc-300 font-body max-w-2xl mx-auto">
             {pickLang(lang, {
-              ar: 'كل زيارة يتم تأكيد حضورها في الصالون تمنحك +3 إلى +22 نقطة ولاء حسب الخدمات المختارة، وتفتح لك بعد 5 زيارات مؤكدة مكافآت متدرجة: غسل شعر مجاني، ماسك للوجه، وتخفيضات حتى -10 MAD.',
+              ar: 'كل زيارة يتم تأكيد حضورها في الصالون تمنحك \u200E+3\u200E إلى \u200E+22\u200E نقطة ولاء حسب الخدمات المختارة، وتفتح لك بعد 5 زيارات مؤكدة مكافآت متدرجة: غسل شعر مجاني، ماسك للوجه، وتخفيضات حتى \u200E-10 MAD\u200E.',
               fr: 'Chaque visite confirmée au salon rapporte +3 à +22 points selon vos prestations et débloque dès la 5e visite : shampoing offert, masque visage gratuit et remises jusqu’à -10 MAD.',
               amz: 'ⴽⵓ ⵜⵉⵔⵣⵉ ⵜⴰⵎⴰⴷⴷⵓⴷⵜ ⵜⵜⴰⴽⴰ +3 ⴰⵔ +22 pts ⵙ ⵜⵡⵓⵔⵉ, ⵜⵕⵥⵎ ⵜⵉⵙⵎⵖⵓⵔⵉⵏ ⵙⴳ 5 ⵜⵉⵔⵣⵉⵡⵉⵏ.',
               en: 'Every verified salon visit earns +3 to +22 points calibrated to your chosen services, unlocking progressive rewards starting after 5 confirmed visits: free hair wash, facial mask, and -5 to -10 MAD VIP discounts.',

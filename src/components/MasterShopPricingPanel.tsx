@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   Gift,
+  Lock,
   Package,
   Plus,
   RefreshCw,
@@ -17,18 +18,33 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  Unlock,
   Users,
   Zap,
 } from 'lucide-react';
 import {
   BarberProfileOverride,
   CaisseBarberId,
+  ColorTierPricesMap,
+  HairColorConfig,
   ServiceBundleRule,
+  ShopUpsellConfig,
   SpecialDayPricingRule,
+  StandaloneNoWaitRule,
 } from '../types';
-import { BASE_SERVICES, getGiftLabel } from '../utils/pricingEngine';
+import {
+  BASE_SERVICES,
+  COLOR_LABELS,
+  COLOR_PRICES,
+  DEFAULT_STANDALONE_NO_WAIT_RULES,
+  DEFAULT_UPSELL_CONFIG,
+  getGiftLabel,
+  resolveColorTierPricesMap,
+} from '../utils/pricingEngine';
 import {
   DEFAULT_SERVICE_BUNDLES,
+  getEffectiveStandaloneNoWaitRules,
+  getEffectiveUpsellConfig,
   getSuggestedPricesAround,
   restoreDefaultShopPrices,
   saveShopPricingConfig,
@@ -64,15 +80,22 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
   const roster = useBarberRoster();
 
   const [shopPricesDraft, setShopPricesDraft] = useState<Record<string, number>>({});
+  const [colorTierPricesDraft, setColorTierPricesDraft] = useState<Record<HairColorConfig['tone'], number>>({
+    ...COLOR_PRICES,
+  });
   const [hiddenServiceIdsDraft, setHiddenServiceIdsDraft] = useState<string[]>([]);
   const [serviceBundlesDraft, setServiceBundlesDraft] = useState<ServiceBundleRule[]>([]);
   const [specialRulesDraft, setSpecialRulesDraft] = useState<SpecialDayPricingRule[]>([]);
-  const [enableNoWaitDraft, setEnableNoWaitDraft] = useState<boolean>(false);
+  const [standaloneNoWaitRulesDraft, setStandaloneNoWaitRulesDraft] = useState<StandaloneNoWaitRule[]>(
+    DEFAULT_STANDALONE_NO_WAIT_RULES
+  );
+  const [upsellConfigDraft, setUpsellConfigDraft] = useState<ShopUpsellConfig>(DEFAULT_UPSELL_CONFIG);
   const [giftServiceIdDraft, setGiftServiceIdDraft] = useState<string>('');
   const [saving, setSaving] = useState(false);
 
   // Per-barber custom override inline edit state (Master Admin Edit / Revert)
   const [barberPriceDrafts, setBarberPriceDrafts] = useState<Record<string, string>>({});
+  const [barberColorTierDrafts, setBarberColorTierDrafts] = useState<Record<string, string>>({});
   const [barberBundleDrafts, setBarberBundleDrafts] = useState<Record<string, string>>({});
   const [barberExtraDrafts, setBarberExtraDrafts] = useState<Record<string, string>>({});
   const [barberSavingKey, setBarberSavingKey] = useState<string | null>(null);
@@ -104,7 +127,16 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
       initialMap[srv.id] =
         typeof ov === 'number' && Number.isFinite(ov) ? Math.round(ov) : srv.basePrice;
     });
+    const nextColorTiers = resolveColorTierPricesMap(shopPricingConfig.colorTierPrices);
+    if (
+      shopPricingConfig.colorTierPrices?.grey_white === undefined &&
+      typeof shopPricingConfig.servicePriceOverrides?.['hair-color'] === 'number'
+    ) {
+      nextColorTiers.grey_white = Math.round(shopPricingConfig.servicePriceOverrides['hair-color']);
+    }
+    initialMap['hair-color'] = nextColorTiers.grey_white;
     setShopPricesDraft(initialMap);
+    setColorTierPricesDraft(nextColorTiers);
     setHiddenServiceIdsDraft(shopPricingConfig.hiddenServiceIds || []);
     setServiceBundlesDraft(
       shopPricingConfig.serviceBundles && shopPricingConfig.serviceBundles.length > 0
@@ -112,7 +144,8 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
         : DEFAULT_SERVICE_BUNDLES
     );
     setSpecialRulesDraft(shopPricingConfig.specialRules || []);
-    setEnableNoWaitDraft(Boolean(shopPricingConfig.enableNoWaitOption));
+    setStandaloneNoWaitRulesDraft(getEffectiveStandaloneNoWaitRules(shopPricingConfig));
+    setUpsellConfigDraft(getEffectiveUpsellConfig(shopPricingConfig));
     setGiftServiceIdDraft(shopPricingConfig.giftWithHaircutBeardServiceId || '');
   }, [shopPricingConfig]);
 
@@ -122,17 +155,22 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
     toastMsg: string,
     nextHidden: string[] = hiddenServiceIdsDraft,
     nextBundles: ServiceBundleRule[] = serviceBundlesDraft,
-    nextEnableNoWait: boolean = enableNoWaitDraft,
-    nextGiftServiceId: string = giftServiceIdDraft
+    nextGiftServiceId: string = giftServiceIdDraft,
+    nextColorTiers: ColorTierPricesMap = colorTierPricesDraft,
+    nextStandaloneRules: StandaloneNoWaitRule[] = standaloneNoWaitRulesDraft,
+    nextUpsellConfig: ShopUpsellConfig = upsellConfigDraft
   ) => {
     setSaving(true);
     try {
       await saveShopPricingConfig({
         servicePriceOverrides: nextPrices,
+        colorTierPrices: nextColorTiers,
         hiddenServiceIds: nextHidden,
         serviceBundles: nextBundles,
         specialRules: nextRules,
-        enableNoWaitOption: nextEnableNoWait,
+        enableNoWaitOption: true,
+        standaloneNoWaitRules: nextStandaloneRules,
+        upsellConfig: nextUpsellConfig,
         giftWithHaircutBeardServiceId: nextGiftServiceId,
         updatedBy: staffName,
       });
@@ -204,7 +242,10 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
         resetMap[srv.id] = srv.basePrice;
       });
       setShopPricesDraft(resetMap);
+      setColorTierPricesDraft({ ...COLOR_PRICES });
       setServiceBundlesDraft(DEFAULT_SERVICE_BUNDLES);
+      setStandaloneNoWaitRulesDraft(DEFAULT_STANDALONE_NO_WAIT_RULES);
+      setUpsellConfigDraft(DEFAULT_UPSELL_CONFIG);
       showToast(
         pickLang(lang, {
           ar: 'تم استرجاع الأثمنة الافتراضية لجميع خدمات المحل ✓',
@@ -391,8 +432,61 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
     customServiceOverrides: existing?.customServiceOverrides || {},
     customHiddenServiceIds: existing?.customHiddenServiceIds || [],
     customBundles: existing?.customBundles || [],
+    customColorTierPrices: existing?.customColorTierPrices || {},
     updatedBy: staffName,
   });
+
+  const handleMasterSaveBarberColorTier = async (
+    barberId: CaisseBarberId,
+    tone: HairColorConfig['tone'],
+    newPrice: number
+  ) => {
+    const existing = profilesMap[barberId];
+    if (!existing) return;
+    const key = `${barberId}::col::${tone}`;
+    setBarberSavingKey(key);
+    try {
+      const basePayload = buildProfileSavePayload(barberId, existing);
+      const cleanVal = Math.max(0, Math.round(newPrice));
+      const nextColorTiers = {
+        ...(basePayload.customColorTierPrices || {}),
+        [tone]: cleanVal,
+      };
+      await saveBarberProfile({
+        ...basePayload,
+        customColorTierPrices: nextColorTiers,
+      });
+      showToast('تم تعديل تعريفة الصباغة للحلاق ✓', `${cleanVal} MAD`, 'success');
+    } catch (err) {
+      console.error('Failed to update barber color tier override:', err);
+    } finally {
+      setBarberSavingKey(null);
+    }
+  };
+
+  const handleMasterRevertBarberColorTier = async (
+    barberId: CaisseBarberId,
+    tone: HairColorConfig['tone']
+  ) => {
+    const existing = profilesMap[barberId];
+    if (!existing) return;
+    const key = `${barberId}::col::${tone}`;
+    setBarberSavingKey(key);
+    try {
+      const basePayload = buildProfileSavePayload(barberId, existing);
+      const nextColorTiers = { ...(basePayload.customColorTierPrices || {}) };
+      delete nextColorTiers[tone];
+      await saveBarberProfile({
+        ...basePayload,
+        customColorTierPrices: nextColorTiers,
+      });
+      showToast('تم إرجاع خيار الصباغة لثمن المحل ✓', '', 'info');
+    } catch (err) {
+      console.error('Failed to revert barber color tier override:', err);
+    } finally {
+      setBarberSavingKey(null);
+    }
+  };
 
   const handleMasterSaveBarberServiceOverride = async (
     barberId: CaisseBarberId,
@@ -623,55 +717,8 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
           </div>
         </div>
 
-        {/* Booking "No-Wait (+10 MAD)" Option Toggle & Free Gift Combo Setting */}
+        {/* Free Gift Combo Setting */}
         <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-2.5">
-          <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-start gap-2.5">
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                enableNoWaitDraft
-                  ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                  : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
-              }`}>
-                <Zap className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="text-xs font-black text-zinc-900 dark:text-white">
-                  خيار «دون الحاجة للانتظار (+10 درهم)» في الحجز العام
-                </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  معطّل افتراضياً. عند تفعيله يظهر للزبون خيار حجز موعد مضمون دون انتظار (+10 MAD) لجميع الحلاقين.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => {
-                const nextVal = !enableNoWaitDraft;
-                setEnableNoWaitDraft(nextVal);
-                void persistShopPricing(
-                  shopPricesDraft,
-                  specialRulesDraft,
-                  nextVal
-                    ? 'تم تفعيل خيار «دون الحاجة للانتظار (+10 درهم)» في الحجز ✓'
-                    : 'تم إخفاء خيار «دون الحاجة للانتظار (+10 درهم)» (الوضع الافتراضي) ✓',
-                  hiddenServiceIdsDraft,
-                  serviceBundlesDraft,
-                  nextVal,
-                  giftServiceIdDraft
-                );
-              }}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl font-black text-xs border transition-colors shrink-0 cursor-pointer disabled:opacity-60 ${
-                enableNoWaitDraft
-                  ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-600 text-white'
-                  : 'bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-              }`}
-            >
-              {enableNoWaitDraft ? 'مفعّل حالياً ✓ (اضغط للتعطيل)' : 'معطّل افتراضياً (اضغط للتفعيل)'}
-            </button>
-          </div>
-
           <div className="p-3 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-start gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
@@ -699,7 +746,6 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                   'تم حفظ إعداد الهدية التلقائية مع (حلاقة + طراساج) ✓',
                   hiddenServiceIdsDraft,
                   serviceBundlesDraft,
-                  enableNoWaitDraft,
                   nextGiftId
                 );
               }}
@@ -797,6 +843,12 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                             ...prev,
                             [srv.id]: parsed,
                           }));
+                          if (srv.id === 'hair-color') {
+                            setColorTierPricesDraft((prev) => ({
+                              ...prev,
+                              grey_white: parsed,
+                            }));
+                          }
                         }}
                         className="w-16 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2 py-1.5 text-center font-mono font-black tabular-nums text-zinc-900 dark:text-white"
                       />
@@ -810,9 +862,12 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                       <span className="text-[10px] font-bold text-zinc-400 me-0.5">اقتراح:</span>
                       <button
                         type="button"
-                        onClick={() =>
-                          setShopPricesDraft((prev) => ({ ...prev, [srv.id]: 0 }))
-                        }
+                        onClick={() => {
+                          setShopPricesDraft((prev) => ({ ...prev, [srv.id]: 0 }));
+                          if (srv.id === 'hair-color') {
+                            setColorTierPricesDraft((prev) => ({ ...prev, grey_white: 0 }));
+                          }
+                        }}
                         className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer transition-colors ${
                           currentDraft === 0
                             ? 'bg-emerald-600 text-white border-emerald-600'
@@ -825,9 +880,12 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                         <button
                           key={chip}
                           type="button"
-                          onClick={() =>
-                            setShopPricesDraft((prev) => ({ ...prev, [srv.id]: chip }))
-                          }
+                          onClick={() => {
+                            setShopPricesDraft((prev) => ({ ...prev, [srv.id]: chip }));
+                            if (srv.id === 'hair-color') {
+                              setColorTierPricesDraft((prev) => ({ ...prev, grey_white: chip }));
+                            }
+                          }}
                           className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tabular-nums border cursor-pointer transition-colors ${
                             currentDraft === chip
                               ? 'bg-amber-600 text-white border-amber-600'
@@ -840,6 +898,505 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                     </div>
                   )}
                 </div>
+              );
+            })}
+          </div>
+
+          {/* Hair Coloring Options / Tiers Editor */}
+          <div className="mt-3 p-3.5 rounded-xl bg-amber-50/40 dark:bg-amber-950/15 border border-amber-200/80 dark:border-amber-500/30 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    {pickLang(lang, {
+                      ar: 'خيارات وأثمنة «صباغة بالألوان» (الألوان والمستويات):',
+                      fr: 'Options & tarifs « Coloration aux Couleurs » :',
+                      amz: 'ⵉⴽⵯⵍⴰⵏ ⴷ ⵡⴰⵜⵉⴳⵏ ⵏ ⵜⵚⵉⴱⴰⵖⵜ :',
+                      en: 'Hair Coloring Options & Tier Prices:',
+                      es: 'Opciones y tarifas de Coloración:',
+                    })}
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {pickLang(lang, {
+                    ar: 'تحكم في ثمن كل فئة ألوان: رمادي/أبيض (150)، أزرق/أحمر/أشقر (100)، بني/أصفر (50).',
+                    fr: 'Ajustez chaque nuance : Gris/Blanc (150), Bleu/Rouge/Blond (100), Marron/Jaune (50).',
+                    amz: 'ⵙⵏⴼⵍ ⴰⵜⵉⴳ ⵏ ⴽⵓ ⴰⴽⵍⵓ.',
+                    en: 'Adjust each color tier: Grey/White (150), Blue/Red/Blonde (100), Brown/Yellow (50).',
+                    es: 'Ajusta cada tono: Gris/Blanco (150), Azul/Rojo/Rubio (100), Castaño/Amarillo (50).',
+                  })}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  persistShopPricing(
+                    shopPricesDraft,
+                    specialRulesDraft,
+                    'تم حفظ أثمنة وخيارات الصباغة بنجاح ✓'
+                  )
+                }
+                className="px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-amber-500 text-white dark:text-zinc-950 font-black text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-3 h-3" />
+                <span>حفظ خيارات الصباغة</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              {(['grey_white', 'blue_red', 'brown_blonde'] as const).map((toneKey) => {
+                const defaultVal = COLOR_PRICES[toneKey];
+                const currentVal = colorTierPricesDraft[toneKey] ?? defaultVal;
+                const toneChips = getSuggestedPricesAround(defaultVal);
+                return (
+                  <div
+                    key={toneKey}
+                    className={`p-3 rounded-xl border space-y-2 ${
+                      currentVal !== defaultVal
+                        ? 'bg-amber-50/80 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/40'
+                        : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-zinc-900 dark:text-white truncate">
+                          {COLOR_LABELS[toneKey][lang] || COLOR_LABELS[toneKey].ar}
+                        </div>
+                        <div className="text-[10px] font-mono text-zinc-400">
+                          الافتراضي: {defaultVal} MAD
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <input
+                          type="number"
+                          min={0}
+                          value={currentVal}
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            const parsed =
+                              raw !== '' && Number.isFinite(Number(raw))
+                                ? Math.max(0, Math.round(Number(raw)))
+                                : 0;
+                            setColorTierPricesDraft((prev) => ({
+                              ...prev,
+                              [toneKey]: parsed,
+                            }));
+                            if (toneKey === 'grey_white') {
+                              setShopPricesDraft((prev) => ({
+                                ...prev,
+                                'hair-color': parsed,
+                              }));
+                            }
+                          }}
+                          className="w-16 bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2 py-1 text-center font-mono font-black tabular-nums text-zinc-900 dark:text-white"
+                        />
+                        <span className="text-[10px] font-bold text-zinc-400">MAD</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {toneChips.map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => {
+                            setColorTierPricesDraft((prev) => ({
+                              ...prev,
+                              [toneKey]: chip,
+                            }));
+                            if (toneKey === 'grey_white') {
+                              setShopPricesDraft((prev) => ({
+                                ...prev,
+                                'hair-color': chip,
+                              }));
+                            }
+                          }}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tabular-nums border cursor-pointer ${
+                            currentVal === chip
+                              ? 'bg-amber-600 text-white border-amber-600'
+                              : 'bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-amber-400'
+                          }`}
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Standalone Mandatory No-Wait Rules (+10 MAD & Automatic Discount Control) */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-amber-200/80 dark:border-amber-500/30 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-zinc-100 dark:border-zinc-800 pb-3">
+          <div>
+            <h4 className="text-sm font-black text-zinc-900 dark:text-white flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <span>قواعد «موعد دون انتظار» (+10 MAD) والتخفيض التلقائي للخدمات الفردية</span>
+            </h4>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              عند اختيار خدمة واحدة فقط، يُطبق رسم دون انتظار (+10 MAD) مع حساب التخفيض التلقائي، ويمكنك قفل أو فتح التعديل وتغيير الأثمنة لكل خدمة.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                setStandaloneNoWaitRulesDraft(DEFAULT_STANDALONE_NO_WAIT_RULES);
+                void persistShopPricing(
+                  shopPricesDraft,
+                  specialRulesDraft,
+                  'تم استرجاع قواعد «دون انتظار» الافتراضية ✓',
+                  hiddenServiceIdsDraft,
+                  serviceBundlesDraft,
+                  giftServiceIdDraft,
+                  colorTierPricesDraft,
+                  DEFAULT_STANDALONE_NO_WAIT_RULES,
+                  upsellConfigDraft
+                );
+              }}
+              className="px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
+              <span>الافتراضي</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() =>
+                persistShopPricing(
+                  shopPricesDraft,
+                  specialRulesDraft,
+                  'تم حفظ قواعد «موعد دون انتظار» والتخفيض التلقائي ✓',
+                  hiddenServiceIdsDraft,
+                  serviceBundlesDraft,
+                  giftServiceIdDraft,
+                  colorTierPricesDraft,
+                  standaloneNoWaitRulesDraft,
+                  upsellConfigDraft
+                )
+              }
+              className="px-3.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-amber-500 text-white dark:text-zinc-950 font-black text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>حفظ قواعد دون انتظار</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          {standaloneNoWaitRulesDraft.map((rule) => {
+            const srv = BASE_SERVICES.find((s) => s.id === rule.serviceId);
+            const standaloneBase = rule.standaloneBasePriceMAD ?? srv?.basePrice ?? 0;
+            const noWaitFee = rule.noWaitFeeMAD ?? 10;
+            const promoFinal = rule.promoFinalPriceMAD ?? standaloneBase + noWaitFee;
+            const preDiscount = standaloneBase + noWaitFee;
+            const autoDiscount = Math.max(0, preDiscount - promoFinal);
+
+            return (
+              <div
+                key={rule.serviceId}
+                className={`p-3 rounded-xl border space-y-2.5 transition-colors ${
+                  rule.enabled
+                    ? 'bg-zinc-50 dark:bg-zinc-950/70 border-zinc-200 dark:border-zinc-800'
+                    : 'bg-zinc-100/60 dark:bg-zinc-950/30 border-zinc-200 dark:border-zinc-800 opacity-65'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-black text-zinc-900 dark:text-white truncate">
+                      {srv?.name[lang] || srv?.name.ar || rule.serviceId}
+                    </div>
+                    <div className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                      {standaloneBase} + {noWaitFee} ={' '}
+                      <span className={autoDiscount > 0 ? 'line-through' : ''}>
+                        {preDiscount}
+                      </span>{' '}
+                      → <strong className="text-amber-700 dark:text-amber-400">{promoFinal} MAD</strong>
+                      {autoDiscount > 0 ? ` · تخفيض تلقائي ${autoDiscount} MAD` : ''}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStandaloneNoWaitRulesDraft((prev) =>
+                          prev.map((r) =>
+                            r.serviceId === rule.serviceId
+                              ? { ...r, lockWhenStandalone: !r.lockWhenStandalone }
+                              : r
+                          )
+                        )
+                      }
+                      className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 cursor-pointer ${
+                        rule.lockWhenStandalone
+                          ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300'
+                          : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300'
+                      }`}
+                      title={
+                        rule.lockWhenStandalone
+                          ? 'مقفل: يُفرض دون انتظار إلزامياً على الزبون عند اختيار هذه الخدمة وحدها'
+                          : 'مفتوح: يمكن للزبون تفعيل أو إلغاء دون انتظار'
+                      }
+                    >
+                      {rule.lockWhenStandalone ? (
+                        <Lock className="w-3 h-3" />
+                      ) : (
+                        <Unlock className="w-3 h-3" />
+                      )}
+                      <span>{rule.lockWhenStandalone ? 'إلزامي' : 'اختياري'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStandaloneNoWaitRulesDraft((prev) =>
+                          prev.map((r) =>
+                            r.serviceId === rule.serviceId
+                              ? { ...r, enabled: !r.enabled }
+                              : r
+                          )
+                        )
+                      }
+                      className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                        rule.enabled
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      {rule.enabled ? 'مفعلة' : 'موقفة'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-zinc-200/70 dark:border-zinc-800/70">
+                  <div>
+                    <label className="block text-[10px] font-bold text-zinc-500 mb-0.5">
+                      الأساس الفردي
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={standaloneBase}
+                      onChange={(e) => {
+                        const v = Math.max(0, Math.round(Number(e.target.value) || 0));
+                        setStandaloneNoWaitRulesDraft((prev) =>
+                          prev.map((r) =>
+                            r.serviceId === rule.serviceId
+                              ? { ...r, standaloneBasePriceMAD: v }
+                              : r
+                          )
+                        );
+                      }}
+                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2 py-1 text-center font-mono font-bold text-zinc-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-zinc-500 mb-0.5">
+                      رسم دون انتظار
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={noWaitFee}
+                      onChange={(e) => {
+                        const v = Math.max(0, Math.round(Number(e.target.value) || 0));
+                        setStandaloneNoWaitRulesDraft((prev) =>
+                          prev.map((r) =>
+                            r.serviceId === rule.serviceId ? { ...r, noWaitFeeMAD: v } : r
+                          )
+                        );
+                      }}
+                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2 py-1 text-center font-mono font-bold text-zinc-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-amber-700 dark:text-amber-400 mb-0.5">
+                      النهائي الترويجي
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={promoFinal}
+                      onChange={(e) => {
+                        const v = Math.max(0, Math.round(Number(e.target.value) || 0));
+                        setStandaloneNoWaitRulesDraft((prev) =>
+                          prev.map((r) =>
+                            r.serviceId === rule.serviceId
+                              ? { ...r, promoFinalPriceMAD: v }
+                              : r
+                          )
+                        );
+                      }}
+                      className="w-full bg-white dark:bg-zinc-900 border border-amber-300 dark:border-amber-500/40 rounded-lg px-2 py-1 text-center font-mono font-black text-zinc-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Optional quick-add service to standalone no-wait rules */}
+        {BASE_SERVICES.some(
+          (s) => !standaloneNoWaitRulesDraft.some((r) => r.serviceId === s.id)
+        ) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-800 text-[11px]">
+            <span className="font-bold text-zinc-500 dark:text-zinc-400">
+              إضافة قاعدة لخدمة أخرى:
+            </span>
+            {BASE_SERVICES.filter(
+              (s) => !standaloneNoWaitRulesDraft.some((r) => r.serviceId === s.id)
+            ).map((srv) => {
+              const baseVal = shopPricesDraft[srv.id] ?? srv.basePrice;
+              return (
+                <button
+                  key={srv.id}
+                  type="button"
+                  onClick={() =>
+                    setStandaloneNoWaitRulesDraft((prev) => [
+                      ...prev,
+                      {
+                        serviceId: srv.id,
+                        standaloneBasePriceMAD: baseVal,
+                        noWaitFeeMAD: 10,
+                        promoFinalPriceMAD: baseVal + 10,
+                        lockWhenStandalone: true,
+                        enabled: true,
+                      },
+                    ])
+                  }
+                  className="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-amber-50 dark:hover:bg-amber-500/15 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 font-bold cursor-pointer"
+                >
+                  + {srv.name.ar}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Promotional Upsells & Protein Gift Control */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-emerald-200/80 dark:border-emerald-500/30 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-zinc-100 dark:border-zinc-800 pb-3">
+          <div>
+            <h4 className="text-sm font-black text-zinc-900 dark:text-white flex items-center gap-2">
+              <Zap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>التحكم في العروض الترويجية الذكية وهدية البروتين</span>
+            </h4>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              فعّل أو عدّل اقتراح (+5 MAD للحية مع الحسانة) وإضافة «حسانة مجانية (فابور)» تلقائياً مع البروتين وخيارات استبدالها.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() =>
+              persistShopPricing(
+                shopPricesDraft,
+                specialRulesDraft,
+                'تم حفظ إعدادات العروض الذكية وهدية البروتين ✓',
+                hiddenServiceIdsDraft,
+                serviceBundlesDraft,
+                giftServiceIdDraft,
+                colorTierPricesDraft,
+                standaloneNoWaitRulesDraft,
+                upsellConfigDraft
+              )
+            }
+            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>حفظ العروض الذكية</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <label className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={upsellConfigDraft.haircutBeardUpsellEnabled}
+              onChange={(e) =>
+                setUpsellConfigDraft((prev) => ({
+                  ...prev,
+                  haircutBeardUpsellEnabled: e.target.checked,
+                }))
+              }
+              className="mt-1 accent-amber-600 w-4 h-4 shrink-0"
+            />
+            <div>
+              <div className="font-black text-zinc-900 dark:text-white">
+                عرض «أضف طراساج اللحية بـ +5 MAD فقط» عند اختيار الحسانة وحدها
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                بدل دفع 30 MAD للحسانة وحدها (مع دون انتظار)، يظهر عرض إضافة اللحية ليصبح المجموع 35 MAD بدل 40 MAD (تخفيض تلقائي 5 MAD).
+              </p>
+            </div>
+          </label>
+
+          <label className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={upsellConfigDraft.proteinFreeHaircutEnabled}
+              onChange={(e) =>
+                setUpsellConfigDraft((prev) => ({
+                  ...prev,
+                  proteinFreeHaircutEnabled: e.target.checked,
+                }))
+              }
+              className="mt-1 accent-emerald-600 w-4 h-4 shrink-0"
+            />
+            <div>
+              <div className="font-black text-zinc-900 dark:text-white">
+                إضافة «حسانة مجانية (فابور — 0 MAD)» تلقائياً مع البروتين
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                عند اختيار البروتين تُضاف الحسانة مجاناً (0 MAD) مع إشعار واضح للزبون وإمكانية الاستبدال أو الإزالة.
+              </p>
+            </div>
+          </label>
+        </div>
+
+        <div className="space-y-1.5 text-xs">
+          <div className="font-bold text-zinc-700 dark:text-zinc-300">
+            الخدمات البديلة المسموح للزبون استبدال «الحسانة المجانية» بها عند اختيار البروتين:
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {BASE_SERVICES.filter(
+              (s) => s.id !== 'protein' && s.id !== 'haircut' && !hiddenServiceIdsDraft.includes(s.id)
+            ).map((srv) => {
+              const currentSwapIds = upsellConfigDraft.proteinGiftSwapServiceIds ?? [];
+              const selected = currentSwapIds.includes(srv.id);
+              return (
+                <button
+                  key={srv.id}
+                  type="button"
+                  onClick={() =>
+                    setUpsellConfigDraft((prev) => {
+                      const prevIds = prev.proteinGiftSwapServiceIds ?? [];
+                      const nextIds = selected
+                        ? prevIds.filter((id) => id !== srv.id)
+                        : [...prevIds, srv.id];
+                      return { ...prev, proteinGiftSwapServiceIds: nextIds };
+                    })
+                  }
+                  className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] cursor-pointer transition-colors ${
+                    selected
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-emerald-400'
+                  }`}
+                >
+                  {selected ? '✓ ' : ''}
+                  {srv.name[lang] || srv.name.ar}
+                </button>
               );
             })}
           </div>
@@ -1552,12 +2109,21 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
               const customServiceOverrides = Object.entries(
                 profile?.customServiceOverrides || {}
               ).filter(([, ov]) => ov?.enabled);
+              const customColorTiers = Object.entries(
+                profile?.customColorTierPrices || {}
+              ).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)) as [
+                HairColorConfig['tone'],
+                number
+              ][];
               const customBundles = profile?.customBundles || [];
               const extraServices = (profile?.customServices || []).filter(
                 (s) => !BASE_SERVICES.some((b) => b.id === s.id)
               );
               const totalCustomCount =
-                customServiceOverrides.length + customBundles.length + extraServices.length;
+                customServiceOverrides.length +
+                customColorTiers.length +
+                customBundles.length +
+                extraServices.length;
 
               return (
                 <div
@@ -1678,6 +2244,76 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                                   </button>
                                 ))}
                               </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {/* Custom Hair Coloring Tier Overrides */}
+                      {customColorTiers.map(([toneKey, customTonePrice]) => {
+                        const officialTonePrice =
+                          colorTierPricesDraft[toneKey] ?? COLOR_PRICES[toneKey];
+                        const draftKey = `${member.id}::col::${toneKey}`;
+                        const inputVal =
+                          barberColorTierDrafts[draftKey] !== undefined
+                            ? barberColorTierDrafts[draftKey]
+                            : String(customTonePrice);
+                        const isBusy = barberSavingKey === draftKey;
+
+                        return (
+                          <div
+                            key={draftKey}
+                            className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold text-zinc-900 dark:text-white">
+                                صباغة بالألوان ({COLOR_LABELS[toneKey][lang] || COLOR_LABELS[toneKey].ar})
+                              </div>
+                              <div className="text-[10px] font-mono text-zinc-400">
+                                الرسمي للمحل: {officialTonePrice} MAD · ثمن الحلاق: {customTonePrice} MAD
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <input
+                                type="number"
+                                min={0}
+                                value={inputVal}
+                                onChange={(e) =>
+                                  setBarberColorTierDrafts((prev) => ({
+                                    ...prev,
+                                    [draftKey]: e.target.value,
+                                  }))
+                                }
+                                className="w-16 bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2 py-1 text-center font-mono font-black tabular-nums text-zinc-900 dark:text-white"
+                              />
+                              <span className="text-[10px] text-zinc-400">MAD</span>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleMasterSaveBarberColorTier(
+                                    member.id,
+                                    toneKey,
+                                    Number(inputVal) || 0
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-zinc-900 dark:bg-amber-500 text-white dark:text-zinc-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>تعديل</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleMasterRevertBarberColorTier(member.id, toneKey)
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>إلغاء</span>
+                              </button>
                             </div>
                           </div>
                         );

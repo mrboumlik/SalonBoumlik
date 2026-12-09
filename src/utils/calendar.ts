@@ -81,7 +81,13 @@ export function createOwnerWhatsAppAlertMessage(appointment: AppointmentBooking)
 }
 
 export function createOwnerEmailNotificationUrl(appointment: AppointmentBooking): string {
-  const serviceNames = appointment.services.map(s => s.name.fr).join(', ');
+  const serviceNames =
+    (appointment.cartItemsSummary || []).map((s) => s.name).join(', ') ||
+    (appointment.services || []).map((s) => s.name.fr).join(', ');
+  const estimatedTotalLine =
+    typeof appointment.finalTotalMAD === 'number' && appointment.finalTotalMAD > 0
+      ? `• Total estimé : ${appointment.finalTotalMAD} MAD\n`
+      : '';
   const subject = `[RDV SALON BOUMLIK] Ticket #${appointment.ticketNumber} - ${appointment.clientName || 'Client'}`;
   const body = `Bonjour Hassan,
 
@@ -95,9 +101,7 @@ Un nouveau rendez-vous a été enregistré sur le site web Salon Boumlik :
 • Date & Heure : ${appointment.date} à ${appointment.timeSlot}
 • Boisson : ${getDrinkLabel(appointment.drinkPreference)}
 • Prestations : ${serviceNames}
-• Option Sans Attente : +10 DH applicable sur la coupe
-${appointment.notes ? `• Remarques : ${appointment.notes}\n` : ''}
-
+${estimatedTotalLine}${appointment.notes ? `• Remarques : ${appointment.notes}\n` : ''}
 Consulter et répondre au client sur WhatsApp au 0635392503.`;
 
   return `mailto:MrBoumlik@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;

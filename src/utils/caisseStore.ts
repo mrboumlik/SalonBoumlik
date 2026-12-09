@@ -56,6 +56,7 @@ import {
   applyExternalServerTimeSample,
   formatMoroccoCalendarDate,
   getTrustedNowDate,
+  getTrustedNowIso,
   getTrustedNowMs,
   getTrustedTimeMeta,
   syncTrustedServerTime,
@@ -316,12 +317,53 @@ export function getEffectiveCaisseCreditRemaining(
   return 0;
 }
 
-export function coerceCaisseEntryDoc(rawInput: unknown, docId: string): CaisseEntry {
+export function getAuthoritativeCaisseEntryIso(
+  entry:
+    | Pick<CaisseEntry, 'createdAt' | 'updatedAt' | 'firestoreServerCreatedAt'>
+    | null
+    | undefined
+): string {
+  if (!entry) return '';
+  return (
+    asIsoString(entry.firestoreServerCreatedAt, '') ||
+    asIsoString(entry.createdAt, '') ||
+    asIsoString(entry.updatedAt, '')
+  );
+}
+
+export function getAuthoritativeCaisseEntryDate(
+  entry:
+    | Pick<CaisseEntry, 'date' | 'createdAt' | 'updatedAt' | 'firestoreServerCreatedAt'>
+    | null
+    | undefined,
+  fallbackDate = ''
+): string {
+  if (!entry) return fallbackDate;
+  const serverIso = asIsoString(entry.firestoreServerCreatedAt, '');
+  if (serverIso) {
+    const parsed = new Date(serverIso);
+    if (Number.isFinite(parsed.getTime())) {
+      const formatted = formatMoroccoCalendarDate(parsed);
+      if (formatted) return formatted;
+    }
+  }
+  return asDateString(entry.date, fallbackDate) || fallbackDate;
+}
+
+export function coerceCaisseEntryDoc(
+  rawInput: unknown,
+  docId: string,
+  options?: { serverTimestampPending?: boolean }
+): CaisseEntry {
   const raw = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Record<string, unknown>;
   const id = asStr(raw.id, docId) || docId;
   const firestoreServerCreatedAt =
     raw.firestoreServerCreatedAt !== undefined && raw.firestoreServerCreatedAt !== null
       ? asIsoString(raw.firestoreServerCreatedAt, '') || undefined
+      : undefined;
+  const firestoreServerUpdatedAt =
+    raw.firestoreServerUpdatedAt !== undefined && raw.firestoreServerUpdatedAt !== null
+      ? asIsoString(raw.firestoreServerUpdatedAt, '') || undefined
       : undefined;
   const createdAt =
     asIsoString(raw.createdAt, '') ||
@@ -386,6 +428,8 @@ export function coerceCaisseEntryDoc(rawInput: unknown, docId: string): CaisseEn
     deviceClockISO: raw.deviceClockISO !== undefined ? asIsoString(raw.deviceClockISO, '') || undefined : undefined,
     offlineCreated: typeof raw.offlineCreated === 'boolean' ? raw.offlineCreated : undefined,
     firestoreServerCreatedAt,
+    firestoreServerUpdatedAt,
+    ...(options?.serverTimestampPending ? { serverTimestampPending: true } : {}),
   };
 }
 
@@ -652,6 +696,8 @@ const DELAYED_PENDING_BANNER_MS = 1250;
 const CONNECTIVITY_CACHE_TTL_MS = 8000;
 const CONNECTIVITY_PROBE_TIMEOUT_MS = 1500;
 const sessionPerfAnchorIds = new Set<string>();
+const sessionServerCommitPerfMs = new Map<string, number>();
+const calibratedFromFirestoreDocIds = new Set<string>();
 let offlineQueue: PendingOfflineQueueItem[] = [];
 let isFlushingOfflineQueue = false;
 let flushNeedsRerun = false;
@@ -823,6 +869,14 @@ export async function checkWebConnectivityFast(
             markWebConnectivityOnline();
             return true;
           }
+          const dateHeader = res.headers.get('date');
+          if (dateHeader) {
+            const parsedMs = Date.parse(dateHeader);
+            if (Number.isFinite(parsedMs) && parsedMs >= 1577836800000) {
+              const rtt = Math.max(0, Date.now() - t0);
+              applyExternalServerTimeSample(parsedMs + Math.round(rtt / 2), 'server_api');
+            }
+          }
         } catch {
           // Non-JSON response on static hosting falls through to Firestore probe
         }
@@ -908,7 +962,9 @@ function isLikelyNetworkOfflineError(error: unknown): boolean {
 function stripClientOnlyEntryFields(entry: CaisseEntry): Record<string, unknown> {
   const clean: Record<string, unknown> = { ...entry };
   delete clean.offlinePending;
+  delete clean.serverTimestampPending;
   delete clean.firestoreServerCreatedAt;
+  delete clean.firestoreServerUpdatedAt;
   Object.keys(clean).forEach((k) => {
     if (clean[k] === undefined) delete clean[k];
   });
@@ -1035,7 +1091,13 @@ function ensureEntriesListener() {
         try {
           const snap = await getCollectionDocsFast(CAISSE_ENTRIES_COLLECTION);
           markWebConnectivityOnline();
-          rebuildEntriesCacheFromBase(snap.docs.map((d) => coerceCaisseEntryDoc(d.data(), d.id)));
+          rebuildEntriesCacheFromBase(
+            snap.docs.map((d) =>
+              coerceCaisseEntryDoc(d.data({ serverTimestamps: 'estimate' }), d.id, {
+                serverTimestampPending: Boolean(d.metadata?.hasPendingWrites),
+              })
+            )
+          );
           hasEntriesHydrated = true;
           notifyEntriesListeners();
           void flushOfflineCaisseQueue();
@@ -1051,10 +1113,34 @@ function ensureEntriesListener() {
     collection(db, CAISSE_ENTRIES_COLLECTION),
     (snapshot) => {
       resetResilientRetry('caisse_entries');
-      if (!snapshot.metadata?.fromCache) {
+      const isFromServer = !snapshot.metadata?.fromCache;
+      if (isFromServer) {
         markWebConnectivityOnline();
       }
-      rebuildEntriesCacheFromBase(snapshot.docs.map((d) => coerceCaisseEntryDoc(d.data(), d.id)));
+      const mapped = snapshot.docs.map((d) => {
+        const hasPending = Boolean(d.metadata?.hasPendingWrites);
+        const coerced = coerceCaisseEntryDoc(d.data({ serverTimestamps: 'estimate' }), d.id, {
+          serverTimestampPending: hasPending,
+        });
+        if (
+          isFromServer &&
+          !hasPending &&
+          coerced.firestoreServerCreatedAt &&
+          sessionServerCommitPerfMs.has(d.id) &&
+          !calibratedFromFirestoreDocIds.has(d.id)
+        ) {
+          const serverCreatedMs = Date.parse(coerced.firestoreServerCreatedAt);
+          const commitPerfMs = sessionServerCommitPerfMs.get(d.id)!;
+          const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const elapsedMs = Math.max(0, Math.min(30000, nowPerf - commitPerfMs));
+          if (Number.isFinite(serverCreatedMs) && serverCreatedMs >= 1577836800000) {
+            applyExternalServerTimeSample(serverCreatedMs + elapsedMs, 'firestore_server');
+            calibratedFromFirestoreDocIds.add(d.id);
+          }
+        }
+        return coerced;
+      });
+      rebuildEntriesCacheFromBase(mapped);
       hasEntriesHydrated = true;
       notifyEntriesListeners();
       if (offlineQueue.length > 0 && isWebConnectionAvailableSync()) {
@@ -1239,14 +1325,24 @@ export async function flushOfflineCaisseQueue(forceConnectivityCheck = false): P
             offlineCreated: Boolean(item.wasCreatedOffline || item.payload.offlineCreated || item.attempts > 0),
           };
 
+          sessionServerCommitPerfMs.set(
+            item.id,
+            typeof performance !== 'undefined' ? performance.now() : Date.now()
+          );
           await raceWithTimeout(
             setDoc(docRef, buildFirestoreCreateDocPayload(finalizedEntry)),
             5500
           );
 
           markWebConnectivityOnline();
+          const existingServerCreated = lastFirestoreEntries.find(
+            (e) => e.id === item.id
+          )?.firestoreServerCreatedAt;
+          const hydratedEntry: CaisseEntry = existingServerCreated
+            ? { ...finalizedEntry, firestoreServerCreatedAt: existingServerCreated }
+            : { ...finalizedEntry, serverTimestampPending: true };
           rebuildEntriesCacheFromBase([
-            finalizedEntry,
+            hydratedEntry,
             ...lastFirestoreEntries.filter((e) => e.id !== item.id),
           ]);
           syncedCount += 1;
@@ -1291,6 +1387,10 @@ export async function flushOfflineCaisseQueue(forceConnectivityCheck = false): P
             ),
           };
 
+          sessionServerCommitPerfMs.set(
+            item.id,
+            typeof performance !== 'undefined' ? performance.now() : Date.now()
+          );
           const batch = writeBatch(db);
           batch.update(doc(db, CAISSE_ENTRIES_COLLECTION, item.creditEntryId), {
             creditRemainingMAD: nextRemaining,
@@ -1298,25 +1398,34 @@ export async function flushOfflineCaisseQueue(forceConnectivityCheck = false): P
             repaidDate: reconciledDate,
             repaidAmountMAD: clampAmount(item.prevRepaidTotalMAD + item.amountAppliedMAD),
             updatedAt: reconciledIso,
+            firestoreServerUpdatedAt: serverTimestamp(),
           });
           batch.set(repayRef, buildFirestoreCreateDocPayload(finalizedRepayment));
           await raceWithTimeout(batch.commit(), 5500);
 
           markWebConnectivityOnline();
+          const existingRepayServerCreated = lastFirestoreEntries.find(
+            (e) => e.id === item.id
+          )?.firestoreServerCreatedAt;
+          const hydratedRepayment: CaisseEntry = existingRepayServerCreated
+            ? { ...finalizedRepayment, firestoreServerCreatedAt: existingRepayServerCreated }
+            : { ...finalizedRepayment, serverTimestampPending: true };
           rebuildEntriesCacheFromBase([
-            finalizedRepayment,
-            ...lastFirestoreEntries.map((entry) =>
-              entry.id === item.creditEntryId
-                ? {
-                    ...entry,
-                    creditRemainingMAD: nextRemaining,
-                    creditStatus: nextStatus,
-                    repaidDate: reconciledDate,
-                    repaidAmountMAD: clampAmount(item.prevRepaidTotalMAD + item.amountAppliedMAD),
-                    updatedAt: reconciledIso,
-                  }
-                : entry
-            ),
+            hydratedRepayment,
+            ...lastFirestoreEntries
+              .filter((e) => e.id !== item.id)
+              .map((entry) =>
+                entry.id === item.creditEntryId
+                  ? {
+                      ...entry,
+                      creditRemainingMAD: nextRemaining,
+                      creditStatus: nextStatus,
+                      repaidDate: reconciledDate,
+                      repaidAmountMAD: clampAmount(item.prevRepaidTotalMAD + item.amountAppliedMAD),
+                      updatedAt: reconciledIso,
+                    }
+                  : entry
+              ),
           ]);
           syncedCount += 1;
           if (waitedOfflineOrDelayed) offlineToastSyncedCount += 1;
@@ -1383,6 +1492,7 @@ export async function flushOfflineCaisseQueue(forceConnectivityCheck = false): P
                 amountPaidMAD: mut.nextAmountPaidMAD,
                 expectedAmountMAD: mut.nextExpectedAmountMAD,
                 updatedAt: mut.updatedAt,
+                firestoreServerUpdatedAt: serverTimestamp(),
               };
               if (mut.nextNote !== undefined) {
                 updateFields.note = mut.nextNote;
@@ -1394,6 +1504,10 @@ export async function flushOfflineCaisseQueue(forceConnectivityCheck = false): P
           }
 
           if (finalizedFloat) {
+            sessionServerCommitPerfMs.set(
+              finalizedFloat.id,
+              typeof performance !== 'undefined' ? performance.now() : Date.now()
+            );
             batch.set(
               doc(db, CAISSE_ENTRIES_COLLECTION, finalizedFloat.id),
               buildFirestoreCreateDocPayload(finalizedFloat)
@@ -1406,6 +1520,9 @@ export async function flushOfflineCaisseQueue(forceConnectivityCheck = false): P
           }
 
           markWebConnectivityOnline();
+          const existingFloatServerCreated = finalizedFloat
+            ? lastFirestoreEntries.find((e) => e.id === finalizedFloat!.id)?.firestoreServerCreatedAt
+            : undefined;
           const nextBase = lastFirestoreEntries
             .filter(
               (entry) =>
@@ -1424,7 +1541,11 @@ export async function flushOfflineCaisseQueue(forceConnectivityCheck = false): P
               };
             });
           if (finalizedFloat) {
-            nextBase.unshift(finalizedFloat);
+            nextBase.unshift(
+              existingFloatServerCreated
+                ? { ...finalizedFloat, firestoreServerCreatedAt: existingFloatServerCreated }
+                : { ...finalizedFloat, serverTimestampPending: true }
+            );
           }
           rebuildEntriesCacheFromBase(nextBase);
           syncedCount += 1;
@@ -2228,7 +2349,7 @@ export async function saveMasterDailyBarberNote(params: {
 }): Promise<BarberDailyNote> {
   const cleanDate = String(params.date || getSalonBusinessDate()).slice(0, 20);
   const id = `${params.barberId}_${cleanDate}`;
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
 
   const payload: BarberDailyNote = {
     id,
@@ -2276,7 +2397,7 @@ export async function saveBarberDailyNoteReply(params: {
 }): Promise<BarberDailyNote> {
   const cleanDate = String(params.date || getSalonBusinessDate()).slice(0, 20);
   const id = `${params.barberId}_${cleanDate}`;
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
 
   const payload: BarberDailyNote = {
     id,
@@ -2536,6 +2657,7 @@ export async function updateCaisseEntry(
   try {
     const updatePayload: Record<string, unknown> = {
       updatedAt: new Date(getTrustedNowMs()).toISOString().slice(0, 64),
+      firestoreServerUpdatedAt: serverTimestamp(),
     };
 
     const existingEntry = entriesCache.find((e) => e.id === entryId);
@@ -3186,7 +3308,10 @@ export async function saveDailySettlement(params: {
   }
   const path = `${CAISSE_SETTLEMENTS_COLLECTION}/${id}`;
   try {
-    await setDoc(doc(db, CAISSE_SETTLEMENTS_COLLECTION, id), payload);
+    await setDoc(doc(db, CAISSE_SETTLEMENTS_COLLECTION, id), {
+      ...payload,
+      firestoreServerCreatedAt: serverTimestamp(),
+    });
     settlementsCache = { ...settlementsCache, [id]: payload };
     notifySettlementsListeners();
     emitRealtimeSyncHint('caisse');
@@ -3324,7 +3449,7 @@ export async function closeAllBarbersDailyIntakeThrough(params: {
     confirmedBy,
   } = params;
 
-  const nowIso = new Date(getTrustedNowMs()).toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso();
   const payloads: CaisseDailySettlement[] = [];
 
   for (const barber of barbers) {
@@ -3367,8 +3492,9 @@ export async function closeAllBarbersDailyIntakeThrough(params: {
       }
     }
     for (const pe of openDaily.openEntries) {
-      if (pe.createdAt && pe.createdAt > maxCreatedAt) {
-        maxCreatedAt = pe.createdAt.slice(0, 64);
+      const peIso = getAuthoritativeCaisseEntryIso(pe);
+      if (peIso && peIso > maxCreatedAt) {
+        maxCreatedAt = peIso.slice(0, 64);
       }
     }
 
@@ -3404,7 +3530,10 @@ export async function closeAllBarbersDailyIntakeThrough(params: {
       const chunk = payloads.slice(i, i + 400);
       const batch = writeBatch(db);
       for (const p of chunk) {
-        batch.set(doc(db, CAISSE_SETTLEMENTS_COLLECTION, p.id), p);
+        batch.set(doc(db, CAISSE_SETTLEMENTS_COLLECTION, p.id), {
+          ...p,
+          firestoreServerCreatedAt: serverTimestamp(),
+        });
       }
       await batch.commit();
     }
@@ -4321,7 +4450,10 @@ export async function confirmBarberCyclePayout(params: {
 
   const path = `${CAISSE_CYCLES_COLLECTION}/${id}`;
   try {
-    await setDoc(doc(db, CAISSE_CYCLES_COLLECTION, id), payload);
+    await setDoc(doc(db, CAISSE_CYCLES_COLLECTION, id), {
+      ...payload,
+      firestoreServerCreatedAt: serverTimestamp(),
+    });
     cyclesCache = sortCaisseCyclesDesc([
       payload,
       ...cyclesCache.filter((c) => c.id !== id),

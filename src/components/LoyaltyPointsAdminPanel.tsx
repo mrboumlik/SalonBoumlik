@@ -208,14 +208,14 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
           body:
             tier.discountMAD > 0
               ? pickLang(lang, {
-                  ar: `${c.clientName}: -${tier.pointsCost} نقطة ← خصم ${tier.discountMAD} MAD جاهز للحجز القادم.`,
+                  ar: `${c.clientName}: \u200E-${tier.pointsCost}\u200E نقطة ← خصم ${tier.discountMAD} MAD جاهز للحجز القادم.`,
                   fr: `${c.clientName} : -${tier.pointsCost} pts ← remise de ${tier.discountMAD} MAD prête pour la prochaine visite.`,
                   amz: `${c.clientName}: -${tier.pointsCost} pts ← ⴰⵙⵏⵇⵙ ${tier.discountMAD} MAD.`,
                   en: `${c.clientName}: -${tier.pointsCost} pts ← ${tier.discountMAD} MAD discount ready for next booking.`,
                   es: `${c.clientName}: -${tier.pointsCost} pts ← descuento de ${tier.discountMAD} MAD listo.`,
                 })
               : pickLang(lang, {
-                  ar: `${c.clientName}: -${tier.pointsCost} نقطة ← ${tierLabel} مسجلة في ملف الزبون.`,
+                  ar: `${c.clientName}: \u200E-${tier.pointsCost}\u200E نقطة ← ${tierLabel} مسجلة في ملف الزبون.`,
                   fr: `${c.clientName} : -${tier.pointsCost} pts ← ${tierLabel} enregistrée sur le profil client.`,
                   amz: `${c.clientName}: -${tier.pointsCost} pts ← ${tierLabel}.`,
                   en: `${c.clientName}: -${tier.pointsCost} pts ← ${tierLabel} recorded on client profile.`,
@@ -306,8 +306,8 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                 key={tier.id}
                 className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-zinc-900 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300"
               >
-                {tier.pointsCost} pts →{' '}
-                {tier.discountMAD > 0 ? `-${tier.discountMAD} MAD` : pickLang(lang, tier.label)}
+                <span dir="ltr">{tier.pointsCost} pts</span> →{' '}
+                {tier.discountMAD > 0 ? <span dir="ltr">-{tier.discountMAD} MAD</span> : pickLang(lang, tier.label)}
               </span>
             ))}
           </div>
@@ -466,7 +466,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                       {c.loyaltyPoints} <span className="text-[11px] text-amber-600 dark:text-amber-300">pts</span>
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-zinc-500 font-mono tabular-nums mt-1">
-                      +{c.pointsEarnedTotal} {pickLang(lang, { ar: 'مكتسبة', fr: 'gagnés', amz: 'ⵉⵜⵜⵓⵙⴽⵔⵏ', en: 'earned', es: 'ganados' })} · -{c.pointsRedeemedTotal} {pickLang(lang, { ar: 'مستبدلة', fr: 'échangés', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'redeemed', es: 'canjeados' })}
+                      <span dir="ltr">+{c.pointsEarnedTotal}</span> {pickLang(lang, { ar: 'مكتسبة', fr: 'gagnés', amz: 'ⵉⵜⵜⵓⵙⴽⵔⵏ', en: 'earned', es: 'ganados' })} · <span dir="ltr">-{c.pointsRedeemedTotal}</span> {pickLang(lang, { ar: 'مستبدلة', fr: 'échangés', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'redeemed', es: 'canjeados' })}
                     </div>
                   </div>
                 </div>
@@ -477,7 +477,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                     <span>
                       {c.loyaltyPoints >= maxTier.pointsCost
                         ? pickLang(lang, {
-                            ar: 'مؤهل لأعلى مكافأة VIP (-10 MAD)',
+                            ar: 'مؤهل لأعلى مكافأة VIP (\u200E-10 MAD\u200E)',
                             fr: 'Éligible à la récompense maximale VIP (-10 MAD)',
                             amz: 'ⵉⵣⵎⵔ ⵉ ⵜⵏⵎⵎⵉⵔⵜ ⵜⴰⵎⵇⵔⴰⵏⵜ VIP (-10 MAD)',
                             en: 'Eligible for max VIP reward (-10 MAD)',
@@ -510,7 +510,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                       <Ticket className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                       <span>
                         {pickLang(lang, {
-                          ar: `خصم جاهز للحجز القادم: -${c.customDiscountMAD} MAD`,
+                          ar: `خصم جاهز للحجز القادم: \u200E-${c.customDiscountMAD} MAD\u200E`,
                           fr: `Remise prête pour le prochain RDV : -${c.customDiscountMAD} MAD`,
                           amz: `ⴰⵙⵏⵇⵙ ⵉ ⵓⵎⵓⵄⵉⴷ ⴷ-ⵉⴷⴷⴰⵏ: -${c.customDiscountMAD} MAD`,
                           en: `Discount ready for next booking: -${c.customDiscountMAD} MAD`,
@@ -558,8 +558,8 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                               : 'bg-stone-100 dark:bg-zinc-950 border-stone-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-600 cursor-not-allowed'
                           }`}
                         >
-                          <div className="font-mono font-black tabular-nums">{tier.pointsCost} pts</div>
-                          <div className="truncate">
+                          <div dir="ltr" className="font-mono font-black tabular-nums">{tier.pointsCost} pts</div>
+                          <div dir={tier.discountMAD > 0 ? 'ltr' : undefined} className="truncate">
                             {tier.discountMAD > 0 ? `-${tier.discountMAD} MAD` : pickLang(lang, tier.label)}
                           </div>
                         </button>

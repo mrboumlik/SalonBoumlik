@@ -73,6 +73,7 @@ import {
   deleteCaissePeriodReport,
   ensureDailyArchivesForPriorDays,
   findBarberDaySettlement,
+  getAuthoritativeCaisseEntryIso,
   getCaisseBarberMeta,
   getCaisseBarbersFromRoster,
   getEffectiveCaisseCreditRemaining,
@@ -367,7 +368,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         boxKey === 'annual_barber_hassan' ||
         boxKey === 'sum_float_cycle' ||
         boxKey === 'drawer_barber_hassan' ||
-        boxKey === 'caisse_cum_hassan'
+        boxKey === 'caisse_cum_hassan' ||
+        boxKey === 'online_bank_card'
       ) {
         return true;
       }
@@ -4914,7 +4916,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   const badge = formatEntryTypeBadge(entry.type, entry.adjustmentDirection);
                   const isReturn = entry.type === 'float_return';
                   const timePart = safeFormatTime(
-                    entry.createdAt,
+                    getAuthoritativeCaisseEntryIso(entry),
                     [],
                     { hour: '2-digit', minute: '2-digit' },
                     ''
@@ -7407,7 +7409,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </div>
       )}
 
-      {sessionRole === 'master' && (
+      {(sessionRole === 'master' || isHassanSelectedInCaisse) && (
         <OnlineBankSummaryCard
           entries={entries}
           manualCredits={manualCredits}
@@ -7417,10 +7419,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           businessTodayStr={businessTodayStr}
           formatMAD={formatMAD}
           renderBoxEyeButton={renderBoxEyeButton}
-          onSelectBarber={(bId) => {
-            setAutoTimerSecondsLeft(null);
-            setSelectedBarberId(bId);
-          }}
+          onSelectBarber={
+            sessionRole === 'master'
+              ? (bId) => {
+                  setAutoTimerSecondsLeft(null);
+                  setSelectedBarberId(bId);
+                }
+              : undefined
+          }
         />
       )}
 
@@ -8922,7 +8928,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   : isCarriedOverCreditEntry
                   ? `رصيد مدوّر من الشهر الفايت — داز ليه وبقى ليه حتى يبغيه`
                   : entry.note?.trim() || entry.clientName || badge.label;
-              const timePart = safeFormatTime(entry.createdAt, [], { hour: '2-digit', minute: '2-digit' }, '');
+              const timePart = safeFormatTime(
+                getAuthoritativeCaisseEntryIso(entry),
+                [],
+                { hour: '2-digit', minute: '2-digit' },
+                ''
+              );
               const isNegativeAmount =
                 entry.type === 'expense' ||
                 entry.type === 'float_return' ||
@@ -10362,7 +10373,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       (selectedDrillEntry.type === 'income' ||
                         Number(selectedDrillEntry.creditAmountMAD) > 0 ||
                         Number(selectedDrillEntry.creditRemainingMAD) > 0));
-                  const exactTime = safeFormatTime(selectedDrillEntry.createdAt, [], { hour: '2-digit', minute: '2-digit' }, '');
+                  const exactTime = safeFormatTime(
+                    getAuthoritativeCaisseEntryIso(selectedDrillEntry),
+                    [],
+                    { hour: '2-digit', minute: '2-digit' },
+                    ''
+                  );
 
                   return (
                     <div className="space-y-3">
@@ -10890,7 +10906,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         {filteredDrillList.map((item) => {
                     const badge = formatEntryTypeBadge(item.type, item.adjustmentDirection, item.note);
                     const effCredRem = getEffectiveCaisseCreditRemaining(item);
-                    const itemTime = safeFormatTime(item.createdAt, [], { hour: '2-digit', minute: '2-digit' }, '');
+                    const itemTime = safeFormatTime(
+                      getAuthoritativeCaisseEntryIso(item),
+                      [],
+                      { hour: '2-digit', minute: '2-digit' },
+                      ''
+                    );
                     const isCarriedOverItem =
                       item.type === 'barber_adjustment' &&
                       item.adjustmentDirection !== 'debit' &&
@@ -12285,7 +12306,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           {filteredDeposits.map((item) => {
                             const badge = formatEntryTypeBadge(item.type, item.adjustmentDirection);
                             const timePart = safeFormatTime(
-                              item.createdAt,
+                              getAuthoritativeCaisseEntryIso(item),
                               [],
                               { hour: '2-digit', minute: '2-digit' },
                               ''
@@ -12387,7 +12408,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           {filteredWithdrawals.map((item) => {
                             const badge = formatEntryTypeBadge(item.type, item.adjustmentDirection);
                             const timePart = safeFormatTime(
-                              item.createdAt,
+                              getAuthoritativeCaisseEntryIso(item),
                               [],
                               { hour: '2-digit', minute: '2-digit' },
                               ''

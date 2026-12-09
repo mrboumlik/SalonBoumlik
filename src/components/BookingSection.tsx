@@ -13,7 +13,6 @@ import {
   Sparkles,
   Copy,
   ChevronDown,
-  Zap,
   Check,
   CheckSquare,
   Square,
@@ -41,7 +40,14 @@ import {
   Coins,
   ScanLine,
   RotateCcw,
-  Users
+  Users,
+  Lock,
+  Unlock,
+  Gift,
+  Zap,
+  ChevronUp,
+  X,
+  Plus,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import QRCode from 'qrcode';
@@ -62,9 +68,11 @@ import {
 } from '../types';
 import {
   BASE_SERVICES,
-  COLOR_PRICES,
+  COLOR_LABELS,
+  COVERAGE_LABELS,
   calculateCartPricing,
   getGiftLabel,
+  resolveDisplayServicePrice,
 } from '../utils/pricingEngine';
 import { downloadTicketAsPng } from '../utils/ticketCanvas';
 import { buildBookingCheckInQrPayload } from '../utils/clientQr';
@@ -95,7 +103,8 @@ import { useBarberRoster } from '../utils/barberRosterStore';
 import {
   getEffectiveBundlesForBarber,
   getEffectiveHiddenServiceIds,
-  getEffectiveNoWaitEnabled,
+  getEffectiveStandaloneNoWaitRules,
+  getEffectiveUpsellConfig,
   getVisibleBaseServices,
   resolveGiftWithHaircutBeardServiceId,
   useShopPricingConfig,
@@ -157,12 +166,19 @@ import { getLiveQueueBookings } from './AdminEnterprisePanels';
 interface BookingSectionProps {
   pricingResult: PricingEngineResult;
   colorConfig?: HairColorConfig;
+  onChangeColorConfig?: (cfg: HairColorConfig) => void;
   proteinPrice?: number;
   selectedBarberId: string;
   onSelectBarberId: (barberId: string) => void;
   selectedServiceIds: string[];
   onToggleServiceId: (serviceId: string) => void;
   onSetServiceIds?: (serviceIds: string[]) => void;
+  proteinGiftServiceId?: string;
+  onSwapProteinGift?: (newServiceId: string) => void;
+  onRemoveProteinGift?: () => void;
+  onRestoreProteinGift?: () => void;
+  noWaitRequested?: boolean;
+  onToggleNoWaitRequested?: () => void;
   onBookingConfirmed?: (booking: AppointmentBooking) => void;
   onClientIdentified?: (phone: string) => void;
   onOpenTrackBooking?: (ticket: string) => void;
@@ -173,13 +189,20 @@ interface BookingSectionProps {
 
 export const BookingSection: React.FC<BookingSectionProps> = ({
   pricingResult: _initialPricingResult,
-  colorConfig = { tone: 'grey_white', coverage: 'full' },
+  colorConfig: propColorConfig = { tone: 'grey_white', coverage: 'full' },
+  onChangeColorConfig,
   proteinPrice = 200,
   selectedBarberId,
   onSelectBarberId,
   selectedServiceIds,
   onToggleServiceId,
   onSetServiceIds,
+  proteinGiftServiceId: propProteinGiftServiceId,
+  onSwapProteinGift,
+  onRemoveProteinGift,
+  onRestoreProteinGift,
+  noWaitRequested: propNoWaitRequested,
+  onToggleNoWaitRequested,
   onBookingConfirmed,
   onClientIdentified,
   onOpenTrackBooking,
@@ -188,6 +211,28 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   onRequestClose,
 }) => {
   const { lang, t, isRtl } = useLanguage();
+  const [localColorConfig, setLocalColorConfig] = useState<HairColorConfig>(propColorConfig);
+  const colorConfig = onChangeColorConfig ? propColorConfig : localColorConfig;
+  const handleColorConfigChange = (next: HairColorConfig) => {
+    if (onChangeColorConfig) {
+      onChangeColorConfig(next);
+    } else {
+      setLocalColorConfig(next);
+    }
+  };
+  const [localProteinGiftServiceId, setLocalProteinGiftServiceId] = useState<string>('haircut');
+  const [localNoWaitRequested, setLocalNoWaitRequested] = useState<boolean>(true);
+  const [step4Category, setStep4Category] = useState<string>('all');
+  const [isStep4SummaryExpanded, setIsStep4SummaryExpanded] = useState<boolean>(true);
+  const effectiveProteinGiftServiceId = propProteinGiftServiceId ?? localProteinGiftServiceId;
+  const effectiveNoWaitRequested = propNoWaitRequested ?? localNoWaitRequested;
+  const handleToggleNoWait = () => {
+    if (onToggleNoWaitRequested) {
+      onToggleNoWaitRequested();
+    } else {
+      setLocalNoWaitRequested((p) => !p);
+    }
+  };
   const salonSettings = useSalonProfileSettings();
   const liveSalonDisplayPhone = formatSalonDisplayPhone(salonSettings.salonPhone);
   const liveSalonWhatsappDigits = normalizeSalonWhatsappDigits(salonSettings.salonWhatsapp);
@@ -199,7 +244,6 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const [date, setDate] = useState(() => getInitialBookingDate());
   const [timeSlot, setTimeSlot] = useState('FLEXIBLE');
   const [notes, setNotes] = useState('');
-  const [includeWaitingSkip, setIncludeWaitingSkip] = useState<boolean>(false);
   const [cihReceiptName, setCihReceiptName] = useState('');
   const [cihReceiptPreview, setCihReceiptPreview] = useState('');
   const [cihReceiptUploadedAt, setCihReceiptUploadedAt] = useState('');
@@ -403,15 +447,6 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const barberNameLocalized = selectedBarber.name[lang] || selectedBarber.name.fr;
 
   const selectedBarberProfile = barberProfiles[selectedBarber.id as CaisseBarberId];
-  const isNoWaitOptionEnabled = getEffectiveNoWaitEnabled(
-    shopPricingConfig,
-    selectedBarberProfile
-  );
-  useEffect(() => {
-    if (!isNoWaitOptionEnabled && includeWaitingSkip) {
-      setIncludeWaitingSkip(false);
-    }
-  }, [isNoWaitOptionEnabled, includeWaitingSkip]);
 
   const effectiveHiddenServiceIds = React.useMemo(
     () => getEffectiveHiddenServiceIds(shopPricingConfig, selectedBarberProfile),
@@ -420,6 +455,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const effectiveBundles = React.useMemo(
     () => getEffectiveBundlesForBarber(shopPricingConfig, selectedBarberProfile),
     [shopPricingConfig, selectedBarberProfile]
+  );
+  const effectiveStandaloneNoWaitRules = React.useMemo(
+    () => getEffectiveStandaloneNoWaitRules(shopPricingConfig),
+    [shopPricingConfig]
+  );
+  const effectiveUpsellConfig = React.useMemo(
+    () => getEffectiveUpsellConfig(shopPricingConfig),
+    [shopPricingConfig]
   );
   const resolvedEffectivePricing = React.useMemo(
     () =>
@@ -439,9 +482,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         proteinPrice,
         lang,
         effectiveServicePrices: resolvedEffectivePricing.priceMap,
+        colorTierPrices: resolvedEffectivePricing.colorTierPrices,
+        hairColorLockedBySpecialRule: resolvedEffectivePricing.hairColorLockedBySpecialRule,
         specialRuleLabel: resolvedEffectivePricing.activeSpecialRuleLabels[0],
         hiddenServiceIds: effectiveHiddenServiceIds,
         serviceBundles: effectiveBundles,
+        standaloneNoWaitRules: effectiveStandaloneNoWaitRules,
+        noWaitRequested: effectiveNoWaitRequested,
+        proteinGiftServiceId: effectiveProteinGiftServiceId,
       }),
     [
       selectedServiceIds,
@@ -451,13 +499,68 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       resolvedEffectivePricing,
       effectiveHiddenServiceIds,
       effectiveBundles,
+      effectiveStandaloneNoWaitRules,
+      effectiveNoWaitRequested,
+      effectiveProteinGiftServiceId,
     ]
   );
 
-  // Auto-include configured gift service ("هدية") when Haircut + Beard combo is selected
+  const handleStep4SwapProteinGift = (newServiceId: string) => {
+    if (onSwapProteinGift) {
+      onSwapProteinGift(newServiceId);
+      return;
+    }
+    const oldGiftId = localProteinGiftServiceId !== 'removed' ? localProteinGiftServiceId : null;
+    const nextIds = (oldGiftId ? selectedServiceIds.filter((id) => id !== oldGiftId) : [...selectedServiceIds]);
+    if (!nextIds.includes(newServiceId)) nextIds.push(newServiceId);
+    if (onSetServiceIds) {
+      onSetServiceIds(nextIds);
+    } else {
+      if (oldGiftId && selectedServiceIds.includes(oldGiftId) && oldGiftId !== newServiceId) {
+        onToggleServiceId(oldGiftId);
+      }
+      if (!selectedServiceIds.includes(newServiceId)) {
+        onToggleServiceId(newServiceId);
+      }
+    }
+    setLocalProteinGiftServiceId(newServiceId);
+  };
+
+  const handleStep4RemoveProteinGift = () => {
+    if (onRemoveProteinGift) {
+      onRemoveProteinGift();
+      return;
+    }
+    if (localProteinGiftServiceId !== 'removed' && selectedServiceIds.includes(localProteinGiftServiceId)) {
+      if (onSetServiceIds) {
+        onSetServiceIds(selectedServiceIds.filter((id) => id !== localProteinGiftServiceId));
+      } else {
+        onToggleServiceId(localProteinGiftServiceId);
+      }
+    }
+    setLocalProteinGiftServiceId('removed');
+  };
+
+  const handleStep4RestoreProteinGift = () => {
+    if (onRestoreProteinGift) {
+      onRestoreProteinGift();
+      return;
+    }
+    if (!selectedServiceIds.includes('haircut')) {
+      if (onSetServiceIds) {
+        onSetServiceIds([...selectedServiceIds, 'haircut']);
+      } else {
+        onToggleServiceId('haircut');
+      }
+    }
+    setLocalProteinGiftServiceId('haircut');
+  };
+
+  // Auto-include configured gift service ("هدية") when Haircut + Beard combo is selected (skipped if Protein gift is active)
   const hasHaircutBeardCombo =
     selectedServiceIds.includes('haircut') &&
     selectedServiceIds.includes('beard') &&
+    !selectedServiceIds.includes('protein') &&
     !effectiveHiddenServiceIds.includes('haircut') &&
     !effectiveHiddenServiceIds.includes('beard');
 
@@ -574,6 +677,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
 
   const totalSelectedMinutes = React.useMemo(() => {
     const baseMins = liveBasePricing.items.reduce((sum, item) => {
+      if (item.serviceId === 'no-wait-fee' || item.isLockedNoWaitFee) return sum;
       const baseSrv = BASE_SERVICES.find((s) => s.id === item.serviceId);
       const resolvedDur =
         resolvedEffectivePricing.durationMap[item.serviceId] ??
@@ -1528,11 +1632,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     }
   }, [createdBooking]);
 
-  // Calculate total with priority queue (+10 MAD only if enabled by salon/barber and toggled ON) and CRM custom discount
-  const effectiveWaitingSkip = isNoWaitOptionEnabled && includeWaitingSkip;
-  const waitingSkipFee = effectiveWaitingSkip ? 10 : 0;
-  const crmCustomDiscount = crmProfile?.customDiscountMAD ? Math.min(effectiveServicesFinalTotal, crmProfile.customDiscountMAD) : 0;
-  const grandTotal = Math.max(0, effectiveServicesFinalTotal + waitingSkipFee - crmCustomDiscount);
+  // Calculate grand total after applying any active CRM / loyalty discount
+  const crmCustomDiscount = crmProfile?.customDiscountMAD
+    ? Math.min(effectiveServicesFinalTotal, crmProfile.customDiscountMAD)
+    : 0;
+  const grandTotal = Math.max(0, effectiveServicesFinalTotal - crmCustomDiscount);
 
   const scrollToWizardTop = () => {
     setTimeout(() => {
@@ -1554,9 +1658,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       proteinPrice,
       lang,
       effectiveServicePrices: resolvedEffectivePricing.priceMap,
+      colorTierPrices: resolvedEffectivePricing.colorTierPrices,
+      hairColorLockedBySpecialRule: resolvedEffectivePricing.hairColorLockedBySpecialRule,
       specialRuleLabel: resolvedEffectivePricing.activeSpecialRuleLabels[0],
       hiddenServiceIds: effectiveHiddenServiceIds,
       serviceBundles: effectiveBundles,
+      standaloneNoWaitRules: effectiveStandaloneNoWaitRules,
+      noWaitRequested: effectiveNoWaitRequested,
+      proteinGiftServiceId: effectiveProteinGiftServiceId,
     });
     const currentCompareTotal = currentRefCart.finalTotal;
 
@@ -1592,9 +1701,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         proteinPrice,
         lang,
         effectiveServicePrices: candPricing.priceMap,
+        colorTierPrices: candPricing.colorTierPrices,
+        hairColorLockedBySpecialRule: candPricing.hairColorLockedBySpecialRule,
         specialRuleLabel: candPricing.activeSpecialRuleLabels[0],
         hiddenServiceIds: effectiveHiddenServiceIds,
         serviceBundles: effectiveBundles,
+        standaloneNoWaitRules: effectiveStandaloneNoWaitRules,
+        noWaitRequested: effectiveNoWaitRequested,
+        proteinGiftServiceId: effectiveProteinGiftServiceId,
       });
 
       if (candCart.finalTotal < currentCompareTotal) {
@@ -2244,7 +2358,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
           })
         : crmCustomDiscount > 0
         ? pickLang(lang, {
-            ar: `🎁 تخفيض ولاء (-${crmCustomDiscount} MAD)`,
+            ar: `🎁 تخفيض ولاء (\u200E-${crmCustomDiscount} MAD\u200E)`,
             fr: `🎁 Remise fidélité (-${crmCustomDiscount} MAD)`,
             amz: `🎁 ⴰⵙⵙⵏⵇⵙ ⵏ ⵜⵖⵓⵏⵉ (-${crmCustomDiscount} MAD)`,
             en: `🎁 Loyalty Discount (-${crmCustomDiscount} MAD)`,
@@ -2291,20 +2405,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                 es: 'Horario flexible (elige el barbero)',
               })
             : '',
-          effectiveWaitingSkip
-            ? pickLang(lang, {
-                ar: 'دون الحاجة للانتظار (+10 دراهم)',
-                fr: 'Sans attente / Coupe-File (+10 MAD)',
-                amz: 'ⴱⵍⴰ ⵓⵇⵇⵍ (+10 MAD)',
-                en: 'No Wait Priority (+10 MAD)',
-                es: 'Sin Espera (+10 MAD)',
-              })
-            : '',
           loyaltyTag || '',
         ].filter(Boolean).join(' | '),
-        originalTotalMAD: effectiveServicesOriginalSubtotal + waitingSkipFee,
+        originalTotalMAD: effectiveServicesOriginalSubtotal,
         finalTotalMAD: grandTotal,
         totalSavingsMAD: effectiveTotalSavings + crmCustomDiscount,
+        noWaitApplied: liveBasePricing.noWaitSummary?.applied ?? false,
+        noWaitLocked: liveBasePricing.noWaitSummary?.locked ?? false,
+        noWaitFeeMAD: liveBasePricing.noWaitSummary?.feeMAD ?? 0,
         bookingMethod: 'site',
         status: isFlexibleBarberTime ? 'flexible_pending' : 'pending',
         cihReceiptName: cihReceiptName || undefined,
@@ -2539,13 +2647,6 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       amz: 'ⵙⵙⴽⵛⵎ ⵉⵙⵎ ⴷ ⵓⵟⵟⵓⵏ ⵏⵏⴽ ⵜⴰⵣⵡⴰⵔⴰ, ⴼⵔⵏ ⴰⵎⴽⵔⴰⴹ ⴷ ⵜⵡⵓⵔⵉⵡⵉⵏ.',
       es: 'Ingresa tus datos primero, luego elige barbero, fecha/hora y servicios.',
     }[lang] || 'أدخل معلوماتك ثم اختر الحلاق والتاريخ والخدمات',
-    waitingTitle: {
-      ar: 'دون الحاجة للانتظار (+10 درهم)',
-      fr: 'Sans attente / Coupe-File (+10 MAD)',
-      en: 'No Wait Priority (+10 MAD)',
-      amz: 'ⴱⵍⴰ ⵓⵇⵇⵍ (+10 ⴷⵔⵀⵎ)',
-      es: 'Sin Espera (+10 MAD)',
-    }[lang] || 'دون الحاجة للانتظار (+10 درهم)',
     step1: allowAdminBypass
       ? {
           ar: '1. اسم الزبون ورقم الهاتف (اختياري) *',
@@ -2680,12 +2781,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
 
   const createdTicketHasQueueSkip = Boolean(
     createdBooking &&
-      (/تفادي الانتظار|Coupe-File|Queue Avoidance/i.test(createdBooking.notes || '') ||
-        (() => {
-          if (!createdBooking) return false;
-          const baseSum = (createdBooking.cartItemsSummary || []).reduce((acc, item) => acc + (item.finalPrice || 0), 0);
-          return baseSum > 0 && (createdBooking.originalTotalMAD ?? 0) - baseSum >= 10;
-        })())
+      /تفادي الانتظار|Coupe-File|Queue Avoidance/i.test(createdBooking.notes || '')
   );
 
   const handleRedeemPointsTier = async (tier: {
@@ -2722,7 +2818,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       sendDualAlert(
         tier.discountMAD > 0
           ? pickLang(lang, {
-              ar: `تم تفعيل خصم -${tier.discountMAD} MAD بنجاح!`,
+              ar: `تم تفعيل خصم \u200E-${tier.discountMAD} MAD\u200E بنجاح!`,
               fr: `Remise -${tier.discountMAD} MAD activée !`,
               amz: `ⴰⵙⵙⵏⵇⵙ -${tier.discountMAD} MAD ⵉⵕⵥⵎ!`,
               en: `-${tier.discountMAD} MAD discount activated!`,
@@ -2813,7 +2909,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       className={
         isEmbeddedModal
           ? 'py-3 bg-transparent text-zinc-900 dark:text-white relative'
-          : 'py-8 sm:py-14 bg-white dark:bg-[#090A0E] text-zinc-900 dark:text-white relative border-b border-zinc-200 dark:border-zinc-800'
+          : 'py-6 sm:py-10 bg-[#FAF9F6] dark:bg-[#0B0C10] text-zinc-900 dark:text-white relative'
       }
     >
       {/* Ambient background glows (inline mode only) */}
@@ -2829,14 +2925,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         ref={bookingCardRef}
         onInputCapture={bumpBookingSessionActivity}
         onPointerDownCapture={bumpBookingSessionActivity}
-        className={isEmbeddedModal ? 'w-full relative z-10' : 'max-w-md sm:max-w-2xl mx-auto px-4 relative z-10'}
+        className={isEmbeddedModal ? 'w-full relative z-10' : 'max-w-3xl mx-auto px-4 sm:px-6 relative z-10'}
       >
         {/* Main Wizard Card Shell */}
         <div
           className={
             isEmbeddedModal
               ? 'bg-transparent p-0.5 space-y-3'
-              : 'rounded-3xl bg-white dark:bg-[#0D0F14] border border-zinc-200 dark:border-amber-500/30 p-5 sm:p-7 shadow-xl space-y-5'
+              : 'rounded-3xl bg-white dark:bg-[#0D0F14] border border-stone-200 dark:border-zinc-800 p-5 sm:p-7 shadow-xl space-y-5'
           }
         >
           {/* Header (Shown only in inline page mode; modal header already displays title) */}
@@ -4871,7 +4967,69 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
               {/* ========================================================= */}
               {/* STEP 4: SERVICES, PACKS & LIVE DATE-BASED PRICING         */}
               {/* ========================================================= */}
-              {currentStep === 4 && (
+              {currentStep === 4 && (() => {
+                const visibleServicesList = getVisibleBaseServices(shopPricingConfig, selectedBarberProfile);
+                const visibleActiveIds = selectedServiceIds.filter((id) => !effectiveHiddenServiceIds.includes(id));
+                const serviceCartItems = liveBasePricing.items.filter((i) => i.serviceId !== 'no-wait-fee');
+                const noWaitSummary = liveBasePricing.noWaitSummary;
+
+                const showStep4BeardUpsell =
+                  effectiveUpsellConfig.haircutBeardUpsellEnabled &&
+                  resolvedEffectivePricing.activeSpecialRuleLabels.length === 0 &&
+                  visibleActiveIds.length === 1 &&
+                  visibleActiveIds[0] === 'haircut' &&
+                  !effectiveHiddenServiceIds.includes('beard');
+
+                const step4BeardPreview = showStep4BeardUpsell
+                  ? calculateCartPricing({
+                      selectedIds: ['haircut', 'beard'],
+                      colorConfig,
+                      proteinPrice,
+                      lang,
+                      effectiveServicePrices: resolvedEffectivePricing.priceMap,
+                      colorTierPrices: resolvedEffectivePricing.colorTierPrices,
+                      hairColorLockedBySpecialRule: resolvedEffectivePricing.hairColorLockedBySpecialRule,
+                      hiddenServiceIds: effectiveHiddenServiceIds,
+                      serviceBundles: effectiveBundles,
+                      standaloneNoWaitRules: effectiveStandaloneNoWaitRules,
+                      noWaitRequested: effectiveNoWaitRequested,
+                      proteinGiftServiceId: effectiveProteinGiftServiceId,
+                    })
+                  : null;
+                const step4BeardDelta = step4BeardPreview
+                  ? Math.max(0, step4BeardPreview.finalTotal - liveBasePricing.finalTotal)
+                  : 5;
+
+                const showStep4ProteinBanner =
+                  visibleActiveIds.includes('protein') &&
+                  effectiveUpsellConfig.proteinFreeHaircutEnabled &&
+                  resolvedEffectivePricing.activeSpecialRuleLabels.length === 0;
+                const activeProteinGiftDef =
+                  effectiveProteinGiftServiceId !== 'removed'
+                    ? BASE_SERVICES.find((s) => s.id === effectiveProteinGiftServiceId)
+                    : undefined;
+                const proteinSwapOptions = (effectiveUpsellConfig.proteinGiftSwapServiceIds ?? [])
+                  .map((id) => visibleServicesList.find((s) => s.id === id))
+                  .filter((s): s is NonNullable<typeof s> => Boolean(s) && s?.id !== 'protein');
+
+                const step4Categories = [
+                  { id: 'all', label: pickLang(lang, { ar: 'الكل', fr: 'Tout', amz: 'ⵎⴰⵕⵕⴰ', en: 'All', es: 'Todo' }) },
+                  { id: 'hair_beard', label: pickLang(lang, { ar: 'الشعر واللحية', fr: 'Coupe & Barbe', amz: 'ⵓⵣⵣⴰⵔ', en: 'Hair & Beard', es: 'Cabello y Barba' }) },
+                  { id: 'facial', label: pickLang(lang, { ar: 'الوجه والعناية', fr: 'Soin Visage', amz: 'ⵓⴷⵎ', en: 'Facial Care', es: 'Facial' }) },
+                  { id: 'treatments', label: pickLang(lang, { ar: 'البروتين والترطيبة', fr: 'Protéine & Soins', amz: 'ⴰⵙⵓⵊⵊⵉ', en: 'Treatments', es: 'Tratamientos' }) },
+                  { id: 'color', label: pickLang(lang, { ar: 'الصباغة', fr: 'Couleur', amz: 'ⴰⴽⵍⵓ', en: 'Color', es: 'Color' }) },
+                ];
+
+                const filteredStep4Services = visibleServicesList.filter((srv) => {
+                  if (step4Category === 'all') return true;
+                  if (step4Category === 'hair_beard') return srv.category === 'haircut' || srv.category === 'beard' || srv.category === 'wash';
+                  if (step4Category === 'facial') return srv.category === 'facial';
+                  if (step4Category === 'treatments') return srv.category === 'protein' || srv.category === 'relaxing';
+                  if (step4Category === 'color') return srv.category === 'color';
+                  return true;
+                });
+
+                return (
                 <motion.div
                   key="step-4"
                   ref={servicesSectionRef}
@@ -4887,17 +5045,274 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                       <span className={fieldErrors.services ? 'text-red-600 dark:text-red-400' : ''}>{ui.step4Services}</span>
                     </span>
                     {effectiveTotalSavings > 0 && (
-                      <span className="text-xs text-amber-700 dark:text-amber-400 font-bold tabular-nums">
+                      <span className="text-xs text-emerald-700 dark:text-emerald-400 font-bold tabular-nums">
                         {pickLang(lang, {
-                          ar: `وفرت ${effectiveTotalSavings} دراهم`,
-                          fr: `-${effectiveTotalSavings} MAD`,
-                          amz: `-${effectiveTotalSavings} MAD`,
-                          en: `Saved ${effectiveTotalSavings} MAD`,
+                          ar: `تخفيض تلقائي -${effectiveTotalSavings} MAD`,
+                          fr: `Remise auto -${effectiveTotalSavings} MAD`,
+                          amz: `ⴰⵙⵙⵏⵇⵙ -${effectiveTotalSavings} MAD`,
+                          en: `Auto save -${effectiveTotalSavings} MAD`,
                           es: `Ahorro -${effectiveTotalSavings} MAD`,
                         })}
                       </span>
                     )}
                   </div>
+
+                  {/* Compact Collapsible Selected-Services Summary Bar */}
+                  <AnimatePresence initial={false}>
+                    {(serviceCartItems.length > 0 || extraCartItems.length > 0) && (
+                      <motion.div
+                        key="step4-summary-bar"
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.16 }}
+                        className="rounded-xl bg-stone-50 dark:bg-[#12141B] border border-stone-200 dark:border-zinc-800 overflow-hidden"
+                      >
+                        <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setIsStep4SummaryExpanded((p) => !p)}
+                            className="flex items-center gap-1.5 text-xs font-black text-zinc-900 dark:text-white cursor-pointer"
+                          >
+                            <span>
+                              {serviceCartItems.length + extraCartItems.length}{' '}
+                              {pickLang(lang, {
+                                ar: 'خدمات مختارة',
+                                fr: 'choisis',
+                                amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ',
+                                en: 'selected',
+                                es: 'elegidos',
+                              })}
+                            </span>
+                            <span className="text-[11px] font-mono font-normal text-zinc-500">
+                              (~{totalSelectedMinutes} min)
+                            </span>
+                            {isStep4SummaryExpanded ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-zinc-400" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+                            )}
+                          </button>
+
+                          <div className="flex items-center gap-2">
+                            {noWaitSummary?.applied && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                                {noWaitSummary.locked ? (
+                                  <Lock className="w-2.5 h-2.5" />
+                                ) : (
+                                  <Unlock className="w-2.5 h-2.5" />
+                                )}
+                                <span>+{noWaitSummary.feeMAD} MAD دون انتظار</span>
+                              </span>
+                            )}
+                            {effectiveTotalSavings > 0 && (
+                              <span dir="ltr" className="text-[11px] font-mono line-through text-zinc-400 tabular-nums">
+                                {effectiveServicesOriginalSubtotal}
+                              </span>
+                            )}
+                            <span dir="ltr" className="text-xs sm:text-sm font-mono font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                              {effectiveServicesFinalTotal} MAD
+                            </span>
+                          </div>
+                        </div>
+
+                        <AnimatePresence initial={false}>
+                          {isStep4SummaryExpanded && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.15 }}
+                              className="overflow-hidden border-t border-stone-200/70 dark:border-zinc-800/80"
+                            >
+                              <div className="px-3 py-2 flex flex-wrap items-center gap-1.5">
+                                {serviceCartItems.map((item) => (
+                                  <span
+                                    key={item.serviceId}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-800 dark:text-zinc-200"
+                                  >
+                                    <span>{item.name}</span>
+                                    <span dir="ltr" className="font-mono text-amber-700 dark:text-amber-400">
+                                      {item.finalPrice === 0 ? getGiftLabel(lang) : `${item.finalPrice}`}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => onToggleServiceId(item.serviceId)}
+                                      className="text-zinc-400 hover:text-rose-500 cursor-pointer"
+                                      aria-label={`Remove ${item.name}`}
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                ))}
+                                {noWaitSummary?.applied && noWaitSummary.canClientToggle && (
+                                  <button
+                                    type="button"
+                                    onClick={handleToggleNoWait}
+                                    className="px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 text-[10px] font-bold text-amber-800 dark:text-amber-300 cursor-pointer"
+                                  >
+                                    إلغاء «دون انتظار» ×
+                                  </button>
+                                )}
+                                {noWaitSummary?.canClientToggle && !noWaitSummary.applied && (
+                                  <button
+                                    type="button"
+                                    onClick={handleToggleNoWait}
+                                    className="px-2 py-0.5 rounded-lg bg-stone-200/80 dark:bg-zinc-800 border border-stone-300 dark:border-zinc-700 text-[10px] font-bold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                  >
+                                    + تفعيل «دون انتظار» (+{noWaitSummary.feeMAD} MAD)
+                                  </button>
+                                )}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Smart Upsells inside Step 4 (+5 MAD Beard & Free Protein Haircut) */}
+                  <AnimatePresence initial={false}>
+                    {showStep4BeardUpsell && step4BeardPreview && (
+                      <motion.div
+                        key="step4-beard-upsell"
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.16 }}
+                        className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/25 border border-amber-300 dark:border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-start gap-2 min-w-0 flex-1">
+                          <Zap className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          <div>
+                            <div className="font-black text-zinc-900 dark:text-white">
+                              {pickLang(lang, {
+                                ar: `أضف طراساج اللحية بـ +${step4BeardDelta} MAD فقط (${step4BeardPreview.finalTotal} بدل ${step4BeardPreview.originalSubtotal} MAD)`,
+                                fr: `Ajoutez la Barbe pour +${step4BeardDelta} MAD (${step4BeardPreview.finalTotal} au lieu de ${step4BeardPreview.originalSubtotal} MAD)`,
+                                amz: `ⵔⵏⵓ ⵜⴰⵎⴰⵔⵜ ⵙ +${step4BeardDelta} MAD ⵖⴰⵙ (${step4BeardPreview.finalTotal} MAD)`,
+                                en: `Add Beard Trim for just +${step4BeardDelta} MAD (${step4BeardPreview.finalTotal} instead of ${step4BeardPreview.originalSubtotal} MAD)`,
+                                es: `Añade Barba por solo +${step4BeardDelta} MAD (${step4BeardPreview.finalTotal} MAD)`,
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onToggleServiceId('beard')}
+                          className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-black text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>
+                            {pickLang(lang, {
+                              ar: `أضف اللحية (+${step4BeardDelta} MAD)`,
+                              fr: `Ajouter (+${step4BeardDelta} MAD)`,
+                              amz: `+${step4BeardDelta} MAD`,
+                              en: `Add Beard (+${step4BeardDelta})`,
+                              es: `Añadir (+${step4BeardDelta})`,
+                            })}
+                          </span>
+                        </button>
+                      </motion.div>
+                    )}
+
+                    {showStep4ProteinBanner && (
+                      <motion.div
+                        key="step4-protein-gift"
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.16 }}
+                        className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-300 dark:border-emerald-500/40 space-y-2 text-xs"
+                      >
+                        {effectiveProteinGiftServiceId === 'removed' ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold text-emerald-900 dark:text-emerald-200">
+                              {pickLang(lang, {
+                                ar: 'تمت إزالة هدية الحسانة المجانية المشمولة مع البروتين.',
+                                fr: 'Coupe offerte retirée.',
+                                amz: 'ⵜⴻⵜⵜⵓⴽⴽⵙ ⵜⵉⴽⴽⵉ.',
+                                en: 'Complimentary haircut removed.',
+                                es: 'Corte gratis retirado.',
+                              })}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={handleStep4RestoreProteinGift}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-black text-[11px] cursor-pointer"
+                            >
+                              {pickLang(lang, {
+                                ar: '🎁 استرجاع حسانة مجانية (0 MAD)',
+                                fr: '🎁 Rétablir Coupe (0 MAD)',
+                                amz: '🎁 ⵔⴰⵔ (0 MAD)',
+                                en: '🎁 Restore Free Haircut',
+                                es: '🎁 Restaurar Corte Gratis',
+                              })}
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-black text-emerald-950 dark:text-emerald-100 flex items-center gap-1.5">
+                                <Gift className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <span>
+                                  {pickLang(lang, {
+                                    ar: `🎁 هدية مع البروتين (0 MAD): ${activeProteinGiftDef?.name.ar || 'حسانة شعر'}`,
+                                    fr: `🎁 Cadeau avec Protéine (0 MAD) : ${activeProteinGiftDef?.name.fr || 'Coupe Homme'}`,
+                                    amz: `🎁 ⵜⵉⴽⴽⵉ ⵏ ⵓⴱⵔⵓⵜⵉⵏ (0 MAD) : ${activeProteinGiftDef?.name.ar || 'ⵜⴰⴽⵔⴹⴰ'}`,
+                                    en: `🎁 Protein Gift (0 MAD): ${activeProteinGiftDef?.name.en || 'Haircut'}`,
+                                    es: `🎁 Regalo Proteína (0 MAD): ${activeProteinGiftDef?.name.es || 'Corte'}`,
+                                  })}
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={handleStep4RemoveProteinGift}
+                                className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-500/35 text-rose-600 dark:text-rose-400 font-bold text-[10px] cursor-pointer"
+                              >
+                                {pickLang(lang, { ar: 'إزالة', fr: 'Retirer', amz: 'ⴽⴽⵙ', en: 'Remove', es: 'Quitar' })}
+                              </button>
+                            </div>
+                            {proteinSwapOptions.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+                                  {pickLang(lang, {
+                                    ar: 'استبدال مجاني بـ:',
+                                    fr: 'Échanger pour :',
+                                    amz: 'ⵙⵏⴼⵍ ⵙ :',
+                                    en: 'Swap for:',
+                                    es: 'Cambiar por:',
+                                  })}
+                                </span>
+                                {effectiveProteinGiftServiceId !== 'haircut' && !effectiveHiddenServiceIds.includes('haircut') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStep4SwapProteinGift('haircut')}
+                                    className="px-2 py-0.5 rounded bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 font-bold text-[10px] cursor-pointer"
+                                  >
+                                    {BASE_SERVICES.find((s) => s.id === 'haircut')?.name[lang] || 'حسانة شعر'}
+                                  </button>
+                                )}
+                                {proteinSwapOptions.map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => handleStep4SwapProteinGift(opt.id)}
+                                    className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+                                      effectiveProteinGiftServiceId === opt.id
+                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                        : 'bg-white dark:bg-zinc-900 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+                                    }`}
+                                  >
+                                    {opt.name[lang] || opt.name.ar}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
                   {renderSpecialRulePricingNotice(true)}
 
@@ -4915,18 +5330,39 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </div>
                   )}
 
+                  {/* Compact Horizontal Category Filter Tabs */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                    {step4Categories.map((cat) => {
+                      const activeCat = step4Category === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setStep4Category(cat.id)}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer border transition-colors ${
+                            activeCat
+                              ? 'bg-slate-900 dark:bg-amber-500 text-white dark:text-zinc-950 border-slate-900 dark:border-amber-500'
+                              : 'bg-white dark:bg-[#12141B] text-zinc-600 dark:text-zinc-400 border-stone-200 dark:border-zinc-800 hover:border-amber-400'
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <div className={`space-y-1.5 rounded-2xl transition-all ${fieldErrors.services ? 'p-2 ring-2 ring-red-500/70 bg-red-500/5 border border-red-500/60' : ''}`}>
-                    {getVisibleBaseServices(shopPricingConfig, selectedBarberProfile).map((srv) => {
+                    {filteredStep4Services.map((srv) => {
                       const isSelected = selectedServiceIds.includes(srv.id);
                       const srvName = srv.name[lang] || srv.name.ar;
-                      const resolvedBase =
-                        resolvedEffectivePricing.priceMap[srv.id] ?? srv.basePrice;
-                      const displayPrice =
-                        srv.id === 'hair-color' && resolvedBase === 150
-                          ? COLOR_PRICES[colorConfig.tone]
-                          : srv.id === 'protein' && resolvedBase === 200
-                          ? proteinPrice
-                          : resolvedBase;
+                      const displayPrice = resolveDisplayServicePrice(
+                        srv.id,
+                        resolvedEffectivePricing.priceMap,
+                        colorConfig,
+                        proteinPrice,
+                        resolvedEffectivePricing.colorTierPrices,
+                        resolvedEffectivePricing.hairColorLockedBySpecialRule
+                      );
                       const displayDuration =
                         resolvedEffectivePricing.durationMap[srv.id] ?? srv.durationMinutes;
                       const isBarberCustom =
@@ -4936,91 +5372,176 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                       const officialPrice =
                         resolvedEffectivePricing.officialShopPriceMap[srv.id] ?? srv.basePrice;
                       const isGiftFree = displayPrice === 0;
+                      const isProteinGiftRow =
+                        isSelected &&
+                        visibleActiveIds.includes('protein') &&
+                        effectiveUpsellConfig.proteinFreeHaircutEnabled &&
+                        effectiveProteinGiftServiceId === srv.id;
                       const isAutoComboGift =
                         isSelected && hasHaircutBeardCombo && configuredComboGiftId === srv.id;
+                      const standaloneRule = effectiveStandaloneNoWaitRules.find(
+                        (r) => r.serviceId === srv.id && r.enabled
+                      );
 
                       return (
-                        <div
-                          key={srv.id}
-                          onClick={() => onToggleServiceId(srv.id)}
-                          className={`px-3 py-2 min-h-[44px] rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all select-none ${
-                            isSelected
-                              ? 'bg-amber-50/70 dark:bg-amber-500/10 border-amber-500 shadow-xs'
-                              : 'bg-stone-50/70 dark:bg-[#12141B] border-stone-200 dark:border-zinc-800 hover:border-amber-500/40'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                            <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white truncate">
-                              {srvName}
-                            </span>
-                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
-                              ~{displayDuration} min
-                            </span>
-                            {isBarberCustom && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[9px] font-bold text-amber-800 dark:text-amber-300">
-                                {pickLang(lang, {
-                                  ar: 'سعر خاص للحلاق',
-                                  fr: 'Tarif barbier',
-                                  amz: 'ⴰⵜⵉⴳ ⵏ ⵓⵎⴽⵔⴰⴹ',
-                                  en: 'Barber rate',
-                                  es: 'Tarifa barbero',
-                                })}
-                              </span>
-                            )}
-                            {isSpecialRule && (
-                              <span className="px-1.5 py-0.5 rounded bg-stone-200/80 dark:bg-zinc-800 border border-stone-300 dark:border-zinc-700 text-[9px] font-bold text-stone-700 dark:text-zinc-300">
-                                {pickLang(lang, {
-                                  ar: 'تسعيرة اليوم',
-                                  fr: 'Tarif du jour',
-                                  amz: 'ⴰⵜⵉⴳ ⵏ ⵡⴰⵙⵙ',
-                                  en: 'Day rate',
-                                  es: 'Tarifa día',
-                                })}
-                              </span>
-                            )}
-                            {isAutoComboGift && (
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
-                                {pickLang(lang, {
-                                  ar: '🎁 هدية مع حلاقة + طراساج',
-                                  fr: '🎁 Cadeau Coupe + Barbe',
-                                  amz: '🎁 ⵜⵉⴽⴽⵉ ⴷ ⵜⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ',
-                                  en: '🎁 Free with Haircut + Beard',
-                                  es: '🎁 Regalo Corte + Barba',
-                                })}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2.5 flex-shrink-0">
-                            {isBarberCustom && displayPrice !== officialPrice && !isSpecialRule && (
-                              <span className="text-[10px] font-mono line-through text-zinc-400 tabular-nums">
-                                {officialPrice}
-                              </span>
-                            )}
-                            {isGiftFree ? (
-                              <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-black text-emerald-700 dark:text-emerald-300">
-                                🎁 {getGiftLabel(lang)}
-                              </span>
-                            ) : (
-                              <span className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                                {displayPrice} MAD
-                              </span>
-                            )}
-                            <div
-                              className={`w-5 h-5 rounded flex items-center justify-center transition-colors ${
-                                isSelected
-                                  ? 'bg-amber-500 text-black shadow-xs'
-                                  : 'border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-transparent'
-                              }`}
-                            >
-                              <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        <React.Fragment key={srv.id}>
+                          <motion.div
+                            layout="position"
+                            onClick={() => onToggleServiceId(srv.id)}
+                            className={`px-3 py-2 min-h-[44px] rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-colors select-none ${
+                              isSelected
+                                ? 'bg-amber-50/70 dark:bg-amber-500/10 border-amber-500 shadow-xs'
+                                : 'bg-stone-50/70 dark:bg-[#12141B] border-stone-200 dark:border-zinc-800 hover:border-amber-500/40'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white truncate">
+                                  {srvName}
+                                </span>
+                                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                                  ~{displayDuration} min
+                                </span>
+                                {isBarberCustom && (
+                                  <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                                    · {pickLang(lang, { ar: 'سعر الحلاق', fr: 'Tarif barbier', amz: 'ⴰⵜⵉⴳ ⵏ ⵓⵎⴽⵔⴰⴹ', en: 'Barber rate', es: 'Tarifa barbero' })}
+                                  </span>
+                                )}
+                                {isSpecialRule && (
+                                  <span className="text-[10px] font-bold text-stone-600 dark:text-zinc-300">
+                                    · {pickLang(lang, { ar: 'تسعيرة اليوم', fr: 'Tarif jour', amz: 'ⴰⵜⵉⴳ ⵏ ⵡⴰⵙⵙ', en: 'Day rate', es: 'Tarifa hoy' })}
+                                  </span>
+                                )}
+                                {isProteinGiftRow && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
+                                    🎁 {pickLang(lang, { ar: 'فابور مع البروتين', fr: 'Offert avec Protéine', amz: 'ⴼⴰⴱⵓⵔ', en: 'Free w/ Protein', es: 'Gratis c/ Proteína' })}
+                                  </span>
+                                )}
+                                {!isProteinGiftRow && isAutoComboGift && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
+                                    🎁 {pickLang(lang, { ar: 'هدية مع حلاقة + طراساج', fr: 'Cadeau Coupe + Barbe', amz: 'ⵜⵉⴽⴽⵉ', en: 'Combo Gift', es: 'Regalo Combo' })}
+                                  </span>
+                                )}
+                              </div>
+                              {standaloneRule && resolvedEffectivePricing.activeSpecialRuleLabels.length === 0 && (
+                                <div className="text-[10px] text-amber-800/80 dark:text-amber-300/80 font-medium mt-0.5">
+                                  {pickLang(lang, {
+                                    ar: `فردي دون انتظار (+10 MAD): ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                    fr: `Seul sans attente (+10) : ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                    amz: `ⵡⴰⵃⴷⵓⵜ ⴱⵍⴰ ⵜⴰⵎⴰⵔⴰ : ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                    en: `Standalone no-wait (+10): ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                    es: `Solo sin espera (+10): ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                  })}
+                                </div>
+                              )}
                             </div>
-                          </div>
-                        </div>
+
+                            <div className="flex items-center gap-2.5 flex-shrink-0">
+                              {isBarberCustom && displayPrice !== officialPrice && !isSpecialRule && (
+                                <span dir="ltr" className="text-[10px] font-mono line-through text-zinc-400 tabular-nums">
+                                  {officialPrice}
+                                </span>
+                              )}
+                              {isGiftFree || isProteinGiftRow ? (
+                                <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-black text-emerald-700 dark:text-emerald-300">
+                                  🎁 {getGiftLabel(lang)}
+                                </span>
+                              ) : (
+                                <span dir="ltr" className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                                  {displayPrice} MAD
+                                </span>
+                              )}
+                              <div
+                                className={`w-5 h-5 rounded flex items-center justify-center transition-colors ${
+                                  isSelected
+                                    ? 'bg-amber-500 text-black shadow-xs'
+                                    : 'border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-transparent'
+                                }`}
+                              >
+                                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                              </div>
+                            </div>
+                          </motion.div>
+
+                          {srv.id === 'hair-color' && isSelected && !resolvedEffectivePricing.hairColorLockedBySpecialRule && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="p-2.5 rounded-xl bg-amber-50/50 dark:bg-zinc-900/90 border border-amber-300/70 dark:border-amber-500/35 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"
+                            >
+                              <div>
+                                <label className="text-[10px] font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                                  {pickLang(lang, {
+                                    ar: 'لون الصباغة:',
+                                    fr: 'Nuance de couleur :',
+                                    amz: 'ⴰⴽⵍⵓ ⵏ ⵓⵣⵣⴰⵔ :',
+                                    en: 'Color shade:',
+                                    es: 'Tono de color:',
+                                  })}
+                                </label>
+                                <select
+                                  value={colorConfig.tone}
+                                  onChange={(e) =>
+                                    handleColorConfigChange({
+                                      ...colorConfig,
+                                      tone: e.target.value as HairColorConfig['tone'],
+                                    })
+                                  }
+                                  className="w-full bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg px-2 py-1.5 text-xs font-semibold text-zinc-900 dark:text-white focus:border-amber-500 focus:outline-none"
+                                >
+                                  <option value="grey_white">
+                                    {COLOR_LABELS.grey_white[lang] || COLOR_LABELS.grey_white.fr} — {resolvedEffectivePricing.colorTierPrices.grey_white} MAD
+                                  </option>
+                                  <option value="blue_red">
+                                    {COLOR_LABELS.blue_red[lang] || COLOR_LABELS.blue_red.fr} — {resolvedEffectivePricing.colorTierPrices.blue_red} MAD
+                                  </option>
+                                  <option value="brown_blonde">
+                                    {COLOR_LABELS.brown_blonde[lang] || COLOR_LABELS.brown_blonde.fr} — {resolvedEffectivePricing.colorTierPrices.brown_blonde} MAD
+                                  </option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label className="text-[10px] font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                                  {pickLang(lang, {
+                                    ar: 'نوع التغطية:',
+                                    fr: 'Application :',
+                                    amz: 'ⴰⵏⴰⵡ ⵏ ⵓⴽⵍⵓ :',
+                                    en: 'Coverage:',
+                                    es: 'Aplicación:',
+                                  })}
+                                </label>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleColorConfigChange({ ...colorConfig, coverage: 'full' })}
+                                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                                      colorConfig.coverage === 'full'
+                                        ? 'bg-amber-600 text-white border-amber-600'
+                                        : 'bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800'
+                                    }`}
+                                  >
+                                    {COVERAGE_LABELS.full[lang] || COVERAGE_LABELS.full.fr}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleColorConfigChange({ ...colorConfig, coverage: 'highlights' })}
+                                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                                      colorConfig.coverage === 'highlights'
+                                        ? 'bg-amber-600 text-white border-amber-600'
+                                        : 'bg-white dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-800'
+                                    }`}
+                                  >
+                                    {COVERAGE_LABELS.highlights[lang] || COVERAGE_LABELS.highlights.fr}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </React.Fragment>
                       );
                     })}
 
-                    {barberExtraServices.map((srv) => {
+                    {step4Category === 'all' && barberExtraServices.map((srv) => {
                       const isSelected = activeExtraSelectedIds.includes(srv.id);
                       const srvName =
                         lang === 'fr'
@@ -5087,9 +5608,16 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                         es: `Subtotal servicios (~${totalSelectedMinutes} min):`,
                       })}
                     </span>
-                    <span className="font-mono font-black text-sm text-amber-600 dark:text-amber-400 tabular-nums">
-                      {effectiveServicesFinalTotal} MAD
-                    </span>
+                    <div className="flex items-baseline gap-2">
+                      {effectiveTotalSavings > 0 && (
+                        <span dir="ltr" className="font-mono text-xs line-through text-zinc-400 tabular-nums">
+                          {effectiveServicesOriginalSubtotal}
+                        </span>
+                      )}
+                      <span dir="ltr" className="font-mono font-black text-sm text-amber-600 dark:text-amber-400 tabular-nums">
+                        {effectiveServicesFinalTotal} MAD
+                      </span>
+                    </div>
                   </div>
 
                   {fieldErrors.services && (
@@ -5135,10 +5663,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </button>
                   </div>
                 </motion.div>
-              )}
+                );
+              })()}
 
               {/* ========================================================= */}
-              {/* STEP 5: FINAL CONFIRMATION, CIH & QUEUE AVOIDANCE         */}
+              {/* STEP 5: FINAL CONFIRMATION & OPTIONAL CIH PAYMENT         */}
               {/* ========================================================= */}
               {currentStep === 5 && (
                 <motion.div
@@ -5152,21 +5681,13 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   <label className="block text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-amber-500" />
                     <span>
-                      {isNoWaitOptionEnabled
-                        ? pickLang(lang, {
-                            ar: '5. التأكيد النهائي، الدفع عبر CIH وخيار دون انتظار',
-                            fr: '5. Confirmation Finale, CIH & Option Sans Attente',
-                            amz: '5. ⴰⵙⵙⴷⵓ ⴰⵎⴳⴳⴰⵔⵓ ⴷ CIH',
-                            en: '5. Final Confirmation, CIH & No-Wait Option',
-                            es: '5. Confirmación Final, CIH y Sin Espera',
-                          })
-                        : pickLang(lang, {
-                            ar: '5. التأكيد النهائي والدفع عبر CIH (اختياري)',
-                            fr: '5. Confirmation Finale & Paiement CIH',
-                            amz: '5. ⴰⵙⵙⴷⵓ ⴰⵎⴳⴳⴰⵔⵓ ⴷ CIH',
-                            en: '5. Final Confirmation & CIH Payment',
-                            es: '5. Confirmación Final y Pago CIH',
-                          })}
+                      {pickLang(lang, {
+                        ar: '5. التأكيد النهائي والدفع عبر CIH (اختياري)',
+                        fr: '5. Confirmation Finale & Paiement CIH',
+                        amz: '5. ⴰⵙⵙⴷⵓ ⴰⵎⴳⴳⴰⵔⵓ ⴷ CIH',
+                        en: '5. Final Confirmation & CIH Payment',
+                        es: '5. Confirmación Final y Pago CIH',
+                      })}
                     </span>
                   </label>
 
@@ -5476,59 +5997,6 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </AnimatePresence>
                   </div>
 
-                  {/* Interactive "دون الحاجة للانتظار" (+10 MAD) Toggle — Strictly hidden unless enabled in salon/barber config */}
-                  {isNoWaitOptionEnabled && (
-                    <div
-                      onClick={() => setIncludeWaitingSkip((prev) => !prev)}
-                      className={`px-3.5 py-3 rounded-2xl border transition-all cursor-pointer select-none flex items-center justify-between gap-3 min-h-[52px] ${
-                        effectiveWaitingSkip
-                          ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-400 dark:border-amber-500/60 shadow-xs'
-                          : 'bg-stone-50 dark:bg-zinc-900/60 border-stone-200 dark:border-zinc-800 hover:border-amber-500/40'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="p-1.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex-shrink-0">
-                          <Zap className="w-4 h-4 fill-amber-500 text-amber-500" />
-                        </div>
-                        <div className="min-w-0">
-                          <span className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white block truncate">
-                            {ui.waitingTitle}
-                          </span>
-                          <span
-                            className={`text-[10px] font-mono font-bold block tabular-nums ${
-                              effectiveWaitingSkip ? 'text-amber-700 dark:text-amber-300' : 'text-zinc-500'
-                            }`}
-                          >
-                            {effectiveWaitingSkip ? '+10 MAD' : '0 MAD'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={effectiveWaitingSkip}
-                        aria-label={ui.waitingTitle}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIncludeWaitingSkip((prev) => !prev);
-                        }}
-                        dir="ltr"
-                        className={`relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full border transition-colors focus:outline-none cursor-pointer ${
-                          effectiveWaitingSkip
-                            ? 'bg-amber-500 border-amber-400'
-                            : 'bg-stone-300 dark:bg-zinc-700 border-stone-400 dark:border-zinc-600'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
-                            effectiveWaitingSkip ? 'translate-x-[24px]' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  )}
-
                   {/* Final Itemized Price & Appointment Summary Box */}
                   <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-[#12141B] border border-stone-200 dark:border-zinc-800 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400 pb-1.5 border-b border-stone-200 dark:border-zinc-800/80">
@@ -5538,53 +6006,56 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                       </span>
                     </div>
 
-                    {effectiveCartItems.map((item) => (
-                      <div key={item.serviceId} className="flex items-center justify-between text-zinc-700 dark:text-zinc-300">
-                        <span className="truncate">{item.name}</span>
-                        <span
-                          className={`font-mono font-semibold tabular-nums ${
-                            item.finalPrice === 0
-                              ? 'text-emerald-700 dark:text-emerald-300 font-bold'
-                              : 'text-zinc-900 dark:text-white'
-                          }`}
-                        >
-                          {item.finalPrice === 0 ? `🎁 ${getGiftLabel(lang)}` : `${item.finalPrice} MAD`}
-                        </span>
-                      </div>
-                    ))}
+                    {effectiveCartItems.map((item) => {
+                      const isLockedFeeRow =
+                        (item.serviceId === 'no-wait-fee' || item.isLockedNoWaitFee) &&
+                        Boolean(liveBasePricing.noWaitSummary?.locked);
+                      return (
+                        <div key={item.serviceId} className="flex items-center justify-between text-zinc-700 dark:text-zinc-300 gap-2">
+                          <span className="truncate flex items-center gap-1">
+                            {isLockedFeeRow && <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />}
+                            <span>{item.name}</span>
+                            {isLockedFeeRow && (
+                              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                                ({pickLang(lang, { ar: 'إلزامي', fr: 'Requis', amz: 'ⵉⴱⵣⵣⵉⵣ', en: 'Locked', es: 'Fijo' })})
+                              </span>
+                            )}
+                          </span>
+                          <span
+                            dir={item.finalPrice === 0 ? undefined : 'ltr'}
+                            className={`font-mono font-semibold tabular-nums shrink-0 ${
+                              item.finalPrice === 0
+                                ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+                                : 'text-zinc-900 dark:text-white'
+                            }`}
+                          >
+                            {item.finalPrice === 0 ? `🎁 ${getGiftLabel(lang)}` : `${item.finalPrice} MAD`}
+                          </span>
+                        </div>
+                      );
+                    })}
 
-                    {effectiveTotalSavings > 0 && (
+                    {liveBasePricing.discountsBreakdown.length > 0 ? (
+                      liveBasePricing.discountsBreakdown.map((disc, idx) => (
+                        <div key={`disc-${idx}`} className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 font-bold">
+                          <span>✓ {disc.title}</span>
+                          <span dir="ltr" className="font-mono tabular-nums">-{disc.savedMAD} MAD</span>
+                        </div>
+                      ))
+                    ) : effectiveTotalSavings > 0 ? (
                       <div className="flex items-center justify-between text-amber-700 dark:text-amber-300 font-bold">
                         <span>
                           {pickLang(lang, {
-                            ar: '🎁 تخفيض الباقة المطبقة:',
-                            fr: '🎁 Remise bundle appliquée :',
-                            amz: '🎁 ⴰⵙⵙⵏⵇⵙ ⵏ ⵓⵙⵎⵓⵏ:',
-                            en: '🎁 Bundle discount applied:',
-                            es: '🎁 Descuento de paquete:',
+                            ar: '🎁 تخفيض تلقائي:',
+                            fr: '🎁 Remise automatique :',
+                            amz: '🎁 ⴰⵙⵙⵏⵇⵙ :',
+                            en: '🎁 Automatic discount:',
+                            es: '🎁 Descuento automático:',
                           })}
                         </span>
-                        <span className="font-mono tabular-nums">-{effectiveTotalSavings} MAD</span>
+                        <span dir="ltr" className="font-mono tabular-nums">-{effectiveTotalSavings} MAD</span>
                       </div>
-                    )}
-
-                    {effectiveWaitingSkip && (
-                      <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 font-semibold">
-                        <span className="flex items-center gap-1">
-                          <span>⚡</span>
-                          <span>
-                            {pickLang(lang, {
-                              ar: 'دون الحاجة للانتظار:',
-                              fr: 'Option Sans Attente :',
-                              amz: 'ⴱⵍⴰ ⵓⵇⵇⵍ:',
-                              en: 'No Wait Priority:',
-                              es: 'Sin Espera:',
-                            })}
-                          </span>
-                        </span>
-                        <span className="font-mono font-bold tabular-nums">+10 MAD</span>
-                      </div>
-                    )}
+                    ) : null}
 
                     {crmCustomDiscount > 0 && (
                       <div className="flex items-center justify-between text-amber-700 dark:text-amber-300 font-bold">
@@ -5597,7 +6068,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                             es: '⭐ Descuento Fidelidad VIP:',
                           })}
                         </span>
-                        <span className="font-mono tabular-nums">-{crmCustomDiscount} MAD</span>
+                        <span dir="ltr" className="font-mono tabular-nums">-{crmCustomDiscount} MAD</span>
                       </div>
                     )}
 
@@ -5623,7 +6094,12 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 font-mono block tabular-nums">
+                        {effectiveTotalSavings > 0 && (
+                          <span dir="ltr" className="text-[11px] font-mono line-through text-zinc-400 block tabular-nums">
+                            {effectiveServicesOriginalSubtotal} MAD
+                          </span>
+                        )}
+                        <span dir="ltr" className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 font-mono block tabular-nums">
                           {grandTotal} <span className="text-xs text-amber-600/80">MAD</span>
                         </span>
                       </div>
@@ -5921,12 +6397,13 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                 </div>
               )}
 
-              {/* Itemized Services + Queue Avoidance + Total Breakdown (Matches PNG Ticket) */}
+              {/* Itemized Services + Total Breakdown (Matches PNG Ticket) */}
               <div className="p-3 bg-zinc-950/60 rounded-xl border border-zinc-800 space-y-1.5 text-xs">
                 {(createdBooking.cartItemsSummary || []).map((item) => (
                   <div key={item.serviceId} className="flex items-center justify-between text-zinc-300 text-[11px]">
                     <span className="truncate">{item.name}</span>
                     <span
+                      dir={item.finalPrice === 0 ? undefined : 'ltr'}
                       className={`font-mono font-semibold tabular-nums ${
                         item.finalPrice === 0 ? 'text-emerald-300 font-bold' : 'text-white'
                       }`}
@@ -5948,24 +6425,56 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                         es: 'Sin Espera',
                       })}
                     </span>
-                    <span className="font-mono tabular-nums">+10 MAD</span>
+                    <span dir="ltr" className="font-mono tabular-nums">+10 MAD</span>
                   </div>
                 )}
 
-                {(createdBooking.totalSavingsMAD ?? 0) > 0 && (
-                  <div className="flex items-center justify-between text-emerald-400 text-[11px] font-bold">
-                    <span>
-                      {pickLang(lang, {
-                        ar: 'تخفيض / وفر الباقة',
-                        fr: 'Remise / Économie',
-                        amz: 'ⴰⵙⵙⵏⵇⵙ',
-                        en: 'Discount / Savings',
-                        es: 'Descuento / Ahorro',
-                      })}
-                    </span>
-                    <span className="font-mono tabular-nums">-{createdBooking.totalSavingsMAD} MAD</span>
-                  </div>
-                )}
+                {(() => {
+                  const summaryItems = createdBooking.cartItemsSummary || [];
+                  const itemsSum = summaryItems.reduce((acc, item) => acc + (item.finalPrice || 0), 0);
+                  const queueFee = createdTicketHasQueueSkip ? 10 : 0;
+                  const bundleSavings =
+                    summaryItems.length > 0
+                      ? Math.max(0, (createdBooking.originalTotalMAD ?? itemsSum) - queueFee - itemsSum)
+                      : createdBooking.totalSavingsMAD ?? 0;
+                  const impliedLoyaltyDiscount =
+                    summaryItems.length > 0 && typeof createdBooking.finalTotalMAD === 'number'
+                      ? Math.max(0, itemsSum + queueFee - createdBooking.finalTotalMAD)
+                      : 0;
+
+                  return (
+                    <>
+                      {bundleSavings > 0 && (
+                        <div className="flex items-center justify-between text-emerald-400 text-[11px] font-bold">
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'تخفيض / وفر الباقة',
+                              fr: 'Remise / Économie pack',
+                              amz: 'ⴰⵙⵙⵏⵇⵙ ⵏ ⵓⵙⵎⵓⵏ',
+                              en: 'Bundle Discount / Savings',
+                              es: 'Descuento de paquete',
+                            })}
+                          </span>
+                          <span dir="ltr" className="font-mono tabular-nums">-{bundleSavings} MAD</span>
+                        </div>
+                      )}
+                      {impliedLoyaltyDiscount > 0 && (
+                        <div className="flex items-center justify-between text-emerald-400 text-[11px] font-bold">
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'تخفيض الولاء / VIP',
+                              fr: 'Remise Fidélité / VIP',
+                              amz: 'ⴰⵙⵙⵏⵇⵙ ⵏ ⵜⵏⴼⵍⵓⵙⵜ',
+                              en: 'Loyalty / VIP Discount',
+                              es: 'Descuento Fidelidad / VIP',
+                            })}
+                          </span>
+                          <span dir="ltr" className="font-mono tabular-nums">-{impliedLoyaltyDiscount} MAD</span>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 <div className="pt-1.5 border-t border-zinc-800 flex items-center justify-between">
                   <span className="text-zinc-400">
@@ -5977,7 +6486,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                       es: 'Total de la reserva:',
                     })}
                   </span>
-                  <span className="text-base font-black text-amber-400 font-mono tabular-nums">
+                  <span dir="ltr" className="text-base font-black text-amber-400 font-mono tabular-nums">
                     {createdBooking.finalTotalMAD} MAD
                   </span>
                 </div>

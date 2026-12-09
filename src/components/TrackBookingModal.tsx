@@ -93,6 +93,8 @@ interface TrackBookingModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialSearch?: string;
+  inlinePage?: boolean;
+  onBookNew?: () => void;
 }
 
 const CheckInQrPassBox: React.FC<{ booking: AppointmentBooking; lang: Language }> = ({
@@ -202,7 +204,10 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
   isOpen,
   onClose,
   initialSearch = '',
+  inlinePage = false,
+  onBookNew,
 }) => {
+  const isActive = isOpen || Boolean(inlinePage);
   const { lang, t, isRtl } = useLanguage();
   const salonSettings = useSalonProfileSettings();
   const [searchTerm, setSearchTerm] = useState(initialSearch);
@@ -336,18 +341,18 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen) {
+    if (isActive) {
       if (initialSearch) {
         setSearchTerm(initialSearch);
       } else {
         setHasSearched(false);
       }
     }
-  }, [isOpen, initialSearch]);
+  }, [isActive, initialSearch]);
 
-  // Real-time Firestore synchronization via onSnapshot whenever modal is open
+  // Real-time Firestore synchronization via onSnapshot whenever modal/page is active
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isActive) return;
     setIsSyncingFirestore(true);
 
     const unsubscribe = subscribeToBookings(
@@ -362,18 +367,18 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
     );
 
     return () => unsubscribe();
-  }, [isOpen]);
+  }, [isActive]);
 
   // Re-evaluate displayed results whenever live Firestore bookings or searchTerm update
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isActive) return;
     if (searchTerm.trim()) {
       performSearch(searchTerm, liveBookings);
     } else {
       setFoundBookings(filterRememberedDeviceBookings(liveBookings));
       setHasSearched(false);
     }
-  }, [isOpen, liveBookings, searchTerm]);
+  }, [isActive, liveBookings, searchTerm]);
 
   // Notification permission check on mount
   useEffect(() => {
@@ -385,7 +390,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
       reason: env.reason,
       env,
     });
-  }, [isOpen]);
+  }, [isActive]);
 
   const handleOpenClientScanner = async () => {
     setClientScannerError(null);
@@ -524,7 +529,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
     };
   }, [isClientScannerOpen, lang]);
 
-  if (!isOpen) return null;
+  if (!isActive) return null;
 
   const handleCopy = (ticket: string) => {
     void safeCopyToClipboard(ticket);
@@ -937,7 +942,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
         rewardKind: tier.rewardKind,
         label:
           tier.discountMAD > 0
-            ? `🎟️ ${rewardTitle} (-${tier.discountMAD} MAD) · ${tier.pointsCost} pts`
+            ? `🎟️ ${rewardTitle} (\u200E-${tier.discountMAD} MAD\u200E) · ${tier.pointsCost} pts`
             : `🎁 ${rewardTitle} · ${tier.pointsCost} pts`,
         verifiedVisits: verifiedVisitsTotal,
         crmMap: activeCrmProfile ? { [activeCrmProfile.id]: activeCrmProfile } : {},
@@ -948,7 +953,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
         message:
           tier.discountMAD > 0
             ? pickLang(lang, {
-                ar: `تم استبدال ${tier.pointsCost} نقطة بنجاح! خصم -${tier.discountMAD} MAD جاهز وسيُطبق تلقائياً في حجزك القادم.`,
+                ar: `تم استبدال ${tier.pointsCost} نقطة بنجاح! خصم \u200E-${tier.discountMAD} MAD\u200E جاهز وسيُطبق تلقائياً في حجزك القادم.`,
                 fr: `${tier.pointsCost} pts échangés ! Une remise de -${tier.discountMAD} MAD s'appliquera à votre prochaine réservation.`,
                 amz: `ⵙⵏⴼⵍⵏ ${tier.pointsCost} ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ! ⴰⵙⵙⵏⵇⵙ -${tier.discountMAD} MAD ⵉⵀⵢⵢⴰ ⵉ ⵓⵙⵉⵀⵍ ⵉⴷⴷⴰⵏ.`,
                 en: `Redeemed ${tier.pointsCost} pts! -${tier.discountMAD} MAD discount is now active for your next booking.`,
@@ -1018,32 +1023,41 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
     }[lang] || 'Aucune réservation trouvée.',
   };
 
-  return (
-    <ModalPortal>
-      <div className="fixed inset-0 z-[85] overflow-y-auto flex items-center justify-center p-3 sm:p-6 sb-modal-backdrop">
-        <div className="relative w-full max-w-2xl bg-white dark:bg-[#11141D] border border-stone-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col my-6 text-slate-900 dark:text-white">
-          
-          {/* Header with barber pole top line */}
-          <div className="h-1.5 w-full bg-gradient-to-r from-red-600 via-stone-200 dark:via-white to-blue-600" />
-          
-          <div className="p-5 sm:p-6 border-b border-stone-200 dark:border-zinc-800 flex items-start justify-between bg-stone-50 dark:bg-[#161923]">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 flex items-center justify-center text-blue-600 dark:text-blue-400">
-                <Ticket className="w-5 h-5 text-red-500" />
-              </div>
-              <div>
-                <h2 className="text-lg font-black text-slate-900 dark:text-white">{ui.title}</h2>
-                <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">{ui.subtitle}</p>
-              </div>
-            </div>
+  const cardContent = (
+    <div
+      className={
+        inlinePage
+          ? 'relative w-full bg-white dark:bg-[#11141D] border border-stone-200 dark:border-zinc-800 rounded-3xl shadow-xl overflow-hidden flex flex-col text-slate-900 dark:text-white'
+          : 'relative w-full max-w-2xl bg-white dark:bg-[#11141D] border border-stone-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col my-6 text-slate-900 dark:text-white'
+      }
+    >
+      {/* Header with barber pole top line */}
+      <div className="h-1.5 w-full bg-gradient-to-r from-red-600 via-stone-200 dark:via-white to-blue-600" />
 
-            <button
-              onClick={onClose}
-              className="p-2 rounded-xl text-stone-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-stone-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+      <div className="p-5 sm:p-6 border-b border-stone-200 dark:border-zinc-800 flex items-start justify-between gap-3 bg-stone-50 dark:bg-[#161923]">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 flex items-center justify-center text-blue-600 dark:text-blue-400 flex-shrink-0">
+            <Ticket className="w-5 h-5 text-red-500" />
           </div>
+          <div className="min-w-0">
+            {inlinePage ? (
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">{ui.title}</h1>
+            ) : (
+              <h2 className="text-lg font-black text-slate-900 dark:text-white">{ui.title}</h2>
+            )}
+            <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">{ui.subtitle}</p>
+          </div>
+        </div>
+
+        {!inlinePage && (
+          <button
+            onClick={onClose}
+            className="p-2 rounded-xl text-stone-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-stone-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer flex-shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
+      </div>
 
           {/* Search Bar & Client-Side QR Scanner Button */}
           <div className="p-5 sm:p-6 pb-2">
@@ -1142,58 +1156,66 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
 
           {/* Client QR Scanner Modal Dialog (Strictly facingMode: environment) */}
           {isClientScannerOpen && (
-            <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 sb-modal-backdrop">
-              <div className="bg-white dark:bg-[#11141D] border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 max-w-sm w-full space-y-4 text-center shadow-2xl">
-                <div className="flex items-center justify-between border-b border-stone-200 dark:border-zinc-800 pb-2.5">
-                  <div className="flex items-center gap-1.5 text-slate-900 dark:text-white font-bold text-sm">
-                    <Camera className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <ModalPortal>
+              <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 sb-modal-backdrop">
+                <div className="bg-white dark:bg-[#11141D] border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 max-w-sm w-full space-y-4 text-center shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-stone-200 dark:border-zinc-800 pb-2.5">
+                    <div className="flex items-center gap-1.5 text-slate-900 dark:text-white font-bold text-sm">
+                      <Camera className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      <span>
+                        {pickLang(lang, {
+                          ar: 'مسح رمز التذكرة بالكاميرا',
+                          fr: 'Scanner le ticket QR',
+                          amz: 'ⴰⵙⴽⴰⵏⵉ ⵏ QR ⵙ ⵜⴽⴰⵎⵉⵔⴰ',
+                          en: 'Scan Ticket QR',
+                          es: 'Escanear QR del ticket',
+                        })}
+                      </span>
+                    </div>
+
+                    <button 
+                      onClick={() => setIsClientScannerOpen(false)}
+                      className="p-1.5 rounded-lg text-stone-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {clientScannerError && (
+                    <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-300 text-xs">
+                      {clientScannerError}
+                    </div>
+                  )}
+
+                  <div 
+                    id="client-qr-reader-container" 
+                    className="w-full rounded-xl overflow-hidden bg-black min-h-[260px] border border-stone-200 dark:border-zinc-800" 
+                  />
+
+                  <div className="text-[11px] text-stone-500 dark:text-zinc-400">
                     <span>
                       {pickLang(lang, {
-                        ar: 'مسح رمز التذكرة بالكاميرا',
-                        fr: 'Scanner le ticket QR',
-                        amz: 'ⴰⵙⴽⴰⵏⵉ ⵏ QR ⵙ ⵜⴽⴰⵎⵉⵔⴰ',
-                        en: 'Scan Ticket QR',
-                        es: 'Escanear QR del ticket',
+                        ar: 'قم بتوجيه الكاميرا الخلفية نحو رمز الـ QR للتذكرة',
+                        fr: 'Visez le QR code avec votre caméra arrière',
+                        amz: 'ⵙⵙⵡⴰⵍⴰ ⵜⴰⴽⴰⵎⵉⵔⴰ ⵜⴰⵎⴰⴳⵓⵣⵜ ⵖⵔ ⵓⵏⴳⴰⵍ QR',
+                        en: 'Point your rear camera at the ticket QR code',
+                        es: 'Apunta la cámara trasera al código QR del ticket',
                       })}
                     </span>
                   </div>
-
-                  <button 
-                    onClick={() => setIsClientScannerOpen(false)}
-                    className="p-1.5 rounded-lg text-stone-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {clientScannerError && (
-                  <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-300 text-xs">
-                    {clientScannerError}
-                  </div>
-                )}
-
-                <div 
-                  id="client-qr-reader-container" 
-                  className="w-full rounded-xl overflow-hidden bg-black min-h-[260px] border border-stone-200 dark:border-zinc-800" 
-                />
-
-                <div className="text-[11px] text-stone-500 dark:text-zinc-400">
-                  <span>
-                    {pickLang(lang, {
-                      ar: 'قم بتوجيه الكاميرا الخلفية نحو رمز الـ QR للتذكرة',
-                      fr: 'Visez le QR code avec votre caméra arrière',
-                      amz: 'ⵙⵙⵡⴰⵍⴰ ⵜⴰⴽⴰⵎⵉⵔⴰ ⵜⴰⵎⴰⴳⵓⵣⵜ ⵖⵔ ⵓⵏⴳⴰⵍ QR',
-                      en: 'Point your rear camera at the ticket QR code',
-                      es: 'Apunta la cámara trasera al código QR del ticket',
-                    })}
-                  </span>
                 </div>
               </div>
-            </div>
+            </ModalPortal>
           )}
 
         {/* Results List */}
-        <div className="p-5 sm:p-6 pt-3 space-y-4 max-h-[60vh] overflow-y-auto">
+        <div
+          className={
+            inlinePage
+              ? 'p-5 sm:p-6 pt-3 space-y-4'
+              : 'p-5 sm:p-6 pt-3 space-y-4 max-h-[60vh] overflow-y-auto'
+          }
+        >
           {isSyncingFirestore && foundBookings.length === 0 ? (
             <div className="text-center py-8 text-stone-500 dark:text-zinc-400 text-xs">
               <RefreshCw className="w-7 h-7 text-amber-600 dark:text-amber-400 mx-auto mb-2 animate-spin" />
@@ -1284,7 +1306,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                         es: 'Descuento activo para tu próxima cita:',
                       })}
                     </span>
-                    <span className="font-mono font-black tabular-nums">-{pointsSummary.activeDiscountMAD} MAD</span>
+                    <span dir="ltr" className="font-mono font-black tabular-nums">-{pointsSummary.activeDiscountMAD} MAD</span>
                   </div>
                 )}
 
@@ -1322,7 +1344,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                           <span className="font-mono font-black text-amber-800 dark:text-amber-300 text-[11px] tabular-nums">
                             {tier.pointsCost} pts
                           </span>
-                          <span className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums truncate">
+                          <span dir="ltr" className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums truncate">
                             {tier.discountMAD > 0 ? `-${tier.discountMAD} MAD` : tier.label[langKey]}
                           </span>
                         </div>
@@ -1533,7 +1555,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                       {(crmClientProfile?.customDiscountMAD ?? 0) > 0 && (
                         <span className="font-mono font-bold text-amber-700 dark:text-amber-300 tabular-nums">
                           {pickLang(lang, {
-                            ar: `خصم نشط: -${crmClientProfile?.customDiscountMAD} MAD`,
+                            ar: `خصم نشط: \u200E-${crmClientProfile?.customDiscountMAD} MAD\u200E`,
                             fr: `Remise active : -${crmClientProfile?.customDiscountMAD} MAD`,
                             amz: `ⴰⵙⵙⵏⵇⵙ ⵉⵕⵥⵎⵏ : -${crmClientProfile?.customDiscountMAD} MAD`,
                             en: `Active discount: -${crmClientProfile?.customDiscountMAD} MAD`,
@@ -1608,7 +1630,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                                 lang === 'ar' || lang === 'en' || lang === 'es' ? lang : 'fr';
                               const rewardDesc =
                                 pointsSummary.nextTier.discountMAD > 0
-                                  ? `-${pointsSummary.nextTier.discountMAD} MAD`
+                                  ? `\u200E-${pointsSummary.nextTier.discountMAD} MAD\u200E`
                                   : pointsSummary.nextTier.label[lk];
                               return pickLang(lang, {
                                 ar: `الهدف القادم: ${pointsSummary.nextTier.pointsCost} نقطة ← ${rewardDesc}`,
@@ -1644,7 +1666,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                             es: '🎟️ Cupón de descuento activo para tu próxima cita:',
                           })}
                         </span>
-                        <span className="font-mono font-black text-sm tabular-nums">
+                        <span dir="ltr" className="font-mono font-black text-sm tabular-nums">
                           -{pointsSummary.activeDiscountMAD} MAD
                         </span>
                       </div>
@@ -1685,7 +1707,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                               <span className="font-mono font-black text-amber-800 dark:text-amber-300 text-[11px] tabular-nums">
                                 {tier.pointsCost} pts
                               </span>
-                              <span className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums truncate">
+                              <span dir={tier.discountMAD > 0 ? 'ltr' : undefined} className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums truncate">
                                 {tier.discountMAD > 0 ? `-${tier.discountMAD} MAD` : '🎁 Free'}
                               </span>
                             </div>
@@ -2666,7 +2688,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:px-6 border-t border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-[#161923] flex items-center justify-between">
+        <div className="p-4 sm:px-6 border-t border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-[#161923] flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-stone-600 dark:text-zinc-400 flex items-center gap-1.5">
             <RefreshCw className="w-3 h-3 text-emerald-600 dark:text-emerald-400 animate-spin" />
             <span>
@@ -2680,22 +2702,57 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
             </span>
           </span>
 
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-white text-xs font-bold transition-colors cursor-pointer"
-          >
-            {pickLang(lang, {
-              ar: 'إغلاق',
-              fr: 'Fermer',
-              amz: 'ⵇⵇⵏ',
-              en: 'Close',
-              es: 'Cerrar',
-            })}
-          </button>
+          {inlinePage ? (
+            onBookNew && (
+              <button
+                type="button"
+                onClick={onBookNew}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Scissors className="w-3.5 h-3.5" />
+                <span>
+                  {pickLang(lang, {
+                    ar: 'احجز موعداً جديداً',
+                    fr: 'Nouveau rendez-vous',
+                    amz: 'ⵃⵊⵣ ⴰⵙⵉⵀⵍ',
+                    en: 'Book New Appointment',
+                    es: 'Reservar nueva cita',
+                  })}
+                </span>
+              </button>
+            )
+          ) : (
+            <button
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-white text-xs font-bold transition-colors cursor-pointer"
+            >
+              {pickLang(lang, {
+                ar: 'إغلاق',
+                fr: 'Fermer',
+                amz: 'ⵇⵇⵏ',
+                en: 'Close',
+                es: 'Cerrar',
+              })}
+            </button>
+          )}
         </div>
 
       </div>
-    </div>
+  );
+
+  if (inlinePage) {
+    return (
+      <section className="py-6 sm:py-10 bg-[#FAF9F6] dark:bg-[#0B0C10]">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6">{cardContent}</div>
+      </section>
+    );
+  }
+
+  return (
+    <ModalPortal>
+      <div className="fixed inset-0 z-[85] overflow-y-auto flex items-center justify-center p-3 sm:p-6 sb-modal-backdrop">
+        {cardContent}
+      </div>
     </ModalPortal>
   );
 };

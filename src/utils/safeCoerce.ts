@@ -112,13 +112,21 @@ export function safeFormatTime(
   try {
     const d = new Date(raw);
     if (!Number.isFinite(d.getTime())) return fallback;
-    return d.toLocaleTimeString(locales, options);
+    try {
+      return d.toLocaleTimeString(locales, {
+        timeZone: options.timeZone ?? 'Africa/Casablanca',
+        ...options,
+      });
+    } catch {
+      return d.toLocaleTimeString(locales, options);
+    }
   } catch {
     try {
       const d = new Date(raw);
       if (!Number.isFinite(d.getTime())) return fallback;
-      const hh = String(d.getHours()).padStart(2, '0');
-      const mm = String(d.getMinutes()).padStart(2, '0');
+      const moroccoFallback = new Date(d.getTime() + 60 * 60 * 1000);
+      const hh = String(moroccoFallback.getUTCHours()).padStart(2, '0');
+      const mm = String(moroccoFallback.getUTCMinutes()).padStart(2, '0');
       return `${hh}:${mm}`;
     } catch {
       return fallback;

@@ -1,9 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
+  Clock,
+  ExternalLink,
   Landmark,
+  Search,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import {
   CaisseBarberId,
@@ -12,8 +15,11 @@ import {
   CaisseEntry,
   ClientCreditRecord,
   RosterMemberAccount,
+  StaffRole,
 } from '../types';
 import {
+  getAuthoritativeCaisseEntryDate,
+  getAuthoritativeCaisseEntryIso,
   getBarberLastDailyCloseInfo,
   getCaisseBarberMeta,
   isEntrySettledByCycles,
@@ -28,19 +34,31 @@ import {
   asIsoString,
   asStr,
   safeCompareDesc,
-  safeFormatTime,
 } from '../utils/safeCoerce';
+import {
+  formatMoroccoClockTime,
+  getMoroccoCalendarDateFromIso,
+} from '../utils/trustedTime';
+import { ModalPortal } from './ModalPortal';
 
 interface OnlineBankFeedItem {
   id: string;
   barberId: CaisseBarberId;
   barberArName: string;
+  recordedByName: string;
+  recordedByRole: StaffRole;
   amountMAD: number;
-  sourceKind: 'direct_income' | 'booking_deposit' | 'caisse_credit_repay' | 'manual_credit_repay';
+  sourceKind:
+    | 'direct_income'
+    | 'booking_deposit'
+    | 'caisse_credit_repay'
+    | 'manual_credit_repay';
   clientLabel: string;
   noteLabel: string;
   dateStr: string;
   isoStr: string;
+  isServerConfirmed: boolean;
+  isServerPending: boolean;
   isOpenDaily: boolean;
   isOpenCycle: boolean;
 }
@@ -69,9 +87,24 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
   onSelectBarber,
 }) => {
   const { lang } = useLanguage();
-  const [scopeTab, setScopeTab] = useState<'open_daily' | 'open_cycle'>('open_daily');
-  const [expanded, setExpanded] = useState<boolean>(true);
-  const [showAllRows, setShowAllRows] = useState<boolean>(false);
+  const [modalOpen, setModalOpen] = useState<boolean>(false);
+  const [scopeTab, setScopeTab] = useState<'open_daily' | 'open_cycle' | 'all_time'>(
+    'open_daily'
+  );
+  const [barberFilter, setBarberFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [modalOpen]);
 
   const { allOnlineItems, openDailyItems, openCycleItems } = useMemo(() => {
     const items: OnlineBankFeedItem[] = [];
@@ -97,13 +130,18 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
         rosterMembers
       );
 
+      const authIso =
+        getAuthoritativeCaisseEntryIso(entry) ||
+        `${asDateString(entry.date, businessTodayStr)}T00:00:00.000Z`;
+      const authDate = getAuthoritativeCaisseEntryDate(entry, businessTodayStr);
+
       const inOpenCycle = !isEntrySettledByCycles(entry, barberCycles);
       let inOpenDaily = false;
       if (lastClose.closedIso) {
-        if (entry.createdAt) {
-          inOpenDaily = entry.createdAt > lastClose.closedIso;
+        if (authIso) {
+          inOpenDaily = authIso > lastClose.closedIso;
         } else {
-          inOpenDaily = lastClose.closedDate ? entry.date > lastClose.closedDate : true;
+          inOpenDaily = lastClose.closedDate ? authDate > lastClose.closedDate : true;
         }
       } else {
         inOpenDaily = inOpenCycle;
@@ -127,19 +165,30 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
           ? `${ticketLabel}${rawNote ? ` · ${rawNote}` : ''}`
           : rawNote;
 
+      const recordedByName = asStr(entry.createdByName).trim() || barberMeta.arName;
+      const recordedByRole: StaffRole =
+        entry.createdByRole === 'master' ||
+        entry.createdByRole === 'caisse' ||
+        entry.createdByRole === 'barber'
+          ? entry.createdByRole
+          : 'barber';
+
       items.push({
         id: `entry_${entry.id}`,
         barberId: barberMeta.id,
         barberArName: barberMeta.arName,
+        recordedByName,
+        recordedByRole,
         amountMAD: amount,
         sourceKind,
         clientLabel: asStr(entry.clientName).trim(),
         noteLabel: combinedNote,
-        dateStr: asDateString(entry.date, businessTodayStr),
-        isoStr:
-          asIsoString(entry.createdAt) ||
-          asIsoString(entry.updatedAt) ||
-          `${asDateString(entry.date, businessTodayStr)}T00:00:00.000Z`,
+        dateStr: authDate,
+        isoStr: authIso,
+        isServerConfirmed:
+          Boolean(asIsoString(entry.firestoreServerCreatedAt)) &&
+          !entry.serverTimestampPending,
+        isServerPending: Boolean(entry.serverTimestampPending),
         isOpenDaily: inOpenDaily,
         isOpenCycle: inOpenCycle,
       });
@@ -162,11 +211,12 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
       );
       const barberMeta = getCaisseBarberMeta(resolvedBarberId, rosterMembers);
       const paidIso =
+        asIsoString(mc.firestoreServerPaidAt) ||
         asIsoString(mc.lastPaidAt) ||
         asIsoString(mc.updatedAt) ||
         asIsoString(mc.createdAt);
       const paidDateStr =
-        (paidIso ? paidIso.slice(0, 10) : '') ||
+        getMoroccoCalendarDateFromIso(paidIso, '') ||
         asDateString(mc.creditDate, businessTodayStr);
       const lastClose = getBarberLastDailyCloseInfo(
         barberMeta.id,
@@ -181,16 +231,27 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
         inOpenDaily = paidDateStr === businessTodayStr;
       }
 
+      const recordedByName =
+        asStr(mc.lastPaidBy).trim() ||
+        asStr(mc.createdBy).trim() ||
+        barberMeta.arName;
+
       items.push({
         id: `manual_${mc.id}`,
         barberId: barberMeta.id,
         barberArName: barberMeta.arName,
+        recordedByName,
+        recordedByRole: 'master',
         amountMAD: effectiveOnline,
         sourceKind: 'manual_credit_repay',
         clientLabel: asStr(mc.clientName).trim(),
-        noteLabel: asStr(mc.note).trim() || asStr(mc.lastPaidBy).trim(),
+        noteLabel: asStr(mc.note).trim(),
         dateStr: paidDateStr,
         isoStr: paidIso || `${paidDateStr}T00:00:00.000Z`,
+        isServerConfirmed:
+          Boolean(asIsoString(mc.firestoreServerPaidAt)) &&
+          !mc.serverTimestampPending,
+        isServerPending: Boolean(mc.serverTimestampPending),
         isOpenDaily: inOpenDaily,
         isOpenCycle: true,
       });
@@ -215,15 +276,31 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
     [openCycleItems]
   );
 
-  const activeItems = scopeTab === 'open_daily' ? openDailyItems : openCycleItems;
-  const activeTotalMAD = scopeTab === 'open_daily' ? openDailyTotalMAD : openCycleTotalMAD;
+  const allTimeTotalMAD = useMemo(
+    () => allOnlineItems.reduce((sum, item) => sum + item.amountMAD, 0),
+    [allOnlineItems]
+  );
+
+  const scopeItems = useMemo(() => {
+    if (scopeTab === 'open_daily') return openDailyItems;
+    if (scopeTab === 'open_cycle') return openCycleItems;
+    return allOnlineItems;
+  }, [scopeTab, openDailyItems, openCycleItems, allOnlineItems]);
+
+  const scopeTotalMAD =
+    scopeTab === 'open_daily'
+      ? openDailyTotalMAD
+      : scopeTab === 'open_cycle'
+      ? openCycleTotalMAD
+      : allTimeTotalMAD;
 
   const byBarberBreakdown = useMemo(() => {
     const map = new Map<
       CaisseBarberId,
       { barberId: CaisseBarberId; arName: string; amountMAD: number; count: number }
     >();
-    for (const item of activeItems) {
+    const targetList = modalOpen ? scopeItems : openDailyItems;
+    for (const item of targetList) {
       const prev = map.get(item.barberId);
       if (prev) {
         prev.amountMAD += item.amountMAD;
@@ -238,7 +315,30 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
       }
     }
     return Array.from(map.values()).sort((a, b) => b.amountMAD - a.amountMAD);
-  }, [activeItems]);
+  }, [modalOpen, scopeItems, openDailyItems]);
+
+  const filteredModalItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return scopeItems.filter((item) => {
+      if (barberFilter !== 'all' && item.barberId !== barberFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.recordedByName.toLowerCase().includes(q) ||
+        item.barberArName.toLowerCase().includes(q) ||
+        item.clientLabel.toLowerCase().includes(q) ||
+        item.noteLabel.toLowerCase().includes(q) ||
+        item.dateStr.toLowerCase().includes(q) ||
+        String(item.amountMAD).includes(q)
+      );
+    });
+  }, [scopeItems, barberFilter, searchQuery]);
+
+  const filteredModalTotalMAD = useMemo(
+    () => filteredModalItems.reduce((sum, i) => sum + i.amountMAD, 0),
+    [filteredModalItems]
+  );
 
   const getSourceLabel = (sourceKind: OnlineBankFeedItem['sourceKind']): string => {
     switch (sourceKind) {
@@ -278,289 +378,571 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
     }
   };
 
-  const displayedRows = showAllRows ? activeItems : activeItems.slice(0, 6);
-  const hasAnyActivity = openDailyTotalMAD > 0 || openCycleTotalMAD > 0 || allOnlineItems.length > 0;
+  const getRoleBadgeLabel = (role: StaffRole): string => {
+    if (role === 'master') {
+      return pickLang(lang, {
+        ar: 'المشرف',
+        fr: 'Admin',
+        amz: 'ⴰⵏⴱⴷⴰⴷ',
+        en: 'Admin',
+        es: 'Admin',
+      });
+    }
+    if (role === 'caisse') {
+      return pickLang(lang, {
+        ar: 'لاكيس',
+        fr: 'Caisse',
+        amz: 'ⵜⴰⵙⵏⴷⵓⵇⵜ',
+        en: 'Caisse',
+        es: 'Caja',
+      });
+    }
+    return pickLang(lang, {
+      ar: 'الحلاق',
+      fr: 'Coiffeur',
+      amz: 'ⴰⵃⵍⵍⴰⵇ',
+      en: 'Barber',
+      es: 'Barbero',
+    });
+  };
+
+  const openModal = (initialScope: 'open_daily' | 'open_cycle' | 'all_time' = 'open_daily') => {
+    setScopeTab(initialScope);
+    setBarberFilter('all');
+    setModalOpen(true);
+  };
 
   return (
-    <div
-      className={`rounded-2xl border shadow-sm overflow-hidden transition-colors ${
-        openDailyTotalMAD > 0
-          ? 'bg-sky-50/80 dark:bg-[#101C2C] border-sky-300 dark:border-sky-500/45'
-          : 'bg-white dark:bg-[#141720] border-stone-200 dark:border-zinc-800'
-      }`}
-    >
-      {/* Header Row */}
-      <div className="p-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          <div
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center shrink-0 ${
-              openDailyTotalMAD > 0
-                ? 'bg-sky-600 text-white border-sky-700'
-                : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/35'
-            }`}
-          >
-            <Landmark className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h4 className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white leading-tight">
-                {pickLang(lang, {
-                  ar: 'تحويلات أونلاين / الكونط البنكي لحسن',
-                  fr: 'Virements en ligne / Compte bancaire Hassan',
-                  amz: 'ⴰⵙⵉⵡⴹ ⴰⵏⵍⴰⵢⵏ / ⴰⵎⵉⴹⴰⵏ ⵏ ⵃⴰⵙⴰⵏ',
-                  en: "Online / Hassan's Bank Account",
-                  es: 'Pagos Online / Cuenta Bancaria Hassan',
-                })}
-              </h4>
-              {openDailyTotalMAD > 0 && (
-                <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-black inline-flex items-center gap-1 shrink-0">
-                  <CheckCircle2 className="w-3 h-3" />
-                  <span>
-                    {pickLang(lang, {
-                      ar: 'وصل للكونط البنكي لحسن ✓',
-                      fr: 'Reçu sur le compte ✓',
-                      amz: 'ⵢⵓⵡⴹ ⵙ ⵓⵎⵉⴹⴰⵏ ✓',
-                      en: 'Arrived in bank ✓',
-                      es: 'Llegó al banco ✓',
-                    })}
-                  </span>
-                </span>
-              )}
+    <>
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => openModal(openDailyTotalMAD > 0 ? 'open_daily' : 'open_cycle')}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openModal(openDailyTotalMAD > 0 ? 'open_daily' : 'open_cycle');
+          }
+        }}
+        className={`rounded-2xl border shadow-sm overflow-hidden transition-all cursor-pointer group ${
+          openDailyTotalMAD > 0
+            ? 'bg-sky-50/85 dark:bg-[#101C2C] border-sky-300 dark:border-sky-500/45 hover:border-sky-500 dark:hover:border-sky-400'
+            : 'bg-white dark:bg-[#141720] border-stone-200 dark:border-zinc-800 hover:border-sky-300 dark:hover:border-sky-500/40'
+        }`}
+      >
+        <div className="p-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
+          {/* Left: Icon + Title + Subtitle */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                openDailyTotalMAD > 0
+                  ? 'bg-sky-600 text-white border-sky-700'
+                  : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/35'
+              }`}
+            >
+              <Landmark className="w-4 h-4" />
             </div>
-            <p className="text-[10px] sm:text-[11px] text-zinc-600 dark:text-zinc-400 leading-tight mt-0.5">
-              {pickLang(lang, {
-                ar: 'كتحسب للحلاق فـ حصته ونسبته، ومستثناة من المجر (لاكيس) لأنها دخلات مباشرة للبنك.',
-                fr: 'Comptabilisé dans la part du coiffeur, exclu de la caisse physique.',
-                amz: 'ⵉⵜⵜⵓⵙⵉⴹⵏ ⵉ ⵓⵃⵍⵍⴰⵇ, ⵓⵔ ⵉⵍⵍⵉ ⴳ ⵜⵙⵏⴷⵓⵇⵜ.',
-                en: 'Credited to the recording barber and excluded from the physical cash drawer.',
-                es: 'Acreditado al barbero y excluido de la caja física.',
-              })}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <div className="px-2.5 py-1 rounded-xl bg-white dark:bg-zinc-900 border border-sky-200 dark:border-sky-500/35 flex items-center gap-1.5">
-            <span className="text-[10px] font-bold text-sky-800 dark:text-sky-300">
-              {scopeTab === 'open_daily'
-                ? pickLang(lang, {
-                    ar: 'اليوم المفتوح:',
-                    fr: 'Jour ouvert :',
-                    amz: 'ⴰⵙⵙ :',
-                    en: 'Open daily:',
-                    es: 'Hoy:',
-                  })
-                : pickLang(lang, {
-                    ar: 'الدورة:',
-                    fr: 'Cycle :',
-                    amz: 'ⵜⴰⵙⵓⵜⵍⵜ :',
-                    en: 'Cycle:',
-                    es: 'Ciclo:',
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h4 className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white leading-tight">
+                  {pickLang(lang, {
+                    ar: 'داز للبنك — تحويلات الكونط البنكي لحسن',
+                    fr: 'Daz l-Bank — Virements compte bancaire Hassan',
+                    amz: 'ⵉⵣⵔⵉ ⵙ ⵍⴱⴰⵏⴽ — ⴰⵎⵉⴹⴰⵏ ⵏ ⵃⴰⵙⴰⵏ',
+                    en: "Bank Transfers — Hassan's Bank Account",
+                    es: 'Transferencias — Cuenta Bancaria Hassan',
                   })}
-            </span>
-            <strong
-              dir="ltr"
-              className="text-xs sm:text-sm font-mono font-black text-sky-900 dark:text-sky-200 tabular-nums"
-            >
-              {formatMAD(activeTotalMAD, 'online_bank_card')}
-            </strong>
-            {renderBoxEyeButton?.('online_bank_card', true)}
+                </h4>
+                {openDailyTotalMAD > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-black inline-flex items-center gap-1 shrink-0">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'موثق للبنك ✓',
+                        fr: 'Reçu banque ✓',
+                        amz: 'ⵢⵓⵡⴹ ⵙ ⵍⴱⴰⵏⴽ ✓',
+                        en: 'Bank settled ✓',
+                        es: 'En banco ✓',
+                      })}
+                    </span>
+                  </span>
+                )}
+              </div>
+              <p className="text-[10px] sm:text-[11px] text-zinc-600 dark:text-zinc-400 leading-tight mt-0.5">
+                {pickLang(lang, {
+                  ar: 'مجموع الفلوس لي دازت للكونط البنكي (مستثناة من المجر). اضغط باش تشوف شكون لي دوزها، إيمتا والمبلغ.',
+                  fr: 'Total viré en banque (hors caisse physique). Cliquez pour voir qui l’a enregistré, quand et le montant.',
+                  amz: 'ⴰⵖⵔⵓⴷ ⵏ ⵉⵙⵉⵡⴹⵏ ⵙ ⵍⴱⴰⵏⴽ. ⴰⴷⵔ ⴰⴼⴰⴷ ⴰⴷ ⵜⵥⵕⴹ ⵎⴰⵏ ⵉⵙⴽⵔⵏ, ⵎⴰⵏⵜⵓⵔ ⴷ ⵓⵎⵓⴹⴰⵏ.',
+                  en: 'Total transferred to the bank (excluded from drawer). Click to view who recorded it, server time & amount.',
+                  es: 'Total transferido al banco (fuera de caja). Haz clic para ver quién lo registró, cuándo y el monto.',
+                })}
+              </p>
+            </div>
           </div>
 
-          {hasAnyActivity && (
-            <button
-              type="button"
-              onClick={() => setExpanded((prev) => !prev)}
-              className="p-1.5 rounded-lg bg-white/80 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-              aria-label={expanded ? 'طي التفاصيل' : 'عرض التفاصيل'}
-            >
-              {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Body (auto-visible when there are online transactions & expanded) */}
-      {expanded && (hasAnyActivity || openDailyTotalMAD > 0) && (
-        <div className="px-2.5 pb-2.5 sm:px-4 sm:pb-3.5 pt-2 border-t border-sky-200/70 dark:border-sky-500/25 space-y-2">
-          {/* Scope Switcher + Cycle Quick Numbers */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700">
-              <button
-                type="button"
-                onClick={() => {
-                  setScopeTab('open_daily');
-                  setShowAllRows(false);
-                }}
-                className={`px-2.5 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-black cursor-pointer transition-colors ${
-                  scopeTab === 'open_daily'
-                    ? 'bg-sky-600 text-white'
-                    : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
-                }`}
-              >
+          {/* Right: Summary KPIs + Eye Toggle + Click Details Pill */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="px-2.5 py-1 rounded-xl bg-white dark:bg-zinc-900 border border-sky-200 dark:border-sky-500/35 flex items-center gap-1.5">
+              <span className="text-[10px] font-bold text-sky-800 dark:text-sky-300">
                 {pickLang(lang, {
-                  ar: `الدورة اليومية (${openDailyItems.length})`,
-                  fr: `Jour ouvert (${openDailyItems.length})`,
-                  amz: `ⴰⵙⵙ (${openDailyItems.length})`,
-                  en: `Open daily (${openDailyItems.length})`,
-                  es: `Día abierto (${openDailyItems.length})`,
+                  ar: 'داز للبنك (اليوم):',
+                  fr: "Aujourd'hui :",
+                  amz: 'ⴰⵙⵙ-ⴰ :',
+                  en: 'Today:',
+                  es: 'Hoy:',
                 })}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setScopeTab('open_cycle');
-                  setShowAllRows(false);
-                }}
-                className={`px-2.5 py-1 rounded-lg text-[10.5px] sm:text-[11px] font-black cursor-pointer transition-colors ${
-                  scopeTab === 'open_cycle'
-                    ? 'bg-sky-600 text-white'
-                    : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
-                }`}
+              </span>
+              <strong
+                dir="ltr"
+                className="text-xs sm:text-sm font-mono font-black text-sky-900 dark:text-sky-200 tabular-nums"
               >
-                {pickLang(lang, {
-                  ar: `الدورة الشهرية (${openCycleItems.length})`,
-                  fr: `Cycle ouvert (${openCycleItems.length})`,
-                  amz: `ⵜⴰⵙⵓⵜⵍⵜ (${openCycleItems.length})`,
-                  en: `Open cycle (${openCycleItems.length})`,
-                  es: `Ciclo abierto (${openCycleItems.length})`,
-                })}
-              </button>
-            </div>
-
-            <div className="text-[10.5px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-2">
-              <span>
-                {pickLang(lang, {
-                  ar: 'إجمالي الدورة الشهرية المفتوحة:',
-                  fr: 'Total cycle ouvert :',
-                  amz: 'ⴰⵖⵔⵓⴷ ⵏ ⵜⵙⵓⵜⵍⵜ :',
-                  en: 'Open cycle total:',
-                  es: 'Total ciclo abierto:',
-                })}{' '}
-                <strong dir="ltr" className="font-mono font-black text-sky-800 dark:text-sky-300">
-                  {formatMAD(openCycleTotalMAD, 'online_bank_card')}
-                </strong>
+                {formatMAD(openDailyTotalMAD, 'online_bank_card')}
+              </strong>
+              <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
+                ({openDailyItems.length})
+              </span>
+              <span
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center"
+              >
+                {renderBoxEyeButton?.('online_bank_card', true)}
               </span>
             </div>
+
+            <div className="px-2.5 py-1 rounded-xl bg-white/80 dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-700 flex items-center gap-1.5">
+              <span className="text-[10px] font-bold text-zinc-600 dark:text-zinc-400">
+                {pickLang(lang, {
+                  ar: 'الدورة:',
+                  fr: 'Cycle :',
+                  amz: 'ⵜⴰⵙⵓⵜⵍⵜ :',
+                  en: 'Cycle:',
+                  es: 'Ciclo:',
+                })}
+              </span>
+              <strong
+                dir="ltr"
+                className="text-xs font-mono font-black text-zinc-900 dark:text-zinc-100 tabular-nums"
+              >
+                {formatMAD(openCycleTotalMAD, 'online_bank_card')}
+              </strong>
+            </div>
+
+            <span className="px-2.5 py-1 rounded-xl bg-sky-600 group-hover:bg-sky-700 text-white text-[10.5px] font-black inline-flex items-center gap-1 transition-colors">
+              <span>
+                {pickLang(lang, {
+                  ar: 'عرض التفاصيل',
+                  fr: 'Détails',
+                  amz: 'ⵉⴼⵔⵓⵔⵉⵜⵏ',
+                  en: 'View details',
+                  es: 'Ver detalles',
+                })}
+              </span>
+              <ExternalLink className="w-3 h-3" />
+            </span>
           </div>
-
-          {/* Per-Barber Calm Identity Chips */}
-          {byBarberBreakdown.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {byBarberBreakdown.map((bRow) => {
-                const tone = getBarberIdentityTokens(bRow.barberId, bRow.arName);
-                return (
-                  <button
-                    key={bRow.barberId}
-                    type="button"
-                    onClick={() => onSelectBarber?.(bRow.barberId)}
-                    className={`px-2 py-1 rounded-lg border text-[10.5px] font-black inline-flex items-center gap-1.5 transition-all ${
-                      onSelectBarber ? 'cursor-pointer hover:brightness-95' : ''
-                    } ${tone.badgeClass}`}
-                  >
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dotClass}`} />
-                    <span>{bRow.arName}:</span>
-                    <span dir="ltr" className="font-mono font-black tabular-nums">
-                      {formatMAD(bRow.amountMAD, 'online_bank_card')}
-                    </span>
-                    <span className="opacity-70 text-[10px]">({bRow.count})</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Live Itemized Feed */}
-          {displayedRows.length === 0 ? (
-            <div className="px-3 py-2 rounded-xl bg-white/80 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 text-[11px] text-zinc-500 dark:text-zinc-400 font-bold">
-              {pickLang(lang, {
-                ar: 'لا توجد تحويلات أونلاين مسجلة في هذا النطاق حالياً.',
-                fr: 'Aucun virement en ligne enregistré dans cette période.',
-                amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵡⴹⵏ ⴰⵏⵍⴰⵢⵏ ⴷⴰ.',
-                en: 'No online bank transactions recorded in this view yet.',
-                es: 'No hay pagos online registrados en esta vista.',
-              })}
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              {displayedRows.map((item) => {
-                const bTone = getBarberIdentityTokens(item.barberId, item.barberArName);
-                const timePart = safeFormatTime(item.isoStr);
-                return (
-                  <div
-                    key={item.id}
-                    className="p-2 sm:px-3 sm:py-2 rounded-xl bg-white dark:bg-zinc-900/90 border border-sky-200/80 dark:border-sky-500/25 flex flex-wrap items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md border text-[10px] font-black inline-flex items-center gap-1 shrink-0 ${bTone.badgeClass}`}
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${bTone.dotClass}`} />
-                        <span>{item.barberArName}</span>
-                      </span>
-
-                      <span className="px-1.5 py-0.5 rounded-md bg-sky-50 dark:bg-sky-500/15 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-500/30 text-[10px] font-black shrink-0">
-                        {getSourceLabel(item.sourceKind)}
-                      </span>
-
-                      {(item.clientLabel || item.noteLabel) && (
-                        <span className="text-[11px] text-zinc-700 dark:text-zinc-300 font-bold truncate max-w-[240px]">
-                          {item.clientLabel}
-                          {item.clientLabel && item.noteLabel ? ' · ' : ''}
-                          {item.noteLabel}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
-                        {item.dateStr}
-                        {timePart ? ` · ${timePart}` : ''}
-                      </span>
-
-                      <span
-                        dir="ltr"
-                        className="px-2 py-0.5 rounded-lg bg-sky-100 dark:bg-sky-500/20 text-sky-900 dark:text-sky-200 border border-sky-300 dark:border-sky-500/40 font-mono font-black tabular-nums text-[11px]"
-                      >
-                        +{formatMAD(item.amountMAD, 'online_bank_card')}
-                      </span>
-
-                      <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>للكونط ✓</span>
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {activeItems.length > 6 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllRows((prev) => !prev)}
-                  className="w-full py-1.5 rounded-lg bg-white/80 dark:bg-zinc-900 border border-sky-200 dark:border-sky-500/30 text-[11px] font-black text-sky-800 dark:text-sky-300 hover:bg-sky-100/70 dark:hover:bg-sky-950/40 cursor-pointer"
-                >
-                  {showAllRows
-                    ? pickLang(lang, {
-                        ar: 'عرض أقل',
-                        fr: 'Voir moins',
-                        amz: 'ⵙⴽⵏ ⴷⵔⵓⵙ',
-                        en: 'Show fewer',
-                        es: 'Ver menos',
-                      })
-                    : pickLang(lang, {
-                        ar: `عرض كل التحويلات (${activeItems.length})`,
-                        fr: `Voir tout (${activeItems.length})`,
-                        amz: `ⵙⴽⵏ ⴰⴽⴽⵯ (${activeItems.length})`,
-                        en: `Show all (${activeItems.length})`,
-                        es: `Ver todo (${activeItems.length})`,
-                      })}
-                </button>
-              )}
-            </div>
-          )}
         </div>
+
+        {/* Compact per-barber preview strip on the card when there are transfers today */}
+        {byBarberBreakdown.length > 0 && (
+          <div className="px-2.5 pb-2.5 sm:px-4 sm:pb-3 flex flex-wrap items-center gap-1.5">
+            {byBarberBreakdown.map((bRow) => {
+              const tone = getBarberIdentityTokens(bRow.barberId, bRow.arName);
+              return (
+                <span
+                  key={bRow.barberId}
+                  className={`px-2 py-0.5 rounded-lg border text-[10.5px] font-black inline-flex items-center gap-1.5 ${tone.badgeClass}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dotClass}`} />
+                  <span>{bRow.arName}:</span>
+                  <span dir="ltr" className="font-mono font-black tabular-nums">
+                    {formatMAD(bRow.amountMAD, 'online_bank_card')}
+                  </span>
+                  <span className="opacity-70 text-[10px]">({bRow.count})</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Solid Clickable Bank Transfer Details Modal */}
+      {modalOpen && (
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-5 sb-modal-backdrop"
+            onClick={() => setModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-[#13151B] border-2 border-sky-400 dark:border-sky-500/50 shadow-2xl overflow-hidden text-xs"
+            >
+              {/* Solid Header */}
+              <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-stone-200 dark:border-zinc-800 bg-sky-50/70 dark:bg-[#101C2C] flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-sky-600 text-white border border-sky-700 flex items-center justify-center shrink-0">
+                    <Landmark className="w-4.5 h-4.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm sm:text-base font-black text-zinc-900 dark:text-white leading-tight truncate">
+                      {pickLang(lang, {
+                        ar: 'تفاصيل «داز للبنك» — الكونط البنكي لحسن',
+                        fr: 'Détails « Daz l-Bank » — Compte bancaire Hassan',
+                        amz: 'ⵉⴼⵔⵓⵔⵉⵜⵏ « ⵉⵣⵔⵉ ⵙ ⵍⴱⴰⵏⴽ » — ⵃⴰⵙⴰⵏ',
+                        en: 'Bank Transfers ("داز للبنك") — Hassan Account',
+                        es: 'Detalles de transferencias — Cuenta Hassan',
+                      })}
+                    </h3>
+                    <p className="text-[10.5px] font-bold text-zinc-600 dark:text-zinc-400 mt-0.5">
+                      {pickLang(lang, {
+                        ar: 'توقيت المغرب (سيرفر موثق) · شكون لي دوزها · إيمتا · المبلغ',
+                        fr: 'Heure du Maroc (serveur) · Enregistré par · Date/heure · Montant',
+                        amz: 'ⴰⴽⵓⴷ ⵏ ⵍⵎⵖⵔⵉⴱ · ⵎⴰⵏ ⵉⵙⴽⵔⵏ · ⵎⴰⵏⵜⵓⵔ · ⴰⵎⵓⴹⴰⵏ',
+                        en: 'Morocco server time · Recorded by · Timestamp · Amount',
+                        es: 'Hora de Marruecos (servidor) · Registrado por · Fecha/hora · Monto',
+                      })}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {renderBoxEyeButton?.('online_bank_card', true)}
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="p-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                    aria-label="إغلاق"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Controls: Summary strip + 3 Scope Tabs + Barber Chips + Search */}
+              <div className="p-3.5 sm:px-5 sm:py-3.5 border-b border-stone-200 dark:border-zinc-800 space-y-2.5 bg-white dark:bg-[#13151B] shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {/* Scope Tabs */}
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-stone-100 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScopeTab('open_daily');
+                        setBarberFilter('all');
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-colors ${
+                        scopeTab === 'open_daily'
+                          ? 'bg-sky-600 text-white'
+                          : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {pickLang(lang, {
+                        ar: `اليوم المفتوح (${openDailyItems.length})`,
+                        fr: `Jour ouvert (${openDailyItems.length})`,
+                        amz: `ⴰⵙⵙ (${openDailyItems.length})`,
+                        en: `Open daily (${openDailyItems.length})`,
+                        es: `Día abierto (${openDailyItems.length})`,
+                      })}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScopeTab('open_cycle');
+                        setBarberFilter('all');
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-colors ${
+                        scopeTab === 'open_cycle'
+                          ? 'bg-sky-600 text-white'
+                          : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {pickLang(lang, {
+                        ar: `الدورة الشهرية (${openCycleItems.length})`,
+                        fr: `Cycle ouvert (${openCycleItems.length})`,
+                        amz: `ⵜⴰⵙⵓⵜⵍⵜ (${openCycleItems.length})`,
+                        en: `Open cycle (${openCycleItems.length})`,
+                        es: `Ciclo abierto (${openCycleItems.length})`,
+                      })}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScopeTab('all_time');
+                        setBarberFilter('all');
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-colors ${
+                        scopeTab === 'all_time'
+                          ? 'bg-sky-600 text-white'
+                          : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {pickLang(lang, {
+                        ar: `كل التاريخ (${allOnlineItems.length})`,
+                        fr: `Tout (${allOnlineItems.length})`,
+                        amz: `ⴰⴽⴽⵯ (${allOnlineItems.length})`,
+                        en: `All time (${allOnlineItems.length})`,
+                        es: `Todo (${allOnlineItems.length})`,
+                      })}
+                    </button>
+                  </div>
+
+                  {/* Scope Total Badge */}
+                  <div className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-500/35 flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-sky-900 dark:text-sky-200">
+                      {pickLang(lang, {
+                        ar: 'المجموع:',
+                        fr: 'Total :',
+                        amz: 'ⴰⵖⵔⵓⴷ :',
+                        en: 'Total:',
+                        es: 'Total:',
+                      })}
+                    </span>
+                    <strong
+                      dir="ltr"
+                      className="text-sm font-mono font-black text-sky-700 dark:text-sky-300 tabular-nums"
+                    >
+                      {formatMAD(
+                        barberFilter !== 'all' || searchQuery.trim()
+                          ? filteredModalTotalMAD
+                          : scopeTotalMAD,
+                        'online_bank_card'
+                      )}
+                    </strong>
+                  </div>
+                </div>
+
+                {/* Per-Barber Filter Chips */}
+                {byBarberBreakdown.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setBarberFilter('all')}
+                      className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-black cursor-pointer transition-colors ${
+                        barberFilter === 'all'
+                          ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white'
+                          : 'bg-stone-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-stone-200 dark:border-zinc-700'
+                      }`}
+                    >
+                      {pickLang(lang, {
+                        ar: `الكل (${scopeItems.length})`,
+                        fr: `Tous (${scopeItems.length})`,
+                        amz: `ⴰⴽⴽⵯ (${scopeItems.length})`,
+                        en: `All (${scopeItems.length})`,
+                        es: `Todos (${scopeItems.length})`,
+                      })}
+                    </button>
+                    {byBarberBreakdown.map((bRow) => {
+                      const tone = getBarberIdentityTokens(bRow.barberId, bRow.arName);
+                      const isActive = barberFilter === bRow.barberId;
+                      return (
+                        <button
+                          key={bRow.barberId}
+                          type="button"
+                          onClick={() =>
+                            setBarberFilter((prev) =>
+                              prev === bRow.barberId ? 'all' : bRow.barberId
+                            )
+                          }
+                          className={`px-2 py-1 rounded-lg border text-[10.5px] font-black inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                            isActive
+                              ? 'ring-2 ring-sky-500 ring-offset-1 dark:ring-offset-[#13151B]'
+                              : ''
+                          } ${tone.badgeClass}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dotClass}`} />
+                          <span>{bRow.arName}:</span>
+                          <span dir="ltr" className="font-mono font-black tabular-nums">
+                            {formatMAD(bRow.amountMAD, 'online_bank_card')}
+                          </span>
+                          <span className="opacity-70 text-[10px]">({bRow.count})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Search Input */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={pickLang(lang, {
+                      ar: 'ابحث بشكون لي دوزها، الحلاق، الزبون، المبلغ، الملاحظة أو التاريخ...',
+                      fr: 'Rechercher par auteur, coiffeur, client, montant ou date...',
+                      amz: 'ⵔⵣⵓ ⵙ ⵢⵉⵙⵎ, ⴰⵃⵍⵍⴰⵇ, ⴰⵎⵙⴰⵖ, ⴰⵎⵓⴹⴰⵏ ⵏⵖ ⴰⵙⴰⴽⵓⴷ...',
+                      en: 'Search by staff member, barber, client, amount, note, or date...',
+                      es: 'Buscar por responsable, barbero, cliente, monto o fecha...',
+                    })}
+                    className="w-full bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 rounded-xl ps-8 pe-8 py-2 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute top-1/2 -translate-y-1/2 end-2.5 p-0.5 rounded text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Scrollable Feed of Bank Transfer Entries */}
+              <div className="flex-1 overflow-y-auto p-3.5 sm:px-5 sm:py-4 space-y-2.5 bg-stone-50/70 dark:bg-[#0D0F14]">
+                {filteredModalItems.length === 0 ? (
+                  <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-center text-xs font-bold text-zinc-500 dark:text-zinc-400">
+                    {pickLang(lang, {
+                      ar: 'لا توجد تحويلات «داز للبنك» مطابقة في هذا النطاق.',
+                      fr: 'Aucun virement correspondant dans cette vue.',
+                      amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵡⴹⵏ ⵉⵎⵙⴰⵙⴰⵏ ⴷⴰ.',
+                      en: 'No matching bank transfers in this view.',
+                      es: 'No hay transferencias coincidentes en esta vista.',
+                    })}
+                  </div>
+                ) : (
+                  filteredModalItems.map((item) => {
+                    const bTone = getBarberIdentityTokens(item.barberId, item.barberArName);
+                    const clockTime = formatMoroccoClockTime(item.isoStr, true);
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3 sm:px-4 sm:py-3 rounded-2xl bg-white dark:bg-zinc-900 border border-sky-200/80 dark:border-sky-500/25 shadow-2xs space-y-2"
+                      >
+                        {/* Row 1: Recorded By + Barber + Source + Amount */}
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            {/* Who recorded it ("شكون لي دوزها") */}
+                            <span className="px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 text-[11px] font-black inline-flex items-center gap-1">
+                              <UserCheck className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" />
+                              <span className="text-zinc-500 dark:text-zinc-400 font-bold">
+                                {pickLang(lang, {
+                                  ar: 'دوزها:',
+                                  fr: 'Par :',
+                                  amz: 'ⵙ :',
+                                  en: 'By:',
+                                  es: 'Por:',
+                                })}
+                              </span>
+                              <span>{item.recordedByName}</span>
+                              <span className="px-1 py-0.2 rounded bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-[9.5px] font-bold text-zinc-600 dark:text-zinc-300">
+                                {getRoleBadgeLabel(item.recordedByRole)}
+                              </span>
+                            </span>
+
+                            {/* Attributed barber */}
+                            <span
+                              className={`px-2 py-0.5 rounded-lg border text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 ${bTone.badgeClass}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full ${bTone.dotClass}`} />
+                              <span>{item.barberArName}</span>
+                            </span>
+
+                            {/* Source kind */}
+                            <span className="px-2 py-0.5 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-500/30 text-[10px] font-black shrink-0">
+                              {getSourceLabel(item.sourceKind)}
+                            </span>
+                          </div>
+
+                          {/* Amount ("المبلغ") */}
+                          <span
+                            dir="ltr"
+                            className="px-2.5 py-1 rounded-xl bg-sky-100 dark:bg-sky-500/20 text-sky-900 dark:text-sky-100 border border-sky-300 dark:border-sky-500/40 font-mono font-black tabular-nums text-xs sm:text-sm shrink-0"
+                          >
+                            +{formatMAD(item.amountMAD, 'online_bank_card')}
+                          </span>
+                        </div>
+
+                        {/* Row 2: Client/Note + Exact Server Date & Time ("إيمتا") + Server Pill */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-stone-100 dark:border-zinc-800/80 text-[11px]">
+                          <div className="text-zinc-700 dark:text-zinc-300 font-bold min-w-0 truncate max-w-full sm:max-w-[340px]">
+                            {item.clientLabel || item.noteLabel ? (
+                              <>
+                                {item.clientLabel}
+                                {item.clientLabel && item.noteLabel ? ' · ' : ''}
+                                {item.noteLabel}
+                              </>
+                            ) : (
+                              <span className="text-zinc-400 dark:text-zinc-500">—</span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {/* Timestamp ("إيمتا") */}
+                            <span
+                              dir="ltr"
+                              className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-mono font-bold text-[10.5px] inline-flex items-center gap-1"
+                            >
+                              <Clock className="w-3 h-3 text-sky-600 dark:text-sky-400" />
+                              <span>
+                                {item.dateStr} · {clockTime}
+                              </span>
+                            </span>
+
+                            {/* Server Verification Badge */}
+                            {item.isServerPending ? (
+                              <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/35 text-[10px] font-black">
+                                {pickLang(lang, {
+                                  ar: 'جاري التثبيت...',
+                                  fr: 'Synchronisation...',
+                                  amz: 'ⴰⵙⵎⵢⵓⴷⴷⵓ...',
+                                  en: 'Syncing...',
+                                  es: 'Sincronizando...',
+                                })}
+                              </span>
+                            ) : item.isServerConfirmed ? (
+                              <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35 text-[10px] font-black inline-flex items-center gap-0.5">
+                                <CheckCircle2 className="w-3 h-3" />
+                                <span>
+                                  {pickLang(lang, {
+                                    ar: 'موثق بالسيرفر ✓',
+                                    fr: 'Horodatage serveur ✓',
+                                    amz: 'ⵙⵉⵔⴼⵓⵔ ✓',
+                                    en: 'Server verified ✓',
+                                    es: 'Servidor verificado ✓',
+                                  })}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-[10px] font-bold">
+                                {pickLang(lang, {
+                                  ar: 'مسجل',
+                                  fr: 'Enregistré',
+                                  amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ',
+                                  en: 'Recorded',
+                                  es: 'Registrado',
+                                })}
+                              </span>
+                            )}
+
+                            {onSelectBarber && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalOpen(false);
+                                  onSelectBarber(item.barberId);
+                                }}
+                                className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 text-[10px] font-black hover:bg-sky-100 dark:hover:bg-sky-500/25 cursor-pointer"
+                              >
+                                {pickLang(lang, {
+                                  ar: 'فتح الحساب',
+                                  fr: 'Ouvrir',
+                                  amz: 'ⵕⵥⵎ',
+                                  en: 'Open',
+                                  es: 'Abrir',
+                                })}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
       )}
-    </div>
+    </>
   );
 };

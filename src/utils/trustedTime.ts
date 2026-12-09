@@ -139,19 +139,35 @@ export async function syncTrustedServerTime(force = false): Promise<boolean> {
         headers: { 'Cache-Control': 'no-cache' },
         signal: controller ? controller.signal : undefined,
       });
-      if (!res.ok) return false;
-      const data = (await res.json()) as { nowMs?: unknown };
+      const contentType = res.headers.get('content-type') || '';
+      let sampledServerNowMs = NaN;
+
+      if (contentType.includes('application/json')) {
+        const data = (await res.json()) as { nowMs?: unknown };
+        if (typeof data?.nowMs === 'number' && Number.isFinite(data.nowMs)) {
+          sampledServerNowMs = data.nowMs;
+        }
+      } else {
+        const dateHeader = res.headers.get('date');
+        if (dateHeader) {
+          const parsedDateMs = Date.parse(dateHeader);
+          if (Number.isFinite(parsedDateMs) && parsedDateMs >= 1577836800000) {
+            sampledServerNowMs = parsedDateMs;
+          }
+        }
+      }
+
       const p1 = typeof performance !== 'undefined' ? performance.now() : 0;
       const c1 = Date.now();
 
-      if (typeof data?.nowMs !== 'number' || !Number.isFinite(data.nowMs)) return false;
+      if (!Number.isFinite(sampledServerNowMs)) return false;
 
       const rttPerf = p1 >= p0 && p0 > 0 ? p1 - p0 : Math.max(0, c1 - c0);
       if (rttPerf > 8000 && isCalibrated) {
         return true;
       }
       const estimatedClientNowAtServerSample = c1 - Math.round(rttPerf / 2);
-      const nextOffset = Math.round(data.nowMs - estimatedClientNowAtServerSample);
+      const nextOffset = Math.round(sampledServerNowMs - estimatedClientNowAtServerSample);
       if (Math.abs(nextOffset) > MAX_SANE_OFFSET_MS) return false;
 
       const changed =
@@ -162,7 +178,7 @@ export async function syncTrustedServerTime(force = false): Promise<boolean> {
       serverOffsetMs = nextOffset;
       isCalibrated = true;
       timeSource = 'server_api';
-      lastSyncedAtIso = new Date(data.nowMs).toISOString();
+      lastSyncedAtIso = new Date(sampledServerNowMs).toISOString();
       persistCalibration(serverOffsetMs, lastSyncedAtIso);
       if (changed) notifyTimeListeners();
       return true;
@@ -225,9 +241,10 @@ export function getTrustedNowIso(): string {
 
 /**
  * Formats a Date in Morocco timezone (`Africa/Casablanca`) as `YYYY-MM-DD`,
- * gracefully falling back to local calendar formatting on minimal environments.
+ * gracefully falling back to UTC/local calendar formatting on minimal environments.
  */
 export function formatMoroccoCalendarDate(dateObj: Date): string {
+  if (!Number.isFinite(dateObj.getTime())) return '';
   try {
     if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function') {
       const parts = new Intl.DateTimeFormat('en-US', {
@@ -246,13 +263,27 @@ export function formatMoroccoCalendarDate(dateObj: Date): string {
   } catch {
     // Fallback below if browser ICU lacks Africa/Casablanca
   }
-  const yyyy = dateObj.getFullYear();
-  const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const dd = String(dateObj.getDate()).padStart(2, '0');
+  const moroccoFallback = new Date(dateObj.getTime() + 60 * 60 * 1000);
+  const yyyy = moroccoFallback.getUTCFullYear();
+  const mm = String(moroccoFallback.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(moroccoFallback.getUTCDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
 }
 
-export function formatMoroccoClockTime(isoOrDate: string | Date): string {
+export function getMoroccoCalendarDateFromIso(
+  isoOrDate: string | Date | undefined | null,
+  fallbackDate = ''
+): string {
+  if (!isoOrDate) return fallbackDate;
+  const d = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+  if (!Number.isFinite(d.getTime())) return fallbackDate;
+  return formatMoroccoCalendarDate(d) || fallbackDate;
+}
+
+export function formatMoroccoClockTime(
+  isoOrDate: string | Date,
+  includeSeconds = true
+): string {
   const d = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
   if (!Number.isFinite(d.getTime())) return '--:--';
   try {
@@ -261,14 +292,36 @@ export function formatMoroccoClockTime(isoOrDate: string | Date): string {
         timeZone: SALON_TIMEZONE,
         hour: '2-digit',
         minute: '2-digit',
-        second: '2-digit',
+        ...(includeSeconds ? { second: '2-digit' as const } : {}),
         hour12: false,
       }).format(d);
     }
   } catch {
     // Fallback below
   }
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const moroccoFallback = new Date(d.getTime() + 60 * 60 * 1000);
+  const hh = String(moroccoFallback.getUTCHours()).padStart(2, '0');
+  const mm = String(moroccoFallback.getUTCMinutes()).padStart(2, '0');
+  if (!includeSeconds) return `${hh}:${mm}`;
+  const ss = String(moroccoFallback.getUTCSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+export function formatMoroccoDateTime(
+  isoOrDate: string | Date | undefined | null,
+  fallbackDate = ''
+): { dateStr: string; timeStr: string } {
+  if (!isoOrDate) {
+    return { dateStr: fallbackDate, timeStr: '' };
+  }
+  const d = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+  if (!Number.isFinite(d.getTime())) {
+    return { dateStr: fallbackDate, timeStr: '' };
+  }
+  return {
+    dateStr: formatMoroccoCalendarDate(d) || fallbackDate,
+    timeStr: formatMoroccoClockTime(d, false),
+  };
 }
 
 export function formatClockOffsetHumanAr(offsetMs: number): string {

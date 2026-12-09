@@ -1,5 +1,4 @@
-import React, { useState, useEffect, Suspense } from 'react';
-import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -9,15 +8,14 @@ import { ServicesSection } from './components/ServicesSection';
 import { LoyaltyProgramSection } from './components/LoyaltyProgramSection';
 import { BookingSection } from './components/BookingSection';
 import { TeamSection } from './components/TeamSection';
+import { GallerySection } from './components/GallerySection';
 import { ReviewsSection } from './components/ReviewsSection';
 import { FAQSection } from './components/FAQSection';
-import { ContactSection } from './components/ContactSection';
+import { PublicInfoPage } from './components/PublicInfoPage';
 import { Footer } from './components/Footer';
-import { PublicInfoModal, PublicInfoSection } from './components/PublicInfoModal';
 import { DrawerMenu, HomepageSectionKey } from './components/DrawerMenu';
 import { TrackBookingModal } from './components/TrackBookingModal';
 import { ToastContainer } from './components/ToastContainer';
-import { ModalPortal } from './components/ModalPortal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { SalonSmartAssistant } from './components/SalonSmartAssistant';
@@ -28,14 +26,32 @@ import {
   getRememberedPhones,
   useClientAppointmentReminders,
 } from './utils/clientReminderWatcher';
-import { calculateCartPricing } from './utils/pricingEngine';
+import { BASE_SERVICES, calculateCartPricing } from './utils/pricingEngine';
 import {
+  getEffectiveStandaloneNoWaitRules,
+  getEffectiveUpsellConfig,
   resolveEffectiveServicePrices,
   useShopPricingConfig,
 } from './utils/shopPricingStore';
+import { showToast } from './utils/notifications';
+import { useBarberRoster } from './utils/barberRosterStore';
+import { getBarberIdentityTokens } from './utils/barberIdentity';
 import { HairColorConfig } from './types';
-import { Phone, Ticket, Scissors, Crown, Users, Star, HelpCircle, QrCode, ChevronDown, X } from 'lucide-react';
-import { SALON_INFO } from './data/barbershopData';
+import {
+  Phone,
+  Ticket,
+  Scissors,
+  Crown,
+  Users,
+  Star,
+  QrCode,
+  Camera,
+  ArrowLeft,
+  ArrowRight,
+  Home,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import { pickLang } from './utils/i18n';
 import {
   formatSalonDisplayPhone,
@@ -49,6 +65,14 @@ import {
   shouldSendVercelAnalyticsEvent,
   trackSpaPageView,
 } from './utils/analytics';
+import {
+  AppRouteKey,
+  ROUTE_PATHS,
+  SECTION_TO_ROUTE,
+  resolveRouteFromLocation,
+  getRouteLabel,
+  getRouteSeoMeta,
+} from './utils/routes';
 
 const LazyAdminDashboard = React.lazy(() =>
   import('./components/AdminDashboard').then((m) => ({
@@ -56,52 +80,46 @@ const LazyAdminDashboard = React.lazy(() =>
   }))
 );
 
-const isAdminPathname = (pathname: string): boolean => {
-  const clean = (pathname || '/').replace(/\/+$/, '').toLowerCase();
-  return clean === '/admin';
-};
-
 function SalonBoumlikApp() {
   const { lang, isRtl } = useLanguage();
   const salonSettings = useSalonProfileSettings();
+  const barberRoster = useBarberRoster();
 
-  // Route State ('/' Storefront vs '/admin' Dedicated Management Page)
-  const [currentPathname, setCurrentPathname] = useState<string>(() => {
-    if (typeof window === 'undefined') return '/';
-    const rawHash = window.location.hash || '';
-    if (rawHash.toLowerCase().includes('admin')) {
-      return '/admin';
-    }
-    return window.location.pathname || '/';
+  // Dedicated Multi-Page Route State (clean URLs for every website section + /admin)
+  const [currentRoute, setCurrentRoute] = useState<AppRouteKey>(() => {
+    if (typeof window === 'undefined') return 'home';
+    return resolveRouteFromLocation(
+      window.location.pathname,
+      window.location.hash,
+      window.location.search
+    ).route;
   });
-  const isAdminRoute = isAdminPathname(currentPathname);
 
-  // Modals & Panels
+  const [trackSearchInitial, setTrackSearchInitial] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return (
+      resolveRouteFromLocation(
+        window.location.pathname,
+        window.location.hash,
+        window.location.search
+      ).trackQuery || ''
+    );
+  });
+
+  // Slide-out navigation drawer & admin-only ticket modal
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
-  const [isTrackBookingOpen, setIsTrackBookingOpen] = useState(false);
-  const [trackSearchInitial, setTrackSearchInitial] = useState('');
-  const [activePublicInfo, setActivePublicInfo] = useState<PublicInfoSection | null>(null);
+  const [isAdminTrackOpen, setIsAdminTrackOpen] = useState(false);
 
-  // All homepage content sections collapsed/hidden by default until clicked
-  const [expandedSections, setExpandedSections] = useState<
-    Record<HomepageSectionKey, boolean>
-  >({
-    services: false,
-    loyalty: false,
-    team: false,
-    reviews: false,
-    faq: false,
-    contact: false,
-  });
-
-  // Live Cart State for Services
+  // Live Cart State for Services & Booking
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(['haircut', 'beard']);
   const [colorConfig, setColorConfig] = useState<HairColorConfig>({
     tone: 'grey_white',
     coverage: 'full',
   });
   const [proteinPrice, setProteinPrice] = useState<number>(200);
+  const [proteinGiftServiceId, setProteinGiftServiceId] = useState<string>('haircut');
+  const [noWaitRequested, setNoWaitRequested] = useState<boolean>(true);
+  const proteinAutoAddedGiftRef = useRef<string | null>(null);
 
   // Barber state for Booking
   const [selectedBarberId, setSelectedBarberId] = useState<string>('hassan');
@@ -113,8 +131,13 @@ function SalonBoumlikApp() {
   });
 
   const shopPricingConfig = useShopPricingConfig();
+  const effectiveStandaloneNoWaitRules = getEffectiveStandaloneNoWaitRules(shopPricingConfig);
+  const effectiveUpsellConfig = getEffectiveUpsellConfig(shopPricingConfig);
   const nowLocal = new Date();
-  const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+  const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(nowLocal.getDate()).padStart(2, '0')}`;
   const todayShopPricing = resolveEffectiveServicePrices({
     dateStr: todayLocalStr,
     shopConfig: shopPricingConfig,
@@ -123,16 +146,21 @@ function SalonBoumlikApp() {
   const hiddenServiceSet = new Set(shopPricingConfig.hiddenServiceIds || []);
   const activeSelectedServiceIds = selectedServiceIds.filter((id) => !hiddenServiceSet.has(id));
 
-  // Dynamic Pricing Calculation (live global shop prices + today's special day rules + bundles + hidden services)
+  // Dynamic Pricing Calculation (live global shop prices + today's special day rules + bundles + standalone no-wait + protein gift)
   const pricingResult = calculateCartPricing({
     selectedIds: activeSelectedServiceIds,
     colorConfig,
     proteinPrice,
     lang,
     effectiveServicePrices: todayShopPricing.priceMap,
+    colorTierPrices: todayShopPricing.colorTierPrices,
+    hairColorLockedBySpecialRule: todayShopPricing.hairColorLockedBySpecialRule,
     specialRuleLabel: todayShopPricing.activeSpecialRuleLabels[0],
     hiddenServiceIds: shopPricingConfig.hiddenServiceIds,
     serviceBundles: shopPricingConfig.serviceBundles,
+    standaloneNoWaitRules: effectiveStandaloneNoWaitRules,
+    noWaitRequested,
+    proteinGiftServiceId,
   });
 
   // Keep live PWA reminder notifications active for tracked client tickets
@@ -143,55 +171,79 @@ function SalonBoumlikApp() {
     return bootstrapRealtimeSync();
   }, []);
 
-  // Sync dedicated /admin route via History API (plus seamless migration of legacy #admin links) & ticket deep-links
-  useEffect(() => {
-    const syncRouteAndHash = () => {
-      const rawHash = window.location.hash || '';
-      const pathname = window.location.pathname || '/';
-      if (rawHash.toLowerCase().includes('admin')) {
-        if (!isAdminPathname(pathname)) {
-          window.history.replaceState(null, '', '/admin');
+  // Central SPA Navigation Helper (Clean Path URLs + Top Scroll + State Reset)
+  const navigateToRoute = (
+    route: AppRouteKey,
+    options?: { trackQuery?: string; replace?: boolean; preserveScroll?: boolean }
+  ) => {
+    setIsDrawerOpen(false);
+    setIsAdminTrackOpen(false);
+
+    if (options?.trackQuery !== undefined) {
+      setTrackSearchInitial(options.trackQuery);
+    } else if (route !== 'track') {
+      setTrackSearchInitial('');
+    }
+
+    const targetPath = ROUTE_PATHS[route] || '/';
+    if (typeof window !== 'undefined') {
+      const targetUrl =
+        route === 'track' && options?.trackQuery
+          ? `${targetPath}?track=${encodeURIComponent(options.trackQuery)}`
+          : targetPath;
+      const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (currentFull !== targetUrl) {
+        if (options?.replace) {
+          window.history.replaceState(null, '', targetUrl);
         } else {
-          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          window.history.pushState(null, '', targetUrl);
         }
-        setCurrentPathname('/admin');
-        return;
+      }
+    }
+
+    setCurrentRoute(route);
+
+    if (!options?.preserveScroll && typeof window !== 'undefined') {
+      try {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      } catch {
+        window.scrollTo(0, 0);
+      }
+    }
+  };
+
+  // Sync browser Back/Forward + migrate legacy hash deep links (#admin, #section-*, #checkin=*, #track=*)
+  useEffect(() => {
+    const syncLocation = () => {
+      const resolved = resolveRouteFromLocation(
+        window.location.pathname,
+        window.location.hash,
+        window.location.search
+      );
+      setCurrentRoute(resolved.route);
+      if (resolved.trackQuery) {
+        setTrackSearchInitial(resolved.trackQuery);
       }
 
-      setCurrentPathname(pathname);
-      if (isAdminPathname(pathname)) return;
-
-      if (rawHash.toLowerCase().includes('checkin=')) {
-        try {
-          const part = rawHash.split(/checkin=/i)[1] || '';
-          const ticket = decodeURIComponent(part.split('&')[0] || '').trim();
-          if (ticket) {
-            setTrackSearchInitial(ticket);
-            setIsTrackBookingOpen(true);
-          }
-        } catch {
-          // Ignore malformed URI sequence in hash
-        }
-      } else if (rawHash.toLowerCase().includes('track=')) {
-        try {
-          const part = rawHash.split(/track=/i)[1] || '';
-          const ticket = decodeURIComponent(part.split('&')[0] || '').trim();
-          if (ticket) {
-            setTrackSearchInitial(ticket);
-            setIsTrackBookingOpen(true);
-          }
-        } catch {
-          // Ignore malformed URI sequence in hash
-        }
+      if (window.location.hash) {
+        const cleanUrl = resolved.trackQuery
+          ? `${resolved.canonicalPath}?track=${encodeURIComponent(resolved.trackQuery)}`
+          : resolved.canonicalPath;
+        window.history.replaceState(null, '', cleanUrl);
+      } else if (
+        window.location.pathname !== resolved.canonicalPath &&
+        resolved.canonicalPath !== '/'
+      ) {
+        window.history.replaceState(null, '', resolved.canonicalPath);
       }
     };
 
-    syncRouteAndHash();
-    window.addEventListener('popstate', syncRouteAndHash);
-    window.addEventListener('hashchange', syncRouteAndHash);
+    syncLocation();
+    window.addEventListener('popstate', syncLocation);
+    window.addEventListener('hashchange', syncLocation);
     return () => {
-      window.removeEventListener('popstate', syncRouteAndHash);
-      window.removeEventListener('hashchange', syncRouteAndHash);
+      window.removeEventListener('popstate', syncLocation);
+      window.removeEventListener('hashchange', syncLocation);
     };
   }, []);
 
@@ -199,28 +251,14 @@ function SalonBoumlikApp() {
     ensureAnalyticsBootstrapped();
   }, []);
 
+  // Per-Route Dynamic SEO Metadata, Canonical Link & Robots Tag
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const isPrivate = isAdminRoute || isPrivateAnalyticsPath(currentPathname);
-    const localizedPublicTitle = pickLang(lang, {
-      ar: 'صالون بومليك | حلاقة رجالية بتارودانت وحجز فوري • Salon Boumlik',
-      fr: 'Salon Boumlik Taroudant | Coiffeur & Barbier Homme — Réservation en ligne',
-      amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ | ⵜⴰⴽⵔⴹⴰ ⵏ ⵉⵔⴳⴰⵣⵏ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ • Salon Boumlik',
-      en: "Salon Boumlik Taroudant | Men's Barbershop & Instant Online Booking",
-      es: 'Salon Boumlik Taroudant | Barbería Masculina y Reserva Online Rápida',
-    });
-    const localizedPublicDescription = pickLang(lang, {
-      ar: 'صالون بومليك للحلاقة الرجالية في تارودانت (شارع بئر أنزران): قصات عصرية، تشذيب اللحية، وعناية متكاملة مع حجز إلكتروني سريع وتذكرة فورية بدون انتظار.',
-      fr: 'Salon Boumlik à Taroudant (Rue Bir Anzarane) : coupes homme modernes, taille de barbe soignée et réservation en ligne rapide avec ticket instantané sans attente.',
-      amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⵉ ⵜⴽⵔⴹⴰ ⵏ ⵉⵔⴳⴰⵣⵏ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ (ⴱⵉⵔ ⴰⵏⵣⴰⵔⴰⵏ): ⵜⴰⴽⵔⴹⴰ ⵜⴰⵜⵔⴰⵔⵜ, ⵜⴰⵎⴰⵔⵜ ⴷ ⵓⵙⵉⵀⴰⵔ ⴰⵍⵉⴽⵜⵕⵓⵏⵉ ⵡⴰⵔ ⴰⴳⴰⵏⵉ.',
-      en: "Salon Boumlik in Taroudant (Rue Bir Anzarane): precision men's haircuts, clean fades, beard styling, and fast online booking with instant queue tickets.",
-      es: 'Salon Boumlik en Taroudant (Rue Bir Anzarane): cortes masculinos modernos, arreglo de barba y reserva online rápida con ticket inmediato sin esperas.',
-    });
+    const currentPath = ROUTE_PATHS[currentRoute] || '/';
+    const isPrivate = currentRoute === 'admin' || isPrivateAnalyticsPath(currentPath);
+    const seo = getRouteSeoMeta(currentRoute, lang);
 
-    const nextTitle = isAdminRoute
-      ? 'فضاء الإدارة • صالون بومليك | Salon Boumlik'
-      : localizedPublicTitle;
-    document.title = nextTitle;
+    document.title = seo.title;
 
     const upsertMetaTag = (attr: 'name' | 'property', key: string, content: string) => {
       let el = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
@@ -233,11 +271,12 @@ function SalonBoumlikApp() {
     };
 
     if (!isPrivate) {
-      upsertMetaTag('name', 'description', localizedPublicDescription);
-      upsertMetaTag('property', 'og:title', localizedPublicTitle);
-      upsertMetaTag('property', 'og:description', localizedPublicDescription);
-      upsertMetaTag('name', 'twitter:title', localizedPublicTitle);
-      upsertMetaTag('name', 'twitter:description', localizedPublicDescription);
+      upsertMetaTag('name', 'description', seo.description);
+      upsertMetaTag('property', 'og:title', seo.title);
+      upsertMetaTag('property', 'og:description', seo.description);
+      upsertMetaTag('property', 'og:url', seo.canonicalUrl);
+      upsertMetaTag('name', 'twitter:title', seo.title);
+      upsertMetaTag('name', 'twitter:description', seo.description);
     }
 
     let robotsMeta = document.getElementById('sb-robots-meta') as HTMLMetaElement | null;
@@ -258,286 +297,326 @@ function SalonBoumlikApp() {
         existingCanonical.parentNode.removeChild(existingCanonical);
       }
     } else if (existingCanonical) {
-      existingCanonical.href = 'https://www.salonboumlik.com/';
+      existingCanonical.href = seo.canonicalUrl;
     } else {
       const link = document.createElement('link');
       link.id = 'sb-canonical-link';
       link.rel = 'canonical';
-      link.href = 'https://www.salonboumlik.com/';
+      link.href = seo.canonicalUrl;
       document.head.appendChild(link);
     }
-  }, [isAdminRoute, currentPathname, lang]);
+  }, [currentRoute, lang]);
 
+  // Real-time Analytics Pageview Tracking on every public route change
   useEffect(() => {
-    if (isAdminRoute || isPrivateAnalyticsPath(currentPathname)) {
+    const currentPath = ROUTE_PATHS[currentRoute] || '/';
+    if (currentRoute === 'admin' || isPrivateAnalyticsPath(currentPath)) {
       return;
     }
-    const activeViewName = isBookingModalOpen
-      ? 'booking_modal'
-      : isTrackBookingOpen
-      ? 'track_ticket_modal'
-      : activePublicInfo
-      ? `info_${activePublicInfo}`
-      : 'storefront';
 
     trackSpaPageView({
-      pathname: currentPathname || '/',
+      pathname: currentPath,
       title: document.title || 'صالون بومليك | حلاقة رجالية بتارودانت وحجز فوري • Salon Boumlik',
       lang,
-      viewName: activeViewName,
+      viewName: currentRoute === 'home' ? 'storefront' : currentRoute,
     });
-  }, [isAdminRoute, currentPathname, isBookingModalOpen, isTrackBookingOpen, activePublicInfo, lang]);
-
-  // Close Booking Modal on Escape key
-  useEffect(() => {
-    if (!isBookingModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsBookingModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isBookingModalOpen]);
+  }, [currentRoute, lang]);
 
   const handleToggleServiceId = (id: string) => {
-    setSelectedServiceIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    setSelectedServiceIds((prev) => {
+      const exists = prev.includes(id);
+      if (id === 'protein') {
+        if (!exists) {
+          const next = [...prev, 'protein'];
+          if (effectiveUpsellConfig.proteinFreeHaircutEnabled && !hiddenServiceSet.has('haircut')) {
+            setProteinGiftServiceId('haircut');
+            if (!next.includes('haircut')) {
+              next.push('haircut');
+              proteinAutoAddedGiftRef.current = 'haircut';
+            } else {
+              proteinAutoAddedGiftRef.current = null;
+            }
+            showToast(
+              pickLang(lang, {
+                ar: '🎁 تمت إضافة «حسانة مجانية (فابور — 0 MAD)» تلقائياً مع البروتين — يمكنك استبدالها أو إزالتها',
+                fr: '🎁 Coupe OFFERTE (0 MAD) ajoutée automatiquement avec le soin Protéine — modifiable à tout moment',
+                amz: '🎁 ⵜⴻⵜⵜⵓⵔⵏⴰ ⵜⴽⵔⴹⴰ ⴼⴰⴱⵓⵔ (0 MAD) ⴷ ⵓⴱⵔⵓⵜⵉⵏ',
+                en: '🎁 Free Haircut (0 MAD) auto-added with Protein — swap or remove anytime',
+                es: '🎁 Corte GRATIS (0 MAD) añadido con Proteína — cámbialo o quítalo cuando quieras',
+              }),
+              '',
+              'success'
+            );
+          }
+          return next;
+        } else {
+          const giftToStrip = proteinAutoAddedGiftRef.current;
+          proteinAutoAddedGiftRef.current = null;
+          setProteinGiftServiceId('haircut');
+          return prev.filter((item) => item !== 'protein' && item !== giftToStrip);
+        }
+      }
+
+      if (exists && prev.includes('protein') && id === proteinGiftServiceId) {
+        setProteinGiftServiceId('removed');
+        if (proteinAutoAddedGiftRef.current === id) {
+          proteinAutoAddedGiftRef.current = null;
+        }
+      }
+
+      return exists ? prev.filter((item) => item !== id) : [...prev, id];
+    });
+  };
+
+  const handleSwapProteinGift = (newServiceId: string) => {
+    if (!newServiceId || newServiceId === 'protein') return;
+    setSelectedServiceIds((prev) => {
+      const oldGiftId = proteinGiftServiceId !== 'removed' ? proteinGiftServiceId : null;
+      const filtered = oldGiftId ? prev.filter((id) => id !== oldGiftId) : [...prev];
+      if (!filtered.includes(newServiceId)) {
+        filtered.push(newServiceId);
+      }
+      return filtered;
+    });
+    proteinAutoAddedGiftRef.current = newServiceId;
+    setProteinGiftServiceId(newServiceId);
+    const srv = BASE_SERVICES.find((s) => s.id === newServiceId);
+    const srvLabel = srv ? srv.name[lang] || srv.name.ar : newServiceId;
+    showToast(
+      pickLang(lang, {
+        ar: `🎁 تم تبديل هدية البروتين إلى «${srvLabel} (فابور — 0 MAD)»`,
+        fr: `🎁 Cadeau Protéine changé pour « ${srvLabel} (0 MAD) »`,
+        amz: `🎁 ⵉⵜⵜⵓⵙⵏⴼⵍ ⵜⵉⴽⴽⵉ ⵖⵔ «${srvLabel}»`,
+        en: `🎁 Protein gift swapped to «${srvLabel} (0 MAD)»`,
+        es: `🎁 Regalo cambiado a «${srvLabel} (0 MAD)»`,
+      }),
+      '',
+      'success'
     );
   };
 
+  const handleRemoveProteinGift = () => {
+    const oldGiftId = proteinGiftServiceId !== 'removed' ? proteinGiftServiceId : null;
+    if (oldGiftId) {
+      setSelectedServiceIds((prev) => prev.filter((id) => id !== oldGiftId));
+    }
+    proteinAutoAddedGiftRef.current = null;
+    setProteinGiftServiceId('removed');
+  };
+
+  const handleRestoreProteinGift = () => {
+    setSelectedServiceIds((prev) => (prev.includes('haircut') ? prev : [...prev, 'haircut']));
+    proteinAutoAddedGiftRef.current = 'haircut';
+    setProteinGiftServiceId('haircut');
+  };
+
   const handleSelectServiceForBooking = (id: string) => {
-    setSelectedServiceIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setIsDrawerOpen(false);
-    setIsBookingModalOpen(true);
-  };
-
-  const handleOpenBookingModal = () => {
-    setIsBookingModalOpen(true);
-  };
-
-  const handleOpenTrackWithTicket = (ticket: string) => {
-    setIsBookingModalOpen(false);
-    setTrackSearchInitial(ticket);
-    setIsTrackBookingOpen(true);
-  };
-
-  const toggleSectionCard = (key: HomepageSectionKey) => {
-    setExpandedSections((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
-  };
-
-  const handleOpenAdminPage = () => {
-    setIsDrawerOpen(false);
-    setIsBookingModalOpen(false);
-    setIsTrackBookingOpen(false);
-    setActivePublicInfo(null);
-    if (!isAdminPathname(window.location.pathname) || window.location.hash) {
-      window.history.pushState(null, '', '/admin');
+    if (!selectedServiceIds.includes(id)) {
+      handleToggleServiceId(id);
     }
-    setCurrentPathname('/admin');
-    try {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    } catch {
-      window.scrollTo(0, 0);
-    }
-  };
-
-  const handleNavigateHome = () => {
-    setIsDrawerOpen(false);
-    setIsBookingModalOpen(false);
-    setIsTrackBookingOpen(false);
-    setActivePublicInfo(null);
-    if (isAdminPathname(window.location.pathname) || window.location.hash) {
-      window.history.pushState(null, '', '/');
-    }
-    setCurrentPathname('/');
-    try {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
-      window.scrollTo(0, 0);
-    }
+    navigateToRoute('booking');
   };
 
   const handleNavigateToSection = (sectionId: HomepageSectionKey) => {
-    setExpandedSections((prev) => ({
-      ...prev,
-      [sectionId]: true,
-    }));
-    setTimeout(() => {
-      const el = document.getElementById(`section-${sectionId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 80);
+    const route = SECTION_TO_ROUTE[sectionId] || 'home';
+    navigateToRoute(route);
   };
 
-  const sectionItems: {
-    key: HomepageSectionKey;
+  // Concise Editorial Grid of 6 Core Pages (2 cols mobile, 3 cols desktop)
+  const homeShowcaseCards: {
+    indexLabel: string;
+    route: AppRouteKey;
     icon: React.ComponentType<{ className?: string }>;
     title: string;
-    subtitle: string;
-    renderContent: () => React.ReactNode;
+    summary: string;
+    metaLine: string;
+    ctaLabel: string;
+    showBarberTones?: boolean;
   }[] = [
     {
-      key: 'services',
+      indexLabel: '01',
+      route: 'services',
       icon: Scissors,
       title: pickLang(lang, {
         ar: 'الخدمات والأثمنة',
         fr: 'Services & Tarifs',
         amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵡⴰⵜⵉⴳⵏ',
         en: 'Services & Pricing',
-        es: 'Servicios y tarifas',
+        es: 'Servicios y Tarifas',
       }),
-      subtitle: pickLang(lang, {
-        ar: 'تصفح الخدمات، الباقات وتوصيات الحلاقين',
-        fr: 'Prestations, combos et favoris de l’équipe',
-        amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ, ⵉⵙⵏⴼⵍⵏ ⴷ ⵉⵙⵜⴰⵢⵏ ⵏ ⵉⵎⴽⵔⴰⴹⵏ',
-        en: 'Full grooming menu, bundles & staff favorites',
-        es: 'Menú completo, combos y favoritos',
+      summary: pickLang(lang, {
+        ar: 'قصات رجالية، تدريج دقيق، لحية وعناية بالبشرة بأثمنة واضحة.',
+        fr: 'Coupes, dégradés, taille de barbe et soins avec tarifs transparents.',
+        amz: 'ⵜⴰⴽⵔⴹⴰ, ⵜⴰⵎⴰⵔⵜ ⴷ ⵓⵙⵓⵊⵊⵉ ⵙ ⵡⴰⵜⵉⴳⵏ ⵉⴼⴰⵡⵏ.',
+        en: 'Clean fades, beard sculpting, and grooming packages with clear rates.',
+        es: 'Cortes, degradados, barba y cuidados con tarifas claras.',
       }),
-      renderContent: () => (
-        <ServicesSection
-          selectedIds={selectedServiceIds}
-          onToggleServiceId={handleToggleServiceId}
-          colorConfig={colorConfig}
-          onChangeColorConfig={setColorConfig}
-          proteinPrice={proteinPrice}
-          onChangeProteinPrice={setProteinPrice}
-          pricingResult={pricingResult}
-          onProceedToBooking={handleOpenBookingModal}
-        />
-      ),
+      metaLine: pickLang(lang, {
+        ar: 'ابتداءً من 30 درهم',
+        fr: 'À partir de 30 MAD',
+        amz: 'ⵙⴳ 30 MAD',
+        en: 'From 30 MAD',
+        es: 'Desde 30 MAD',
+      }),
+      ctaLabel: pickLang(lang, {
+        ar: 'تصفح اللائحة',
+        fr: 'Voir les tarifs',
+        amz: 'ⵥⵕ ⴰⵜⵉⴳⵏ',
+        en: 'View menu',
+        es: 'Ver carta',
+      }),
     },
     {
-      key: 'loyalty',
-      icon: Crown,
-      title: pickLang(lang, {
-        ar: 'برنامج الولاء والنقاط',
-        fr: 'Programme Fidélité & Points',
-        amz: 'ⵜⴰⵖⵓⵏⵉ ⴷ ⵜⵏⵇⵇⵉⴹⵉⵏ',
-        en: 'Loyalty Program & Rewards',
-        es: 'Programa de fidelidad',
-      }),
-      subtitle: pickLang(lang, {
-        ar: 'تتبع نقاطك وافتح هدايا وتخفيضات بعد 5 زيارات',
-        fr: 'Cumulez des points et débloquez vos cadeaux dès 5 visites',
-        amz: 'ⴹⴼⵕ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵏⵏⴽ ⵉ ⵜⵙⵎⵖⵓⵔⵉⵏ ⵙⴳ 5 ⵏ ⵜⵉⵔⵣⴰ',
-        en: 'Track your points & unlock rewards starting after 5 visits',
-        es: 'Sigue tus puntos y desbloquea premios desde 5 visitas',
-      }),
-      renderContent: () => (
-        <LoyaltyProgramSection
-          activeClientPhone={activeClientPhone}
-          onClientIdentified={(phone) => setActiveClientPhone(phone)}
-          onClearClient={() => setActiveClientPhone('')}
-          onOpenBooking={handleOpenBookingModal}
-          onOpenTrackBooking={(query) => handleOpenTrackWithTicket(query || '')}
-        />
-      ),
-    },
-    {
-      key: 'team',
+      indexLabel: '02',
+      route: 'barbers',
       icon: Users,
       title: pickLang(lang, {
         ar: 'فريق الحلاقين',
-        fr: 'Notre Équipe de Barbiers',
-        amz: 'ⵜⴰⵔⴰⴱⴱⵓⵜ ⵏ ⵉⵎⴽⵔⴰⴹⵏ',
-        en: 'Our Barbers Team',
-        es: 'Equipo de Barberos',
+        fr: 'Nos Barbiers',
+        amz: 'ⵉⵎⴽⵔⴰⴹⵏ ⵏⵏⵖ',
+        en: 'Our Barbers',
+        es: 'Nuestros Barberos',
       }),
-      subtitle: pickLang(lang, {
-        ar: 'جميع الحلاقين يتقنون كافة الخدمات بنفس الجودة',
-        fr: 'Tous nos barbiers maîtrisent toutes les prestations',
-        amz: 'ⵎⴰⵕⵕⴰ ⵉⵎⴽⵔⴰⴹⵏ ⵙⵙⵏⵏ ⵉ ⵜⵡⵓⵔⵉⵡⵉⵏ ⴰⴽⴽⵯ',
-        en: 'All barbers deliver every grooming service equally',
-        es: 'Todos los barberos dominan cada servicio',
+      summary: pickLang(lang, {
+        ar: '4 حلاقين محترفين يتقنون جميع الخدمات بنفس الدقة والجودة.',
+        fr: '4 maîtres barbiers qualifiés pour chaque style et prestation.',
+        amz: '4 ⵉⵎⴽⵔⴰⴹⵏ ⵉⵎⵙⵙⵏⵜⴰⵏ ⵉ ⵎⴰⵕⵕⴰ ⵜⵉⵡⵓⵔⵉⵡⵉⵏ.',
+        en: '4 experienced barbers delivering consistent precision.',
+        es: '4 barberos expertos para cada corte y estilo.',
       }),
-      renderContent: () => (
-        <TeamSection
-          onSelectBarberToBook={(barberId) => {
-            setSelectedBarberId(barberId);
-            handleOpenBookingModal();
-          }}
-        />
-      ),
+      metaLine: '',
+      showBarberTones: true,
+      ctaLabel: pickLang(lang, {
+        ar: 'اختيار الحلاق',
+        fr: 'Voir l’équipe',
+        amz: 'ⵥⵕ ⵜⴰⵔⴰⴱⴱⵓⵜ',
+        en: 'Meet team',
+        es: 'Ver equipo',
+      }),
     },
     {
-      key: 'reviews',
+      indexLabel: '03',
+      route: 'gallery',
+      icon: Camera,
+      title: pickLang(lang, {
+        ar: 'معرض الأعمال',
+        fr: 'Galerie Réalisations',
+        amz: 'ⵜⴰⵙⴽⴰⵍⴰ',
+        en: 'Work Gallery',
+        es: 'Galería',
+      }),
+      summary: pickLang(lang, {
+        ar: 'نماذج حقيقية لقصات التدريج وتفاصيل اللحية وأجواء الصالون.',
+        fr: 'Sélection de dégradés, finitions barbe et ambiance du salon.',
+        amz: 'ⵜⵉⵡⵍⴰⴼⵉⵏ ⵏ ⵜⴽⵔⴹⵉⵡⵉⵏ ⴷ ⵓⵙⴰⵍⵓⵏ.',
+        en: 'Real client fades, beard line-ups, and salon atmosphere.',
+        es: 'Cortes reales, perfilados de barba y salón.',
+      }),
+      metaLine: '@SalonBoumlik',
+      ctaLabel: pickLang(lang, {
+        ar: 'شاهد الصور',
+        fr: 'Ouvrir galerie',
+        amz: 'ⵥⵕ ⵜⵉⵡⵍⴰⴼⵉⵏ',
+        en: 'View photos',
+        es: 'Ver fotos',
+      }),
+    },
+    {
+      indexLabel: '04',
+      route: 'loyalty',
+      icon: Crown,
+      title: pickLang(lang, {
+        ar: 'برنامج الولاء',
+        fr: 'Fidélité & Cadeaux',
+        amz: 'ⵜⴰⵖⵓⵏⵉ',
+        en: 'Loyalty Rewards',
+        es: 'Fidelidad',
+      }),
+      summary: pickLang(lang, {
+        ar: 'نقاط مضمونة مع كل زيارة مؤكدة ومكافآت تبدأ بعد 5 زيارات.',
+        fr: 'Cumulez des points à chaque visite et profitez de remises dès 5 visites.',
+        amz: 'ⵙⵎⵓⵏ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵉ ⵜⵙⵎⵖⵓⵔⵉⵏ ⵙⴳ 5 ⵏ ⵜⵉⵔⵣⴰ.',
+        en: 'Earn points every visit and unlock rewards after 5 confirmed cuts.',
+        es: 'Suma puntos en cada visita y canjea premios desde 5 citas.',
+      }),
+      metaLine: pickLang(lang, {
+        ar: '+3 إلى +22 نقطة / زيارة',
+        fr: '+3 à +22 pts / visite',
+        amz: '+3–22 pts / ⵜⵉⵔⵣⵉ',
+        en: '+3 to +22 pts / visit',
+        es: '+3 a +22 pts / visita',
+      }),
+      ctaLabel: pickLang(lang, {
+        ar: 'رصيد نقاطي',
+        fr: 'Mes avantages',
+        amz: 'ⵜⵉⵙⵎⵖⵓⵔⵉⵏ',
+        en: 'Check points',
+        es: 'Ver puntos',
+      }),
+    },
+    {
+      indexLabel: '05',
+      route: 'reviews',
       icon: Star,
       title: pickLang(lang, {
-        ar: 'آراء وتقييمات الزبناء',
-        fr: 'Avis Clients Google 5.0',
-        amz: 'ⵉⵙⵓⵜⴰⴳ ⵏ ⵉⵎⵣⴷⴰⵖ',
-        en: 'Google Reviews 5.0',
-        es: 'Reseñas Google 5.0',
+        ar: 'آراء الزبناء',
+        fr: 'Avis Google 5.0',
+        amz: 'ⵉⵙⵓⵜⴰⴳ 5.0',
+        en: 'Client Reviews',
+        es: 'Reseñas 5.0',
       }),
-      subtitle: pickLang(lang, {
-        ar: 'تقييم 5.0 ★ في تارودانت وشهادات الزبناء',
-        fr: 'Note 5.0 ★ vérifiée à Taroudant',
-        amz: 'ⵜⴰⵏⵏⴰⵢⵉⵏ 5.0 ★ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ',
-        en: 'Verified 5.0 ★ client testimonials in Taroudant',
-        es: 'Opiniones verificadas 5.0 ★ en Taroudant',
+      summary: pickLang(lang, {
+        ar: 'تقييم 5.0 ★ على خرائط Google بفضل ثقة زبنائنا في تارودانت.',
+        fr: 'Note vérifiée de 5.0 ★ sur Google Maps à Taroudant.',
+        amz: 'ⵜⴰⵏⵏⴰⵢⵜ 5.0 ★ ⴳ Google Maps ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ.',
+        en: 'Verified 5.0 ★ rating on Google Maps in Taroudant.',
+        es: 'Valoración verificada de 5.0 ★ en Google Maps.',
       }),
-      renderContent: () => <ReviewsSection />,
+      metaLine: '5.0 ★ Google',
+      ctaLabel: pickLang(lang, {
+        ar: 'قراءة التقييمات',
+        fr: 'Lire les avis',
+        amz: 'ⵖⵔ ⵉⵙⵓⵜⴰⴳ',
+        en: 'Read reviews',
+        es: 'Leer reseñas',
+      }),
     },
     {
-      key: 'faq',
-      icon: HelpCircle,
-      title: pickLang(lang, {
-        ar: 'الأسئلة الشائعة والسياسات',
-        fr: 'FAQ & Politiques du Salon',
-        amz: 'ⵉⵙⵇⵙⵉⵜⵏ ⴷ ⵉⵍⵓⴳⴰⵏ',
-        en: 'FAQ & Salon Policies',
-        es: 'Preguntas frecuentes',
-      }),
-      subtitle: pickLang(lang, {
-        ar: 'معلومات الحجز، الساعات، الموقع بتارودانت والسياسات',
-        fr: 'Horaires, réservation, Taroudant & règles du salon',
-        amz: 'ⵉⵎⵉⵔⵏ, ⴰⵙⵔⵓⵙ, ⵜⴰⵔⵓⴷⴰⵏⵜ ⴷ ⵉⵍⵓⴳⴰⵏ',
-        en: 'Booking rules, Taroudant hours, CIH & policies',
-        es: 'Horarios, reservas y políticas del salón',
-      }),
-      renderContent: () => <FAQSection />,
-    },
-    {
-      key: 'contact',
+      indexLabel: '06',
+      route: 'contact',
       icon: QrCode,
       title: pickLang(lang, {
-        ar: 'التواصل، الشبكات والباركود',
-        fr: 'Contact, Réseaux & QR Codes',
-        amz: 'ⴰⵎⵢⴰⵡⴰⴹ ⴷ ⴱⴰⵔⴽⵓⴷ',
-        en: 'Contact, Socials & QR Codes',
-        es: 'Contacto, Redes y QR',
+        ar: 'التواصل والموقع',
+        fr: 'Contact & Accès',
+        amz: 'ⴰⵎⵢⴰⵡⴰⴹ',
+        en: 'Contact & Map',
+        es: 'Contacto y Mapa',
       }),
-      subtitle: pickLang(lang, {
-        ar: 'رموز QR، الواتساب المباشر، البريد والرسائل',
-        fr: 'QR officiels, WhatsApp direct, Gmail & message',
-        amz: 'ⴱⴰⵔⴽⵓⴷ, ⵡⴰⵜⵙⴰⴱ, ⵉⵎⵉⵢⵍ ⴷ ⵓⵎⵢⴰⵡⴰⴹ',
-        en: 'Official QR codes, WhatsApp, Gmail & message form',
-        es: 'Códigos QR, WhatsApp, Gmail y formulario',
+      summary: pickLang(lang, {
+        ar: 'اتصال مباشر، واتساب، رموز QR وخريطة شارع بئر أنزران بتارودانت.',
+        fr: 'Téléphone, WhatsApp, QR codes et accès Rue Bir Anzarane.',
+        amz: 'ⵜⵉⵍⵉⴼⵓⵏ, ⵡⴰⵜⵙⴰⴱ, QR ⴷ ⵜⴽⴰⵕⴹⴰ ⵏ ⵜⴰⵔⵓⴷⴰⵏⵜ.',
+        en: 'Direct call, WhatsApp, QR pass hub, and Taroudant directions.',
+        es: 'Teléfono, WhatsApp, códigos QR y mapa en Taroudant.',
       }),
-      renderContent: () => <ContactSection />,
+      metaLine: pickLang(lang, {
+        ar: 'تارودانت',
+        fr: 'Taroudant',
+        amz: 'ⵜⴰⵔⵓⴷⴰⵏⵜ',
+        en: 'Taroudant',
+        es: 'Taroudant',
+      }),
+      ctaLabel: pickLang(lang, {
+        ar: 'بيانات التواصل',
+        fr: 'Nous joindre',
+        amz: 'ⵏⵢⴰⵍⴽⴰⵎ',
+        en: 'Get in touch',
+        es: 'Contactar',
+      }),
     },
   ];
 
   const ui = {
-    bookingModalTitle: pickLang(lang, {
-      ar: 'حجز موعد — صالون بومليك',
-      fr: 'Prendre Rendez-vous — Salon Boumlik',
-      amz: 'ⵃⵊⵣ ⴰⵙⵉⵀⵍ — ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
-      en: 'Book Appointment — Salon Boumlik',
-      es: 'Reservar Cita — Salon Boumlik',
-    }),
-    closeModalAria: pickLang(lang, {
-      ar: 'إغلاق نافذة الحجز',
-      fr: 'Fermer la fenêtre de réservation',
-      amz: 'ⵇⵇⵏ',
-      en: 'Close booking window',
-      es: 'Cerrar reserva',
-    }),
     mobileTrackTitle: pickLang(lang, {
       ar: 'تتبع حجزي',
       fr: 'Suivre ma réservation',
@@ -573,9 +652,44 @@ function SalonBoumlikApp() {
       en: 'Quick actions',
       es: 'Acciones rápidas',
     }),
+    directoryHeading: pickLang(lang, {
+      ar: 'أقسام الصالون',
+      fr: 'Découvrir le salon',
+      amz: 'ⵉⴳⵣⵎⴰⵏ ⵏ ⵓⵙⴰⵍⵓⵏ',
+      en: 'Explore the Salon',
+      es: 'Explorar el salón',
+    }),
+    homeBackLabel: pickLang(lang, {
+      ar: 'الرئيسية',
+      fr: 'Accueil',
+      amz: 'ⴰⵙⵏⵓⴱⴳ',
+      en: 'Home',
+      es: 'Inicio',
+    }),
+    aboutQuickLink: pickLang(lang, {
+      ar: 'من نحن',
+      fr: 'À propos',
+      amz: 'ⵖⵉⴼⵏⵖ',
+      en: 'About',
+      es: 'Nosotros',
+    }),
+    faqQuickLink: pickLang(lang, {
+      ar: 'الأسئلة الشائعة',
+      fr: 'FAQ',
+      amz: 'ⵉⵙⵇⵙⵉⵜⵏ',
+      en: 'FAQ',
+      es: 'FAQ',
+    }),
+    privacyQuickLink: pickLang(lang, {
+      ar: 'الخصوصية',
+      fr: 'Confidentialité',
+      amz: 'ⵜⵓⵙⵍⵉⴳⵜ',
+      en: 'Privacy',
+      es: 'Privacidad',
+    }),
   };
 
-  if (isAdminRoute) {
+  if (currentRoute === 'admin') {
     return (
       <div
         className={`min-h-screen bg-stone-50 dark:bg-[#0B0C10] text-slate-900 dark:text-zinc-100 flex flex-col font-body selection:bg-amber-500/20 dark:selection:bg-amber-500/30 selection:text-slate-950 dark:selection:text-white transition-colors duration-200 ${
@@ -599,20 +713,26 @@ function SalonBoumlikApp() {
         >
           <LazyAdminDashboard
             isOpen
-            onClose={handleNavigateHome}
-            onOpenClientTracking={handleOpenTrackWithTicket}
+            onClose={() => navigateToRoute('home')}
+            onOpenClientTracking={(ticket) => {
+              setTrackSearchInitial(ticket);
+              setIsAdminTrackOpen(true);
+            }}
           />
         </Suspense>
 
-        {/* Client Ticket Tracking Modal (when triggered from Admin QR/ticket action) */}
+        {/* Client Ticket Tracking Modal (inside Admin QR/ticket inspection) */}
         <TrackBookingModal
-          isOpen={isTrackBookingOpen}
-          onClose={() => setIsTrackBookingOpen(false)}
+          isOpen={isAdminTrackOpen}
+          onClose={() => setIsAdminTrackOpen(false)}
           initialSearch={trackSearchInitial}
         />
       </div>
     );
   }
+
+  const RouteArrow = isRtl ? ArrowLeft : ArrowRight;
+  const BreadcrumbSep = isRtl ? ChevronLeft : ChevronRight;
 
   return (
     <div
@@ -635,255 +755,300 @@ function SalonBoumlikApp() {
       <ToastContainer />
       <OfflineIndicator />
 
-      {/* 1. Minimal Top Navigation Bar */}
+      {/* 1. Sleek Uncluttered Top Navigation Header */}
       <Navbar
-        onOpenBooking={handleOpenBookingModal}
-        onOpenTrackBooking={() => {
-          setTrackSearchInitial('');
-          setIsTrackBookingOpen(true);
-        }}
+        currentRoute={currentRoute}
+        onNavigateRoute={(route) => navigateToRoute(route)}
+        onOpenBooking={() => navigateToRoute('booking')}
+        onOpenTrackBooking={() => navigateToRoute('track')}
         onOpenDrawerMenu={() => setIsDrawerOpen(true)}
-        onNavigateHome={handleNavigateHome}
+        onNavigateHome={() => navigateToRoute('home')}
       />
 
-      {/* 2. Main Homepage: Balanced Desktop Hero + Multi-Column Section Grid */}
-      <main className="flex-1 relative z-10 pb-20 sm:pb-6">
-        <Hero
-          onOpenBooking={handleOpenBookingModal}
-          onOpenTrackBooking={() => {
-            setTrackSearchInitial('');
-            setIsTrackBookingOpen(true);
-          }}
-          onOpenAdmin={handleOpenAdminPage}
-        />
+      {/* 2. Main Routed Page Content */}
+      <main className="flex-1 relative z-10 pb-20 sm:pb-10">
+        {currentRoute !== 'home' && (
+          <div className="bg-[#FAF9F6] dark:bg-[#0B0C10] border-b border-stone-200/70 dark:border-zinc-800/80">
+            <nav
+              aria-label="Breadcrumb"
+              className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-1.5 text-xs font-semibold text-stone-500 dark:text-zinc-400"
+            >
+              <a
+                href={ROUTE_PATHS.home}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToRoute('home');
+                }}
+                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-stone-200/60 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
+              >
+                <Home className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <span>{ui.homeBackLabel}</span>
+              </a>
+              <BreadcrumbSep className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-600 flex-shrink-0" />
+              <span className="font-black text-slate-900 dark:text-white truncate">
+                {getRouteLabel(currentRoute, lang)}
+              </span>
+            </nav>
+          </div>
+        )}
 
-        {/* Collapsible Homepage Sections (Hidden Until Clicked) */}
-        <MotionConfig reducedMotion="user">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4 sm:space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 items-start">
-              {sectionItems.map((section) => {
-                const Icon = section.icon;
-                const isOpen = expandedSections[section.key];
-                return (
-                  <div
-                    key={section.key}
-                    id={`section-${section.key}`}
-                    className={`rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 overflow-hidden shadow-2xs transition-colors ${
-                      isOpen ? 'md:col-span-2 lg:col-span-3' : ''
-                    }`}
+        {currentRoute === 'home' && (
+          <>
+            <Hero
+              onOpenBooking={() => navigateToRoute('booking')}
+              onOpenTrackBooking={() => navigateToRoute('track')}
+              onOpenAdmin={() => navigateToRoute('admin')}
+            />
+
+            {/* Editorial Showcase Grid: 2 Columns Mobile, 3 Columns Desktop */}
+            <section
+              aria-label={ui.directoryHeading}
+              className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 space-y-6"
+            >
+              {/* Clean Section Heading + Quiet Inline Utility Links */}
+              <div className="flex flex-wrap items-baseline justify-between gap-3 px-0.5">
+                <h2 className="text-base sm:text-xl font-black tracking-tight text-slate-900 dark:text-white font-display">
+                  {ui.directoryHeading}
+                </h2>
+                <div className="flex items-center gap-2 text-xs font-semibold text-stone-500 dark:text-zinc-400">
+                  <a
+                    href={ROUTE_PATHS.about}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToRoute('about');
+                    }}
+                    className="hover:text-amber-700 dark:hover:text-amber-400 hover:underline underline-offset-4 transition-colors cursor-pointer"
                   >
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => toggleSectionCard(section.key)}
-                    className="w-full min-h-[68px] px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-start hover:bg-stone-50/90 dark:hover:bg-zinc-900/50 active:scale-[0.995] transition-all duration-150 cursor-pointer"
+                    {ui.aboutQuickLink}
+                  </a>
+                  <span aria-hidden="true">·</span>
+                  <a
+                    href={ROUTE_PATHS.faq}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToRoute('faq');
+                    }}
+                    className="hover:text-amber-700 dark:hover:text-amber-400 hover:underline underline-offset-4 transition-colors cursor-pointer"
                   >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
-                        <Icon className="w-5 h-5" />
+                    {ui.faqQuickLink}
+                  </a>
+                  <span aria-hidden="true">·</span>
+                  <a
+                    href={ROUTE_PATHS.privacy}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToRoute('privacy');
+                    }}
+                    className="hover:text-amber-700 dark:hover:text-amber-400 hover:underline underline-offset-4 transition-colors cursor-pointer"
+                  >
+                    {ui.privacyQuickLink}
+                  </a>
+                </div>
+              </div>
+
+              {/* 6-Card Balanced Vertical Grid (2-col Mobile / 3-col Desktop) */}
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5 items-stretch">
+                {homeShowcaseCards.map((card) => {
+                  const Icon = card.icon;
+                  return (
+                    <a
+                      key={card.route}
+                      href={ROUTE_PATHS[card.route]}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateToRoute(card.route);
+                      }}
+                      className="h-full min-h-[188px] sm:min-h-[214px] group rounded-2xl p-3.5 sm:p-6 bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 hover:border-amber-400/80 dark:hover:border-amber-500/40 flex flex-col justify-between gap-3 sm:gap-4 transition-all duration-150 cursor-pointer shadow-2xs active:scale-[0.99]"
+                    >
+                      {/* Top Row: Editorial Index + Subtle Icon */}
+                      <div className="flex items-center justify-between gap-2 flex-shrink-0">
+                        <span className="font-mono text-[11px] font-bold text-stone-400 dark:text-zinc-500 tabular-nums">
+                          {card.indexLabel}
+                        </span>
+                        <div className="w-9 h-9 rounded-xl bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-amber-700 dark:text-amber-400 flex items-center justify-center flex-shrink-0 group-hover:border-amber-300 dark:group-hover:border-amber-500/40 transition-colors">
+                          <Icon className="w-4 h-4" />
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug truncate">
-                          {section.title}
-                        </h2>
-                        <p className="text-[11px] sm:text-xs text-stone-500 dark:text-zinc-400 truncate mt-0.5">
-                          {section.subtitle}
+
+                      {/* Title & Concise Copy */}
+                      <div className="flex-1 flex flex-col justify-start space-y-1.5">
+                        <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors">
+                          {card.title}
+                        </h3>
+                        <p className="text-[11px] sm:text-xs text-stone-600 dark:text-zinc-400 leading-relaxed line-clamp-2 sm:line-clamp-3">
+                          {card.summary}
                         </p>
                       </div>
-                    </div>
 
-                    <ChevronDown
-                      className={`w-5 h-5 flex-shrink-0 text-stone-400 dark:text-zinc-500 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                        isOpen ? 'rotate-180 text-amber-600 dark:text-amber-400' : ''
-                      }`}
-                    />
-                  </button>
+                      {/* Footer Row: Unboxed Metadata / Barber Accent Dots + Action */}
+                      <div className="pt-2.5 mt-auto border-t border-stone-100 dark:border-zinc-800/80 flex items-center justify-between gap-2 text-[11px] sm:text-xs flex-shrink-0">
+                        {card.showBarberTones ? (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {barberRoster.slice(0, 4).map((b) => {
+                              const tone = getBarberIdentityTokens(b.id, b.nameAr, b.colorKey);
+                              return (
+                                <span
+                                  key={b.id}
+                                  title={b.nameAr}
+                                  className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${tone.dotClass}`}
+                                />
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="text-stone-500 dark:text-zinc-400 font-medium truncate tabular-nums">
+                            {card.metaLine}
+                          </span>
+                        )}
 
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        key={`section-content-${section.key}`}
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{
-                          height: 'auto',
-                          opacity: 1,
-                          transition: {
-                            height: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
-                            opacity: { duration: 0.24, delay: 0.05 },
-                          },
-                        }}
-                        exit={{
-                          height: 0,
-                          opacity: 0,
-                          transition: {
-                            height: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
-                            opacity: { duration: 0.16 },
-                          },
-                        }}
-                        className="overflow-hidden border-t border-stone-200 dark:border-zinc-800"
-                      >
-                        <motion.div
-                          initial={{ y: -10 }}
-                          animate={{
-                            y: 0,
-                            transition: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
-                          }}
-                          exit={{
-                            y: -10,
-                            transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
-                          }}
-                        >
-                          {section.renderContent()}
-                        </motion.div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              );
-            })}
-            </div>
+                        <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap flex-shrink-0">
+                          <span className="hidden sm:inline">{card.ctaLabel}</span>
+                          <RouteArrow className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
+                        </span>
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
 
-            <SalonQuickSummaryStrip
-              googleMapsUrl={salonSettings.googleMapsUrl}
-              onOpenBooking={handleOpenBookingModal}
-              onOpenTrackBooking={() => {
-                setTrackSearchInitial('');
-                setIsTrackBookingOpen(true);
-              }}
-              onNavigateToSection={handleNavigateToSection}
-            />
-          </div>
-        </MotionConfig>
+              <SalonQuickSummaryStrip
+                googleMapsUrl={salonSettings.googleMapsUrl}
+                onOpenBooking={() => navigateToRoute('booking')}
+                onOpenTrackBooking={() => navigateToRoute('track')}
+                onNavigateToSection={handleNavigateToSection}
+                onNavigateRoute={(route) => navigateToRoute(route)}
+              />
+            </section>
+          </>
+        )}
+
+        {currentRoute === 'services' && (
+          <ServicesSection
+            selectedIds={selectedServiceIds}
+            onToggleServiceId={handleToggleServiceId}
+            onSetServiceIds={setSelectedServiceIds}
+            colorConfig={colorConfig}
+            onChangeColorConfig={setColorConfig}
+            proteinPrice={proteinPrice}
+            onChangeProteinPrice={setProteinPrice}
+            pricingResult={pricingResult}
+            proteinGiftServiceId={proteinGiftServiceId}
+            onSwapProteinGift={handleSwapProteinGift}
+            onRemoveProteinGift={handleRemoveProteinGift}
+            onRestoreProteinGift={handleRestoreProteinGift}
+            noWaitRequested={noWaitRequested}
+            onToggleNoWaitRequested={() => setNoWaitRequested((p) => !p)}
+            onProceedToBooking={() => navigateToRoute('booking')}
+          />
+        )}
+
+        {currentRoute === 'booking' && (
+          <BookingSection
+            isEmbeddedModal={false}
+            onRequestClose={() => navigateToRoute('home')}
+            pricingResult={pricingResult}
+            colorConfig={colorConfig}
+            onChangeColorConfig={setColorConfig}
+            proteinPrice={proteinPrice}
+            selectedBarberId={selectedBarberId}
+            onSelectBarberId={setSelectedBarberId}
+            selectedServiceIds={selectedServiceIds}
+            onToggleServiceId={handleToggleServiceId}
+            onSetServiceIds={setSelectedServiceIds}
+            proteinGiftServiceId={proteinGiftServiceId}
+            onSwapProteinGift={handleSwapProteinGift}
+            onRemoveProteinGift={handleRemoveProteinGift}
+            onRestoreProteinGift={handleRestoreProteinGift}
+            noWaitRequested={noWaitRequested}
+            onToggleNoWaitRequested={() => setNoWaitRequested((p) => !p)}
+            onBookingConfirmed={(booking) => {
+              if (booking.clientPhone) setActiveClientPhone(booking.clientPhone);
+            }}
+            onClientIdentified={(phone) => setActiveClientPhone(phone)}
+            onOpenTrackBooking={(ticket) =>
+              navigateToRoute('track', { trackQuery: ticket })
+            }
+          />
+        )}
+
+        {currentRoute === 'track' && (
+          <TrackBookingModal
+            inlinePage
+            isOpen
+            onClose={() => navigateToRoute('home')}
+            onBookNew={() => navigateToRoute('booking')}
+            initialSearch={trackSearchInitial}
+          />
+        )}
+
+        {currentRoute === 'barbers' && (
+          <TeamSection
+            onSelectBarberToBook={(barberId) => {
+              setSelectedBarberId(barberId);
+              navigateToRoute('booking');
+            }}
+          />
+        )}
+
+        {currentRoute === 'gallery' && (
+          <GallerySection onOpenBooking={() => navigateToRoute('booking')} />
+        )}
+
+        {currentRoute === 'loyalty' && (
+          <LoyaltyProgramSection
+            activeClientPhone={activeClientPhone}
+            onClientIdentified={(phone) => setActiveClientPhone(phone)}
+            onClearClient={() => setActiveClientPhone('')}
+            onOpenBooking={() => navigateToRoute('booking')}
+            onOpenTrackBooking={(query) =>
+              navigateToRoute('track', { trackQuery: query || '' })
+            }
+          />
+        )}
+
+        {currentRoute === 'reviews' && <ReviewsSection />}
+
+        {currentRoute === 'faq' && <FAQSection />}
+
+        {(currentRoute === 'about' ||
+          currentRoute === 'contact' ||
+          currentRoute === 'privacy' ||
+          currentRoute === 'terms') && (
+          <PublicInfoPage
+            section={currentRoute}
+            onNavigateRoute={(route) => navigateToRoute(route)}
+            onOpenBooking={() => navigateToRoute('booking')}
+          />
+        )}
       </main>
 
-      {/* 3. Footer */}
+      {/* 3. Persistent Footer Across All Public Pages */}
       <Footer
-        onOpenBooking={handleOpenBookingModal}
-        onOpenTrackBooking={() => {
-          setTrackSearchInitial('');
-          setIsTrackBookingOpen(true);
-        }}
-        onOpenAdmin={handleOpenAdminPage}
+        onOpenBooking={() => navigateToRoute('booking')}
+        onOpenTrackBooking={() => navigateToRoute('track')}
+        onOpenAdmin={() => navigateToRoute('admin')}
         onNavigateToSection={handleNavigateToSection}
-        onOpenInfoModal={(section) => setActivePublicInfo(section)}
+        onNavigateRoute={(route) => navigateToRoute(route)}
       />
 
-      {/* 4. Direct Booking Modal Overlay (Full 6-Step Progressive Wizard) */}
-      <ModalPortal>
-        <MotionConfig reducedMotion="user">
-          <AnimatePresence>
-            {isBookingModalOpen && (
-              <motion.div
-                key="booking-modal-backdrop"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2, ease: 'easeOut' }}
-                className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-6 sb-modal-backdrop"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="booking-modal-heading"
-                onClick={() => setIsBookingModalOpen(false)}
-              >
-                <motion.div
-                  key="booking-modal-dialog"
-                  initial={{ opacity: 0, y: 20, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 14, scale: 0.98 }}
-                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                  className="w-full max-w-3xl max-h-[92vh] sm:max-h-[88vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0D0F14] border border-stone-200 dark:border-zinc-800 shadow-2xl overflow-hidden"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {/* Modal Header Bar */}
-                  <div className="px-4 sm:px-6 py-3.5 border-b border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-[#111318] flex items-center justify-between gap-3 flex-shrink-0">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
-                        <Scissors className="w-4 h-4" />
-                      </div>
-                      <h2
-                        id="booking-modal-heading"
-                        className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate"
-                      >
-                        {ui.bookingModalTitle}
-                      </h2>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsBookingModalOpen(false)}
-                      aria-label={ui.closeModalAria}
-                      className="min-h-[40px] min-w-[40px] p-2 rounded-xl text-stone-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-stone-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer flex items-center justify-center"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-
-                  {/* Embedded 6-Step Booking Wizard */}
-                  <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6">
-                    <BookingSection
-                      isEmbeddedModal
-                      onRequestClose={() => setIsBookingModalOpen(false)}
-                      pricingResult={pricingResult}
-                      colorConfig={colorConfig}
-                      proteinPrice={proteinPrice}
-                      selectedBarberId={selectedBarberId}
-                      onSelectBarberId={setSelectedBarberId}
-                      selectedServiceIds={selectedServiceIds}
-                      onToggleServiceId={handleToggleServiceId}
-                      onSetServiceIds={setSelectedServiceIds}
-                      onBookingConfirmed={(booking) => {
-                        if (booking.clientPhone) setActiveClientPhone(booking.clientPhone);
-                      }}
-                      onClientIdentified={(phone) => setActiveClientPhone(phone)}
-                      onOpenTrackBooking={handleOpenTrackWithTicket}
-                    />
-                  </div>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </MotionConfig>
-      </ModalPortal>
-
-      {/* 5. Slide-Out Drawer Menu */}
+      {/* 4. Slide-Out Drawer Menu */}
       <DrawerMenu
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        onOpenAdmin={handleOpenAdminPage}
-        onOpenBookingModal={() => {
-          setIsDrawerOpen(false);
-          handleOpenBookingModal();
-        }}
+        onOpenAdmin={() => navigateToRoute('admin')}
+        onOpenBookingModal={() => navigateToRoute('booking')}
         onNavigateToSection={handleNavigateToSection}
-        onOpenTrackBooking={() => {
-          setTrackSearchInitial('');
-          setIsTrackBookingOpen(true);
-        }}
+        onNavigateRoute={(route) => navigateToRoute(route)}
+        onOpenTrackBooking={() => navigateToRoute('track')}
         onSelectBarberForBooking={(barberId) => {
           setSelectedBarberId(barberId);
-          handleOpenBookingModal();
+          navigateToRoute('booking');
         }}
         selectedServiceIds={selectedServiceIds}
         onSelectServiceForBooking={handleSelectServiceForBooking}
       />
 
-      {/* 6. Real-Time Track Booking Modal */}
-      <TrackBookingModal
-        isOpen={isTrackBookingOpen}
-        onClose={() => setIsTrackBookingOpen(false)}
-        initialSearch={trackSearchInitial}
-      />
-
-      {/* 6b. Public Informational Modal (About, Contact, Privacy, Terms) */}
-      <PublicInfoModal
-        activeSection={activePublicInfo}
-        onSelectSection={setActivePublicInfo}
-        onClose={() => setActivePublicInfo(null)}
-        onOpenBooking={handleOpenBookingModal}
-      />
-
-
-      {/* 8. Floating Mobile Quick Action Bar */}
+      {/* 5. Floating Mobile Quick Action Bar */}
       <aside
         aria-label={ui.mobileBarAria}
         className="sm:hidden fixed bottom-3 inset-x-3 z-40 max-w-md mx-auto bg-white dark:bg-[#13151B] p-2 rounded-2xl border border-stone-200 dark:border-zinc-800 shadow-lg flex items-center gap-2"
@@ -897,11 +1062,11 @@ function SalonBoumlikApp() {
           <Phone className="w-4 h-4 text-amber-700 dark:text-amber-400" />
         </a>
 
-        <button
-          type="button"
-          onClick={() => {
-            setTrackSearchInitial('');
-            setIsTrackBookingOpen(true);
+        <a
+          href={ROUTE_PATHS.track}
+          onClick={(e) => {
+            e.preventDefault();
+            navigateToRoute('track');
           }}
           className="min-h-[44px] px-3.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer whitespace-nowrap flex-shrink-0"
           title={ui.mobileTrackTitle}
@@ -909,50 +1074,36 @@ function SalonBoumlikApp() {
         >
           <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
           <span>{ui.mobileTrackShort}</span>
-        </button>
+        </a>
 
-        <button
-          type="button"
-          onClick={handleOpenBookingModal}
+        <a
+          href={ROUTE_PATHS.booking}
+          onClick={(e) => {
+            e.preventDefault();
+            navigateToRoute('booking');
+          }}
           className="flex-1 min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap"
         >
           <Scissors className="w-4 h-4 flex-shrink-0" />
           <span>{ui.mobileBookLabel}</span>
-        </button>
+        </a>
       </aside>
 
-      {/* 9. Floating Bottom-Left Desktop Quick Scroll Controls */}
-      <QuickScrollControl
-        hidden={
-          isDrawerOpen ||
-          isBookingModalOpen ||
-          isTrackBookingOpen ||
-          Boolean(activePublicInfo)
-        }
-      />
+      {/* 6. Right-Side High-Contrast Quick Scroll Control */}
+      <QuickScrollControl hidden={isDrawerOpen} />
 
-      {/* 10. Floating Bottom WhatsApp Quick Message Button */}
+      {/* 7. Floating WhatsApp Quick Message Button */}
       <FloatingWhatsAppButton
         pricingResult={pricingResult}
         selectedBarberId={selectedBarberId}
-        hidden={
-          isDrawerOpen ||
-          isBookingModalOpen ||
-          isTrackBookingOpen ||
-          Boolean(activePublicInfo)
-        }
+        hidden={isDrawerOpen}
       />
 
-      {/* 11. Free-Tier AI Smart Customer Assistant */}
+      {/* 8. Smart Customer Assistant */}
       <SalonSmartAssistant
         selectedBarberId={selectedBarberId}
-        onOpenBooking={handleOpenBookingModal}
-        hidden={
-          isDrawerOpen ||
-          isBookingModalOpen ||
-          isTrackBookingOpen ||
-          Boolean(activePublicInfo)
-        }
+        onOpenBooking={() => navigateToRoute('booking')}
+        hidden={isDrawerOpen}
       />
     </div>
   );

@@ -68,7 +68,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
       : loyaltyProgress.nextRewardTitle
     : nextRewardTier
     ? nextRewardTier.discountMAD > 0
-      ? `${nextRewardTier.label[langKey]} (-${nextRewardTier.discountMAD} MAD)`
+      ? `${nextRewardTier.label[langKey]} (\u200E-${nextRewardTier.discountMAD} MAD\u200E)`
       : nextRewardTier.label[langKey]
     : '';
 
@@ -266,7 +266,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                     })
                   : allDiscountTiersUnlocked
                   ? pickLang(lang, {
-                      ar: 'لديك نقاط كافية لفتح أعلى خصم (-10 MAD VIP)! يمكنك الاستبدال الآن.',
+                      ar: 'لديك نقاط كافية لفتح أعلى خصم (\u200E-10 MAD\u200E VIP)! يمكنك الاستبدال الآن.',
                       fr: 'Tous les paliers débloqués ! Échangez votre remise VIP (-10 MAD) ci-dessous.',
                       amz: 'ⵜⵉⵙⵎⵖⵓⵔⵉⵏ ⴰⴽⴽⵯ ⵕⵥⵎⵏⵜ (-10 MAD VIP)!',
                       en: 'All reward tiers unlocked! Redeem your -10 MAD VIP discount below.',
@@ -361,7 +361,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
               <>
                 <span aria-hidden="true">·</span>
                 <span className="text-emerald-700 dark:text-emerald-400 font-bold">
-                  -{pointsSummary.activeDiscountMAD} MAD{' '}
+                  <span dir="ltr">-{pointsSummary.activeDiscountMAD} MAD</span>{' '}
                   {pickLang(lang, {
                     ar: 'نشط',
                     fr: 'Actif',

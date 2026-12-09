@@ -2,11 +2,23 @@ import { useEffect, useState } from 'react';
 import { doc, getDoc, getDocFromServer, onSnapshot, setDoc } from 'firebase/firestore';
 import {
   BarberProfileOverride,
+  ColorTierPricesMap,
+  HairColorConfig,
   ServiceBundleRule,
   ShopPricingConfig,
+  ShopUpsellConfig,
   SpecialDayPricingRule,
+  StandaloneNoWaitRule,
 } from '../types';
-import { BASE_SERVICES, ServiceDefinition } from './pricingEngine';
+import {
+  BASE_SERVICES,
+  COLOR_PRICES,
+  DEFAULT_STANDALONE_NO_WAIT_RULES,
+  DEFAULT_UPSELL_CONFIG,
+  ServiceDefinition,
+  calculateCartPricing,
+  resolveColorTierPricesMap,
+} from './pricingEngine';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   emitRealtimeSyncHint,
@@ -48,11 +60,11 @@ export const DEFAULT_SERVICE_BUNDLES: ServiceBundleRule[] = [
   },
   {
     id: 'bundle-haircut-blowout',
-    labelAr: 'باقة حسانة + تجفيف وتصفيف',
+    labelAr: 'باقة حسانة + سوشوار',
     labelFr: 'Pack Coupe + Brushing',
     labelEn: 'Haircut + Blowout Pack',
     serviceIds: ['haircut', 'blowout'],
-    bundlePriceMAD: 35,
+    bundlePriceMAD: 30,
     active: true,
   },
   {
@@ -66,9 +78,9 @@ export const DEFAULT_SERVICE_BUNDLES: ServiceBundleRule[] = [
   },
   {
     id: 'bundle-haircut-protein',
-    labelAr: 'باقة حسانة + بروتين (حسانة مجانية)',
-    labelFr: 'Pack Coupe + Protéine (Coupe offerte)',
-    labelEn: 'Haircut + Protein (Free Cut)',
+    labelAr: 'باقة حسانة مجانية (فابور) + بروتين',
+    labelFr: 'Coupe offerte + Protéine',
+    labelEn: 'Free Haircut + Protein',
     serviceIds: ['haircut', 'protein'],
     bundlePriceMAD: 200,
     active: true,
@@ -78,10 +90,13 @@ export const DEFAULT_SERVICE_BUNDLES: ServiceBundleRule[] = [
 export const DEFAULT_SHOP_PRICING_CONFIG: ShopPricingConfig = {
   id: SHOP_PRICING_DOC_ID,
   servicePriceOverrides: {},
+  colorTierPrices: {},
   hiddenServiceIds: [],
   serviceBundles: DEFAULT_SERVICE_BUNDLES,
   specialRules: [],
-  enableNoWaitOption: false,
+  enableNoWaitOption: true,
+  standaloneNoWaitRules: DEFAULT_STANDALONE_NO_WAIT_RULES,
+  upsellConfig: DEFAULT_UPSELL_CONFIG,
   giftWithHaircutBeardServiceId: '',
   updatedBy: 'System',
   updatedAt: '',
@@ -92,6 +107,19 @@ let hasHydratedShopPricing = false;
 const listeners = new Set<(cfg: ShopPricingConfig) => void>();
 let activeUnsub: (() => void) | null = null;
 let shopPricingRefreshUnsub: (() => void) | null = null;
+
+export function sanitizeColorTierPrices(raw: unknown): ColorTierPricesMap {
+  const clean: ColorTierPricesMap = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  const record = raw as Record<string, unknown>;
+  (['grey_white', 'blue_red', 'brown_blonde'] as const).forEach((tone) => {
+    const val = record[tone];
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 20000) {
+      clean[tone] = Math.round(val);
+    }
+  });
+  return clean;
+}
 
 export function sanitizeHiddenServiceIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -236,6 +264,88 @@ function sanitizeServiceOverrides(
   return next;
 }
 
+export function sanitizeStandaloneNoWaitRules(
+  raw: unknown,
+  fallbackToDefaults = true
+): StandaloneNoWaitRule[] {
+  if (!Array.isArray(raw)) {
+    return fallbackToDefaults
+      ? DEFAULT_STANDALONE_NO_WAIT_RULES.map((r) => ({ ...r }))
+      : [];
+  }
+  const validIds = new Set(BASE_SERVICES.map((s) => s.id));
+  const seen = new Set<string>();
+  const out: StandaloneNoWaitRule[] = [];
+
+  for (const entry of raw.slice(0, 20)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const r = entry as Partial<StandaloneNoWaitRule>;
+    const sid = String(r.serviceId || '').trim().slice(0, 64);
+    if (!validIds.has(sid) || seen.has(sid)) continue;
+    seen.add(sid);
+
+    const feeNum = Number(r.noWaitFeeMAD);
+    const feeClean = Number.isFinite(feeNum)
+      ? Math.max(0, Math.min(5000, Math.round(feeNum)))
+      : 10;
+
+    const cleanRule: StandaloneNoWaitRule = {
+      serviceId: sid,
+      enabled: r.enabled !== false,
+      lockWhenStandalone: r.lockWhenStandalone !== false,
+      noWaitFeeMAD: feeClean,
+    };
+
+    if (
+      typeof r.standaloneBasePriceMAD === 'number' &&
+      Number.isFinite(r.standaloneBasePriceMAD) &&
+      r.standaloneBasePriceMAD >= 0 &&
+      r.standaloneBasePriceMAD <= 20000
+    ) {
+      cleanRule.standaloneBasePriceMAD = Math.round(r.standaloneBasePriceMAD);
+    }
+
+    if (
+      typeof r.promoFinalPriceMAD === 'number' &&
+      Number.isFinite(r.promoFinalPriceMAD) &&
+      r.promoFinalPriceMAD >= 0 &&
+      r.promoFinalPriceMAD <= 20000
+    ) {
+      cleanRule.promoFinalPriceMAD = Math.round(r.promoFinalPriceMAD);
+    }
+
+    out.push(cleanRule);
+  }
+
+  return out;
+}
+
+export function sanitizeUpsellConfig(raw: unknown): ShopUpsellConfig {
+  const validSwapIds = new Set(BASE_SERVICES.map((s) => s.id));
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...DEFAULT_UPSELL_CONFIG,
+      proteinGiftSwapServiceIds: [...(DEFAULT_UPSELL_CONFIG.proteinGiftSwapServiceIds || [])],
+    };
+  }
+  const r = raw as Partial<ShopUpsellConfig>;
+  const swapIds = Array.isArray(r.proteinGiftSwapServiceIds)
+    ? Array.from(
+        new Set(
+          r.proteinGiftSwapServiceIds
+            .map((id) => String(id || '').trim().slice(0, 64))
+            .filter((id) => validSwapIds.has(id) && id !== 'protein')
+        )
+      ).slice(0, 12)
+    : [...(DEFAULT_UPSELL_CONFIG.proteinGiftSwapServiceIds || [])];
+
+  return {
+    haircutBeardUpsellEnabled: r.haircutBeardUpsellEnabled !== false,
+    proteinFreeHaircutEnabled: r.proteinFreeHaircutEnabled !== false,
+    proteinGiftSwapServiceIds: swapIds,
+  };
+}
+
 function parseShopPricingSnap(
   exists: boolean,
   rawData?: Partial<ShopPricingConfig>
@@ -243,15 +353,25 @@ function parseShopPricingSnap(
   if (!exists || !rawData) {
     return DEFAULT_SHOP_PRICING_CONFIG;
   }
+  const resolvedStandalone = sanitizeStandaloneNoWaitRules(
+    rawData.standaloneNoWaitRules,
+    true
+  );
   return {
     id: SHOP_PRICING_DOC_ID,
     servicePriceOverrides: sanitizeServiceOverrides(rawData.servicePriceOverrides),
+    colorTierPrices: sanitizeColorTierPrices(rawData.colorTierPrices),
     hiddenServiceIds: sanitizeHiddenServiceIds(rawData.hiddenServiceIds),
     serviceBundles: sanitizeServiceBundles(rawData.serviceBundles),
     specialRules: Array.isArray(rawData.specialRules)
       ? rawData.specialRules.slice(0, 30).map(sanitizeSpecialRule)
       : [],
-    enableNoWaitOption: Boolean(rawData.enableNoWaitOption),
+    enableNoWaitOption:
+      rawData.enableNoWaitOption !== undefined
+        ? Boolean(rawData.enableNoWaitOption)
+        : resolvedStandalone.some((r) => r.enabled),
+    standaloneNoWaitRules: resolvedStandalone,
+    upsellConfig: sanitizeUpsellConfig(rawData.upsellConfig),
     giftWithHaircutBeardServiceId:
       typeof rawData.giftWithHaircutBeardServiceId === 'string'
         ? rawData.giftWithHaircutBeardServiceId.trim().slice(0, 64)
@@ -408,7 +528,30 @@ export function getEffectiveNoWaitEnabled(
   shopConfig: ShopPricingConfig = cachedShopPricing,
   barberProfile?: BarberProfileOverride | null
 ): boolean {
-  return Boolean(shopConfig?.enableNoWaitOption) || Boolean(barberProfile?.enableNoWaitOption);
+  if (barberProfile && typeof barberProfile.enableNoWaitOption === 'boolean') {
+    return barberProfile.enableNoWaitOption;
+  }
+  if (typeof shopConfig?.enableNoWaitOption === 'boolean') {
+    return shopConfig.enableNoWaitOption;
+  }
+  const rules = shopConfig?.standaloneNoWaitRules ?? DEFAULT_STANDALONE_NO_WAIT_RULES;
+  return rules.some((r) => r.enabled);
+}
+
+export function getEffectiveStandaloneNoWaitRules(
+  shopConfig: ShopPricingConfig = cachedShopPricing
+): StandaloneNoWaitRule[] {
+  return shopConfig?.standaloneNoWaitRules !== undefined
+    ? shopConfig.standaloneNoWaitRules
+    : DEFAULT_STANDALONE_NO_WAIT_RULES;
+}
+
+export function getEffectiveUpsellConfig(
+  shopConfig: ShopPricingConfig = cachedShopPricing
+): ShopUpsellConfig {
+  return shopConfig?.upsellConfig
+    ? sanitizeUpsellConfig(shopConfig.upsellConfig)
+    : DEFAULT_UPSELL_CONFIG;
 }
 
 /**
@@ -498,42 +641,31 @@ export function getQuickPriceSuggestionsForServices(
     barberProfile,
   });
 
+  const uniqueSelectedIds = Array.from(new Set(selectedServiceIds.filter(Boolean)));
   const extraCustomMap = new Map<string, number>();
   (barberProfile?.customServices || []).forEach((s) => {
     extraCustomMap.set(s.id, Number(s.priceMAD) || 0);
   });
 
-  const getPrice = (id: string): number => {
-    if (resolved.priceMap[id] !== undefined) return resolved.priceMap[id];
-    if (extraCustomMap.has(id)) return extraCustomMap.get(id) || 0;
-    return BASE_SERVICES.find((s) => s.id === id)?.basePrice ?? 0;
-  };
+  const baseIds = uniqueSelectedIds.filter((id) => !extraCustomMap.has(id));
+  const extraSum = uniqueSelectedIds.reduce(
+    (sum, id) => sum + (extraCustomMap.has(id) ? extraCustomMap.get(id) || 0 : 0),
+    0
+  );
 
-  let rawSum = 0;
-  selectedServiceIds.forEach((id) => {
-    rawSum += getPrice(id);
+  const pricing = calculateCartPricing({
+    selectedIds: baseIds,
+    effectiveServicePrices: resolved.priceMap,
+    colorTierPrices: resolved.colorTierPrices,
+    hairColorLockedBySpecialRule: resolved.hairColorLockedBySpecialRule,
+    specialRuleLabel: resolved.activeSpecialRuleLabels[0],
+    hiddenServiceIds: getEffectiveHiddenServiceIds(shopConfig, barberProfile),
+    serviceBundles: getEffectiveBundlesForBarber(shopConfig, barberProfile),
+    standaloneNoWaitRules: getEffectiveStandaloneNoWaitRules(shopConfig),
   });
 
-  // Match active bundles greedily (largest match first)
-  const bundles = getEffectiveBundlesForBarber(shopConfig, barberProfile)
-    .filter((b) => b.active !== false && b.serviceIds.length >= 2)
-    .sort((a, b) => b.serviceIds.length - a.serviceIds.length);
-
-  const remaining = new Set(selectedServiceIds);
-  let bundleAdjustedTotal = 0;
-
-  for (const bundle of bundles) {
-    if (bundle.serviceIds.every((sid) => remaining.has(sid))) {
-      const standalonePart = bundle.serviceIds.reduce((s, sid) => s + getPrice(sid), 0);
-      if (bundle.bundlePriceMAD <= standalonePart) {
-        bundleAdjustedTotal += bundle.bundlePriceMAD;
-        bundle.serviceIds.forEach((sid) => remaining.delete(sid));
-      }
-    }
-  }
-  remaining.forEach((sid) => {
-    bundleAdjustedTotal += getPrice(sid);
-  });
+  const rawSum = pricing.originalSubtotal + extraSum;
+  const bundleAdjustedTotal = pricing.finalTotal + extraSum;
 
   const candidates = new Set<number>();
   if (bundleAdjustedTotal > 0) {
@@ -551,10 +683,13 @@ export function getQuickPriceSuggestionsForServices(
 
 export async function saveShopPricingConfig(params: {
   servicePriceOverrides: Record<string, number>;
+  colorTierPrices?: ColorTierPricesMap;
   hiddenServiceIds?: string[];
   serviceBundles?: ServiceBundleRule[];
   specialRules: SpecialDayPricingRule[];
   enableNoWaitOption?: boolean;
+  standaloneNoWaitRules?: StandaloneNoWaitRule[];
+  upsellConfig?: ShopUpsellConfig;
   giftWithHaircutBeardServiceId?: string;
   updatedBy: string;
 }): Promise<ShopPricingConfig> {
@@ -564,10 +699,27 @@ export async function saveShopPricingConfig(params: {
       ? params.giftWithHaircutBeardServiceId
       : cachedShopPricing.giftWithHaircutBeardServiceId || '';
   const cleanGiftId = String(rawGiftId || '').trim().slice(0, 64);
+  const cleanColorTierPrices = sanitizeColorTierPrices(
+    params.colorTierPrices !== undefined
+      ? params.colorTierPrices
+      : cachedShopPricing.colorTierPrices
+  );
+  const cleanStandaloneRules = sanitizeStandaloneNoWaitRules(
+    params.standaloneNoWaitRules !== undefined
+      ? params.standaloneNoWaitRules
+      : cachedShopPricing.standaloneNoWaitRules,
+    true
+  );
+  const cleanUpsellConfig = sanitizeUpsellConfig(
+    params.upsellConfig !== undefined
+      ? params.upsellConfig
+      : cachedShopPricing.upsellConfig
+  );
 
   const payload: ShopPricingConfig = {
     id: SHOP_PRICING_DOC_ID,
     servicePriceOverrides: sanitizeServiceOverrides(params.servicePriceOverrides),
+    colorTierPrices: cleanColorTierPrices,
     hiddenServiceIds: sanitizeHiddenServiceIds(
       params.hiddenServiceIds !== undefined
         ? params.hiddenServiceIds
@@ -582,7 +734,9 @@ export async function saveShopPricingConfig(params: {
     enableNoWaitOption:
       params.enableNoWaitOption !== undefined
         ? Boolean(params.enableNoWaitOption)
-        : Boolean(cachedShopPricing.enableNoWaitOption),
+        : cleanStandaloneRules.some((r) => r.enabled),
+    standaloneNoWaitRules: cleanStandaloneRules,
+    upsellConfig: cleanUpsellConfig,
     ...(cleanGiftId ? { giftWithHaircutBeardServiceId: cleanGiftId } : {}),
     updatedBy: String(params.updatedBy || 'Hassan ait boumlik').trim().slice(0, 100),
     updatedAt: nowIso,
@@ -604,13 +758,19 @@ export async function restoreDefaultShopPrices(
 ): Promise<ShopPricingConfig> {
   return saveShopPricingConfig({
     servicePriceOverrides: {},
+    colorTierPrices: {},
     hiddenServiceIds: currentConfig.hiddenServiceIds || [],
     serviceBundles: DEFAULT_SERVICE_BUNDLES.map((b) => ({
       ...b,
       serviceIds: [...b.serviceIds],
     })),
     specialRules: currentConfig.specialRules || [],
-    enableNoWaitOption: Boolean(currentConfig.enableNoWaitOption),
+    enableNoWaitOption: true,
+    standaloneNoWaitRules: DEFAULT_STANDALONE_NO_WAIT_RULES.map((r) => ({ ...r })),
+    upsellConfig: {
+      ...DEFAULT_UPSELL_CONFIG,
+      proteinGiftSwapServiceIds: [...(DEFAULT_UPSELL_CONFIG.proteinGiftSwapServiceIds || [])],
+    },
     giftWithHaircutBeardServiceId: currentConfig.giftWithHaircutBeardServiceId || '',
     updatedBy,
   });
@@ -650,6 +810,10 @@ export function getMatchingSpecialRulesForDate(
 export interface EffectivePricingResolution {
   /** Final price map keyed by BASE_SERVICES id */
   priceMap: Record<string, number>;
+  /** Effective prices for the 3 hair-coloring tiers */
+  colorTierPrices: Record<HairColorConfig['tone'], number>;
+  /** True when an active special day rule explicitly fixes hair-color to a single flat price */
+  hairColorLockedBySpecialRule: boolean;
   /** Official salon price map before barber-specific overrides or date rules */
   officialShopPriceMap: Record<string, number>;
   /** Duration overrides enabled by the selected barber */
@@ -700,9 +864,43 @@ export function resolveEffectiveServicePrices(params: {
     durationMap[srv.id] = resolvedDuration;
   }
 
+  // Resolve effective hair coloring tier prices (barber custom > shop config > COLOR_PRICES defaults)
+  const resolvedColorTiers: Record<HairColorConfig['tone'], number> = resolveColorTierPricesMap(
+    shopConfig?.colorTierPrices
+  );
+  if (
+    shopConfig?.colorTierPrices?.grey_white === undefined &&
+    typeof shopConfig?.servicePriceOverrides?.['hair-color'] === 'number'
+  ) {
+    resolvedColorTiers.grey_white = officialShopPriceMap['hair-color'];
+  }
+  officialShopPriceMap['hair-color'] = resolvedColorTiers.grey_white;
+
+  const barberColorTiers = sanitizeColorTierPrices(barberProfile?.customColorTierPrices);
+  const hasAnyBarberColorTierOverride = (['grey_white', 'blue_red', 'brown_blonde'] as const).some(
+    (tone) => typeof barberColorTiers[tone] === 'number'
+  );
+  (['grey_white', 'blue_red', 'brown_blonde'] as const).forEach((tone) => {
+    const customVal = barberColorTiers[tone];
+    if (typeof customVal === 'number') {
+      resolvedColorTiers[tone] = customVal;
+    }
+  });
+  if (
+    barberProfile?.customServiceOverrides?.['hair-color']?.enabled &&
+    typeof barberColorTiers.grey_white !== 'number'
+  ) {
+    resolvedColorTiers.grey_white = priceMap['hair-color'];
+  }
+  if (hasAnyBarberColorTierOverride && !barberCustomServiceIds.includes('hair-color')) {
+    barberCustomServiceIds.push('hair-color');
+  }
+  priceMap['hair-color'] = resolvedColorTiers.grey_white;
+
   const matchingRules = getMatchingSpecialRulesForDate(dateStr, shopConfig);
   const activeSpecialRuleLabels: string[] = [];
   const specialAffectedSet = new Set<string>();
+  let hairColorLockedBySpecialRule = false;
 
   for (const rule of matchingRules) {
     if (rule.label) activeSpecialRuleLabels.push(rule.label);
@@ -718,15 +916,24 @@ export function resolveEffectiveServicePrices(params: {
       if (typeof barberFixedVal === 'number' && Number.isFinite(barberFixedVal) && barberFixedVal >= 0) {
         priceMap[srv.id] = Math.round(barberFixedVal);
         specialAffectedSet.add(srv.id);
+        if (srv.id === 'hair-color') hairColorLockedBySpecialRule = true;
       } else if (rule.mode === 'fixed_prices') {
         const fixedVal = rule.servicePrices?.[srv.id];
         if (typeof fixedVal === 'number' && Number.isFinite(fixedVal) && fixedVal >= 0) {
           priceMap[srv.id] = Math.round(fixedVal);
           specialAffectedSet.add(srv.id);
+          if (srv.id === 'hair-color') hairColorLockedBySpecialRule = true;
         }
       } else if (rule.mode === 'delta_mad' && isTargeted) {
         const delta = Number(rule.deltaMAD) || 0;
-        priceMap[srv.id] = Math.max(0, Math.round((priceMap[srv.id] ?? srv.basePrice) + delta));
+        if (srv.id === 'hair-color') {
+          resolvedColorTiers.grey_white = Math.max(0, Math.round(resolvedColorTiers.grey_white + delta));
+          resolvedColorTiers.blue_red = Math.max(0, Math.round(resolvedColorTiers.blue_red + delta));
+          resolvedColorTiers.brown_blonde = Math.max(0, Math.round(resolvedColorTiers.brown_blonde + delta));
+          priceMap[srv.id] = resolvedColorTiers.grey_white;
+        } else {
+          priceMap[srv.id] = Math.max(0, Math.round((priceMap[srv.id] ?? srv.basePrice) + delta));
+        }
         specialAffectedSet.add(srv.id);
       }
     }
@@ -734,6 +941,8 @@ export function resolveEffectiveServicePrices(params: {
 
   return {
     priceMap,
+    colorTierPrices: resolvedColorTiers,
+    hairColorLockedBySpecialRule,
     officialShopPriceMap,
     durationMap,
     barberCustomServiceIds,

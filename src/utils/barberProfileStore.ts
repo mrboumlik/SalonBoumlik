@@ -30,6 +30,7 @@ import { DEFAULT_ROSTER_ACCOUNTS } from './barberRosterStore';
 import {
   DEFAULT_SHOP_PRICING_CONFIG,
   resolveEffectiveServicePrices,
+  sanitizeColorTierPrices,
   sanitizeHiddenServiceIds,
   sanitizeServiceBundles,
 } from './shopPricingStore';
@@ -151,7 +152,8 @@ function parseProfileDocs(
       ),
       customHiddenServiceIds: sanitizeHiddenServiceIds(raw.customHiddenServiceIds),
       customBundles: sanitizeServiceBundles(raw.customBundles, false),
-      enableNoWaitOption: Boolean(raw.enableNoWaitOption),
+      customColorTierPrices: sanitizeColorTierPrices(raw.customColorTierPrices),
+      enableNoWaitOption: false,
       updatedBy: raw.updatedBy || 'System',
       updatedAt: raw.updatedAt || '',
     };
@@ -277,6 +279,7 @@ export async function saveBarberProfile(
   );
   const sanitizedHiddenIds = sanitizeHiddenServiceIds(profile.customHiddenServiceIds);
   const sanitizedCustomBundles = sanitizeServiceBundles(profile.customBundles, false);
+  const sanitizedColorTierPrices = sanitizeColorTierPrices(profile.customColorTierPrices);
 
   const payload: Record<string, unknown> = {
     id: barberId,
@@ -286,7 +289,8 @@ export async function saveBarberProfile(
     customServiceOverrides: sanitizedOverrides,
     customHiddenServiceIds: sanitizedHiddenIds,
     customBundles: sanitizedCustomBundles,
-    enableNoWaitOption: Boolean(profile.enableNoWaitOption),
+    customColorTierPrices: sanitizedColorTierPrices,
+    enableNoWaitOption: false,
     updatedBy: String(profile.updatedBy || 'Staff').trim().slice(0, 100),
     updatedAt: nowIso,
   };

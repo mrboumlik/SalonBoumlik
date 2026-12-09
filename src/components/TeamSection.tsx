@@ -232,38 +232,42 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                   )}
 
                   {/* Contact Info & Personal Instagram Card */}
-                  <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 text-xs mb-4 space-y-2">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-stone-600 dark:text-zinc-400 flex items-center gap-1">
-                        <Phone className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                  <div className="rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 divide-y divide-stone-200 dark:divide-zinc-800 mb-4 overflow-hidden">
+                    <a
+                      href={`tel:${barber.phone?.replace(/\s+/g, '') || '0635392503'}`}
+                      className="min-h-[44px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-stone-100/80 dark:hover:bg-zinc-800/60 active:bg-stone-200/70 dark:active:bg-zinc-800 transition-colors"
+                    >
+                      <span className="text-stone-600 dark:text-zinc-400 flex items-center gap-2 shrink-0">
+                        <Phone className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
                         <span>{t.barberDirectPhoneLabel}</span>
                       </span>
-                      <a
-                        href={`tel:${barber.phone?.replace(/\s+/g, '') || '0635392503'}`}
-                        className="font-mono font-bold text-slate-900 dark:text-amber-400 hover:underline"
+                      <span
+                        className="font-mono font-bold text-slate-900 dark:text-amber-400 tabular-nums whitespace-nowrap"
                         dir="ltr"
                       >
                         {barber.phone}
-                      </a>
-                    </div>
+                      </span>
+                    </a>
 
                     {barber.instagram && (
-                      <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-stone-200 dark:border-zinc-800">
-                        <span className="text-stone-600 dark:text-zinc-400 flex items-center gap-1">
-                          <Instagram className="w-3 h-3 text-stone-500 dark:text-zinc-400" />
+                      <a
+                        href={barber.instagram}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[44px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-stone-100/80 dark:hover:bg-zinc-800/60 active:bg-stone-200/70 dark:active:bg-zinc-800 transition-colors"
+                      >
+                        <span className="text-stone-600 dark:text-zinc-400 flex items-center gap-2 shrink-0">
+                          <Instagram className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400 flex-shrink-0" />
                           <span>Instagram</span>
                         </span>
-                        <a
-                          href={barber.instagram}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-slate-700 dark:text-zinc-300 hover:text-amber-700 dark:hover:text-amber-400 flex items-center gap-1 transition-colors"
+                        <span
+                          className="font-semibold text-slate-800 dark:text-zinc-200 hover:text-amber-700 dark:hover:text-amber-400 flex items-center gap-1.5 min-w-0 truncate transition-colors"
                           dir="ltr"
                         >
-                          <span>{barber.instagramHandle}</span>
-                          <ExternalLink className="w-2.5 h-2.5" />
-                        </a>
-                      </div>
+                          <span className="truncate">{barber.instagramHandle}</span>
+                          <ExternalLink className="w-3 h-3 text-stone-400 flex-shrink-0" />
+                        </span>
+                      </a>
                     )}
                   </div>
                 </div>

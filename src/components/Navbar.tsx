@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Menu, Sun, Moon } from 'lucide-react';
-import { SALON_INFO } from '../data/barbershopData';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BrandMark } from './BrandMark';
+import type { AppRouteKey } from '../utils/routes';
 
 interface NavbarProps {
+  currentRoute?: AppRouteKey;
+  onNavigateRoute?: (route: AppRouteKey) => void;
   onOpenBooking?: () => void;
   onOpenTrackBooking?: () => void;
   onOpenDrawerMenu: () => void;
@@ -16,6 +18,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
+  onNavigateRoute,
   onOpenDrawerMenu,
   onNavigateHome,
 }) => {
@@ -89,11 +92,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       }[lang] || 'Passer au mode sombre';
 
   const menuAria = {
-    ar: 'فتح القائمة الكاملة',
-    fr: 'Ouvrir le menu',
-    en: 'Open menu',
+    ar: 'فتح قائمة الصفحات والأقسام',
+    fr: 'Ouvrir le menu de navigation',
+    en: 'Open navigation menu',
     amz: 'ⵕⵥⵎ ⵜⴰⵍⴳⴰⵎⵜ',
-    es: 'Abrir el menú',
+    es: 'Abrir menú de navegación',
   }[lang] || 'Menu';
 
   const homeAria = {
@@ -107,6 +110,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   const handleLogoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
     setIsHiddenOnScroll(false);
+    if (onNavigateRoute) {
+      onNavigateRoute('home');
+      return;
+    }
     if (onNavigateHome) {
       onNavigateHome();
       return;
@@ -138,27 +145,21 @@ export const Navbar: React.FC<NavbarProps> = ({
             : 'translate-y-0'
         } ${
           isScrolled
-            ? 'sb-navbar-scrolled border-stone-200 dark:border-zinc-800 shadow-xs py-2'
-            : 'bg-[#FAF9F6] dark:bg-[#0B0C10] border-stone-200 dark:border-zinc-800 py-2.5'
+            ? 'sb-navbar-scrolled border-stone-200 dark:border-zinc-800 shadow-xs'
+            : 'bg-[#FAF9F6] dark:bg-[#0B0C10] border-stone-200 dark:border-zinc-800'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Zone 1: Clean Transparent Logo + Compact Slogan (Navigates Home on Click) */}
+        {/* Sleek Single-Row Header: Brand Logo + Language Switcher + Install + Theme + Menu Drawer Trigger */}
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-3 sm:gap-6">
+          {/* Zone 1: Clean Brand Logo (Navigates Home on Click) */}
           <a
-            href="#top"
+            href="/"
             onClick={handleLogoClick}
             aria-label={homeAria}
             title={homeAria}
-            className="flex items-center gap-2 sm:gap-2.5 group flex-1 md:flex-initial min-w-0 cursor-pointer"
+            className="inline-flex items-center group shrink-0 cursor-pointer"
           >
             <BrandMark variant="compact" className="flex-shrink-0 group-hover:scale-[1.02] transition-transform" />
-
-            <p
-              key={`nav-slogan-${lang}`}
-              className="hidden sm:block text-[11px] text-stone-600 dark:text-zinc-400 font-semibold truncate max-w-[180px] lg:max-w-[220px] leading-tight lang-switch-transition"
-            >
-              {SALON_INFO.slogan[lang] || SALON_INFO.slogan.fr}
-            </p>
           </a>
 
           {/* Zone 2: Centered Balanced Desktop Language Switcher */}
@@ -166,8 +167,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <LanguageSwitcher mode="desktop" />
           </div>
 
-          {/* Zone 3: Action Controls (Mobile Language Dropdown + Install Prompt + Theme + Drawer Menu) */}
-          <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+          {/* Zone 3: Action Controls (Mobile Language + Always-Visible Install + Theme Toggle + Navigation Menu) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             <div className="md:hidden">
               <LanguageSwitcher mode="mobile" onDropdownToggle={setIsLangMenuOpen} />
             </div>
@@ -180,7 +181,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-pressed={isDark}
               aria-label={themeToggleAria}
               title={themeToggleAria}
-              className="min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] p-1.5 sm:p-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-amber-400 transition-colors flex items-center justify-center cursor-pointer shadow-2xs active:scale-95"
+              className="min-h-[36px] min-w-[36px] sm:min-h-[38px] sm:min-w-[38px] p-1.5 sm:p-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-amber-400 transition-colors flex items-center justify-center cursor-pointer shadow-2xs active:scale-95"
             >
               {isDark ? (
                 <Sun className="w-4 h-4 text-amber-400" />
@@ -194,7 +195,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={onOpenDrawerMenu}
               aria-label={menuAria}
               title={menuAria}
-              className="min-h-[34px] min-w-[34px] sm:min-h-[38px] sm:min-w-[38px] p-1.5 sm:p-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 transition-colors flex items-center justify-center cursor-pointer shadow-2xs active:scale-95"
+              className="min-h-[36px] min-w-[36px] sm:min-h-[38px] sm:min-w-[38px] p-1.5 sm:p-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 transition-colors flex items-center justify-center cursor-pointer shadow-2xs active:scale-95"
             >
               <Menu className="w-5 h-5" />
             </button>

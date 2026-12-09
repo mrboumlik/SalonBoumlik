@@ -28,12 +28,19 @@ import { buildWhatsAppInquiryMessage } from '../utils/whatsappAutomation';
 import type { HomepageSectionKey } from './DrawerMenu';
 import type { PublicInfoSection } from './PublicInfoModal';
 import { BrandMark } from './BrandMark';
+import {
+  AppRouteKey,
+  INFO_TO_ROUTE,
+  ROUTE_PATHS,
+  SECTION_TO_ROUTE,
+} from '../utils/routes';
 
 interface FooterProps {
   onOpenBooking: () => void;
   onOpenTrackBooking?: () => void;
   onOpenAdmin?: () => void;
   onNavigateToSection?: (sectionId: HomepageSectionKey) => void;
+  onNavigateRoute?: (route: AppRouteKey) => void;
   onOpenInfoModal?: (section: PublicInfoSection) => void;
 }
 
@@ -42,6 +49,7 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenTrackBooking,
   onOpenAdmin,
   onNavigateToSection,
+  onNavigateRoute,
   onOpenInfoModal,
 }) => {
   const { lang } = useLanguage();
@@ -95,9 +103,21 @@ export const Footer: React.FC<FooterProps> = ({
   };
 
   const handleSectionLink = (e: React.MouseEvent, sectionId: HomepageSectionKey) => {
+    if (onNavigateRoute) {
+      e.preventDefault();
+      onNavigateRoute(SECTION_TO_ROUTE[sectionId]);
+      return;
+    }
     if (onNavigateToSection) {
       e.preventDefault();
       onNavigateToSection(sectionId);
+    }
+  };
+
+  const handleRouteLink = (e: React.MouseEvent, route: AppRouteKey) => {
+    if (onNavigateRoute) {
+      e.preventDefault();
+      onNavigateRoute(route);
     }
   };
 
@@ -432,18 +452,21 @@ export const Footer: React.FC<FooterProps> = ({
               </h4>
               <ul className="space-y-2.5 text-xs text-stone-600 dark:text-zinc-400">
                 <li>
-                  <button
-                    type="button"
-                    onClick={onOpenBooking}
+                  <a
+                    href={ROUTE_PATHS.booking}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenBooking();
+                    }}
                     className="hover:text-amber-700 dark:hover:text-amber-400 font-bold text-slate-800 dark:text-zinc-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer py-0.5 text-start"
                   >
                     <Scissors className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0" />
                     <span>{labels.bookOnline}</span>
-                  </button>
+                  </a>
                 </li>
                 <li>
                   <a
-                    href="#section-services"
+                    href={ROUTE_PATHS.services}
                     onClick={(e) => handleSectionLink(e, 'services')}
                     className="hover:text-slate-950 dark:hover:text-white transition-colors inline-block py-0.5"
                   >
@@ -452,7 +475,7 @@ export const Footer: React.FC<FooterProps> = ({
                 </li>
                 <li>
                   <a
-                    href="#section-team"
+                    href={ROUTE_PATHS.barbers}
                     onClick={(e) => handleSectionLink(e, 'team')}
                     className="hover:text-slate-950 dark:hover:text-white transition-colors inline-block py-0.5"
                   >
@@ -461,7 +484,22 @@ export const Footer: React.FC<FooterProps> = ({
                 </li>
                 <li>
                   <a
-                    href="#section-faq"
+                    href={ROUTE_PATHS.gallery}
+                    onClick={(e) => handleRouteLink(e, 'gallery')}
+                    className="hover:text-slate-950 dark:hover:text-white transition-colors inline-block py-0.5"
+                  >
+                    {pickLang(lang, {
+                      ar: 'معرض الصور',
+                      fr: 'Galerie Photos',
+                      amz: 'ⵜⴰⵙⴽⴰⵍⴰ',
+                      en: 'Gallery',
+                      es: 'Galería',
+                    })}
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={ROUTE_PATHS.faq}
                     onClick={(e) => handleSectionLink(e, 'faq')}
                     className="hover:text-slate-950 dark:hover:text-white transition-colors inline-block py-0.5"
                   >
@@ -470,7 +508,7 @@ export const Footer: React.FC<FooterProps> = ({
                 </li>
                 <li>
                   <a
-                    href="#section-contact"
+                    href={ROUTE_PATHS.contact}
                     onClick={(e) => handleSectionLink(e, 'contact')}
                     className="hover:text-slate-950 dark:hover:text-white transition-colors inline-block py-0.5"
                   >
@@ -488,20 +526,23 @@ export const Footer: React.FC<FooterProps> = ({
               <ul className="space-y-2.5 text-xs text-stone-600 dark:text-zinc-400">
                 {onOpenTrackBooking && (
                   <li>
-                    <button
-                      type="button"
-                      onClick={onOpenTrackBooking}
+                    <a
+                      href={ROUTE_PATHS.track}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onOpenTrackBooking();
+                      }}
                       className="hover:text-amber-700 dark:hover:text-amber-400 font-bold text-slate-800 dark:text-zinc-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer py-0.5 text-start"
                     >
                       <Ticket className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0" />
                       <span>{labels.trackBtn}</span>
-                    </button>
+                    </a>
                   </li>
                 )}
 
                 <li>
                   <a
-                    href="#section-loyalty"
+                    href={ROUTE_PATHS.loyalty}
                     onClick={(e) => handleSectionLink(e, 'loyalty')}
                     className="hover:text-slate-950 dark:hover:text-white transition-colors inline-block py-0.5"
                   >
@@ -511,7 +552,7 @@ export const Footer: React.FC<FooterProps> = ({
 
                 <li>
                   <a
-                    href="#section-reviews"
+                    href={ROUTE_PATHS.reviews}
                     onClick={(e) => handleSectionLink(e, 'reviews')}
                     className="hover:text-slate-950 dark:hover:text-white transition-colors inline-block py-0.5"
                   >
@@ -597,10 +638,10 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
           </div>
 
-          {/* 4. Centered Google Rating (Jumps to Reviews Section) + Location Actions */}
+          {/* 4. Centered Google Rating (Jumps to Reviews Page) + Location Actions */}
           <div className="mt-7 pt-6 border-t border-stone-200/80 dark:border-zinc-800/80 flex flex-wrap items-center justify-center gap-3">
             <a
-              href="#section-reviews"
+              href={ROUTE_PATHS.reviews}
               onClick={(e) => handleSectionLink(e, 'reviews')}
               className="min-h-[42px] px-4 py-2 rounded-xl bg-white dark:bg-[#13151B] border border-amber-200 dark:border-amber-500/35 hover:border-amber-400 dark:hover:border-amber-400/60 text-slate-900 dark:text-white font-bold text-xs inline-flex items-center gap-2 shadow-2xs transition-colors cursor-pointer"
             >
@@ -621,7 +662,7 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
 
           {/* 5. Harmoniously Centered Public Info Links Bar (About, Contact, Privacy Policy, Terms of Use) */}
-          {onOpenInfoModal && (
+          {(onNavigateRoute || onOpenInfoModal) && (
             <nav
               aria-label={pickLang(lang, {
                 ar: 'معلومات وسياسات الصالون',
@@ -646,13 +687,20 @@ export const Footer: React.FC<FooterProps> = ({
                       ·
                     </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => onOpenInfoModal(item.id)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg font-bold text-stone-600 dark:text-zinc-300 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-white dark:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap"
+                  <a
+                    href={ROUTE_PATHS[INFO_TO_ROUTE[item.id]]}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      if (onNavigateRoute) {
+                        onNavigateRoute(INFO_TO_ROUTE[item.id]);
+                      } else if (onOpenInfoModal) {
+                        onOpenInfoModal(item.id);
+                      }
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg font-bold text-stone-600 dark:text-zinc-300 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-white dark:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap inline-flex items-center"
                   >
                     {item.label}
-                  </button>
+                  </a>
                 </React.Fragment>
               ))}
             </nav>
@@ -800,9 +848,12 @@ export const Footer: React.FC<FooterProps> = ({
 
               <ul className="space-y-1 text-xs text-stone-600 dark:text-zinc-400 flex-1 flex flex-col justify-between">
                 <li>
-                  <button
-                    type="button"
-                    onClick={onOpenBooking}
+                  <a
+                    href={ROUTE_PATHS.booking}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenBooking();
+                    }}
                     className="w-full px-2.5 py-2 -mx-0.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 border border-amber-200/80 dark:border-amber-500/25 font-bold text-amber-900 dark:text-amber-300 transition-colors flex items-center justify-between gap-2 cursor-pointer text-start"
                   >
                     <span className="inline-flex items-center gap-2 min-w-0">
@@ -810,11 +861,11 @@ export const Footer: React.FC<FooterProps> = ({
                       <span className="truncate">{labels.bookOnline}</span>
                     </span>
                     <ChevronRight className="w-3.5 h-3.5 opacity-60 flex-shrink-0 rtl:rotate-180" />
-                  </button>
+                  </a>
                 </li>
                 <li>
                   <a
-                    href="#section-services"
+                    href={ROUTE_PATHS.services}
                     onClick={(e) => handleSectionLink(e, 'services')}
                     className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2"
                   >
@@ -824,7 +875,7 @@ export const Footer: React.FC<FooterProps> = ({
                 </li>
                 <li>
                   <a
-                    href="#section-team"
+                    href={ROUTE_PATHS.barbers}
                     onClick={(e) => handleSectionLink(e, 'team')}
                     className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2"
                   >
@@ -834,7 +885,25 @@ export const Footer: React.FC<FooterProps> = ({
                 </li>
                 <li>
                   <a
-                    href="#section-faq"
+                    href={ROUTE_PATHS.gallery}
+                    onClick={(e) => handleRouteLink(e, 'gallery')}
+                    className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2"
+                  >
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'معرض الصور',
+                        fr: 'Galerie Photos',
+                        amz: 'ⵜⴰⵙⴽⴰⵍⴰ',
+                        en: 'Gallery',
+                        es: 'Galería',
+                      })}
+                    </span>
+                    <ChevronRight className="w-3 h-3 opacity-35 flex-shrink-0 rtl:rotate-180" />
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={ROUTE_PATHS.faq}
                     onClick={(e) => handleSectionLink(e, 'faq')}
                     className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2"
                   >
@@ -844,7 +913,7 @@ export const Footer: React.FC<FooterProps> = ({
                 </li>
                 <li>
                   <a
-                    href="#section-contact"
+                    href={ROUTE_PATHS.contact}
                     onClick={(e) => handleSectionLink(e, 'contact')}
                     className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2"
                   >
@@ -869,9 +938,12 @@ export const Footer: React.FC<FooterProps> = ({
               <ul className="space-y-1 text-xs text-stone-600 dark:text-zinc-400 flex-1 flex flex-col justify-between">
                 {onOpenTrackBooking && (
                   <li>
-                    <button
-                      type="button"
-                      onClick={onOpenTrackBooking}
+                    <a
+                      href={ROUTE_PATHS.track}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onOpenTrackBooking();
+                      }}
                       className="w-full px-2.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-900 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 font-bold text-slate-800 dark:text-zinc-200 hover:text-amber-700 dark:hover:text-amber-400 transition-colors flex items-center justify-between gap-2 cursor-pointer text-start"
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
@@ -879,13 +951,13 @@ export const Footer: React.FC<FooterProps> = ({
                         <span className="truncate">{labels.trackBtn}</span>
                       </span>
                       <ChevronRight className="w-3.5 h-3.5 opacity-50 flex-shrink-0 rtl:rotate-180" />
-                    </button>
+                    </a>
                   </li>
                 )}
 
                 <li>
                   <a
-                    href="#section-loyalty"
+                    href={ROUTE_PATHS.loyalty}
                     onClick={(e) => handleSectionLink(e, 'loyalty')}
                     className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2"
                   >
@@ -896,7 +968,7 @@ export const Footer: React.FC<FooterProps> = ({
 
                 <li>
                   <a
-                    href="#section-reviews"
+                    href={ROUTE_PATHS.reviews}
                     onClick={(e) => handleSectionLink(e, 'reviews')}
                     className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2"
                   >
@@ -1000,7 +1072,7 @@ export const Footer: React.FC<FooterProps> = ({
           {/* Row 2: Two Balanced Horizontal Feature Action Cards Aligned to Grid */}
           <div className="grid grid-cols-2 gap-4">
             <a
-              href="#section-reviews"
+              href={ROUTE_PATHS.reviews}
               onClick={(e) => handleSectionLink(e, 'reviews')}
               className="rounded-2xl bg-white dark:bg-[#13151B] border border-amber-200 dark:border-amber-500/35 hover:border-amber-400 dark:hover:border-amber-400/60 px-5 py-3.5 shadow-2xs flex items-center justify-between gap-3 text-slate-900 dark:text-white font-bold text-xs transition-colors cursor-pointer"
             >
@@ -1042,7 +1114,7 @@ export const Footer: React.FC<FooterProps> = ({
               </span>
             </span>
 
-            {onOpenInfoModal && (
+            {(onNavigateRoute || onOpenInfoModal) && (
               <nav
                 aria-label={pickLang(lang, {
                   ar: 'معلومات وسياسات الصالون',
@@ -1067,13 +1139,20 @@ export const Footer: React.FC<FooterProps> = ({
                         ·
                       </span>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => onOpenInfoModal(item.id)}
-                      className="min-h-[32px] px-2.5 py-1 rounded-lg font-bold text-stone-600 dark:text-zinc-300 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap"
+                    <a
+                      href={ROUTE_PATHS[INFO_TO_ROUTE[item.id]]}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        if (onNavigateRoute) {
+                          onNavigateRoute(INFO_TO_ROUTE[item.id]);
+                        } else if (onOpenInfoModal) {
+                          onOpenInfoModal(item.id);
+                        }
+                      }}
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg font-bold text-stone-600 dark:text-zinc-300 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer whitespace-nowrap inline-flex items-center"
                     >
                       {item.label}
-                    </button>
+                    </a>
                   </React.Fragment>
                 ))}
               </nav>

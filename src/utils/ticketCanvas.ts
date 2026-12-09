@@ -83,20 +83,27 @@ export async function downloadTicketAsPng(
   const logoImg = officialLogoImg || poleImg;
 
   const srvItems = booking.cartItemsSummary || [];
-  const hasQueueAvoidance =
-    /تفادي الانتظار|Coupe-File|Queue Avoidance/i.test(booking.notes || '') ||
-    (srvItems.length > 0 &&
-      Math.round(
-        (booking.finalTotalMAD ?? 0) -
-          srvItems.reduce((sum, item) => sum + (item.finalPrice || 0), 0)
-      ) === 10);
+  // Only show archived queue-avoidance row for legacy tickets whose notes explicitly recorded it
+  const hasQueueAvoidance = /تفادي الانتظار|Coupe-File|Queue Avoidance/i.test(
+    booking.notes || ''
+  );
 
+  const itemsOrigSum = srvItems.reduce(
+    (sum, item) => sum + (item.originalPrice ?? item.finalPrice ?? 0),
+    0
+  );
   const itemsSum = srvItems.reduce((sum, item) => sum + (item.finalPrice || 0), 0);
   const queueFee = hasQueueAvoidance ? 10 : 0;
+  const bundleSavings =
+    srvItems.length > 0
+      ? Math.max(0, (booking.originalTotalMAD ?? itemsOrigSum + queueFee) - queueFee - itemsSum)
+      : 0;
   const impliedLoyaltyDiscount =
     srvItems.length > 0
       ? Math.max(0, itemsSum + queueFee - (booking.finalTotalMAD ?? 0))
       : 0;
+  const fallbackSavings =
+    srvItems.length === 0 ? Math.max(0, booking.totalSavingsMAD ?? 0) : 0;
 
   interface TicketLineRow {
     label: string;
@@ -140,9 +147,24 @@ export async function downloadTicketAsPng(
         en: '⚡ Queue Avoidance Service',
         es: '⚡ Servicio Sin Espera',
       }),
-      amount: '+10 MAD',
+      amount: '\u200E+10 MAD',
       labelColor: '#FCD34D',
       amountColor: '#FBBF24',
+    });
+  }
+
+  if (bundleSavings > 0) {
+    displayRows.push({
+      label: pickLang(lang, {
+        ar: '🎁 تخفيض الباقة المطبقة',
+        fr: '🎁 Remise pack appliquée',
+        amz: '🎁 ⴰⵙⵙⵏⵇⵙ ⵏ ⵓⵙⵎⵓⵏ',
+        en: '🎁 Bundle Discount Applied',
+        es: '🎁 Descuento de paquete',
+      }),
+      amount: `\u200E-${bundleSavings} MAD`,
+      labelColor: '#6EE7B7',
+      amountColor: '#34D399',
     });
   }
 
@@ -157,11 +179,11 @@ export async function downloadTicketAsPng(
           en: '🎁 Loyalty / VIP Discount',
           es: '🎁 Descuento Fidelidad / VIP',
         }),
-      amount: `-${impliedLoyaltyDiscount} MAD`,
+      amount: `\u200E-${impliedLoyaltyDiscount} MAD`,
       labelColor: '#6EE7B7',
       amountColor: '#34D399',
     });
-  } else if ((booking.totalSavingsMAD ?? 0) > 0) {
+  } else if (fallbackSavings > 0) {
     displayRows.push({
       label: pickLang(lang, {
         ar: '🎁 إجمالي التوفير المطبق',
@@ -170,7 +192,7 @@ export async function downloadTicketAsPng(
         en: '🎁 Total Savings Applied',
         es: '🎁 Ahorro total aplicado',
       }),
-      amount: `-${booking.totalSavingsMAD} MAD`,
+      amount: `\u200E-${fallbackSavings} MAD`,
       labelColor: '#6EE7B7',
       amountColor: '#34D399',
     });
@@ -422,7 +444,7 @@ export async function downloadTicketAsPng(
     ctx.fillText(truncateText(ctx, cell.value, colW - 40), cell.x + 20, cell.y + 72);
   });
 
-  // Services, Fees & Total Box (All selected services + Queue Avoidance fee)
+  // Services, Discounts & Total Box
   drawRoundedRect(ctx, cardX + 42, srvY, cardW - 84, srvHeight, 22);
   ctx.fillStyle = '#0B0D13';
   ctx.fill();

@@ -19,16 +19,22 @@ import {
   Trash2,
   Upload,
   User,
-  Zap,
 } from 'lucide-react';
 import { BarberBiometricSettingsCard } from './BarberBiometricSettingsCard';
 import {
   BarberCustomService,
   BarberCustomServiceOverride,
   CaisseBarberId,
+  ColorTierPricesMap,
+  HairColorConfig,
   ServiceBundleRule,
 } from '../types';
-import { BASE_SERVICES } from '../utils/pricingEngine';
+import {
+  BASE_SERVICES,
+  COLOR_LABELS,
+  COLOR_PRICES,
+  resolveColorTierPricesMap,
+} from '../utils/pricingEngine';
 import {
   compressAvatarImageFile,
   getMergedBarbers,
@@ -124,6 +130,9 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
     Record<string, BarberCustomServiceOverride>
   >({});
 
+  // Per-barber custom hair-coloring tier prices (grey_white, blue_red, brown_blonde)
+  const [colorTierOverridesDraft, setColorTierOverridesDraft] = useState<ColorTierPricesMap>({});
+
   // Per-barber hidden base services (only hidden when THIS barber is selected)
   const [hiddenServiceIdsDraft, setHiddenServiceIdsDraft] = useState<string[]>([]);
 
@@ -140,7 +149,6 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
   const [newNameFr, setNewNameFr] = useState('');
   const [newPrice, setNewPrice] = useState('50');
   const [newDuration, setNewDuration] = useState('45');
-  const [enableNoWaitDraft, setEnableNoWaitDraft] = useState(false);
 
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -151,6 +159,11 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
   const [newPinInput, setNewPinInput] = useState('');
   const [confirmPinInput, setConfirmPinInput] = useState('');
   const [pinChanging, setPinChanging] = useState(false);
+
+  const officialShopColorTiers = useMemo(
+    () => resolveColorTierPricesMap(shopPricingConfig.colorTierPrices),
+    [shopPricingConfig.colorTierPrices]
+  );
 
   useEffect(() => {
     setAvatar(liveOverride?.avatar ?? staticMember.avatar);
@@ -169,6 +182,7 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
     setBioEn(liveOverride?.bioEn ?? staticMember.bio?.en ?? '');
 
     setServiceOverridesDraft(liveOverride?.customServiceOverrides || {});
+    setColorTierOverridesDraft(liveOverride?.customColorTierPrices || {});
     setHiddenServiceIdsDraft(liveOverride?.customHiddenServiceIds || []);
     setCustomBundlesDraft(liveOverride?.customBundles || []);
     setExtraCustomServices(
@@ -176,7 +190,6 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
         (s) => !BASE_SERVICES.some((b) => b.id === s.id)
       )
     );
-    setEnableNoWaitDraft(Boolean(liveOverride?.enableNoWaitOption));
     setSavedFlag(false);
   }, [activeBarberId, liveOverride, staticMember]);
 
@@ -230,10 +243,23 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
   ) => {
     setServiceOverridesDraft((prev) => {
       const existing = prev[srvId];
-      if (existing?.enabled) {
+      const hasColorTiersActive =
+        srvId === 'hair-color' &&
+        Object.values(colorTierOverridesDraft).some((v) => typeof v === 'number');
+      if (existing?.enabled || hasColorTiersActive) {
         const next = { ...prev };
         delete next[srvId];
+        if (srvId === 'hair-color') {
+          setColorTierOverridesDraft({});
+        }
         return next;
+      }
+      if (srvId === 'hair-color') {
+        setColorTierOverridesDraft((curr) => ({
+          grey_white: curr.grey_white ?? officialShopColorTiers.grey_white,
+          blue_red: curr.blue_red ?? officialShopColorTiers.blue_red,
+          brown_blonde: curr.brown_blonde ?? officialShopColorTiers.brown_blonde,
+        }));
       }
       return {
         ...prev,
@@ -408,14 +434,16 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
           : {}),
         useCustomServices:
           Object.values(serviceOverridesDraft).some((v) => v.enabled) ||
+          Object.values(colorTierOverridesDraft).some((v) => typeof v === 'number') ||
           extraCustomServices.length > 0 ||
           hiddenServiceIdsDraft.length > 0 ||
           customBundlesDraft.length > 0,
         customServices: extraCustomServices,
         customServiceOverrides: serviceOverridesDraft,
+        customColorTierPrices: colorTierOverridesDraft,
         customHiddenServiceIds: hiddenServiceIdsDraft,
         customBundles: customBundlesDraft,
-        enableNoWaitOption: enableNoWaitDraft,
+        enableNoWaitOption: false,
         updatedBy: staffName,
       });
 
@@ -835,38 +863,6 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
         )}
       </div>
 
-      {/* Per-Barber "No-Wait (+10 MAD)" Option Toggle — Disabled by Default */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-start gap-2.5">
-          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-            enableNoWaitDraft
-              ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300'
-              : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
-          }`}>
-            <Zap className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-sm font-black text-zinc-900 dark:text-white">
-              خيار «دون الحاجة للانتظار (+10 درهم)» لزبائني
-            </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              معطّل افتراضياً. عند تفعيله وحفظ التغييرات يظهر لزبائنك خيار «دون الحاجة للانتظار (+10 MAD)» أثناء الحجز معك.
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setEnableNoWaitDraft((p) => !p)}
-          className={`min-h-[40px] px-4 py-2 rounded-xl font-black text-xs border transition-colors shrink-0 cursor-pointer ${
-            enableNoWaitDraft
-              ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-600 text-white'
-              : 'bg-zinc-100 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
-          }`}
-        >
-          {enableNoWaitDraft ? 'مفعّل لزبائني ✓ (اضغط للتعطيل)' : 'معطّل افتراضياً (اضغط للتفعيل)'}
-        </button>
-      </div>
-
       {/* Selective Per-Barber Service Prices & Durations */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-3">
@@ -904,9 +900,14 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
         <div className="space-y-2">
           {visibleBaseServices.map((srv) => {
             const officialShopPrice =
-              shopPricingConfig.servicePriceOverrides?.[srv.id] ?? srv.basePrice;
+              srv.id === 'hair-color'
+                ? officialShopColorTiers.grey_white
+                : shopPricingConfig.servicePriceOverrides?.[srv.id] ?? srv.basePrice;
             const customOv = serviceOverridesDraft[srv.id];
-            const isEnabled = Boolean(customOv?.enabled);
+            const hasColorTierOv =
+              srv.id === 'hair-color' &&
+              Object.values(colorTierOverridesDraft).some((v) => typeof v === 'number');
+            const isEnabled = Boolean(customOv?.enabled || hasColorTierOv);
             const isHiddenByMe = hiddenServiceIdsDraft.includes(srv.id);
             const label =
               lang === 'fr'
@@ -1010,6 +1011,12 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                             updateBarberServiceOverrideField(srv.id, {
                               priceMAD: parsed,
                             });
+                            if (srv.id === 'hair-color') {
+                              setColorTierOverridesDraft((prev) => ({
+                                ...prev,
+                                grey_white: parsed,
+                              }));
+                            }
                           }}
                           className="w-full bg-white dark:bg-zinc-900 border border-amber-300 dark:border-amber-500/50 rounded-lg px-2 py-1.5 text-xs font-mono font-black tabular-nums text-zinc-900 dark:text-white"
                         />
@@ -1020,9 +1027,12 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                       <div className="flex flex-wrap gap-1">
                         <button
                           type="button"
-                          onClick={() =>
-                            updateBarberServiceOverrideField(srv.id, { priceMAD: 0 })
-                          }
+                          onClick={() => {
+                            updateBarberServiceOverrideField(srv.id, { priceMAD: 0 });
+                            if (srv.id === 'hair-color') {
+                              setColorTierOverridesDraft((prev) => ({ ...prev, grey_white: 0 }));
+                            }
+                          }}
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
                             (customOv?.priceMAD ?? officialShopPrice) === 0
                               ? 'bg-emerald-600 text-white border-emerald-600'
@@ -1035,9 +1045,15 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                           <button
                             key={chip}
                             type="button"
-                            onClick={() =>
-                              updateBarberServiceOverrideField(srv.id, { priceMAD: chip })
-                            }
+                            onClick={() => {
+                              updateBarberServiceOverrideField(srv.id, { priceMAD: chip });
+                              if (srv.id === 'hair-color') {
+                                setColorTierOverridesDraft((prev) => ({
+                                  ...prev,
+                                  grey_white: chip,
+                                }));
+                              }
+                            }}
                             className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tabular-nums border cursor-pointer ${
                               (customOv?.priceMAD ?? officialShopPrice) === chip
                                 ? 'bg-amber-600 text-white border-amber-600'
@@ -1067,6 +1083,97 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                       />
                       <span className="text-[10px] text-zinc-400">m</span>
                     </div>
+
+                    {/* Per-tier hair coloring price controls when hair-color is enabled */}
+                    {srv.id === 'hair-color' && (
+                      <div className="sm:col-span-12 pt-2.5 mt-1 border-t border-amber-200/70 dark:border-amber-500/25 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-amber-900 dark:text-amber-200">
+                            خيارات أسعار الصباغة الخاصة بي (عند اختيار الزبون لي):
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setColorTierOverridesDraft({ ...officialShopColorTiers })
+                            }
+                            className="text-[10px] font-bold text-zinc-600 dark:text-zinc-300 hover:underline cursor-pointer"
+                          >
+                            مزامنة مع أثمنة المحل
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {(['grey_white', 'blue_red', 'brown_blonde'] as const).map((toneKey) => {
+                            const shopTonePrice =
+                              officialShopColorTiers[toneKey] ?? COLOR_PRICES[toneKey];
+                            const customToneVal =
+                              colorTierOverridesDraft[toneKey] ?? shopTonePrice;
+                            return (
+                              <div
+                                key={toneKey}
+                                className="p-2 rounded-lg bg-white dark:bg-zinc-900 border border-amber-200/80 dark:border-zinc-800 space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200 truncate">
+                                    {COLOR_LABELS[toneKey][lang] || COLOR_LABELS[toneKey].ar}
+                                  </span>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={customToneVal}
+                                      onChange={(e) => {
+                                        const raw = e.target.value.trim();
+                                        const parsed =
+                                          raw !== '' && Number.isFinite(Number(raw))
+                                            ? Math.max(0, Math.round(Number(raw)))
+                                            : 0;
+                                        setColorTierOverridesDraft((prev) => ({
+                                          ...prev,
+                                          [toneKey]: parsed,
+                                        }));
+                                        if (toneKey === 'grey_white') {
+                                          updateBarberServiceOverrideField('hair-color', {
+                                            priceMAD: parsed,
+                                          });
+                                        }
+                                      }}
+                                      className="w-14 bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded px-1.5 py-0.5 text-center font-mono font-black text-zinc-900 dark:text-white"
+                                    />
+                                    <span className="text-[9px] text-zinc-400">MAD</span>
+                                  </div>
+                                </div>
+                                <div className="flex flex-wrap gap-1">
+                                  {getSuggestedPricesAround(shopTonePrice).map((chip) => (
+                                    <button
+                                      key={chip}
+                                      type="button"
+                                      onClick={() => {
+                                        setColorTierOverridesDraft((prev) => ({
+                                          ...prev,
+                                          [toneKey]: chip,
+                                        }));
+                                        if (toneKey === 'grey_white') {
+                                          updateBarberServiceOverrideField('hair-color', {
+                                            priceMAD: chip,
+                                          });
+                                        }
+                                      }}
+                                      className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border cursor-pointer ${
+                                        customToneVal === chip
+                                          ? 'bg-amber-600 text-white border-amber-600'
+                                          : 'bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                                      }`}
+                                    >
+                                      {chip}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="sm:col-span-6 flex items-center justify-end">

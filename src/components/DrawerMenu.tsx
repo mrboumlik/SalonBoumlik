@@ -54,6 +54,8 @@ import { BarberStaff, Language } from '../types';
 import { FlagIcon } from './LanguageFlags';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BrandMark } from './BrandMark';
+import type { AppRouteKey } from '../utils/routes';
+import { SECTION_TO_ROUTE } from '../utils/routes';
 
 export type HomepageSectionKey =
   | 'services'
@@ -85,6 +87,7 @@ interface DrawerMenuProps {
   onOpenAdmin?: () => void;
   onOpenBookingModal: () => void;
   onNavigateToSection: (sectionId: HomepageSectionKey) => void;
+  onNavigateRoute?: (route: AppRouteKey) => void;
   onOpenTrackBooking?: () => void;
   onSelectBarberForBooking?: (barberId: string) => void;
   selectedServiceIds?: string[];
@@ -201,6 +204,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   onClose,
   onOpenBookingModal,
   onNavigateToSection,
+  onNavigateRoute,
   onOpenTrackBooking,
   onSelectBarberForBooking,
   selectedServiceIds = [],
@@ -329,7 +333,12 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   const formatServicePrice = (srv: ServiceDefinition) => {
     const resolvedPrice = resolvedTodayPricing.priceMap[srv.id] ?? srv.basePrice;
     if (srv.id === 'protein' && resolvedPrice === 200) return '200+ MAD';
-    if (srv.id === 'hair-color' && resolvedPrice === 150) return '50–150 MAD';
+    if (srv.id === 'hair-color' && !resolvedTodayPricing.hairColorLockedBySpecialRule) {
+      const vals = Object.values(resolvedTodayPricing.colorTierPrices);
+      const minP = Math.min(...vals);
+      const maxP = Math.max(...vals);
+      return minP === maxP ? `${minP} MAD` : `${minP}–${maxP} MAD`;
+    }
     return `${resolvedPrice} MAD`;
   };
 
@@ -398,9 +407,23 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
     },
   ];
 
-  const sectionShortcuts: { id: HomepageSectionKey; icon: React.ComponentType<{ className?: string }>; label: string }[] = [
+  const navigateSectionOrRoute = (route: AppRouteKey, fallbackSection?: HomepageSectionKey) => {
+    if (onNavigateRoute) {
+      onNavigateRoute(route);
+    } else if (fallbackSection) {
+      onNavigateToSection(fallbackSection);
+    }
+  };
+
+  const sectionShortcuts: {
+    route: AppRouteKey;
+    fallbackSection?: HomepageSectionKey;
+    icon: React.ComponentType<{ className?: string }>;
+    label: string;
+  }[] = [
     {
-      id: 'services',
+      route: 'services',
+      fallbackSection: 'services',
       icon: Scissors,
       label: pickLang(lang, {
         ar: 'الخدمات والأثمنة',
@@ -411,7 +434,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       }),
     },
     {
-      id: 'loyalty',
+      route: 'loyalty',
+      fallbackSection: 'loyalty',
       icon: Gift,
       label: pickLang(lang, {
         ar: 'برنامج الولاء',
@@ -422,7 +446,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       }),
     },
     {
-      id: 'team',
+      route: 'barbers',
+      fallbackSection: 'team',
       icon: Users,
       label: pickLang(lang, {
         ar: 'فريق الحلاقين',
@@ -433,7 +458,19 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       }),
     },
     {
-      id: 'reviews',
+      route: 'gallery',
+      icon: ImageIcon,
+      label: pickLang(lang, {
+        ar: 'معرض الأعمال',
+        fr: 'Galerie Photos',
+        amz: 'ⵜⴰⵙⴽⴰⵍⴰ',
+        en: 'Work Gallery',
+        es: 'Galería',
+      }),
+    },
+    {
+      route: 'reviews',
+      fallbackSection: 'reviews',
       icon: Star,
       label: pickLang(lang, {
         ar: 'آراء الزبناء',
@@ -444,7 +481,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       }),
     },
     {
-      id: 'faq',
+      route: 'faq',
+      fallbackSection: 'faq',
       icon: HelpCircle,
       label: pickLang(lang, {
         ar: 'الأسئلة الشائعة',
@@ -455,7 +493,19 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       }),
     },
     {
-      id: 'contact',
+      route: 'about',
+      icon: Award,
+      label: pickLang(lang, {
+        ar: 'من نحن والصالون',
+        fr: 'À propos du salon',
+        amz: 'ⵖⵉⴼⵏⵖ',
+        en: 'About Us',
+        es: 'Sobre nosotros',
+      }),
+    },
+    {
+      route: 'contact',
+      fallbackSection: 'contact',
       icon: MessageCircle,
       label: pickLang(lang, {
         ar: 'التواصل والباركود',
@@ -906,7 +956,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                     type="button"
                     onClick={() => {
                       handleCloseDrawer();
-                      onNavigateToSection('services');
+                      navigateSectionOrRoute('services', 'services');
                     }}
                     className="w-full py-2 px-3 rounded-xl bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-xs font-bold text-slate-700 dark:text-zinc-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   >
@@ -969,11 +1019,11 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   const Icon = item.icon;
                   return (
                     <button
-                      key={item.id}
+                      key={item.route}
                       type="button"
                       onClick={() => {
                         handleCloseDrawer();
-                        onNavigateToSection(item.id);
+                        navigateSectionOrRoute(item.route, item.fallbackSection || SECTION_TO_ROUTE[item.route as HomepageSectionKey] as HomepageSectionKey);
                       }}
                       className="p-3 rounded-xl bg-stone-50/80 dark:bg-zinc-900/60 hover:bg-white dark:hover:bg-zinc-900 hover:border-amber-500/60 active:scale-[0.98] border border-stone-200 dark:border-zinc-800 flex flex-col items-start gap-2 text-start transition-all cursor-pointer group touch-manipulation"
                     >
@@ -1062,7 +1112,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   type="button"
                   onClick={() => {
                     handleCloseDrawer();
-                    onNavigateToSection('services');
+                    navigateSectionOrRoute('services', 'services');
                   }}
                   className="w-full py-2 px-3 rounded-xl bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-xs font-bold text-slate-700 dark:text-zinc-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
@@ -1255,6 +1305,28 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                     </div>
                   ))}
                 </div>
+
+                {onNavigateRoute && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleCloseDrawer();
+                      onNavigateRoute('gallery');
+                    }}
+                    className="w-full py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'فتح صفحة المعرض الكاملة',
+                        fr: 'Ouvrir toute la galerie',
+                        amz: 'ⵕⵥⵎ ⵜⴰⵙⴽⴰⵍⴰ ⵉⵎⴷⴰⵏ',
+                        en: 'Open Full Gallery Page',
+                        es: 'Abrir galería completa',
+                      })}
+                    </span>
+                  </button>
+                )}
               </div>
             </SmoothCategoryAccordion>
 

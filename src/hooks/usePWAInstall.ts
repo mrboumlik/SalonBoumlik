@@ -12,6 +12,8 @@ export function usePWAInstall() {
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isIOSSafari, setIsIOSSafari] = useState(false);
+  const [isIOSInAppBrowser, setIsIOSInAppBrowser] = useState(false);
+  const [isIOSNonSafari, setIsIOSNonSafari] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -29,11 +31,23 @@ export function usePWAInstall() {
       !(window as unknown as { MSStream?: unknown }).MSStream;
     setIsIOS(isIOSDevice);
 
+    const inAppBrowser =
+      isIOSDevice &&
+      /Snapchat|Instagram|FBAN|FBAV|WhatsApp|musical_ly|BytedanceWebview|TTWebView|Line|Telegram/i.test(
+        ua
+      );
+    setIsIOSInAppBrowser(inAppBrowser);
+
+    const thirdPartyIOSBrowser =
+      isIOSDevice && /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/i.test(ua);
+
     const isSafariBrowser =
       isIOSDevice &&
       /Safari/i.test(ua) &&
-      !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|Instagram|FBAN|FBAV/i.test(ua);
+      !thirdPartyIOSBrowser &&
+      !inAppBrowser;
     setIsIOSSafari(isSafariBrowser);
+    setIsIOSNonSafari(isIOSDevice && !isSafariBrowser);
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -67,6 +81,8 @@ export function usePWAInstall() {
     isInstalled,
     isIOS,
     isIOSSafari,
+    isIOSInAppBrowser,
+    isIOSNonSafari,
     promptInstall,
   };
 }

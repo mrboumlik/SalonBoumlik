@@ -6,7 +6,7 @@
       "destination": "/api/:path*"
     },
     {
-      "source": "/((?!assets/|sw\\.js|dev-sw\\.js|sw-push\\.js|workbox-).*)",
+      "source": "/((?!assets/|sw\\.js|dev-sw\\.js|sw-push\\.js|workbox-|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|favicon|apple-touch-icon|pwa-|icon\\.svg|.*\\.(?:png|jpg|jpeg|svg|ico|webp|xml|txt|webmanifest|json|js|css|map|woff2?)$).*)",
       "destination": "/index.html"
     }
   ]

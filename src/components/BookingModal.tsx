@@ -34,6 +34,8 @@ import { useLanguage } from '../context/LanguageContext';
 import { BrandMark } from './BrandMark';
 import { createNewBooking } from '../utils/bookingStore';
 import { pickLang } from '../utils/i18n';
+import { calculateCartPricing } from '../utils/pricingEngine';
+import { getEffectiveStandaloneNoWaitRules, useShopPricingConfig } from '../utils/shopPricingStore';
 import { PrivacyNoticeBanner } from './PrivacyNoticeBanner';
 
 interface BookingModalProps {
@@ -54,6 +56,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onAppointmentBooked,
 }) => {
   const { lang, t, isRtl } = useLanguage();
+  const shopPricingConfig = useShopPricingConfig();
 
   // Client Details
   const [clientName, setClientName] = useState('');
@@ -123,11 +126,25 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     const finalClientPhone = clientPhone.trim() || '';
 
     const ticketRef = `SB-${Math.floor(1000 + Math.random() * 9000)}`;
+    const modalPricing = calculateCartPricing({
+      selectedIds: activeServices.map((s) => s.id),
+      lang,
+      hiddenServiceIds: shopPricingConfig.hiddenServiceIds,
+      serviceBundles: shopPricingConfig.serviceBundles,
+      standaloneNoWaitRules: getEffectiveStandaloneNoWaitRules(shopPricingConfig),
+    });
 
     const newBooking = await createNewBooking({
       id: `booking-${Date.now()}`,
       ticketNumber: `#${ticketRef}`,
       services: activeServices,
+      cartItemsSummary: modalPricing.items,
+      originalTotalMAD: modalPricing.originalSubtotal,
+      finalTotalMAD: modalPricing.finalTotal,
+      totalSavingsMAD: modalPricing.totalSavings,
+      noWaitApplied: modalPricing.noWaitSummary?.applied ?? false,
+      noWaitLocked: modalPricing.noWaitSummary?.locked ?? false,
+      noWaitFeeMAD: modalPricing.noWaitSummary?.feeMAD ?? 0,
       barberId: chosenBarber.id,
       barberName: chosenBarber.name[lang] || chosenBarber.name.fr,
       barberColor: chosenBarber.themeColor,
@@ -468,7 +485,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </p>
             </div>
 
-            {/* VIP RESERVATION NOTICE (+10 DH RULE) BANNER */}
+            {/* VIP RESERVATION NOTICE BANNER */}
             <div className="mb-5 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-300 flex items-start gap-2.5 shadow-md">
               <Sparkles className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
               <div className="space-y-0.5">

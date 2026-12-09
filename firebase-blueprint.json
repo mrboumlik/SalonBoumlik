@@ -94,6 +94,18 @@
           "type": "number",
           "description": "Discount savings in MAD"
         },
+        "noWaitApplied": {
+          "type": "boolean",
+          "description": "Whether the priority no-wait fee was applied"
+        },
+        "noWaitLocked": {
+          "type": "boolean",
+          "description": "Whether the standalone no-wait rule locked the fee"
+        },
+        "noWaitFeeMAD": {
+          "type": "number",
+          "description": "Priority no-wait surcharge amount in MAD"
+        },
         "bookingMethod": {
           "type": "string",
           "enum": ["site", "whatsapp"],
@@ -218,6 +230,12 @@
           "type": "string",
           "format": "date-time",
           "description": "ISO timestamp when booking was created",
+          "maxLength": 64
+        },
+        "firestoreServerCreatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Authoritative Firestore serverTimestamp() when booking was created",
           "maxLength": 64
         }
       },
@@ -912,7 +930,13 @@
         },
         "firestoreServerCreatedAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "firestoreServerUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
         }
       },
       "required": [
@@ -1053,6 +1077,11 @@
           "type": "string",
           "format": "date-time",
           "maxLength": 64
+        },
+        "firestoreServerCreatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
         }
       },
       "required": [
@@ -1133,6 +1162,10 @@
         "customBundles": {
           "type": "array"
         },
+        "customColorTierPrices": {
+          "type": "object",
+          "description": "Optional per-barber custom prices for hair coloring tiers (grey_white, blue_red, brown_blonde)"
+        },
         "enableNoWaitOption": {
           "type": "boolean"
         },
@@ -1170,6 +1203,10 @@
         "servicePriceOverrides": {
           "type": "object"
         },
+        "colorTierPrices": {
+          "type": "object",
+          "description": "Optional configurable prices for hair coloring tiers (grey_white, blue_red, brown_blonde)"
+        },
         "hiddenServiceIds": {
           "type": "array"
         },
@@ -1181,6 +1218,14 @@
         },
         "enableNoWaitOption": {
           "type": "boolean"
+        },
+        "standaloneNoWaitRules": {
+          "type": "array",
+          "description": "Per-service standalone no-wait fees, locks, and promotional final prices"
+        },
+        "upsellConfig": {
+          "type": "object",
+          "description": "Master Admin configuration for Haircut+Beard +5 MAD upsell and Protein complimentary haircut"
         },
         "giftWithHaircutBeardServiceId": {
           "type": "string",
@@ -1289,6 +1334,11 @@
           "maxLength": 100
         },
         "confirmedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "firestoreServerCreatedAt": {
           "type": "string",
           "format": "date-time",
           "maxLength": 64
@@ -1601,6 +1651,16 @@
           "type": "string",
           "format": "date-time",
           "maxLength": 64
+        },
+        "firestoreServerCreatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "firestoreServerPaidAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
         }
       },
       "required": [
@@ -1756,7 +1816,8 @@
         "reviewedBy": { "type": "string", "maxLength": 100 },
         "reviewedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
         "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
-        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "firestoreServerCreatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": [
         "id",

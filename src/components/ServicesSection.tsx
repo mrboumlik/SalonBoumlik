@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
   Scissors,
   Sparkles,
@@ -10,18 +11,29 @@ import {
   Clock,
   ArrowRight,
   Award,
+  Lock,
+  Unlock,
+  Gift,
+  ChevronDown,
+  ChevronUp,
+  Zap,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import {
   BASE_SERVICES,
-  COLOR_PRICES,
   COLOR_LABELS,
   COVERAGE_LABELS,
   ServiceDefinition,
+  calculateCartPricing,
   formatServicePriceLabel,
   getGiftLabel,
+  resolveDisplayServicePrice,
 } from '../utils/pricingEngine';
 import {
+  getEffectiveBundlesForBarber,
+  getEffectiveStandaloneNoWaitRules,
+  getEffectiveUpsellConfig,
   getVisibleBaseServices,
   resolveEffectiveServicePrices,
   useShopPricingConfig,
@@ -32,28 +44,43 @@ import { pickLang } from '../utils/i18n';
 interface ServicesSectionProps {
   selectedIds: string[];
   onToggleServiceId: (id: string) => void;
+  onSetServiceIds?: (ids: string[]) => void;
   colorConfig: HairColorConfig;
   onChangeColorConfig: (cfg: HairColorConfig) => void;
   proteinPrice: number;
   onChangeProteinPrice: (price: number) => void;
   pricingResult: PricingEngineResult;
+  proteinGiftServiceId?: string;
+  onSwapProteinGift?: (newServiceId: string) => void;
+  onRemoveProteinGift?: () => void;
+  onRestoreProteinGift?: () => void;
+  noWaitRequested?: boolean;
+  onToggleNoWaitRequested?: () => void;
   onProceedToBooking: () => void;
 }
 
 export const ServicesSection: React.FC<ServicesSectionProps> = ({
   selectedIds,
   onToggleServiceId,
+  onSetServiceIds,
   colorConfig,
   onChangeColorConfig,
   proteinPrice,
   onChangeProteinPrice,
   pricingResult,
+  proteinGiftServiceId = 'haircut',
+  onSwapProteinGift,
+  onRemoveProteinGift,
+  onRestoreProteinGift,
+  noWaitRequested = true,
+  onToggleNoWaitRequested,
   onProceedToBooking,
 }) => {
   const { lang } = useLanguage();
   const shopPricingConfig = useShopPricingConfig();
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [onlyStaffFavorites, setOnlyStaffFavorites] = useState<boolean>(false);
+  const [isSummaryExpanded, setIsSummaryExpanded] = useState<boolean>(true);
 
   const nowLocal = new Date();
   const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
@@ -64,6 +91,8 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
 
   const visibleBaseServices = getVisibleBaseServices(shopPricingConfig);
   const staffFavoritesCount = visibleBaseServices.filter((s) => Boolean(s.staffFavorite)).length;
+  const standaloneRules = getEffectiveStandaloneNoWaitRules(shopPricingConfig);
+  const upsellConfig = getEffectiveUpsellConfig(shopPricingConfig);
 
   const categories = [
     {
@@ -241,7 +270,12 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
   const haircutLivePrice = resolvedTodayPricing.priceMap['haircut'] ?? 25;
   const beardLivePrice = resolvedTodayPricing.priceMap['beard'] ?? 15;
   const hiddenSet = new Set(shopPricingConfig.hiddenServiceIds || []);
-  const haircutBeardBundle = (shopPricingConfig.serviceBundles || []).find(
+  const visibleSelectedIds = selectedIds.filter((id) => !hiddenSet.has(id));
+  const serviceCartItems = pricingResult.items.filter((item) => item.serviceId !== 'no-wait-fee');
+  const noWaitSummary = pricingResult.noWaitSummary;
+
+  const activeSalonBundles = getEffectiveBundlesForBarber(shopPricingConfig);
+  const haircutBeardBundle = activeSalonBundles.find(
     (b) =>
       b.active &&
       b.serviceIds.length === 2 &&
@@ -258,10 +292,64 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
     Boolean(haircutBeardBundle) &&
     comboSavings > 0;
 
+  // Dynamic +5 MAD Haircut -> Beard Upsell Preview
+  const showHaircutBeardUpsell =
+    upsellConfig.haircutBeardUpsellEnabled &&
+    resolvedTodayPricing.activeSpecialRuleLabels.length === 0 &&
+    visibleSelectedIds.length === 1 &&
+    visibleSelectedIds[0] === 'haircut' &&
+    !hiddenSet.has('beard');
+
+  const beardUpsellPreview = showHaircutBeardUpsell
+    ? calculateCartPricing({
+        selectedIds: ['haircut', 'beard'],
+        colorConfig,
+        proteinPrice,
+        lang,
+        effectiveServicePrices: resolvedTodayPricing.priceMap,
+        colorTierPrices: resolvedTodayPricing.colorTierPrices,
+        hairColorLockedBySpecialRule: resolvedTodayPricing.hairColorLockedBySpecialRule,
+        hiddenServiceIds: shopPricingConfig.hiddenServiceIds,
+        serviceBundles: shopPricingConfig.serviceBundles,
+        standaloneNoWaitRules: standaloneRules,
+        noWaitRequested,
+        proteinGiftServiceId,
+      })
+    : null;
+  const beardUpsellDelta = beardUpsellPreview
+    ? Math.max(0, beardUpsellPreview.finalTotal - pricingResult.finalTotal)
+    : 5;
+
+  // Dynamic Protein Free Gift Swap/Remove State
+  const isProteinSelected = visibleSelectedIds.includes('protein');
+  const showProteinGiftPanel =
+    isProteinSelected &&
+    upsellConfig.proteinFreeHaircutEnabled &&
+    resolvedTodayPricing.activeSpecialRuleLabels.length === 0;
+  const activeProteinGiftDef =
+    proteinGiftServiceId !== 'removed'
+      ? BASE_SERVICES.find((s) => s.id === proteinGiftServiceId)
+      : undefined;
+  const availableProteinSwapServices = (upsellConfig.proteinGiftSwapServiceIds ?? [])
+    .map((id) => visibleBaseServices.find((s) => s.id === id))
+    .filter((s): s is ServiceDefinition => Boolean(s) && s?.id !== 'protein');
+
+  const handleClearSelection = () => {
+    if (onSetServiceIds) {
+      onSetServiceIds([]);
+    } else {
+      visibleSelectedIds.forEach((id) => onToggleServiceId(id));
+    }
+    if (onRestoreProteinGift) {
+      // reset opt-out without forcing items back in
+    }
+  };
+
   return (
+    <MotionConfig reducedMotion="user">
     <section
       id="services"
-      className="py-10 sm:py-14 bg-[#FAF9F6] dark:bg-[#0B0C10] text-slate-900 dark:text-white relative transition-colors"
+      className="py-8 sm:py-12 bg-[#FAF9F6] dark:bg-[#0B0C10] text-slate-900 dark:text-white relative transition-colors"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
@@ -309,10 +397,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   }[lang]
                 }
               </span>
-              <span className="font-mono font-bold line-through text-stone-400 dark:text-zinc-500">
+              <span dir="ltr" className="font-mono font-bold line-through text-stone-400 dark:text-zinc-500">
                 {comboRegularSum} MAD
               </span>
-              <span className="font-mono font-black text-amber-700 dark:text-amber-400 text-sm">
+              <span dir="ltr" className="font-mono font-black text-amber-700 dark:text-amber-400 text-sm">
                 {comboBundlePrice} MAD
               </span>
               <span className="bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md font-bold text-[10px] border border-emerald-200 dark:border-emerald-500/30">
@@ -376,14 +464,325 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
           })}
         </div>
 
+        {/* Compact Animated Collapsible Selection Summary Bar */}
+        <AnimatePresence initial={false}>
+          {visibleSelectedIds.length > 0 && (
+            <motion.div
+              key="services-compact-summary"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="mb-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs overflow-hidden"
+            >
+              <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-stone-50/70 dark:bg-zinc-900/50">
+                <button
+                  type="button"
+                  onClick={() => setIsSummaryExpanded((p) => !p)}
+                  className="flex items-center gap-2 text-xs font-black text-slate-900 dark:text-white cursor-pointer"
+                >
+                  <ShoppingCart className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    {serviceCartItems.length}{' '}
+                    {pickLang(lang, {
+                      ar: 'خدمات مختارة',
+                      fr: 'soins sélectionnés',
+                      amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ',
+                      en: 'selected',
+                      es: 'seleccionados',
+                    })}
+                  </span>
+                  {totalEstimatedDuration > 0 && (
+                    <span className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
+                      · {formatDuration(totalEstimatedDuration)}
+                    </span>
+                  )}
+                  {isSummaryExpanded ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-stone-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                  )}
+                </button>
+
+                <div className="flex items-center gap-2.5">
+                  {noWaitSummary?.applied && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                      <Lock className="w-3 h-3" />
+                      <span>
+                        {pickLang(lang, {
+                          ar: `دون انتظار +${noWaitSummary.feeMAD} MAD`,
+                          fr: `Sans attente +${noWaitSummary.feeMAD} MAD`,
+                          amz: `ⴱⵍⴰ ⵜⴰⵎⴰⵔⴰ +${noWaitSummary.feeMAD}`,
+                          en: `No-wait +${noWaitSummary.feeMAD} MAD`,
+                          es: `Sin espera +${noWaitSummary.feeMAD}`,
+                        })}
+                      </span>
+                    </span>
+                  )}
+                  <div className="flex items-baseline gap-1.5">
+                    {pricingResult.totalSavings > 0 && (
+                      <span dir="ltr" className="text-[11px] font-mono line-through text-stone-400 tabular-nums">
+                        {pricingResult.originalSubtotal}
+                      </span>
+                    )}
+                    <span dir="ltr" className="text-sm sm:text-base font-mono font-black text-amber-700 dark:text-amber-400 tabular-nums">
+                      {pricingResult.finalTotal} MAD
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onProceedToBooking}
+                    className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'حجز الآن',
+                        fr: 'Réserver',
+                        amz: 'ⵙⵔⵓⵙ',
+                        en: 'Book',
+                        es: 'Reservar',
+                      })}
+                    </span>
+                    <ArrowRight className="w-3 h-3 rtl:rotate-180" />
+                  </button>
+                </div>
+              </div>
+
+              <AnimatePresence initial={false}>
+                {isSummaryExpanded && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    className="overflow-hidden border-t border-stone-100 dark:border-zinc-800/80"
+                  >
+                    <div className="px-3.5 py-2 flex flex-wrap items-center gap-1.5">
+                      {serviceCartItems.map((item) => (
+                        <span
+                          key={item.serviceId}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-[11px] font-bold text-slate-800 dark:text-zinc-200"
+                        >
+                          <span>{item.name}</span>
+                          <span dir="ltr" className="font-mono text-amber-700 dark:text-amber-400">
+                            {item.finalPrice === 0 ? getGiftLabel(lang) : `${item.finalPrice}`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onToggleServiceId(item.serviceId)}
+                            className="text-stone-400 hover:text-rose-500 cursor-pointer"
+                            aria-label={`Remove ${item.name}`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                      {pricingResult.totalSavings > 0 && (
+                        <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30">
+                          {pickLang(lang, {
+                            ar: `تخفيض تلقائي -${pricingResult.totalSavings} MAD`,
+                            fr: `Remise auto -${pricingResult.totalSavings} MAD`,
+                            amz: `ⴰⵙⵙⵏⵇⵙ -${pricingResult.totalSavings} MAD`,
+                            en: `Auto discount -${pricingResult.totalSavings} MAD`,
+                            es: `Descuento auto -${pricingResult.totalSavings} MAD`,
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Smart Dynamic Upsell Banners (+5 MAD Beard & Free Protein Haircut) */}
+        <AnimatePresence initial={false}>
+          {showHaircutBeardUpsell && beardUpsellPreview && (
+            <motion.div
+              key="haircut-beard-upsell"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="mb-5 p-3.5 sm:p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/25 border border-amber-300 dark:border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <Zap className="w-4 h-4" />
+                </div>
+                <div className="text-xs">
+                  <div className="font-black text-slate-900 dark:text-white">
+                    {pickLang(lang, {
+                      ar: `عرض ذكي: أضف طراساج اللحية بـ +${beardUpsellDelta} MAD فقط (المجموع ${beardUpsellPreview.finalTotal} بدل ${beardUpsellPreview.originalSubtotal} MAD)`,
+                      fr: `Offre maline : ajoutez la Barbe pour seulement +${beardUpsellDelta} MAD (${beardUpsellPreview.finalTotal} au lieu de ${beardUpsellPreview.originalSubtotal} MAD)`,
+                      amz: `ⴰⵙⵓⵎⵔ: ⵔⵏⵓ ⵜⴰⵎⴰⵔⵜ ⵙ +${beardUpsellDelta} MAD ⵖⴰⵙ (${beardUpsellPreview.finalTotal} MAD)`,
+                      en: `Smart offer: Add Beard Trim for just +${beardUpsellDelta} MAD (${beardUpsellPreview.finalTotal} instead of ${beardUpsellPreview.originalSubtotal} MAD)`,
+                      es: `Oferta: Añade Barba por solo +${beardUpsellDelta} MAD (${beardUpsellPreview.finalTotal} en lugar de ${beardUpsellPreview.originalSubtotal} MAD)`,
+                    })}
+                  </div>
+                  <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 mt-0.5">
+                    {pickLang(lang, {
+                      ar: 'بدل 30 MAD للحسانة وحدها مع رسوم دون انتظار، استفد من باقة الحسانة + اللحية وتخفيض تلقائي 5 دراهم.',
+                      fr: 'Au lieu de 30 MAD pour la coupe seule sans attente, profitez du pack Coupe + Barbe avec remise automatique.',
+                      amz: 'ⵉⴼ 30 MAD ⵉ ⵜⴽⵔⴹⴰ ⵡⴰⵃⴷⵓⵜ, ⵙⴼⴰⵢⴷ ⵙⴳ ⵜⴰⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ.',
+                      en: 'Instead of 30 MAD for a standalone haircut with no-wait, unlock the full combo discount.',
+                      es: 'En lugar de 30 MAD por el corte solo, aprovecha el descuento del pack completo.',
+                    })}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onToggleServiceId('beard')}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shrink-0 shadow-xs cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>
+                  {pickLang(lang, {
+                    ar: `أضف اللحية (+${beardUpsellDelta} MAD)`,
+                    fr: `Ajouter Barbe (+${beardUpsellDelta} MAD)`,
+                    amz: `ⵔⵏⵓ ⵜⴰⵎⴰⵔⵜ (+${beardUpsellDelta})`,
+                    en: `Add Beard (+${beardUpsellDelta} MAD)`,
+                    es: `Añadir Barba (+${beardUpsellDelta} MAD)`,
+                  })}
+                </span>
+              </button>
+            </motion.div>
+          )}
+
+          {showProteinGiftPanel && (
+            <motion.div
+              key="protein-gift-upsell"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="mb-5 p-3.5 sm:p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-300 dark:border-emerald-500/40 space-y-2.5 text-xs"
+            >
+              {proteinGiftServiceId === 'removed' ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-emerald-900 dark:text-emerald-200">
+                    {pickLang(lang, {
+                      ar: 'تمت إزالة هدية «الحسانة المجانية (فابور)» المشمولة مع البروتين.',
+                      fr: 'La coupe offerte incluse avec le soin Protéine a été retirée.',
+                      amz: 'ⵜⴻⵜⵜⵓⴽⴽⵙ ⵜⴽⵔⴹⴰ ⴼⴰⴱⵓⵔ ⵏ ⵓⴱⵔⵓⵜⵉⵏ.',
+                      en: 'The complimentary Haircut included with Protein was removed.',
+                      es: 'El corte gratis incluido con la Proteína ha sido retirado.',
+                    })}
+                  </span>
+                  {onRestoreProteinGift && (
+                    <button
+                      type="button"
+                      onClick={onRestoreProteinGift}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer"
+                    >
+                      {pickLang(lang, {
+                        ar: '🎁 استرجاع حسانة مجانية (0 MAD)',
+                        fr: '🎁 Rétablir Coupe Offerte (0 MAD)',
+                        amz: '🎁 ⵔⴰⵔ ⵜⴰⴽⵔⴹⴰ ⴼⴰⴱⵓⵔ (0 MAD)',
+                        en: '🎁 Restore Free Haircut (0 MAD)',
+                        es: '🎁 Restaurar Corte Gratis (0 MAD)',
+                      })}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Gift className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span className="font-black text-emerald-950 dark:text-emerald-100">
+                        {pickLang(lang, {
+                          ar: `🎁 هدية مجانية (فابور — 0 MAD) مضافة تلقائياً مع البروتين: ${activeProteinGiftDef?.name.ar || 'حسانة شعر'}`,
+                          fr: `🎁 Cadeau OFFERT (0 MAD) ajouté avec la Protéine : ${activeProteinGiftDef?.name.fr || 'Coupe Homme'}`,
+                          amz: `🎁 ⵜⵉⴽⴽⵉ ⴼⴰⴱⵓⵔ (0 MAD) ⴷ ⵓⴱⵔⵓⵜⵉⵏ: ${activeProteinGiftDef?.name.amz || activeProteinGiftDef?.name.ar || 'ⵜⴰⴽⵔⴹⴰ'}`,
+                          en: `🎁 Complimentary Gift (0 MAD) auto-added with Protein: ${activeProteinGiftDef?.name.en || 'Haircut'}`,
+                          es: `🎁 Regalo GRATIS (0 MAD) añadido con Proteína: ${activeProteinGiftDef?.name.es || 'Corte'}`,
+                        })}
+                      </span>
+                    </div>
+                    {onRemoveProteinGift && (
+                      <button
+                        type="button"
+                        onClick={onRemoveProteinGift}
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-500/35 text-rose-600 dark:text-rose-400 font-bold text-[11px] cursor-pointer"
+                      >
+                        {pickLang(lang, {
+                          ar: 'إزالة الهدية',
+                          fr: 'Retirer le cadeau',
+                          amz: 'ⴽⴽⵙ ⵜⵉⴽⴽⵉ',
+                          en: 'Remove gift',
+                          es: 'Quitar regalo',
+                        })}
+                      </button>
+                    )}
+                  </div>
+
+                  {onSwapProteinGift && availableProteinSwapServices.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                        {pickLang(lang, {
+                          ar: 'أو استبدلها بخدمة أخرى مجاناً (0 MAD):',
+                          fr: 'Ou échangez-la gratuitement contre :',
+                          amz: 'ⵏⵖ ⵙⵏⴼⵍ ⵙ ⵜⵡⵓⵔⵉ ⵢⴰⴹⵏ ⴼⴰⴱⵓⵔ :',
+                          en: 'Or swap for another free service (0 MAD):',
+                          es: 'O cámbialo gratis por otro servicio:',
+                        })}
+                      </span>
+                      {proteinGiftServiceId !== 'haircut' && !hiddenSet.has('haircut') && (
+                        <button
+                          type="button"
+                          onClick={() => onSwapProteinGift('haircut')}
+                          className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 font-bold text-[11px] cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
+                        >
+                          {BASE_SERVICES.find((s) => s.id === 'haircut')?.name[lang] || 'حسانة شعر'}
+                        </button>
+                      )}
+                      {availableProteinSwapServices.map((swapSrv) => {
+                        const isActiveGift = proteinGiftServiceId === swapSrv.id;
+                        return (
+                          <button
+                            key={swapSrv.id}
+                            type="button"
+                            onClick={() => onSwapProteinGift(swapSrv.id)}
+                            className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] cursor-pointer transition-colors ${
+                              isActiveGift
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white dark:bg-zinc-900 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
+                            }`}
+                          >
+                            {isActiveGift ? '✓ ' : ''}
+                            {swapSrv.name[lang] || swapSrv.name.ar}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* 2-Column Layout: Services Catalog + Sticky Live Cart */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Services Grid */}
-          <div className="lg:col-span-7 xl:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="lg:col-span-7 xl:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {filteredServices.map((service: ServiceDefinition) => {
               const isSelected = selectedIds.includes(service.id);
               const name = service.name[lang] || service.name.fr;
-              const desc = service.description[lang] || service.description.fr;
+              const baseDesc = service.description[lang] || service.description.fr;
+              const desc =
+                service.id === 'hair-color' && !resolvedTodayPricing.hairColorLockedBySpecialRule
+                  ? pickLang(lang, {
+                      ar: `صباغة احترافية بجودة عالية: رمادي أو أبيض (${resolvedTodayPricing.colorTierPrices.grey_white} د.م) / أزرق أو أحمر أو أشقر (${resolvedTodayPricing.colorTierPrices.blue_red} د.م) / بني أو أصفر (${resolvedTodayPricing.colorTierPrices.brown_blonde} د.م) - تشمل التنظيف والتثبيت`,
+                      fr: `Coloration professionnelle complète ou mèches : Gris/Blanc (${resolvedTodayPricing.colorTierPrices.grey_white} MAD), Bleu/Rouge/Blond (${resolvedTodayPricing.colorTierPrices.blue_red} MAD), Marron/Jaune (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD) - Soin fixateur inclus`,
+                      amz: `ⴰⴽⵍⵓ ⵏ ⵓⵣⵣⴰⵔ: ⴰⵎⵍⵍⴰⵍ/ⴰⵙⵎⴰⵎ (${resolvedTodayPricing.colorTierPrices.grey_white} MAD) / ⴰⵣⵔⴳⴰⵏ/ⴰⵣⴳⴳⵯⴰⵖ/ⴰⵡⵔⴰⵖ (${resolvedTodayPricing.colorTierPrices.blue_red} MAD) / ⴰⵇⵀⵡⵉ/ⴰⵡⵔⴰⵖ (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD)`,
+                      en: `Professional hair coloring (full or highlights): Grey/White (${resolvedTodayPricing.colorTierPrices.grey_white} MAD), Blue/Red/Blonde (${resolvedTodayPricing.colorTierPrices.blue_red} MAD), Brown/Yellow (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD) - Fixing care included`,
+                      es: `Coloración profesional completa o mechas: Gris/Blanco (${resolvedTodayPricing.colorTierPrices.grey_white} MAD), Azul/Rojo/Rubio (${resolvedTodayPricing.colorTierPrices.blue_red} MAD), Castaño/Amarillo (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD) - Cuidado fijador incluido`,
+                    })
+                  : baseDesc;
               const resolvedDuration =
                 resolvedTodayPricing.durationMap[service.id] ?? service.durationMinutes;
               const resolvedBasePrice =
@@ -391,34 +790,46 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
               const isSpecialToday = resolvedTodayPricing.specialRuleAffectedServiceIds.includes(
                 service.id
               );
+              const standaloneRule = standaloneRules.find(
+                (r) => r.serviceId === service.id && r.enabled
+              );
 
               return (
-                <div
+                <motion.div
+                  layout="position"
                   key={service.id}
                   onClick={() => onToggleServiceId(service.id)}
-                  className={`group relative p-5 rounded-2xl cursor-pointer transition-all duration-200 flex flex-col justify-between ${
+                  className={`group relative p-4 sm:p-4.5 rounded-2xl cursor-pointer transition-colors duration-150 flex flex-col justify-between ${
                     isSelected
                       ? 'bg-white dark:bg-[#161922] border-2 border-amber-600 dark:border-amber-500 shadow-sm'
                       : 'bg-white dark:bg-[#13151B] hover:border-amber-500/50 border border-stone-200 dark:border-zinc-800 shadow-2xs'
                   }`}
                 >
                   <div>
-                    {/* Header: Name, Staff Favorite Tag, Duration & Check */}
-                    <div className="flex items-start justify-between gap-3 mb-2.5">
+                    {/* Header: Name, Inline Metadata & Check */}
+                    <div className="flex items-start justify-between gap-2.5 mb-2">
                       <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <h3 className="font-black text-slate-900 dark:text-white text-base group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors">
-                            {name}
-                          </h3>
+                        <h3 className="font-black text-slate-900 dark:text-white text-sm sm:text-base group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors leading-snug">
+                          {name}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
+                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-stone-600 dark:text-zinc-300">
+                            <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                            <span>{formatDuration(resolvedDuration)}</span>
+                          </span>
                           {service.staffFavorite && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold border border-amber-200 dark:border-amber-500/30 whitespace-nowrap">
-                              <Award className="w-3 h-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-                              <span>{staffFavoriteBadgeLabel}</span>
-                            </span>
+                            <>
+                              <span>·</span>
+                              <span className="font-bold text-amber-700 dark:text-amber-400 inline-flex items-center gap-1">
+                                <Award className="w-3 h-3" />
+                                <span>{staffFavoriteBadgeLabel}</span>
+                              </span>
+                            </>
                           )}
                           {isSpecialToday && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100/80 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-bold border border-amber-300 dark:border-amber-500/40 whitespace-nowrap">
-                              <span>
+                            <>
+                              <span>·</span>
+                              <span className="font-bold text-amber-700 dark:text-amber-300">
                                 {pickLang(lang, {
                                   ar: 'تسعيرة اليوم',
                                   fr: 'Tarif du jour',
@@ -427,12 +838,8 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                                   es: 'Tarifa hoy',
                                 })}
                               </span>
-                            </span>
+                            </>
                           )}
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-800/90 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-300 text-[11px] font-mono font-semibold whitespace-nowrap">
-                            <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-                            <span>{formatDuration(resolvedDuration)}</span>
-                          </span>
                         </div>
                       </div>
 
@@ -448,9 +855,23 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       </div>
                     </div>
 
-                    <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed mb-4">
+                    <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed mb-3">
                       {desc}
                     </p>
+                    {standaloneRule && resolvedTodayPricing.activeSpecialRuleLabels.length === 0 && (
+                      <div className="text-[11px] text-amber-800/85 dark:text-amber-300/85 font-semibold mb-2.5 flex items-center gap-1">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: `فردي دون انتظار: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                            fr: `Seul sans attente : ${standaloneRule.promoFinalPriceMAD} MAD`,
+                            amz: `ⵡⴰⵃⴷⵓⵜ ⴱⵍⴰ ⵜⴰⵎⴰⵔⴰ: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                            en: `Standalone no-wait: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                            es: `Solo sin espera: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                          })}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Service Specific Customizers */}
@@ -459,37 +880,52 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       onClick={(e) => e.stopPropagation()}
                       className="p-3 bg-stone-50 dark:bg-zinc-900/90 rounded-xl border border-stone-200 dark:border-zinc-700 space-y-3 mb-3 text-xs"
                     >
-                      <div>
-                        <label className="text-[11px] font-bold text-slate-700 dark:text-zinc-300 block mb-1">
+                      {!resolvedTodayPricing.hairColorLockedBySpecialRule ? (
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 dark:text-zinc-300 block mb-1">
+                            {pickLang(lang, {
+                              ar: 'اختر لون الصباغة:',
+                              fr: 'Nuance de couleur :',
+                              amz: 'ⴰⴽⵍⵓ ⵏ ⵓⵣⵣⴰⵔ :',
+                              en: 'Color shade:',
+                              es: 'Tono de color:',
+                            })}
+                          </label>
+                          <select
+                            value={colorConfig.tone}
+                            onChange={(e) =>
+                              onChangeColorConfig({
+                                ...colorConfig,
+                                tone: e.target.value as HairColorConfig['tone'],
+                              })
+                            }
+                            className="w-full bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg p-2 text-slate-900 dark:text-white text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                          >
+                            <option value="grey_white">
+                              {COLOR_LABELS.grey_white[lang] || COLOR_LABELS.grey_white.fr} — {resolvedTodayPricing.colorTierPrices.grey_white} MAD
+                            </option>
+                            <option value="blue_red">
+                              {COLOR_LABELS.blue_red[lang] || COLOR_LABELS.blue_red.fr} — {resolvedTodayPricing.colorTierPrices.blue_red} MAD
+                            </option>
+                            <option value="brown_blonde">
+                              {COLOR_LABELS.brown_blonde[lang] || COLOR_LABELS.brown_blonde.fr} — {resolvedTodayPricing.colorTierPrices.brown_blonde} MAD
+                            </option>
+                          </select>
+                        </div>
+                      ) : (
+                        <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
                           {pickLang(lang, {
-                            ar: 'اختر لون الصباغة:',
-                            fr: 'Nuance de couleur :',
-                            amz: 'ⴰⴽⵍⵓ ⵏ ⵓⵣⵣⴰⵔ :',
-                            en: 'Color shade:',
-                            es: 'Tono de color:',
-                          })}
-                        </label>
-                        <select
-                          value={colorConfig.tone}
-                          onChange={(e) =>
-                            onChangeColorConfig({
-                              ...colorConfig,
-                              tone: e.target.value as HairColorConfig['tone'],
-                            })
-                          }
-                          className="w-full bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-lg p-2 text-slate-900 dark:text-white text-xs font-semibold focus:border-amber-500 focus:outline-none"
-                        >
-                          <option value="grey_white">
-                            {COLOR_LABELS.grey_white[lang] || COLOR_LABELS.grey_white.fr} — 150 MAD
-                          </option>
-                          <option value="blue_red">
-                            {COLOR_LABELS.blue_red[lang] || COLOR_LABELS.blue_red.fr} — 100 MAD
-                          </option>
-                          <option value="brown_blonde">
-                            {COLOR_LABELS.brown_blonde[lang] || COLOR_LABELS.brown_blonde.fr} — 50 MAD
-                          </option>
-                        </select>
-                      </div>
+                            ar: 'التعريفة النشطة اليوم للخدمة:',
+                            fr: 'Tarif actif du jour :',
+                            amz: 'ⴰⵜⵉⴳ ⵏ ⵡⴰⵙⵙ :',
+                            en: 'Active salon rate today:',
+                            es: 'Tarifa activa de hoy:',
+                          })}{' '}
+                          <span dir="ltr" className="font-mono font-black">
+                            {resolvedBasePrice} MAD
+                          </span>
+                        </div>
+                      )}
 
                       <div>
                         <label className="text-[11px] font-bold text-slate-700 dark:text-zinc-300 block mb-1.5">
@@ -537,38 +973,55 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       onClick={(e) => e.stopPropagation()}
                       className="p-3 bg-stone-50 dark:bg-zinc-900/90 rounded-xl border border-stone-200 dark:border-zinc-700 space-y-2 mb-3 text-xs"
                     >
-                      <label className="text-[11px] font-bold text-slate-700 dark:text-zinc-300 block">
-                        {pickLang(lang, {
-                          ar: 'طول وكثافة الشعر:',
-                          fr: 'Longueur de cheveux :',
-                          amz: 'ⵜⵉⵖⵣⵉ ⵏ ⵓⵣⵣⴰⵔ :',
-                          en: 'Hair length & density:',
-                          es: 'Largo del cabello:',
-                        })}
-                      </label>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {[200, 250, 300].map((p) => (
-                          <button
-                            key={p}
-                            type="button"
-                            onClick={() => onChangeProteinPrice(p)}
-                            className={`p-1.5 rounded-lg text-center font-mono font-bold transition-colors cursor-pointer ${
-                              proteinPrice === p
-                                ? 'bg-amber-600 text-white'
-                                : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-400 border border-stone-200 dark:border-zinc-800'
-                            }`}
-                          >
-                            {p} MAD
-                          </button>
-                        ))}
-                      </div>
+                      {resolvedBasePrice === 200 ? (
+                        <>
+                          <label className="text-[11px] font-bold text-slate-700 dark:text-zinc-300 block">
+                            {pickLang(lang, {
+                              ar: 'طول وكثافة الشعر:',
+                              fr: 'Longueur de cheveux :',
+                              amz: 'ⵜⵉⵖⵣⵉ ⵏ ⵓⵣⵣⴰⵔ :',
+                              en: 'Hair length & density:',
+                              es: 'Largo del cabello:',
+                            })}
+                          </label>
+                          <div className="grid grid-cols-3 gap-1.5" dir="ltr">
+                            {[200, 250, 300].map((p) => (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => onChangeProteinPrice(p)}
+                                className={`p-1.5 rounded-lg text-center font-mono font-bold transition-colors cursor-pointer ${
+                                  proteinPrice === p
+                                    ? 'bg-amber-600 text-white'
+                                    : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-400 border border-stone-200 dark:border-zinc-800'
+                                }`}
+                              >
+                                {p} MAD
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                          {pickLang(lang, {
+                            ar: 'التعريفة النشطة اليوم للبروتين:',
+                            fr: 'Tarif actif du jour :',
+                            amz: 'ⴰⵜⵉⴳ ⵏ ⵡⴰⵙⵙ :',
+                            en: 'Active protein rate today:',
+                            es: 'Tarifa activa de hoy:',
+                          })}{' '}
+                          <span dir="ltr" className="font-mono font-black">
+                            {resolvedBasePrice} MAD
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
 
                   {/* Bottom Price Tag */}
                   <div className="pt-3 border-t border-stone-100 dark:border-zinc-800/80 flex items-center justify-between">
                     <span className="text-xs text-stone-500 dark:text-zinc-400">
-                      {service.id === 'protein'
+                      {service.id === 'protein' && resolvedBasePrice === 200
                         ? pickLang(lang, {
                             ar: 'يبدأ من',
                             fr: 'À partir de',
@@ -585,16 +1038,14 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                           })}
                     </span>
                     {(() => {
-                      const effectiveCardPrice =
-                        service.id === 'hair-color'
-                          ? resolvedBasePrice !== 150
-                            ? resolvedBasePrice
-                            : COLOR_PRICES[colorConfig.tone]
-                          : service.id === 'protein'
-                          ? resolvedBasePrice !== 200
-                            ? resolvedBasePrice
-                            : proteinPrice
-                          : resolvedBasePrice;
+                      const effectiveCardPrice = resolveDisplayServicePrice(
+                        service.id,
+                        resolvedTodayPricing.priceMap,
+                        colorConfig,
+                        proteinPrice,
+                        resolvedTodayPricing.colorTierPrices,
+                        resolvedTodayPricing.hairColorLockedBySpecialRule
+                      );
 
                       if (effectiveCardPrice === 0) {
                         return (
@@ -606,13 +1057,13 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       }
 
                       return (
-                        <span className="font-mono text-lg font-black text-slate-900 dark:text-white">
+                        <span dir="ltr" className="font-mono text-lg font-black text-slate-900 dark:text-white">
                           {formatServicePriceLabel(effectiveCardPrice, lang, 'MAD')}
                         </span>
                       );
                     })()}
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>
@@ -630,7 +1081,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                     <h3 className="font-black text-slate-900 dark:text-white text-base">{ui.cartTitle}</h3>
                     <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-zinc-400">
                       <span>
-                        {pricingResult.items.length}{' '}
+                        {serviceCartItems.length}{' '}
                         {pickLang(lang, {
                           ar: 'خدمة مختارة',
                           fr: 'soins',
@@ -652,12 +1103,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   </div>
                 </div>
 
-                {pricingResult.items.length > 0 && (
+                {serviceCartItems.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      selectedIds.forEach((id) => onToggleServiceId(id));
-                    }}
+                    onClick={handleClearSelection}
                     className="text-xs text-stone-500 dark:text-zinc-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -674,6 +1123,29 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 )}
               </div>
 
+              {/* Optional Unlocked No-Wait Toggle when Admin unlocked it and currently OFF */}
+              {noWaitSummary?.canClientToggle && !noWaitSummary.applied && onToggleNoWaitRequested && (
+                <button
+                  type="button"
+                  onClick={onToggleNoWaitRequested}
+                  className="w-full p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/35 text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>
+                      {pickLang(lang, {
+                        ar: `تفعيل «موعد دون انتظار» (+${noWaitSummary.feeMAD} MAD)`,
+                        fr: `Activer « Sans attente » (+${noWaitSummary.feeMAD} MAD)`,
+                        amz: `ⵙⵎⵓⵙ «ⴱⵍⴰ ⵜⴰⵎⴰⵔⴰ» (+${noWaitSummary.feeMAD} MAD)`,
+                        en: `Enable "No-Wait Priority" (+${noWaitSummary.feeMAD} MAD)`,
+                        es: `Activar "Sin espera" (+${noWaitSummary.feeMAD} MAD)`,
+                      })}
+                    </span>
+                  </span>
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              )}
+
               {/* Items List */}
               {pricingResult.items.length === 0 ? (
                 <div className="py-8 text-center text-stone-500 dark:text-zinc-400 text-xs">
@@ -681,57 +1153,104 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   <p>{ui.emptyCart}</p>
                 </div>
               ) : (
-                <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
-                  {pricingResult.items.map((item) => (
-                    <div
-                      key={item.serviceId}
-                      className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-bold text-slate-900 dark:text-white truncate">{item.name}</span>
-                          {(() => {
-                            const matched = BASE_SERVICES.find((s) => s.id === item.serviceId);
-                            return matched ? (
-                              <span className="text-[10px] font-mono text-stone-500 dark:text-zinc-400 flex-shrink-0">
-                                ({formatDuration(matched.durationMinutes)})
-                              </span>
-                            ) : null;
-                          })()}
-                        </div>
-                        {item.discountApplied && (
-                          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium block truncate">
-                            ✓ {item.discountApplied}
-                          </span>
-                        )}
-                      </div>
+                <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                  {pricingResult.items.map((item) => {
+                    const isNoWaitRow = item.serviceId === 'no-wait-fee' || Boolean(item.isLockedNoWaitFee);
+                    const isLockedRow = isNoWaitRow && Boolean(noWaitSummary?.locked);
+                    const canToggleNoWait = isNoWaitRow && Boolean(noWaitSummary?.canClientToggle) && Boolean(onToggleNoWaitRequested);
 
-                      <div className="flex items-center gap-2">
-                        {item.originalPrice !== item.finalPrice && (
-                          <span className="font-mono text-stone-400 dark:text-zinc-500 line-through text-[11px]">
-                            {item.originalPrice}
+                    return (
+                      <div
+                        key={item.serviceId}
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${
+                          isNoWaitRow
+                            ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-200 dark:border-amber-500/35'
+                            : 'bg-stone-50 dark:bg-zinc-900/70 border-stone-200 dark:border-zinc-800'
+                        }`}
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {isNoWaitRow && (
+                              <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                            )}
+                            <span className="font-bold text-slate-900 dark:text-white truncate">{item.name}</span>
+                            {(() => {
+                              const matched = BASE_SERVICES.find((s) => s.id === item.serviceId);
+                              const resolvedCartDuration =
+                                resolvedTodayPricing.durationMap[item.serviceId] ?? matched?.durationMinutes;
+                              return resolvedCartDuration ? (
+                                <span className="text-[10px] font-mono text-stone-500 dark:text-zinc-400 flex-shrink-0">
+                                  ({formatDuration(resolvedCartDuration)})
+                                </span>
+                              ) : null;
+                            })()}
+                          </div>
+                          {item.discountApplied && (
+                            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium block truncate">
+                              ✓ {item.discountApplied}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {item.originalPrice !== item.finalPrice && (
+                            <span dir="ltr" className="font-mono text-stone-400 dark:text-zinc-500 line-through text-[11px] tabular-nums">
+                              {item.originalPrice}
+                            </span>
+                          )}
+                          <span
+                            dir={item.finalPrice === 0 ? undefined : 'ltr'}
+                            className={`font-mono font-black text-sm tabular-nums ${
+                              item.finalPrice === 0
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-slate-900 dark:text-white'
+                            }`}
+                          >
+                            {item.finalPrice === 0 ? `🎁 ${getGiftLabel(lang)}` : `${item.finalPrice} MAD`}
                           </span>
-                        )}
-                        <span
-                          className={`font-mono font-black text-sm ${
-                            item.finalPrice === 0
-                              ? 'text-emerald-700 dark:text-emerald-300'
-                              : 'text-slate-900 dark:text-white'
-                          }`}
-                        >
-                          {item.finalPrice === 0 ? `🎁 ${getGiftLabel(lang)}` : `${item.finalPrice} MAD`}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onToggleServiceId(item.serviceId)}
-                          className="p-1 text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
-                          aria-label="Remove"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+
+                          {isLockedRow ? (
+                            <span
+                              className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-black"
+                              title={pickLang(lang, {
+                                ar: 'إلزامي للخدمة الفردية',
+                                fr: 'Obligatoire pour 1 service',
+                                amz: 'ⵉⴱⵣⵣⵉⵣ',
+                                en: 'Required for standalone service',
+                                es: 'Obligatorio para 1 servicio',
+                              })}
+                            >
+                              {pickLang(lang, {
+                                ar: 'إلزامي',
+                                fr: 'Requis',
+                                amz: 'ⵉⴱⵣⵣⵉⵣ',
+                                en: 'Locked',
+                                es: 'Fijo',
+                              })}
+                            </span>
+                          ) : canToggleNoWait ? (
+                            <button
+                              type="button"
+                              onClick={onToggleNoWaitRequested}
+                              className="p-1 text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                              aria-label="Toggle No-Wait"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onToggleServiceId(item.serviceId)}
+                              className="p-1 text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                              aria-label="Remove"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -740,17 +1259,17 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 space-y-1.5 text-xs">
                   <span className="font-bold text-emerald-800 dark:text-emerald-400 block text-[11px] uppercase tracking-wider">
                     {pickLang(lang, {
-                      ar: 'التخفيضات المطبقة تلقائياً:',
-                      fr: 'Remises Automatiques :',
-                      amz: 'ⵉⵙⵙⵏⴼⵍⵏ ⵉⵜⵜⵓⵙⴽⴰⵔⵏ :',
-                      en: 'Automatic Discounts:',
-                      es: 'Descuentos automáticos:',
+                      ar: 'التخفيض التلقائي المطبق:',
+                      fr: 'Remise Automatique Appliquée :',
+                      amz: 'ⴰⵙⵙⵏⵇⵙ ⵉⵜⵜⵓⵙⴽⴰⵔⵏ :',
+                      en: 'Automatic Discount Applied:',
+                      es: 'Descuento Automático:',
                     })}
                   </span>
                   {pricingResult.discountsBreakdown.map((disc, idx) => (
                     <div key={idx} className="flex justify-between items-center text-emerald-700 dark:text-emerald-300 text-[11px]">
                       <span>• {disc.title}</span>
-                      <span className="font-mono font-bold">-{disc.savedMAD} MAD</span>
+                      <span dir="ltr" className="font-mono font-bold tabular-nums">-{disc.savedMAD} MAD</span>
                     </div>
                   ))}
                 </div>
@@ -765,7 +1284,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                         <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                         <span>{ui.savingsLabel}</span>
                       </span>
-                      <span className="font-mono text-base font-black text-emerald-700 dark:text-emerald-400">
+                      <span dir="ltr" className="font-mono text-base font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {pricingResult.totalSavings} MAD
                       </span>
                     </div>
@@ -775,12 +1294,12 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                     <div>
                       <span className="text-xs text-stone-600 dark:text-zinc-400 block">{ui.totalLabel}</span>
                       {pricingResult.totalSavings > 0 && (
-                        <span className="text-[11px] text-stone-400 line-through font-mono">
+                        <span dir="ltr" className="text-[11px] text-stone-400 line-through font-mono inline-block tabular-nums">
                           {pricingResult.originalSubtotal} MAD
                         </span>
                       )}
                     </div>
-                    <span className="font-mono text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+                    <span dir="ltr" className="font-mono text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tabular-nums">
                       {pricingResult.finalTotal}{' '}
                       <span className="text-amber-700 dark:text-amber-400 text-lg">MAD</span>
                     </span>
@@ -801,5 +1320,6 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
         </div>
       </div>
     </section>
+    </MotionConfig>
   );
 };

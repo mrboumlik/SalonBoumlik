@@ -4,12 +4,14 @@ import { SALON_INFO } from '../data/barbershopData';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
 import type { HomepageSectionKey } from './DrawerMenu';
+import { AppRouteKey, ROUTE_PATHS } from '../utils/routes';
 
 interface SalonQuickSummaryStripProps {
   googleMapsUrl: string;
   onOpenBooking: () => void;
   onOpenTrackBooking: () => void;
   onNavigateToSection: (sectionId: HomepageSectionKey) => void;
+  onNavigateRoute?: (route: AppRouteKey) => void;
 }
 
 export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
@@ -17,6 +19,7 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
   onOpenBooking,
   onOpenTrackBooking,
   onNavigateToSection,
+  onNavigateRoute,
 }) => {
   const { lang } = useLanguage();
 
@@ -114,13 +117,17 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
             </p>
           </div>
           <div>
-            <button
-              type="button"
-              onClick={onOpenBooking}
+            <a
+              href={ROUTE_PATHS.booking}
+              onClick={(e) => {
+                e.preventDefault();
+                if (onNavigateRoute) onNavigateRoute('booking');
+                else onOpenBooking();
+              }}
               className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline underline-offset-4 cursor-pointer inline-flex items-center gap-1"
             >
               <span>{copy.bookAction}</span>
-            </button>
+            </a>
           </div>
         </div>
 
@@ -136,23 +143,31 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => onNavigateToSection('loyalty')}
+            <a
+              href={ROUTE_PATHS.loyalty}
+              onClick={(e) => {
+                e.preventDefault();
+                if (onNavigateRoute) onNavigateRoute('loyalty');
+                else onNavigateToSection('loyalty');
+              }}
               className="font-bold text-amber-700 dark:text-amber-400 hover:underline underline-offset-4 cursor-pointer"
             >
               {copy.viewLoyaltyAction}
-            </button>
+            </a>
             <span aria-hidden="true" className="text-stone-300 dark:text-zinc-700">
               ·
             </span>
-            <button
-              type="button"
-              onClick={onOpenTrackBooking}
+            <a
+              href={ROUTE_PATHS.track}
+              onClick={(e) => {
+                e.preventDefault();
+                if (onNavigateRoute) onNavigateRoute('track');
+                else onOpenTrackBooking();
+              }}
               className="font-bold text-slate-700 dark:text-zinc-200 hover:text-amber-700 dark:hover:text-amber-400 hover:underline underline-offset-4 cursor-pointer"
             >
               {copy.trackAction}
-            </button>
+            </a>
           </div>
         </div>
 

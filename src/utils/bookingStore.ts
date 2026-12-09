@@ -7,6 +7,7 @@ import {
   getDocs,
   getDocsFromServer,
   onSnapshot,
+  serverTimestamp,
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
@@ -31,6 +32,12 @@ import {
   safeCompareDesc,
 } from './safeCoerce';
 import { matchesClientSearch } from './searchMatch';
+import {
+  formatMoroccoCalendarDate,
+  getTrustedNowDate,
+  getTrustedNowIso,
+  getTrustedNowMs,
+} from './trustedTime';
 
 const BOOKINGS_COLLECTION = 'bookings';
 
@@ -83,6 +90,10 @@ function coerceBookingDoc(rawInput: unknown, docId: string): AppointmentBooking 
     advanceCaisseEntryId:
       raw.advanceCaisseEntryId !== undefined
         ? asStr(raw.advanceCaisseEntryId, '')
+        : undefined,
+    firestoreServerCreatedAt:
+      raw.firestoreServerCreatedAt !== undefined && raw.firestoreServerCreatedAt !== null
+        ? asIsoString(raw.firestoreServerCreatedAt, '') || undefined
         : undefined,
   };
 }
@@ -139,14 +150,14 @@ function buildSanitizedBooking(booking: AppointmentBooking): Record<string, unkn
     ticketNumber: String(booking.ticketNumber || '#SB-1000').slice(0, 32),
     barberId: String(booking.barberId || 'hassan').slice(0, 64),
     barberName: String(booking.barberName || 'Hassan ait boumlik').slice(0, 100),
-    date: String(booking.date || new Date().toISOString().split('T')[0]).slice(0, 20),
+    date: String(booking.date || formatMoroccoCalendarDate(getTrustedNowDate())).slice(0, 20),
     timeSlot: String(booking.timeSlot || '16:00').slice(0, 16),
     clientName: String(booking.clientName || 'Client').slice(0, 120),
     clientPhone: booking.isAdminWalkIn
       ? String(booking.clientPhone || '').trim().slice(0, 40)
       : String(booking.clientPhone || '0000000000').slice(0, 40),
     status: booking.status || 'pending',
-    createdAt: String(booking.createdAt || new Date().toISOString()).slice(0, 64),
+    createdAt: String(booking.createdAt || getTrustedNowIso()).slice(0, 64),
     services: Array.isArray(booking.services) ? stripUndefinedDeep(booking.services.slice(0, 20)) : [],
   };
 
@@ -171,6 +182,15 @@ function buildSanitizedBooking(booking: AppointmentBooking): Record<string, unkn
   }
   if (typeof booking.totalSavingsMAD === 'number' && Number.isFinite(booking.totalSavingsMAD)) {
     sanitized.totalSavingsMAD = Math.max(0, Math.min(50000, booking.totalSavingsMAD));
+  }
+  if (typeof booking.noWaitApplied === 'boolean') {
+    sanitized.noWaitApplied = booking.noWaitApplied;
+  }
+  if (typeof booking.noWaitLocked === 'boolean') {
+    sanitized.noWaitLocked = booking.noWaitLocked;
+  }
+  if (typeof booking.noWaitFeeMAD === 'number' && Number.isFinite(booking.noWaitFeeMAD)) {
+    sanitized.noWaitFeeMAD = Math.max(0, Math.min(5000, Math.round(booking.noWaitFeeMAD)));
   }
   if (booking.bookingMethod === 'site' || booking.bookingMethod === 'whatsapp') {
     sanitized.bookingMethod = booking.bookingMethod;
@@ -272,7 +292,7 @@ function ensureFirestoreListener() {
             }
           })();
           const items: AppointmentBooking[] = snap.docs.map((docSnap) =>
-            coerceBookingDoc(docSnap.data(), docSnap.id)
+            coerceBookingDoc(docSnap.data({ serverTimestamps: 'estimate' }), docSnap.id)
           );
           commitBookingsCache(items);
         } catch (err) {
@@ -288,7 +308,7 @@ function ensureFirestoreListener() {
     (snapshot) => {
       resetResilientRetry('bookings');
       const nextBookings: AppointmentBooking[] = snapshot.docs.map((docSnap) =>
-        coerceBookingDoc(docSnap.data(), docSnap.id)
+        coerceBookingDoc(docSnap.data({ serverTimestamps: 'estimate' }), docSnap.id)
       );
 
       commitBookingsCache(nextBookings);
@@ -373,7 +393,7 @@ export async function fetchAllBookingsOnce(): Promise<AppointmentBooking[]> {
       snap = await getDocs(collection(db, BOOKINGS_COLLECTION));
     }
     const items = sortBookingsDesc(
-      snap.docs.map((d) => coerceBookingDoc(d.data(), d.id))
+      snap.docs.map((d) => coerceBookingDoc(d.data({ serverTimestamps: 'estimate' }), d.id))
     );
     commitBookingsCache(items);
     return items;
@@ -571,7 +591,8 @@ export async function createNewBooking(
   const nextNum = Math.floor(1000 + Math.random() * 9000);
   const ticketNumber = bookingData.ticketNumber || `#SB-${nextNum}`;
   const id =
-    bookingData.id || `booking-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    bookingData.id ||
+    `booking-${getTrustedNowMs()}-${Math.random().toString(36).substring(2, 6)}`;
 
   const newBooking: AppointmentBooking = {
     ...bookingData,
@@ -579,12 +600,15 @@ export async function createNewBooking(
     ticketNumber,
     checkInToken: bookingData.checkInToken || generateCheckInToken(bookingData.clientPhone),
     status: bookingData.status || 'pending',
-    createdAt: new Date().toISOString(),
+    createdAt: getTrustedNowIso(),
   };
 
   const path = `${BOOKINGS_COLLECTION}/${id}`;
   try {
-    const payload = buildSanitizedBooking(newBooking);
+    const payload = {
+      ...buildSanitizedBooking(newBooking),
+      firestoreServerCreatedAt: serverTimestamp(),
+    };
     await setDoc(doc(db, BOOKINGS_COLLECTION, id), payload);
     commitBookingsCache([newBooking, ...memoryCache.filter((b) => b.id !== id)], true);
 
@@ -861,7 +885,7 @@ export async function markBookingAttendanceCompleted(
 ): Promise<AppointmentBooking | null> {
   const path = `${BOOKINGS_COLLECTION}/${id}`;
   try {
-    const confirmedAt = new Date().toISOString().slice(0, 64);
+    const confirmedAt = getTrustedNowIso().slice(0, 64);
     const updatePayload: Record<string, unknown> = {
       status: 'completed' as BookingStatus,
       attendanceConfirmedAt: confirmedAt,
@@ -1034,7 +1058,7 @@ export async function updateBookingCihReceipt(
   const path = `${BOOKINGS_COLLECTION}/${id}`;
   try {
     const cleanName = String(receipt.cihReceiptName || '').trim().slice(0, 160);
-    const cleanUploadedAt = String(receipt.cihReceiptUploadedAt || new Date().toISOString())
+    const cleanUploadedAt = String(receipt.cihReceiptUploadedAt || getTrustedNowIso())
       .trim()
       .slice(0, 64);
     const cleanPreview =
@@ -1092,7 +1116,7 @@ export async function checkInBookingByQr(
 ): Promise<AppointmentBooking | null> {
   const path = `${BOOKINGS_COLLECTION}/${id}`;
   try {
-    const nowIso = new Date().toISOString().slice(0, 64);
+    const nowIso = getTrustedNowIso().slice(0, 64);
     await updateDoc(doc(db, BOOKINGS_COLLECTION, id), {
       checkedInAt: nowIso,
     });
@@ -1125,7 +1149,7 @@ export async function markBookingCaisseLogged(
   caisseEntryId: string
 ): Promise<AppointmentBooking | null> {
   const path = `${BOOKINGS_COLLECTION}/${id}`;
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const cleanEntryId = String(caisseEntryId || '').trim().slice(0, 128);
 
   const existingInMemory = memoryCache.find((b) => b.id === id);
@@ -1187,7 +1211,7 @@ export async function recordBookingAdvanceDeposit(
   caisseEntryId: string
 ): Promise<AppointmentBooking | null> {
   const path = `${BOOKINGS_COLLECTION}/${id}`;
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const cleanEntryId = String(caisseEntryId || '').trim().slice(0, 128);
   const cleanAdded = Math.max(0, Math.min(50000, Math.round(Number(addedAmountMAD) || 0)));
 

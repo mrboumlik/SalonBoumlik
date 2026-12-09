@@ -49,7 +49,7 @@ const getScrollInfo = (container?: HTMLElement | null) => {
 export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
   hidden = false,
   targetRef,
-  positionClassName = 'fixed right-1.5 sm:right-3.5 top-1/2 -translate-y-1/2 z-40',
+  positionClassName = 'fixed right-2 bottom-[150px] sm:bottom-auto sm:right-3.5 sm:top-1/2 sm:-translate-y-1/2 z-40',
 }) => {
   const { lang } = useLanguage();
   const [metrics, setMetrics] = useState(() => getScrollInfo(targetRef?.current));

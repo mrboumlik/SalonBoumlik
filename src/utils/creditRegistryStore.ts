@@ -8,6 +8,7 @@ import {
   getDocsFromServer,
   onSnapshot,
   query,
+  serverTimestamp,
   setDoc,
   updateDoc,
   where,
@@ -50,6 +51,7 @@ import {
   asStrArray,
   safeCompareDesc,
 } from './safeCoerce';
+import { getTrustedNowIso, getTrustedNowMs } from './trustedTime';
 
 const CLIENT_CREDITS_COLLECTION = 'client_credits';
 const CREDIT_DISPUTES_COLLECTION = 'credit_disputes';
@@ -117,6 +119,14 @@ function coerceManualCreditDoc(rawInput: unknown, docId: string): ClientCreditRe
     createdBy: asStr(raw.createdBy, ''),
     createdAt,
     updatedAt,
+    firestoreServerCreatedAt:
+      raw.firestoreServerCreatedAt !== undefined && raw.firestoreServerCreatedAt !== null
+        ? asIsoString(raw.firestoreServerCreatedAt, '') || undefined
+        : undefined,
+    firestoreServerPaidAt:
+      raw.firestoreServerPaidAt !== undefined && raw.firestoreServerPaidAt !== null
+        ? asIsoString(raw.firestoreServerPaidAt, '') || undefined
+        : undefined,
   };
 }
 
@@ -177,6 +187,10 @@ function coerceSettlementRequestDoc(rawInput: unknown, docId: string): CreditSet
     reviewerNote: raw.reviewerNote !== undefined ? asStr(raw.reviewerNote, '') : undefined,
     createdAt,
     updatedAt,
+    firestoreServerCreatedAt:
+      raw.firestoreServerCreatedAt !== undefined && raw.firestoreServerCreatedAt !== null
+        ? asIsoString(raw.firestoreServerCreatedAt, '') || undefined
+        : undefined,
   };
 }
 
@@ -252,7 +266,10 @@ function ensureClientCreditsListener() {
         try {
           const snap = await getCreditDocsFast(CLIENT_CREDITS_COLLECTION);
           creditsCache = sortByCreatedAtDesc(
-            snap.docs.map((d) => coerceManualCreditDoc(d.data(), d.id))
+            snap.docs.map((d) => ({
+              ...coerceManualCreditDoc(d.data({ serverTimestamps: 'estimate' }), d.id),
+              serverTimestampPending: Boolean(d.metadata?.hasPendingWrites),
+            }))
           );
           hasCreditsHydrated = true;
           notifyCreditsListeners();
@@ -269,7 +286,10 @@ function ensureClientCreditsListener() {
     (snapshot) => {
       resetResilientRetry('client_credits');
       creditsCache = sortByCreatedAtDesc(
-        snapshot.docs.map((d) => coerceManualCreditDoc(d.data(), d.id))
+        snapshot.docs.map((d) => ({
+          ...coerceManualCreditDoc(d.data({ serverTimestamps: 'estimate' }), d.id),
+          serverTimestampPending: Boolean(d.metadata?.hasPendingWrites),
+        }))
       );
       hasCreditsHydrated = true;
       notifyCreditsListeners();
@@ -426,7 +446,7 @@ function ensureCreditSettlementRequestsListener() {
         try {
           const snap = await getCreditDocsFast(CREDIT_SETTLEMENT_REQUESTS_COLLECTION);
           settlementRequestsCache = sortByCreatedAtDesc(
-            snap.docs.map((d) => coerceSettlementRequestDoc(d.data(), d.id))
+            snap.docs.map((d) => coerceSettlementRequestDoc(d.data({ serverTimestamps: 'estimate' }), d.id))
           );
           hasSettlementRequestsHydrated = true;
           notifySettlementRequestsListeners();
@@ -443,7 +463,7 @@ function ensureCreditSettlementRequestsListener() {
     (snapshot) => {
       resetResilientRetry('credit_settlement_requests');
       settlementRequestsCache = sortByCreatedAtDesc(
-        snapshot.docs.map((d) => coerceSettlementRequestDoc(d.data(), d.id))
+        snapshot.docs.map((d) => coerceSettlementRequestDoc(d.data({ serverTimestamps: 'estimate' }), d.id))
       );
       hasSettlementRequestsHydrated = true;
       notifySettlementRequestsListeners();
@@ -536,9 +556,9 @@ export async function addManualClientCredit(input: {
   createdBy: string;
 }): Promise<ClientCreditRecord> {
   const id = sanitizeCreditId(
-    `cred_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    `cred_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`
   );
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const cleanName = String(input.clientName || '').trim().slice(0, 120) || 'زبون';
   const cleanPhone = String(input.clientPhone || '').trim().slice(0, 40);
   const normalizedPhone = cleanPhone
@@ -570,7 +590,10 @@ export async function addManualClientCredit(input: {
   };
 
   try {
-    await setDoc(doc(db, CLIENT_CREDITS_COLLECTION, id), record);
+    await setDoc(doc(db, CLIENT_CREDITS_COLLECTION, id), {
+      ...record,
+      firestoreServerCreatedAt: serverTimestamp(),
+    });
     creditsCache = sortByCreatedAtDesc([record, ...creditsCache.filter((r) => r.id !== id)]);
     hasCreditsHydrated = true;
     notifyCreditsListeners();
@@ -595,7 +618,7 @@ export async function updateManualClientCredit(
     note?: string;
   }
 ): Promise<void> {
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const nextName =
     patch.clientName !== undefined
       ? String(patch.clientName).trim().slice(0, 120) || current.clientName
@@ -712,7 +735,7 @@ export async function recordManualCreditPayment(
     Math.round((record.amountOwedMAD - cleanPay) * 100) / 100
   );
   const nextStatus: ManualCreditStatus = nextRemaining <= 0 ? 'paid' : 'partial';
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const payMethod: PaymentMethod =
     options?.paymentMethod === 'online_bank' ? 'online_bank' : 'cash';
   const prevOnlinePaid = clampCreditAmount(Number(record.onlineBankPaidMAD) || 0);
@@ -726,6 +749,7 @@ export async function recordManualCreditPayment(
     lastPaymentMethod: payMethod,
     lastPaidAt: nowIso,
     updatedAt: nowIso,
+    firestoreServerPaidAt: serverTimestamp(),
   };
   if (nextOnlinePaid > 0) {
     payload.onlineBankPaidMAD = nextOnlinePaid;
@@ -789,9 +813,9 @@ export async function submitClientCreditDispute(input: {
   targetBarberId?: string;
 }): Promise<CreditDisputeRecord> {
   const id = sanitizeCreditId(
-    `disp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    `disp_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`
   );
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const cleanPhone = String(input.clientPhone || '').trim().slice(0, 40);
   const normalizedPhone = (
     normalizeMoroccanPhoneDigits(cleanPhone) ||
@@ -838,7 +862,7 @@ export async function updateCreditDisputeStatus(
     resolvedBy?: string;
   }
 ): Promise<void> {
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const payload: Record<string, unknown> = {
     status: patch.status,
     updatedAt: nowIso,
@@ -919,9 +943,9 @@ export async function submitCreditSettlementRequest(input: {
   submittedRole: 'client' | 'barber' | 'caisse' | 'master';
 }): Promise<CreditSettlementRequest> {
   const id = sanitizeCreditId(
-    `csreq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    `csreq_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`
   );
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const cleanPhone = String(input.clientPhone || '').trim().slice(0, 40);
   const normalizedPhone = cleanPhone
     ? (normalizeMoroccanPhoneDigits(cleanPhone) || cleanPhone.replace(/\D/g, '')).slice(0, 32)
@@ -960,7 +984,10 @@ export async function submitCreditSettlementRequest(input: {
   };
 
   try {
-    await setDoc(doc(db, CREDIT_SETTLEMENT_REQUESTS_COLLECTION, id), record);
+    await setDoc(doc(db, CREDIT_SETTLEMENT_REQUESTS_COLLECTION, id), {
+      ...record,
+      firestoreServerCreatedAt: serverTimestamp(),
+    });
     settlementRequestsCache = sortByCreatedAtDesc([
       record,
       ...settlementRequestsCache.filter((r) => r.id !== id),
@@ -997,7 +1024,7 @@ export async function confirmCreditSettlementRequest(params: {
     manualCredits,
   } = params;
   const cleanApproved = clampCreditAmount(approvedAmountMAD);
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const todayBiz = getSalonBusinessDate();
   const cleanActor = String(reviewedBy || 'Hassan ait boumlik').trim().slice(0, 100);
   const effectiveMethod: PaymentMethod =
@@ -1172,7 +1199,7 @@ export async function rejectCreditSettlementRequest(params: {
   reviewedBy: string;
   reviewerNote?: string;
 }): Promise<void> {
-  const nowIso = new Date().toISOString().slice(0, 64);
+  const nowIso = getTrustedNowIso().slice(0, 64);
   const cleanReviewer = String(params.reviewedBy || 'Hassan ait boumlik').trim().slice(0, 100);
   const payload: Record<string, unknown> = {
     status: 'rejected',

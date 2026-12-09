@@ -150,7 +150,11 @@ import { MasterClientCreditsPanel } from './MasterClientCreditsPanel';
 import { MasterReviewsModerationPanel } from './MasterReviewsModerationPanel';
 import { ClearableSearchInput } from './SearchInputBar';
 import { BookingSection } from './BookingSection';
-import { useShopPricingConfig, resolveEffectiveServicePrices } from '../utils/shopPricingStore';
+import {
+  useShopPricingConfig,
+  resolveEffectiveServicePrices,
+  getEffectiveStandaloneNoWaitRules,
+} from '../utils/shopPricingStore';
 import { calculateCartPricing } from '../utils/pricingEngine';
 import { getBarberIdentityTokens } from '../utils/barberIdentity';
 import { useBarberRoster, authenticateStaffPin } from '../utils/barberRosterStore';
@@ -651,9 +655,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     proteinPrice: 200,
     lang,
     effectiveServicePrices: walkInShopPricing.priceMap,
+    colorTierPrices: walkInShopPricing.colorTierPrices,
+    hairColorLockedBySpecialRule: walkInShopPricing.hairColorLockedBySpecialRule,
     specialRuleLabel: walkInShopPricing.activeSpecialRuleLabels[0],
     hiddenServiceIds: shopPricingConfig.hiddenServiceIds,
     serviceBundles: shopPricingConfig.serviceBundles,
+    standaloneNoWaitRules: getEffectiveStandaloneNoWaitRules(shopPricingConfig),
   });
 
   // Check for newly created bookings pushed by Firestore onSnapshot and trigger dual alert
@@ -3919,11 +3926,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <UserCog className="w-4 h-4" />
                       <span>
                         {pickLang(lang, {
-                          ar: 'ملفي وخدماتي',
-                          fr: 'Mon Profil & Services',
-                          amz: 'ⴰⴼⴰⵢⵍⵓ ⵉⵏⵓ',
-                          en: 'My Profile & Services',
-                          es: 'Mi Perfil y Servicios',
+                          ar: 'ملفي، خدماتي والأسعار',
+                          fr: 'Mon Profil, Services & Tarifs',
+                          amz: 'ⴰⴼⴰⵢⵍⵓ & ⵡⴰⵜⵉⴳⵏ ⵉⵏⵓ',
+                          en: 'My Profile, Services & Prices',
+                          es: 'Mi Perfil, Servicios y Precios',
                         })}
                       </span>
                     </button>

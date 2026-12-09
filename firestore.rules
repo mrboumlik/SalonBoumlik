@@ -36,7 +36,7 @@ service cloud.firestore {
         'id', 'ticketNumber', 'barberId', 'barberName', 'barberColor',
         'date', 'timeSlot', 'clientName', 'clientPhone', 'clientEmail',
         'clientNotes', 'notes', 'services', 'cartItemsSummary', 'originalTotalMAD',
-        'finalTotalMAD', 'totalSavingsMAD', 'bookingMethod',
+        'finalTotalMAD', 'totalSavingsMAD', 'noWaitApplied', 'noWaitLocked', 'noWaitFeeMAD', 'bookingMethod',
         'drinkPreference', 'totalDurationMinutes', 'status',
         'isFlexibleTime', 'preferredTimeHint',
         'rescheduledTo', 'clientLanguage', 'adminNotes',
@@ -45,7 +45,7 @@ service cloud.firestore {
         'checkInToken', 'checkedInAt', 'caisseLoggedAt', 'caisseEntryId',
         'advancePaidMAD', 'advancePaidAt', 'advanceCaisseEntryId',
         'deviceFingerprint', 'clientIpHash', 'isAdminWalkIn',
-        'createdAt'
+        'createdAt', 'firestoreServerCreatedAt'
       ])
       && isValidId(data.id)
       && data.ticketNumber is string && data.ticketNumber.size() >= 3 && data.ticketNumber.size() <= 32
@@ -64,6 +64,9 @@ service cloud.firestore {
       && (!('originalTotalMAD' in data) || (data.originalTotalMAD is number && data.originalTotalMAD >= 0 && data.originalTotalMAD <= 50000))
       && (!('finalTotalMAD' in data) || (data.finalTotalMAD is number && data.finalTotalMAD >= 0 && data.finalTotalMAD <= 50000))
       && (!('totalSavingsMAD' in data) || (data.totalSavingsMAD is number && data.totalSavingsMAD >= 0 && data.totalSavingsMAD <= 50000))
+      && (!('noWaitApplied' in data) || data.noWaitApplied is bool)
+      && (!('noWaitLocked' in data) || data.noWaitLocked is bool)
+      && (!('noWaitFeeMAD' in data) || (data.noWaitFeeMAD is number && data.noWaitFeeMAD >= 0 && data.noWaitFeeMAD <= 5000))
       && (!('bookingMethod' in data) || data.bookingMethod in ['site', 'whatsapp'])
       && (!('drinkPreference' in data) || data.drinkPreference in ['coffee', 'tea', 'none'])
       && (!('totalDurationMinutes' in data) || (data.totalDurationMinutes is number && data.totalDurationMinutes >= 0 && data.totalDurationMinutes <= 1000))
@@ -94,7 +97,8 @@ service cloud.firestore {
       && (!('deviceFingerprint' in data) || (data.deviceFingerprint is string && data.deviceFingerprint.size() <= 128))
       && (!('clientIpHash' in data) || (data.clientIpHash is string && data.clientIpHash.size() <= 128))
       && (!('isAdminWalkIn' in data) || data.isAdminWalkIn is bool)
-      && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64;
+      && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
+      && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64));
     }
 
     function isValidSalonSettings(data) {
@@ -309,7 +313,7 @@ service cloud.firestore {
         'createdByRole', 'createdByName', 'createdAt', 'updatedAt',
         'deviceKind', 'deviceId', 'deviceLabel', 'devicePlatform', 'deviceBrowser',
         'timeSource', 'serverClockOffsetMs', 'deviceClockISO', 'offlineCreated',
-        'firestoreServerCreatedAt'
+        'firestoreServerCreatedAt', 'firestoreServerUpdatedAt'
       ])
       && isValidId(data.id)
       && isValidBarberSlug(data.barberId)
@@ -347,7 +351,8 @@ service cloud.firestore {
       && (!('serverClockOffsetMs' in data) || (data.serverClockOffsetMs is number && data.serverClockOffsetMs >= -3153600000000 && data.serverClockOffsetMs <= 3153600000000))
       && (!('deviceClockISO' in data) || (data.deviceClockISO is string && data.deviceClockISO.size() <= 64))
       && (!('offlineCreated' in data) || data.offlineCreated is bool)
-      && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64));
+      && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64))
+      && (!('firestoreServerUpdatedAt' in data) || data.firestoreServerUpdatedAt is timestamp || (data.firestoreServerUpdatedAt is string && data.firestoreServerUpdatedAt.size() <= 64));
     }
 
     function isValidCaisseSetting(data) {
@@ -377,7 +382,7 @@ service cloud.firestore {
         'collectedAmountMAD', 'barberShareMAD', 'shopShareMAD',
         'floatMAD', 'expensesMAD', 'carryOverOwedMAD', 'resetCount',
         'intakeClosed', 'grossIntakeClosedMAD', 'settlementMode',
-        'note', 'confirmedBy', 'confirmedAt', 'updatedAt'
+        'note', 'confirmedBy', 'confirmedAt', 'updatedAt', 'firestoreServerCreatedAt'
       ])
       && isValidId(data.id)
       && isValidBarberSlug(data.barberId)
@@ -397,7 +402,8 @@ service cloud.firestore {
       && (!('note' in data) || (data.note is string && data.note.size() <= 400))
       && data.confirmedBy is string && data.confirmedBy.size() >= 1 && data.confirmedBy.size() <= 100
       && data.confirmedAt is string && data.confirmedAt.size() >= 10 && data.confirmedAt.size() <= 64
-      && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+      && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64
+      && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64));
     }
 
     function isValidBarberProfile(data) {
@@ -408,7 +414,7 @@ service cloud.firestore {
         'id', 'barberId', 'avatar', 'phone', 'whatsappNumber', 'instagramHandle',
         'bioAr', 'bioFr', 'bioEn',
         'useCustomServices', 'customServices', 'customServiceOverrides',
-        'customHiddenServiceIds', 'customBundles', 'enableNoWaitOption',
+        'customHiddenServiceIds', 'customBundles', 'customColorTierPrices', 'enableNoWaitOption',
         'updatedBy', 'updatedAt'
       ])
       && isValidId(data.id)
@@ -426,6 +432,7 @@ service cloud.firestore {
       && (!('customServiceOverrides' in data) || data.customServiceOverrides is map)
       && (!('customHiddenServiceIds' in data) || (data.customHiddenServiceIds is list && data.customHiddenServiceIds.size() <= 40))
       && (!('customBundles' in data) || (data.customBundles is list && data.customBundles.size() <= 40))
+      && (!('customColorTierPrices' in data) || (data.customColorTierPrices is map && data.customColorTierPrices.size() <= 10))
       && (!('enableNoWaitOption' in data) || data.enableNoWaitOption is bool)
       && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 100
       && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
@@ -444,7 +451,7 @@ service cloud.firestore {
         'totalCollectedMAD', 'barberSharePaidMAD', 'shopShareMAD',
         'expensesMAD', 'floatMAD', 'creditsIssuedMAD', 'entryCount',
         'carryForwardBalanceMAD', 'negativeResolution',
-        'note', 'confirmedBy', 'confirmedAt'
+        'note', 'confirmedBy', 'confirmedAt', 'firestoreServerCreatedAt'
       ])
       && isValidId(data.id)
       && isValidBarberSlug(data.barberId)
@@ -465,7 +472,8 @@ service cloud.firestore {
       && (!('negativeResolution' in data) || data.negativeResolution in ['cleared', 'carried_forward'])
       && (!('note' in data) || (data.note is string && data.note.size() <= 400))
       && data.confirmedBy is string && data.confirmedBy.size() >= 1 && data.confirmedBy.size() <= 100
-      && data.confirmedAt is string && data.confirmedAt.size() >= 10 && data.confirmedAt.size() <= 64;
+      && data.confirmedAt is string && data.confirmedAt.size() >= 10 && data.confirmedAt.size() <= 64
+      && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64));
     }
 
     function isValidCaissePeriodReport(data) {
@@ -539,15 +547,19 @@ service cloud.firestore {
         'id', 'servicePriceOverrides', 'specialRules', 'updatedBy', 'updatedAt'
       ])
       && data.keys().hasOnly([
-        'id', 'servicePriceOverrides', 'hiddenServiceIds', 'serviceBundles',
-        'specialRules', 'enableNoWaitOption', 'giftWithHaircutBeardServiceId', 'updatedBy', 'updatedAt'
+        'id', 'servicePriceOverrides', 'colorTierPrices', 'hiddenServiceIds', 'serviceBundles',
+        'specialRules', 'enableNoWaitOption', 'standaloneNoWaitRules', 'upsellConfig',
+        'giftWithHaircutBeardServiceId', 'updatedBy', 'updatedAt'
       ])
       && isValidId(data.id)
       && data.servicePriceOverrides is map
+      && (!('colorTierPrices' in data) || (data.colorTierPrices is map && data.colorTierPrices.size() <= 10))
       && (!('hiddenServiceIds' in data) || (data.hiddenServiceIds is list && data.hiddenServiceIds.size() <= 40))
       && (!('serviceBundles' in data) || (data.serviceBundles is list && data.serviceBundles.size() <= 40))
       && data.specialRules is list && data.specialRules.size() <= 30
       && (!('enableNoWaitOption' in data) || data.enableNoWaitOption is bool)
+      && (!('standaloneNoWaitRules' in data) || (data.standaloneNoWaitRules is list && data.standaloneNoWaitRules.size() <= 20))
+      && (!('upsellConfig' in data) || (data.upsellConfig is map && data.upsellConfig.size() <= 10))
       && (!('giftWithHaircutBeardServiceId' in data) || (data.giftWithHaircutBeardServiceId is string && data.giftWithHaircutBeardServiceId.size() <= 64))
       && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 100
       && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
@@ -596,7 +608,7 @@ service cloud.firestore {
         'barberId', 'barberName',
         'amountOwedMAD', 'originalAmountMAD', 'status',
         'creditDate', 'lastPaymentMethod', 'onlineBankPaidMAD', 'lastPaidAt', 'lastPaidBy',
-        'note', 'createdBy', 'createdAt', 'updatedAt'
+        'note', 'createdBy', 'createdAt', 'updatedAt', 'firestoreServerCreatedAt', 'firestoreServerPaidAt'
       ])
       && isValidId(data.id)
       && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
@@ -625,7 +637,9 @@ service cloud.firestore {
       && (!('note' in data) || (data.note is string && data.note.size() <= 400))
       && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 100
       && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
-      && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+      && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64
+      && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64))
+      && (!('firestoreServerPaidAt' in data) || data.firestoreServerPaidAt is timestamp || (data.firestoreServerPaidAt is string && data.firestoreServerPaidAt.size() <= 64));
     }
 
     function isValidCreditSettlementRequest(data) {
@@ -641,7 +655,7 @@ service cloud.firestore {
         'approvedAmountMAD', 'status', 'note',
         'submittedBy', 'submittedRole',
         'reviewerNote', 'reviewedBy', 'reviewedAt',
-        'createdAt', 'updatedAt'
+        'createdAt', 'updatedAt', 'firestoreServerCreatedAt'
       ])
       && isValidId(data.id)
       && data.sourceType in ['caisse', 'manual', 'aggregate']
@@ -664,7 +678,8 @@ service cloud.firestore {
       && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 100))
       && (!('reviewedAt' in data) || (data.reviewedAt is string && data.reviewedAt.size() <= 64))
       && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
-      && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+      && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64
+      && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64));
     }
 
     function isValidCreditDispute(data) {
@@ -849,7 +864,7 @@ service cloud.firestore {
           'serviceIds', 'serviceNames',
           'expectedAmountMAD', 'amountPaidMAD', 'creditAmountMAD', 'creditRemainingMAD',
           'creditStatus', 'clientName', 'clientPhone', 'expectedRepaymentDate',
-          'repaidDate', 'repaidAmountMAD', 'note', 'updatedAt'
+          'repaidDate', 'repaidAmountMAD', 'note', 'updatedAt', 'firestoreServerUpdatedAt'
         ]);
       allow delete: if isValidId(entryId) && request.time != null;
     }
@@ -964,7 +979,7 @@ service cloud.firestore {
           'barberId', 'barberName',
           'amountOwedMAD', 'originalAmountMAD', 'status',
           'creditDate', 'lastPaymentMethod', 'onlineBankPaidMAD', 'lastPaidAt', 'lastPaidBy',
-          'note', 'updatedAt'
+          'note', 'updatedAt', 'firestoreServerPaidAt'
         ]);
       allow delete: if isValidId(creditId) && request.time != null;
     }
