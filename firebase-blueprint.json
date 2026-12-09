@@ -1055,6 +1055,14 @@
         "grossIntakeClosedMAD": {
           "type": "number"
         },
+        "onlineBankIncomeMAD": {
+          "type": "number",
+          "description": "Portion of closed daily income paid via online bank transfer (داز للبنك)"
+        },
+        "cashIncomeMAD": {
+          "type": "number",
+          "description": "Portion of closed daily income received in physical cash"
+        },
         "settlementMode": {
           "type": "string",
           "enum": ["daily_intake", "daily_share"]
@@ -1297,6 +1305,14 @@
         "totalCollectedMAD": {
           "type": "number"
         },
+        "onlineBankIncomeMAD": {
+          "type": "number",
+          "description": "Online bank transfers (داز للبنك) included inside totalCollectedMAD"
+        },
+        "cashIncomeMAD": {
+          "type": "number",
+          "description": "Physical cash portion of totalCollectedMAD"
+        },
         "barberSharePaidMAD": {
           "type": "number"
         },
@@ -1408,6 +1424,14 @@
         },
         "totalShopIncomeMAD": {
           "type": "number"
+        },
+        "totalOnlineBankIncomeMAD": {
+          "type": "number",
+          "description": "Total online bank transfers (داز للبنك) included in the period income"
+        },
+        "totalCashIncomeMAD": {
+          "type": "number",
+          "description": "Total physical cash portion of the period income"
         },
         "totalShopShareMAD": {
           "type": "number"

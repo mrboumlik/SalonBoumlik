@@ -359,6 +359,8 @@ export interface CaisseDailySettlement {
   resetCount: number;
   intakeClosed?: boolean;
   grossIntakeClosedMAD?: number;
+  onlineBankIncomeMAD?: number;
+  cashIncomeMAD?: number;
   settlementMode?: 'daily_intake' | 'daily_share';
   note?: string;
   confirmedBy: string;
@@ -595,6 +597,8 @@ export interface CaisseCycleSettlement {
   periodStartDate?: string;
   periodEndDate?: string;
   totalCollectedMAD: number;
+  onlineBankIncomeMAD?: number;
+  cashIncomeMAD?: number;
   barberSharePaidMAD: number;
   shopShareMAD: number;
   expensesMAD: number;
@@ -619,6 +623,8 @@ export interface CaissePeriodReportBarberRow {
   arName: string;
   commissionPercent: number;
   incomeMAD: number;
+  onlineBankIncomeMAD?: number;
+  cashIncomeMAD?: number;
   expensesMAD: number;
   creditsIssuedMAD: number;
   openCreditsMAD: number;
@@ -641,6 +647,8 @@ export interface CaissePeriodReport {
   periodEndDate: string;
   settledThroughDate: string;
   totalShopIncomeMAD: number;
+  totalOnlineBankIncomeMAD?: number;
+  totalCashIncomeMAD?: number;
   totalShopShareMAD: number;
   totalBarberSharesMAD: number;
   totalExpensesMAD: number;

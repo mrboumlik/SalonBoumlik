@@ -452,6 +452,10 @@ function coerceCaisseSettlementDoc(rawInput: unknown, docId: string): CaisseDail
     resetCount: asFiniteNum(raw.resetCount, 0),
     intakeClosed: Boolean(raw.intakeClosed),
     grossIntakeClosedMAD: asFiniteNum(raw.grossIntakeClosedMAD, 0),
+    onlineBankIncomeMAD:
+      raw.onlineBankIncomeMAD !== undefined ? asFiniteNum(raw.onlineBankIncomeMAD, 0) : undefined,
+    cashIncomeMAD:
+      raw.cashIncomeMAD !== undefined ? asFiniteNum(raw.cashIncomeMAD, 0) : undefined,
     confirmedBy: asStr(raw.confirmedBy, ''),
     confirmedAt: asIsoString(raw.confirmedAt, ''),
     updatedAt: asIsoString(raw.updatedAt, ''),
@@ -472,6 +476,10 @@ function coerceCaisseCycleDoc(rawInput: unknown, docId: string): CaisseCycleSett
     periodStartDate: raw.periodStartDate !== undefined ? asDateString(raw.periodStartDate, '') : undefined,
     periodEndDate: raw.periodEndDate !== undefined ? asDateString(raw.periodEndDate, '') : undefined,
     totalCollectedMAD: asFiniteNum(raw.totalCollectedMAD, 0),
+    onlineBankIncomeMAD:
+      raw.onlineBankIncomeMAD !== undefined ? asFiniteNum(raw.onlineBankIncomeMAD, 0) : undefined,
+    cashIncomeMAD:
+      raw.cashIncomeMAD !== undefined ? asFiniteNum(raw.cashIncomeMAD, 0) : undefined,
     barberSharePaidMAD: asFiniteNum(raw.barberSharePaidMAD, 0),
     shopShareMAD: asFiniteNum(raw.shopShareMAD, 0),
     expensesMAD: asFiniteNum(raw.expensesMAD, 0),
@@ -557,6 +565,10 @@ function coerceCaissePeriodReportDoc(rawInput: unknown, docId: string): CaissePe
       arName: asStr(r.arName, ''),
       commissionPercent: asFiniteNum(r.commissionPercent, 50),
       incomeMAD: asFiniteNum(r.incomeMAD, 0),
+      onlineBankIncomeMAD:
+        r.onlineBankIncomeMAD !== undefined ? asFiniteNum(r.onlineBankIncomeMAD, 0) : undefined,
+      cashIncomeMAD:
+        r.cashIncomeMAD !== undefined ? asFiniteNum(r.cashIncomeMAD, 0) : undefined,
       expensesMAD: asFiniteNum(r.expensesMAD, 0),
       creditsIssuedMAD: asFiniteNum(r.creditsIssuedMAD, 0),
       openCreditsMAD: asFiniteNum(r.openCreditsMAD, 0),
@@ -580,6 +592,12 @@ function coerceCaissePeriodReportDoc(rawInput: unknown, docId: string): CaissePe
     periodEndDate: asDateString(raw.periodEndDate, ''),
     settledThroughDate: asDateString(raw.settledThroughDate, ''),
     totalShopIncomeMAD: asFiniteNum(raw.totalShopIncomeMAD, 0),
+    totalOnlineBankIncomeMAD:
+      raw.totalOnlineBankIncomeMAD !== undefined
+        ? asFiniteNum(raw.totalOnlineBankIncomeMAD, 0)
+        : undefined,
+    totalCashIncomeMAD:
+      raw.totalCashIncomeMAD !== undefined ? asFiniteNum(raw.totalCashIncomeMAD, 0) : undefined,
     totalShopShareMAD: asFiniteNum(raw.totalShopShareMAD, 0),
     totalBarberSharesMAD: asFiniteNum(raw.totalBarberSharesMAD, 0),
     totalExpensesMAD: asFiniteNum(raw.totalExpensesMAD, 0),
@@ -3266,6 +3284,8 @@ export async function saveDailySettlement(params: {
   resetCount: number;
   intakeClosed?: boolean;
   grossIntakeClosedMAD?: number;
+  onlineBankIncomeMAD?: number;
+  cashIncomeMAD?: number;
   settlementMode?: 'daily_intake' | 'daily_share';
   note?: string;
   confirmedBy: string;
@@ -3299,6 +3319,12 @@ export async function saveDailySettlement(params: {
   }
   if (params.grossIntakeClosedMAD !== undefined) {
     payload.grossIntakeClosedMAD = clampAmount(params.grossIntakeClosedMAD);
+  }
+  if (params.onlineBankIncomeMAD !== undefined) {
+    payload.onlineBankIncomeMAD = clampAmount(params.onlineBankIncomeMAD);
+  }
+  if (params.cashIncomeMAD !== undefined) {
+    payload.cashIncomeMAD = clampAmount(params.cashIncomeMAD);
   }
   if (params.settlementMode) {
     payload.settlementMode = params.settlementMode;
@@ -3411,10 +3437,14 @@ export async function closeBarberDayIntake(params: {
     resetCount: (params.existingSettlement?.resetCount ?? 0) + 1,
     intakeClosed: true,
     grossIntakeClosedMAD: Math.max(0, params.dayStats.incomeMAD),
+    onlineBankIncomeMAD: Math.max(0, params.dayStats.onlineBankIncomeMAD),
+    cashIncomeMAD: Math.max(0, params.dayStats.cashIncomeMAD),
     settlementMode: 'daily_intake',
     note:
       params.note?.trim() ||
-      `تصفية الحساب اليومي (${params.dayStats.incomeMAD} MAD)`,
+      (params.dayStats.onlineBankIncomeMAD > 0
+        ? `تصفية الحساب اليومي (${params.dayStats.incomeMAD} MAD — كاش: ${params.dayStats.cashIncomeMAD} · داز للبنك: ${params.dayStats.onlineBankIncomeMAD})`
+        : `تصفية الحساب اليومي (${params.dayStats.incomeMAD} MAD)`),
     confirmedBy: params.confirmedBy,
     confirmedAtOverride: params.maxEntryCreatedAt,
   });
@@ -3515,8 +3545,13 @@ export async function closeAllBarbersDailyIntakeThrough(params: {
       resetCount: Math.max(0, Math.min(1000, (existingSettle?.resetCount ?? 0) + 1)),
       intakeClosed: true,
       grossIntakeClosedMAD: clampAmount(Math.max(0, openDaily.incomeMAD)),
+      onlineBankIncomeMAD: clampAmount(Math.max(0, openDaily.onlineBankIncomeMAD)),
+      cashIncomeMAD: clampAmount(Math.max(0, openDaily.cashIncomeMAD)),
       settlementMode: 'daily_intake',
-      note: `تصفية الحساب اليومي (${openDaily.incomeMAD} MAD)`,
+      note:
+        openDaily.onlineBankIncomeMAD > 0
+          ? `تصفية الحساب اليومي (${openDaily.incomeMAD} MAD — كاش: ${openDaily.cashIncomeMAD} · داز للبنك: ${openDaily.onlineBankIncomeMAD})`
+          : `تصفية الحساب اليومي (${openDaily.incomeMAD} MAD)`,
       confirmedBy: String(confirmedBy || 'Hassan ait boumlik').trim().slice(0, 100),
       confirmedAt: maxCreatedAt,
       updatedAt: maxCreatedAt,
@@ -3797,6 +3832,8 @@ export interface PeriodRollupSummary {
   labelAr: string;
   rangeLabel: string;
   incomeMAD: number;
+  onlineBankIncomeMAD: number;
+  cashIncomeMAD: number;
   expensesMAD: number;
   creditsIssuedMAD: number;
   shopShareMAD: number;
@@ -3809,6 +3846,8 @@ export interface MonthlyBarberRollup {
   arName: string;
   color: string;
   incomeMAD: number;
+  onlineBankIncomeMAD: number;
+  cashIncomeMAD: number;
   repaymentIncomeMAD: number;
   creditsIssuedMAD: number;
   openCreditsMAD: number;
@@ -3827,6 +3866,8 @@ export interface MonthlyCaisseRollup {
   periods: PeriodRollupSummary[];
   byBarber: MonthlyBarberRollup[];
   grandTotalIncomeMAD: number;
+  grandTotalOnlineBankIncomeMAD: number;
+  grandTotalCashIncomeMAD: number;
   grandTotalExpensesMAD: number;
   grandTotalShopShareMAD: number;
   grandTotalBarberSharesMAD: number;
@@ -3848,6 +3889,8 @@ export function computeMonthlyCaisseRollup(
       labelAr: 'العشرة الأولى (1 ← 10)',
       rangeLabel: `${monthYYYYMM}-01 → 10`,
       incomeMAD: 0,
+      onlineBankIncomeMAD: 0,
+      cashIncomeMAD: 0,
       expensesMAD: 0,
       creditsIssuedMAD: 0,
       shopShareMAD: 0,
@@ -3858,6 +3901,8 @@ export function computeMonthlyCaisseRollup(
       labelAr: 'العشرة الثانية (11 ← 20)',
       rangeLabel: `${monthYYYYMM}-11 → 20`,
       incomeMAD: 0,
+      onlineBankIncomeMAD: 0,
+      cashIncomeMAD: 0,
       expensesMAD: 0,
       creditsIssuedMAD: 0,
       shopShareMAD: 0,
@@ -3868,6 +3913,8 @@ export function computeMonthlyCaisseRollup(
       labelAr: `العشرة الثالثة (21 ← ${daysInMonth})`,
       rangeLabel: `${monthYYYYMM}-21 → ${daysInMonth}`,
       incomeMAD: 0,
+      onlineBankIncomeMAD: 0,
+      cashIncomeMAD: 0,
       expensesMAD: 0,
       creditsIssuedMAD: 0,
       shopShareMAD: 0,
@@ -3893,6 +3940,7 @@ export function computeMonthlyCaisseRollup(
     ).sort();
 
     let incomeMAD = 0;
+    let onlineBankIncomeMAD = 0;
     let repaymentIncomeMAD = 0;
     let creditsIssuedMAD = 0;
     let grossExpensesMAD = 0;
@@ -3907,6 +3955,7 @@ export function computeMonthlyCaisseRollup(
       const dayPct = getEffectiveCommissionPercentForDate(barber.id, d, settingsMap);
       const ds = computeBarberDayStats(barber.id, d, barberMonthEntries, dayPct, rosterMembers);
       incomeMAD += ds.incomeMAD;
+      onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
       repaymentIncomeMAD += ds.repaymentIncomeMAD;
       creditsIssuedMAD += ds.creditsIssuedMAD;
       grossExpensesMAD += ds.grossExpensesMAD;
@@ -3925,6 +3974,8 @@ export function computeMonthlyCaisseRollup(
       const dayNum = Number(d.slice(8, 10)) || 1;
       const pIdx = dayNum <= 10 ? 0 : dayNum <= 20 ? 1 : 2;
       periods[pIdx].incomeMAD += ds.incomeMAD;
+      periods[pIdx].onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
+      periods[pIdx].cashIncomeMAD += ds.cashIncomeMAD;
       periods[pIdx].expensesMAD += ds.expensesMAD;
       periods[pIdx].creditsIssuedMAD += ds.creditsIssuedMAD;
       periods[pIdx].shopShareMAD += ds.shopShareMAD;
@@ -3932,6 +3983,8 @@ export function computeMonthlyCaisseRollup(
     }
 
     const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
+    const roundedIncome = Math.round(incomeMAD);
+    const roundedOnlineBank = Math.round(onlineBankIncomeMAD);
 
     const caisseMonthOpenCreditsMAD = barberMonthEntries.reduce(
       (acc, e) => acc + getEffectiveCaisseCreditRemaining(e),
@@ -3954,7 +4007,9 @@ export function computeMonthlyCaisseRollup(
       barberName: barber.name,
       arName: barber.arName,
       color: barber.color,
-      incomeMAD: Math.round(incomeMAD),
+      incomeMAD: roundedIncome,
+      onlineBankIncomeMAD: roundedOnlineBank,
+      cashIncomeMAD: Math.max(0, roundedIncome - roundedOnlineBank),
       repaymentIncomeMAD: Math.round(repaymentIncomeMAD),
       creditsIssuedMAD: Math.round(creditsIssuedMAD),
       openCreditsMAD: Math.round(openCreditsMAD),
@@ -3983,6 +4038,8 @@ export function computeMonthlyCaisseRollup(
     periods,
     byBarber,
     grandTotalIncomeMAD: byBarber.reduce((s, b) => s + b.incomeMAD, 0),
+    grandTotalOnlineBankIncomeMAD: byBarber.reduce((s, b) => s + b.onlineBankIncomeMAD, 0),
+    grandTotalCashIncomeMAD: byBarber.reduce((s, b) => s + b.cashIncomeMAD, 0),
     grandTotalExpensesMAD: byBarber.reduce((s, b) => s + b.expensesMAD, 0),
     grandTotalShopShareMAD: byBarber.reduce((s, b) => s + b.shopShareMAD, 0),
     grandTotalBarberSharesMAD: byBarber.reduce((s, b) => s + b.barberNetShareMAD, 0),
@@ -4280,6 +4337,8 @@ export function computeBarberPeriodSettlementPreview(params: {
       commissionPercent: summary.commissionPercent,
       openCycleEntries: scopedEntries,
       incomeMAD: summary.incomeMAD,
+      onlineBankIncomeMAD: summary.onlineBankIncomeMAD,
+      cashIncomeMAD: summary.cashIncomeMAD,
       grossExpensesMAD: summary.grossExpensesMAD,
       balanceReturnMAD: summary.balanceReturnMAD,
       expensesMAD: summary.expensesMAD,
@@ -4423,6 +4482,8 @@ export async function confirmBarberCyclePayout(params: {
     settledThroughDate: String(businessDate || getSalonBusinessDate()).slice(0, 20),
     settlementPeriodScope,
     totalCollectedMAD: clampAmount(cycleBalance.incomeMAD, 10000000),
+    onlineBankIncomeMAD: clampAmount(cycleBalance.onlineBankIncomeMAD, 10000000),
+    cashIncomeMAD: clampAmount(cycleBalance.cashIncomeMAD, 10000000),
     barberSharePaidMAD: finalBarberSharePaidMAD,
     shopShareMAD: clampAmount(cycleBalance.shopShareMAD, 10000000),
     expensesMAD: clampAmount(cycleBalance.expensesMAD, 10000000),
@@ -4822,6 +4883,8 @@ export async function resyncBarberDayArchiveAndSettlement(params: {
         floatMAD: clampAmount(Math.max(0, dayStats.floatMAD)),
         expensesMAD: clampAmount(Math.max(0, dayStats.expensesMAD)),
         grossIntakeClosedMAD: clampAmount(Math.max(0, dayStats.incomeMAD)),
+        onlineBankIncomeMAD: clampAmount(Math.max(0, dayStats.onlineBankIncomeMAD)),
+        cashIncomeMAD: clampAmount(Math.max(0, dayStats.cashIncomeMAD)),
         updatedAt: nowIso,
       };
       settlementsCache = {
@@ -4849,6 +4912,8 @@ export interface AnnualCaisseBarberSummary {
   barberName: string;
   arName: string;
   incomeMAD: number;
+  onlineBankIncomeMAD: number;
+  cashIncomeMAD: number;
   expensesMAD: number;
   creditsIssuedMAD: number;
   barberNetShareMAD: number;
@@ -4859,6 +4924,8 @@ export interface AnnualCaisseRollup {
   year: string;
   byBarber: AnnualCaisseBarberSummary[];
   grandTotalIncomeMAD: number;
+  grandTotalOnlineBankIncomeMAD: number;
+  grandTotalCashIncomeMAD: number;
   grandTotalExpensesMAD: number;
   grandTotalShopShareMAD: number;
   grandTotalBarberSharesMAD: number;
@@ -4881,6 +4948,7 @@ export function computeAnnualCaisseRollup(
     const uniqueDates = Array.from(new Set(yearEntries.map((e) => asDateString(e.date, '')).filter(Boolean)));
 
     let incomeMAD = 0;
+    let onlineBankIncomeMAD = 0;
     let grossExpensesMAD = 0;
     let balanceReturnMAD = 0;
     let creditsIssuedMAD = 0;
@@ -4891,6 +4959,7 @@ export function computeAnnualCaisseRollup(
       const pct = getEffectiveCommissionPercentForDate(barber.id, d, settingsMap);
       const ds = computeBarberDayStats(barber.id, d, yearEntries, pct, rosterMembers);
       incomeMAD += ds.incomeMAD;
+      onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
       grossExpensesMAD += ds.grossExpensesMAD;
       balanceReturnMAD += ds.balanceReturnMAD;
       creditsIssuedMAD += ds.creditsIssuedMAD;
@@ -4899,12 +4968,16 @@ export function computeAnnualCaisseRollup(
     }
 
     const expensesMAD = Math.max(0, Math.round(grossExpensesMAD - balanceReturnMAD));
+    const roundedIncome = Math.round(incomeMAD);
+    const roundedOnlineBank = Math.round(onlineBankIncomeMAD);
 
     return {
       barberId: barber.id,
       barberName: barber.name,
       arName: barber.arName,
-      incomeMAD: Math.round(incomeMAD),
+      incomeMAD: roundedIncome,
+      onlineBankIncomeMAD: roundedOnlineBank,
+      cashIncomeMAD: Math.max(0, roundedIncome - roundedOnlineBank),
       expensesMAD,
       creditsIssuedMAD: Math.round(creditsIssuedMAD),
       barberNetShareMAD: Math.round(barberNetShareMAD),
@@ -4916,6 +4989,8 @@ export function computeAnnualCaisseRollup(
     year: yearYYYY,
     byBarber,
     grandTotalIncomeMAD: byBarber.reduce((s, b) => s + b.incomeMAD, 0),
+    grandTotalOnlineBankIncomeMAD: byBarber.reduce((s, b) => s + b.onlineBankIncomeMAD, 0),
+    grandTotalCashIncomeMAD: byBarber.reduce((s, b) => s + b.cashIncomeMAD, 0),
     grandTotalExpensesMAD: byBarber.reduce((s, b) => s + b.expensesMAD, 0),
     grandTotalShopShareMAD: byBarber.reduce((s, b) => s + b.shopShareMAD, 0),
     grandTotalBarberSharesMAD: byBarber.reduce((s, b) => s + b.barberNetShareMAD, 0),
@@ -4932,6 +5007,8 @@ export interface OpenPeriodReportBarberPreview {
   color: string;
   commissionPercent: number;
   incomeMAD: number;
+  onlineBankIncomeMAD: number;
+  cashIncomeMAD: number;
   expensesMAD: number;
   creditsIssuedMAD: number;
   openCreditsMAD: number;
@@ -4950,6 +5027,8 @@ export interface OpenPeriodReportPreview {
   periodStartDate: string;
   periodEndDate: string;
   totalShopIncomeMAD: number;
+  totalOnlineBankIncomeMAD: number;
+  totalCashIncomeMAD: number;
   totalShopShareMAD: number;
   totalBarberSharesMAD: number;
   totalExpensesMAD: number;
@@ -5076,6 +5155,8 @@ export function computeOpenPeriodReportPreview(params: {
       color: barber.color,
       commissionPercent: summary.commissionPercent,
       incomeMAD: summary.incomeMAD,
+      onlineBankIncomeMAD: summary.onlineBankIncomeMAD,
+      cashIncomeMAD: summary.cashIncomeMAD,
       expensesMAD: summary.expensesMAD,
       creditsIssuedMAD: summary.creditsIssuedMAD,
       openCreditsMAD: cycleBal.openCreditsAllTimeMAD,
@@ -5113,6 +5194,8 @@ export function computeOpenPeriodReportPreview(params: {
     periodStartDate,
     periodEndDate: periodEndDate >= periodStartDate ? periodEndDate : periodStartDate,
     totalShopIncomeMAD: byBarber.reduce((s, b) => s + b.incomeMAD, 0),
+    totalOnlineBankIncomeMAD: byBarber.reduce((s, b) => s + b.onlineBankIncomeMAD, 0),
+    totalCashIncomeMAD: byBarber.reduce((s, b) => s + b.cashIncomeMAD, 0),
     totalShopShareMAD: byBarber.reduce((s, b) => s + b.shopShareMAD, 0),
     totalBarberSharesMAD: byBarber.reduce((s, b) => s + b.barberNetShareMAD, 0),
     totalExpensesMAD: byBarber.reduce((s, b) => s + b.expensesMAD, 0),
@@ -5158,6 +5241,8 @@ export async function saveCaissePeriodReportSnapshot(params: {
       arName: row.arName,
       commissionPercent: row.commissionPercent,
       incomeMAD: Math.round(row.incomeMAD),
+      onlineBankIncomeMAD: Math.max(0, Math.round(row.onlineBankIncomeMAD)),
+      cashIncomeMAD: Math.max(0, Math.round(row.cashIncomeMAD)),
       expensesMAD: Math.round(row.expensesMAD),
       creditsIssuedMAD: Math.round(row.creditsIssuedMAD),
       openCreditsMAD: Math.round(row.openCreditsMAD),
@@ -5188,6 +5273,8 @@ export async function saveCaissePeriodReportSnapshot(params: {
     periodEndDate: endDate,
     settledThroughDate: cleanDate,
     totalShopIncomeMAD: Math.round(preview.totalShopIncomeMAD),
+    totalOnlineBankIncomeMAD: Math.max(0, Math.round(preview.totalOnlineBankIncomeMAD)),
+    totalCashIncomeMAD: Math.max(0, Math.round(preview.totalCashIncomeMAD)),
     totalShopShareMAD: Math.round(preview.totalShopShareMAD),
     totalBarberSharesMAD: Math.round(preview.totalBarberSharesMAD),
     totalExpensesMAD: Math.max(0, Math.round(preview.totalExpensesMAD)),

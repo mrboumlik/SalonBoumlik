@@ -381,8 +381,8 @@ service cloud.firestore {
         'id', 'barberId', 'barberName', 'date', 'collected',
         'collectedAmountMAD', 'barberShareMAD', 'shopShareMAD',
         'floatMAD', 'expensesMAD', 'carryOverOwedMAD', 'resetCount',
-        'intakeClosed', 'grossIntakeClosedMAD', 'settlementMode',
-        'note', 'confirmedBy', 'confirmedAt', 'updatedAt', 'firestoreServerCreatedAt'
+        'intakeClosed', 'grossIntakeClosedMAD', 'onlineBankIncomeMAD', 'cashIncomeMAD',
+        'settlementMode', 'note', 'confirmedBy', 'confirmedAt', 'updatedAt', 'firestoreServerCreatedAt'
       ])
       && isValidId(data.id)
       && isValidBarberSlug(data.barberId)
@@ -398,6 +398,8 @@ service cloud.firestore {
       && data.resetCount is number && data.resetCount >= 0 && data.resetCount <= 1000
       && (!('intakeClosed' in data) || data.intakeClosed is bool)
       && (!('grossIntakeClosedMAD' in data) || (data.grossIntakeClosedMAD is number && data.grossIntakeClosedMAD >= 0 && data.grossIntakeClosedMAD <= 100000))
+      && (!('onlineBankIncomeMAD' in data) || (data.onlineBankIncomeMAD is number && data.onlineBankIncomeMAD >= 0 && data.onlineBankIncomeMAD <= 100000))
+      && (!('cashIncomeMAD' in data) || (data.cashIncomeMAD is number && data.cashIncomeMAD >= 0 && data.cashIncomeMAD <= 100000))
       && (!('settlementMode' in data) || data.settlementMode in ['daily_intake', 'daily_share'])
       && (!('note' in data) || (data.note is string && data.note.size() <= 400))
       && data.confirmedBy is string && data.confirmedBy.size() >= 1 && data.confirmedBy.size() <= 100
@@ -448,7 +450,8 @@ service cloud.firestore {
       && data.keys().hasOnly([
         'id', 'barberId', 'barberName', 'settledThroughIso', 'settledThroughDate',
         'settlementPeriodScope', 'periodStartDate', 'periodEndDate',
-        'totalCollectedMAD', 'barberSharePaidMAD', 'shopShareMAD',
+        'totalCollectedMAD', 'onlineBankIncomeMAD', 'cashIncomeMAD',
+        'barberSharePaidMAD', 'shopShareMAD',
         'expensesMAD', 'floatMAD', 'creditsIssuedMAD', 'entryCount',
         'carryForwardBalanceMAD', 'negativeResolution',
         'note', 'confirmedBy', 'confirmedAt', 'firestoreServerCreatedAt'
@@ -462,6 +465,8 @@ service cloud.firestore {
       && (!('periodStartDate' in data) || (data.periodStartDate is string && data.periodStartDate.size() <= 20))
       && (!('periodEndDate' in data) || (data.periodEndDate is string && data.periodEndDate.size() <= 20))
       && data.totalCollectedMAD is number && data.totalCollectedMAD >= 0 && data.totalCollectedMAD <= 10000000
+      && (!('onlineBankIncomeMAD' in data) || (data.onlineBankIncomeMAD is number && data.onlineBankIncomeMAD >= 0 && data.onlineBankIncomeMAD <= 10000000))
+      && (!('cashIncomeMAD' in data) || (data.cashIncomeMAD is number && data.cashIncomeMAD >= 0 && data.cashIncomeMAD <= 10000000))
       && data.barberSharePaidMAD is number && data.barberSharePaidMAD >= -10000000 && data.barberSharePaidMAD <= 10000000
       && data.shopShareMAD is number && data.shopShareMAD >= 0 && data.shopShareMAD <= 10000000
       && data.expensesMAD is number && data.expensesMAD >= 0 && data.expensesMAD <= 10000000
@@ -488,7 +493,8 @@ service cloud.firestore {
       && data.keys().hasOnly([
         'id', 'reportType', 'periodLabel', 'periodStartIso', 'settledThroughIso',
         'periodStartDate', 'periodEndDate', 'settledThroughDate',
-        'totalShopIncomeMAD', 'totalShopShareMAD', 'totalBarberSharesMAD',
+        'totalShopIncomeMAD', 'totalOnlineBankIncomeMAD', 'totalCashIncomeMAD',
+        'totalShopShareMAD', 'totalBarberSharesMAD',
         'totalExpensesMAD', 'totalCreditsIssuedMAD', 'totalOpenCreditsSnapshotMAD',
         'totalPaidToBarbersMAD', 'totalCarryForwardOutMAD', 'entryCount',
         'barberBreakdowns', 'note', 'confirmedBy', 'confirmedAt'
@@ -502,6 +508,8 @@ service cloud.firestore {
       && data.periodEndDate is string && data.periodEndDate.size() >= 8 && data.periodEndDate.size() <= 20
       && data.settledThroughDate is string && data.settledThroughDate.size() >= 8 && data.settledThroughDate.size() <= 20
       && data.totalShopIncomeMAD is number && data.totalShopIncomeMAD >= -10000000 && data.totalShopIncomeMAD <= 100000000
+      && (!('totalOnlineBankIncomeMAD' in data) || (data.totalOnlineBankIncomeMAD is number && data.totalOnlineBankIncomeMAD >= 0 && data.totalOnlineBankIncomeMAD <= 100000000))
+      && (!('totalCashIncomeMAD' in data) || (data.totalCashIncomeMAD is number && data.totalCashIncomeMAD >= 0 && data.totalCashIncomeMAD <= 100000000))
       && data.totalShopShareMAD is number && data.totalShopShareMAD >= -10000000 && data.totalShopShareMAD <= 100000000
       && data.totalBarberSharesMAD is number && data.totalBarberSharesMAD >= -10000000 && data.totalBarberSharesMAD <= 100000000
       && data.totalExpensesMAD is number && data.totalExpensesMAD >= 0 && data.totalExpensesMAD <= 100000000
