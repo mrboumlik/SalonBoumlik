@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   ExternalLink,
   MapPin,
@@ -9,6 +11,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Ticket,
   Trash2,
   UserCheck,
   X,
@@ -27,7 +30,7 @@ import {
 } from '../utils/barberScheduleStore';
 import { getTrustedNowDate } from '../utils/trustedTime';
 import { fetchAllBookingsOnce, subscribeToBookings } from '../utils/bookingStore';
-import { pickLang } from '../utils/i18n';
+import { formatDurationMinutes, getCurrencyName, pickLang } from '../utils/i18n';
 import {
   formatSalonDisplayPhone,
   normalizeSalonWhatsappDigits,
@@ -40,6 +43,7 @@ import {
   useShopPricingConfig,
 } from '../utils/shopPricingStore';
 import {
+  type AssistantBookingState,
   type AssistantHistoryEntry,
   type AssistantPublicContext,
   buildFollowUpSuggestions,
@@ -150,33 +154,44 @@ function buildNegativeReactionPublicAlternative(
     ? `${openRow.barberName.split(' ')[0]} • ${openRow.dayLabel}: ${openRow.openSlots.slice(0, 2).join(' / ')}`
     : publicContext.shop.hoursSummary;
 
-  let reply = '';
-  if (lang === 'fr') {
-    const srvLine = topServices ? `\n• Prestations phares : ${topServices}` : '';
-    const slotLine = slotHint ? `\n• Autre créneau public libre : ${slotHint}` : '';
-    reply =
-      `Pas de souci ! 👌 Souhaitez-vous voir nos services et tarifs à la place, ou vérifier un autre créneau disponible ?${srvLine}${slotLine}`;
-  } else if (lang === 'en') {
-    const srvLine = topServices ? `\n• Popular services: ${topServices}` : '';
-    const slotLine = slotHint ? `\n• Next public opening: ${slotHint}` : '';
-    reply =
-      `No problem at all! 👌 Would you like to see our services instead, or shall we check another available time?${srvLine}${slotLine}`;
-  } else if (lang === 'es') {
-    const srvLine = topServices ? `\n• Servicios destacados: ${topServices}` : '';
-    const slotLine = slotHint ? `\n• Otro turno disponible: ${slotHint}` : '';
-    reply =
-      `¡Sin problema! 👌 ¿Te gustaría ver nuestros servicios y tarifas en su lugar o prefieres revisar otro horario disponible?${srvLine}${slotLine}`;
-  } else if (lang === 'amz') {
-    const srvLine = topServices ? `\n• ⵜⵉⵏⴰⴼⵓⵜⵉⵏ: ${topServices}` : '';
-    const slotLine = slotHint ? `\n• ⴰⵣⵎⵣ ⵢⴰⴹⵏ ⵢⴰⵔⴰⵏ: ${slotHint}` : '';
-    reply =
-      `ⵓⵔ ⵉⵍⵍⵉ ⵓⵎⵓⴽⵔⵉⵙ! 👌 ⵜⵔⵉⴷ ⴰⴷ ⵜⵥⵕⴷ ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵉⵜⵉⴳⵏ, ⵏⵖ ⴰⴷ ⵏⵙⵉⴳⴳⵍ ⴰⴽⵓⴷ ⵢⴰⴹⵏ ⵢⴰⵔⴰⵏ?${srvLine}${slotLine}`;
-  } else {
-    const srvLine = topServices ? `\n• خدمات متوفرة: ${topServices}` : '';
-    const slotLine = slotHint ? `\n• وقت متاح آخر: ${slotHint}` : '';
-    reply =
-      `ما كاين حتى مشكل خويا! 👌 واش بغيتي تشوف قائمة الخدمات والأثمنة، ولا نشوفو ليك وقت آخر خاوي${altBarber ? ` أو عند ${altBarber.name.split(' ')[0]}` : ''}؟${srvLine}${slotLine}`;
-  }
+  const srvLine = topServices
+    ? `\n• ${pickLang(lang, {
+        ar: 'خدمات متوفرة:',
+        fr: 'Prestations phares :',
+        amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ:',
+        en: 'Popular services:',
+        es: 'Servicios destacados:',
+        zh: '热门服务：',
+        pt: 'Serviços populares:',
+        de: 'Beliebte Services:',
+        hi: 'लोकप्रिय सेवाएं:',
+      })} ${topServices}`
+    : '';
+  const slotLine = slotHint
+    ? `\n• ${pickLang(lang, {
+        ar: 'وقت متاح آخر:',
+        fr: 'Autre créneau public libre :',
+        amz: 'ⴰⵣⵎⵣ ⵢⴰⴹⵏ ⵢⴰⵔⴰⵏ:',
+        en: 'Next public opening:',
+        es: 'Otro turno disponible:',
+        zh: '其他空闲时段：',
+        pt: 'Outro horário disponível:',
+        de: 'Nächster freier Termin:',
+        hi: 'अगला उपलब्ध समय:',
+      })} ${slotHint}`
+    : '';
+  const altBarberAr = altBarber ? ` أو عند ${altBarber.name.split(' ')[0]}` : '';
+  const reply = `${pickLang(lang, {
+    ar: `ما كاين حتى مشكل خويا! 👌 واش بغيتي تشوف قائمة الخدمات والأثمنة، ولا نشوفو ليك وقت آخر خاوي${altBarberAr}؟`,
+    fr: 'Pas de souci ! 👌 Souhaitez-vous voir nos services et tarifs à la place, ou vérifier un autre créneau disponible ?',
+    amz: 'ⵓⵔ ⵉⵍⵍⵉ ⵓⵎⵓⴽⵔⵉⵙ! 👌 ⵜⵔⵉⴷ ⴰⴷ ⵜⵥⵕⴷ ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵉⵜⵉⴳⵏ, ⵏⵖ ⴰⴷ ⵏⵙⵉⴳⴳⵍ ⴰⴽⵓⴷ ⵢⴰⴹⵏ ⵢⴰⵔⴰⵏ?',
+    en: 'No problem at all! 👌 Would you like to see our services instead, or shall we check another available time?',
+    es: '¡Sin problema! 👌 ¿Te gustaría ver nuestros servicios y tarifas en su lugar o prefieres revisar otro horario disponible?',
+    zh: '没问题！👌 您想先查看我们的服务与价格，还是看看其他空余时段？',
+    pt: 'Sem problema! 👌 Gostaria de ver os nossos serviços e preços ou verificar outro horário disponível?',
+    de: 'Kein Problem! 👌 Möchten Sie stattdessen unsere Services & Preise sehen oder einen anderen freien Termin prüfen?',
+    hi: 'कोई बात नहीं! 👌 क्या आप हमारी सेवाएं व कीमतें देखना चाहेंगे, या कोई अन्य उपलब्ध समय देखें?',
+  })}${srvLine}${slotLine}`;
 
   const suggestions = buildFollowUpSuggestions(rawMessage, reply, lang, publicContext, history);
   return { reply, suggestions };
@@ -303,8 +318,11 @@ export function handleIntent(params: {
 
 interface SalonSmartAssistantProps {
   hidden?: boolean;
-  onOpenBooking: () => void;
+  hasMobileBottomBar?: boolean;
+  onOpenBooking: (barberId?: string) => void;
+  onOpenTrackBooking?: () => void;
   selectedBarberId?: string;
+  bookingState?: AssistantBookingState;
 }
 
 type AssistantTab = 'chat' | 'style';
@@ -333,6 +351,10 @@ function formatDayLabel(date: Date, offset: number, lang: Language): string {
       en: 'Today',
       amz: 'ⴰⵙⵙ-ⴰ',
       es: 'Hoy',
+      zh: '今天',
+      pt: 'Hoje',
+      de: 'Heute',
+      hi: 'आज',
     });
   }
   if (offset === 1) {
@@ -342,16 +364,20 @@ function formatDayLabel(date: Date, offset: number, lang: Language): string {
       en: 'Tomorrow',
       amz: 'ⴰⵙⴽⴽⴰ',
       es: 'Mañana',
+      zh: '明天',
+      pt: 'Amanhã',
+      de: 'Morgen',
+      hi: 'कल',
     });
   }
   const dayNames: Record<number, Record<Language, string>> = {
-    0: { ar: 'الأحد', fr: 'Dimanche', en: 'Sunday', amz: 'ⴰⵙⴰⵎⴰⵙ', es: 'Domingo' },
-    1: { ar: 'الإثنين', fr: 'Lundi', en: 'Monday', amz: 'ⴰⵢⵏⴰⵙ', es: 'Lunes' },
-    2: { ar: 'الثلاثاء', fr: 'Mardi', en: 'Tuesday', amz: 'ⴰⵙⵉⵏⴰⵙ', es: 'Martes' },
-    3: { ar: 'الأربعاء', fr: 'Mercredi', en: 'Wednesday', amz: 'ⴰⴽⵕⴰⵙ', es: 'Miércoles' },
-    4: { ar: 'الخميس', fr: 'Jeudi', en: 'Thursday', amz: 'ⴰⴽⵡⴰⵙ', es: 'Jueves' },
-    5: { ar: 'الجمعة', fr: 'Vendredi', en: 'Friday', amz: 'ⵙⵉⵎⵡⴰⵙ', es: 'Viernes' },
-    6: { ar: 'السبت', fr: 'Samedi', en: 'Saturday', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', es: 'Sábado' },
+    0: { ar: 'الأحد', fr: 'Dimanche', en: 'Sunday', amz: 'ⴰⵙⴰⵎⴰⵙ', es: 'Domingo', zh: '周日', pt: 'Domingo', de: 'Sonntag', hi: 'रविवार' },
+    1: { ar: 'الإثنين', fr: 'Lundi', en: 'Monday', amz: 'ⴰⵢⵏⴰⵙ', es: 'Lunes', zh: '周一', pt: 'Segunda', de: 'Montag', hi: 'सोमवार' },
+    2: { ar: 'الثلاثاء', fr: 'Mardi', en: 'Tuesday', amz: 'ⴰⵙⵉⵏⴰⵙ', es: 'Martes', zh: '周二', pt: 'Terça', de: 'Dienstag', hi: 'मंगलवार' },
+    3: { ar: 'الأربعاء', fr: 'Mercredi', en: 'Wednesday', amz: 'ⴰⴽⵕⴰⵙ', es: 'Miércoles', zh: '周三', pt: 'Quarta', de: 'Mittwoch', hi: 'बुधवार' },
+    4: { ar: 'الخميس', fr: 'Jeudi', en: 'Thursday', amz: 'ⴰⴽⵡⴰⵙ', es: 'Jueves', zh: '周四', pt: 'Quinta', de: 'Donnerstag', hi: 'गुरुवार' },
+    5: { ar: 'الجمعة', fr: 'Vendredi', en: 'Friday', amz: 'ⵙⵉⵎⵡⴰⵙ', es: 'Viernes', zh: '周五', pt: 'Sexta', de: 'Freitag', hi: 'शुक्रवार' },
+    6: { ar: 'السبت', fr: 'Samedi', en: 'Saturday', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', es: 'Sábado', zh: '周六', pt: 'Sábado', de: 'Samstag', hi: 'शनिवार' },
   };
   const d = dayNames[date.getDay()] || dayNames[0];
   return pickLang(lang, d);
@@ -360,99 +386,102 @@ function formatDayLabel(date: Date, offset: number, lang: Language): string {
 const FACE_SHAPES = [
   {
     id: 'oval',
-    label: { ar: 'بيضاوي (متناسق)', fr: 'Ovale', en: 'Oval', amz: 'ⵓⴳⵍⴰⵢ', es: 'Ovalado' },
+    label: { ar: 'بيضاوي (متناسق)', fr: 'Ovale', en: 'Oval', amz: 'ⵓⴳⵍⴰⵢ', es: 'Ovalado', zh: '鹅蛋脸（均衡）', pt: 'Oval', de: 'Oval', hi: 'अंडाकार (संतुलित)' },
   },
   {
     id: 'round',
-    label: { ar: 'دائري', fr: 'Rond', en: 'Round', amz: 'ⴰⵎⵣⵡⴰⵔ', es: 'Redondo' },
+    label: { ar: 'دائري', fr: 'Rond', en: 'Round', amz: 'ⴰⵎⵣⵡⴰⵔ', es: 'Redondo', zh: '圆脸', pt: 'Redondo', de: 'Rund', hi: 'गोल' },
   },
   {
     id: 'square',
-    label: { ar: 'مربع / فك عريض', fr: 'Carré', en: 'Square', amz: 'ⴰⵎⴽⴽⵓⵥ', es: 'Cuadrado' },
+    label: { ar: 'مربع / فك عريض', fr: 'Carré', en: 'Square', amz: 'ⴰⵎⴽⴽⵓⵥ', es: 'Cuadrado', zh: '方脸 / 宽下颌', pt: 'Quadrado', de: 'Eckig', hi: 'चौकोर / चौड़ा जबड़ा' },
   },
   {
     id: 'oblong',
-    label: { ar: 'طويل / مستطيل', fr: 'Allongé', en: 'Oblong / Long', amz: 'ⴰⵖⵣⴼⴰⵏ', es: 'Alargado' },
+    label: { ar: 'طويل / مستطيل', fr: 'Allongé', en: 'Oblong / Long', amz: 'ⴰⵖⵣⴼⴰⵏ', es: 'Alargado', zh: '长脸', pt: 'Alongado', de: 'Länglich', hi: 'लंबा' },
   },
   {
     id: 'heart',
-    label: { ar: 'مثلث / جبهة عريضة', fr: 'Triangulaire / Cœur', en: 'Heart / Diamond', amz: 'ⴰⴽⵔⴹⴰⵏ', es: 'Corazón / Diamante' },
+    label: { ar: 'مثلث / جبهة عريضة', fr: 'Triangulaire / Cœur', en: 'Heart / Diamond', amz: 'ⴰⴽⵔⴹⴰⵏ', es: 'Corazón / Diamante', zh: '心形 / 菱形脸', pt: 'Coração / Diamante', de: 'Herz- / Rautenform', hi: 'हार्ट / डायमंड' },
   },
   {
     id: 'unsure',
-    label: { ar: 'لست متأكداً', fr: 'Je ne sais pas', en: 'Not sure', amz: 'ⵓⵔ ⵙⵙⵉⵏⵖ', es: 'No estoy seguro' },
+    label: { ar: 'لست متأكداً', fr: 'Je ne sais pas', en: 'Not sure', amz: 'ⵓⵔ ⵙⵙⵉⵏⵖ', es: 'No estoy seguro', zh: '不确定', pt: 'Não tenho a certeza', de: 'Nicht sicher', hi: 'निश्चित नहीं' },
   },
 ];
 
 const HAIR_TYPES = [
   {
     id: 'straight',
-    label: { ar: 'أملس (رطب)', fr: 'Lisse', en: 'Straight', amz: 'ⵉⵍⵎⵎⴰⵢⵏ', es: 'Liso' },
+    label: { ar: 'أملس (رطب)', fr: 'Lisse', en: 'Straight', amz: 'ⵉⵍⵎⵎⴰⵢⵏ', es: 'Liso', zh: '直发', pt: 'Liso', de: 'Glatt', hi: 'सीधे बाल' },
   },
   {
     id: 'wavy',
-    label: { ar: 'متموج (Bouclé خفيف)', fr: 'Ondulé', en: 'Wavy', amz: 'ⵉⵜⵜⵓⵎⵓⵜⵜⵉⵏ', es: 'Ondulado' },
+    label: { ar: 'متموج (Bouclé خفيف)', fr: 'Ondulé', en: 'Wavy', amz: 'ⵉⵜⵜⵓⵎⵓⵜⵜⵉⵏ', es: 'Ondulado', zh: '微卷 / 波浪发', pt: 'Ondulado', de: 'Wellig', hi: 'लहरदार बाल' },
   },
   {
     id: 'curly',
-    label: { ar: 'مجعد (Curly)', fr: 'Bouclé / Frisé', en: 'Curly', amz: 'ⵉⴽⵎⵎⴰⵛⵏ', es: 'Rizado' },
+    label: { ar: 'مجعد (Curly)', fr: 'Bouclé / Frisé', en: 'Curly', amz: 'ⵉⴽⵎⵎⴰⵛⵏ', es: 'Rizado', zh: '卷发', pt: 'Encaracolado', de: 'Lockig', hi: 'घुंघराले बाल' },
   },
   {
     id: 'coarse',
-    label: { ar: 'خشن / كثيف', fr: 'Épais / Crépu', en: 'Thick / Coarse', amz: 'ⵉⵇⵇⵓⵔⵏ', es: 'Grueso' },
+    label: { ar: 'خشن / كثيف', fr: 'Épais / Crépu', en: 'Thick / Coarse', amz: 'ⵉⵇⵇⵓⵔⵏ', es: 'Grueso', zh: '粗硬 / 浓密发质', pt: 'Grosso / Espesso', de: 'Dick / Kräftig', hi: 'मोटे / घने बाल' },
   },
   {
     id: 'fine',
-    label: { ar: 'خفيف / رقيق', fr: 'Fin / Clairsemé', en: 'Fine / Thin', amz: 'ⵉⴼⵙⵙⵓⵙⵏ', es: 'Fino' },
+    label: { ar: 'خفيف / رقيق', fr: 'Fin / Clairsemé', en: 'Fine / Thin', amz: 'ⵉⴼⵙⵙⵓⵙⵏ', es: 'Fino', zh: '细软发质', pt: 'Fino', de: 'Fein / Dünn', hi: 'पतले / हल्के बाल' },
   },
   {
     id: 'short_sides',
-    label: { ar: 'قصير حالياً', fr: 'Court actuellement', en: 'Currently Short', amz: 'ⵉⴳⵣⵣⵓⵍⵏ', es: 'Corto ahora' },
+    label: { ar: 'قصير حالياً', fr: 'Court actuellement', en: 'Currently Short', amz: 'ⵉⴳⵣⵣⵓⵍⵏ', es: 'Corto ahora', zh: '目前偏短', pt: 'Curto atualmente', de: 'Aktuell kurz', hi: 'अभी छोटे बाल' },
   },
 ];
 
 const BEARD_OPTIONS = [
   {
     id: 'none',
-    label: { ar: 'حلق كامل (بدون لحية)', fr: 'Rasé de près', en: 'Clean Shaven', amz: 'ⵡⴰⵔ ⵜⴰⵎⴰⵔⵜ', es: 'Afeitado total' },
+    label: { ar: 'حلق كامل (بدون لحية)', fr: 'Rasé de près', en: 'Clean Shaven', amz: 'ⵡⴰⵔ ⵜⴰⵎⴰⵔⵜ', es: 'Afeitado total', zh: '全剃净（无须）', pt: 'Barba feita', de: 'Glatt rasiert', hi: 'क्लीन शेव' },
   },
   {
     id: 'light_stubble',
-    label: { ar: 'لحية خفيفة (طراساج)', fr: 'Barbe courte / 3 jours', en: 'Light Stubble & Line-up', amz: 'ⵜⴰⵎⴰⵔⵜ ⵜⴰⴼⵙⵙⴰⵙⵜ', es: 'Barba corta' },
+    label: { ar: 'لحية خفيفة (طراساج)', fr: 'Barbe courte / 3 jours', en: 'Light Stubble & Line-up', amz: 'ⵜⴰⵎⴰⵔⵜ ⵜⴰⴼⵙⵙⴰⵙⵜ', es: 'Barba corta', zh: '浅胡茬与修边', pt: 'Barba curta / 3 dias', de: 'Dreitagebart & Kontur', hi: 'हल्की दाढ़ी और लाइन-अप' },
   },
   {
     id: 'boxed_trimmed',
-    label: { ar: 'لحية متوسطة محددة', fr: 'Barbe structurée', en: 'Structured Medium Beard', amz: 'ⵜⴰⵎⴰⵔⵜ ⵜⴰⵏⴰⵎⵎⴰⵙⵜ', es: 'Barba definida' },
+    label: { ar: 'لحية متوسطة محددة', fr: 'Barbe structurée', en: 'Structured Medium Beard', amz: 'ⵜⴰⵎⴰⵔⵜ ⵜⴰⵏⴰⵎⵎⴰⵙⵜ', es: 'Barba definida', zh: '中等修型胡须', pt: 'Barba média estruturada', de: 'Konturierter Vollbart (mittel)', hi: 'मध्यम सजी हुई दाढ़ी' },
   },
   {
     id: 'full_groomed',
-    label: { ar: 'لحية كثيفة ومنسقة', fr: 'Barbe longue soignée', en: 'Full Groomed Beard', amz: 'ⵜⴰⵎⴰⵔⵜ ⵉⵖⵣⵣⵉⴼⵏ', es: 'Barba completa' },
+    label: { ar: 'لحية كثيفة ومنسقة', fr: 'Barbe longue soignée', en: 'Full Groomed Beard', amz: 'ⵜⴰⵎⴰⵔⵜ ⵉⵖⵣⵣⵉⴼⵏ', es: 'Barba completa', zh: '浓密精修大胡须', pt: 'Barba longa cuidada', de: 'Gepflegter Vollbart', hi: 'घनी और सजी हुई पूरी दाढ़ी' },
   },
 ];
 
 const LOOK_GOALS = [
   {
     id: 'modern_fade',
-    label: { ar: 'تدريج عصري (Taper / Fade)', fr: 'Dégradé moderne (Taper/Fade)', en: 'Modern Taper / Fade', amz: 'ⵜⴰⴽⵔⴹⴰ ⵜⴰⵎⴰⵢⵏⵓⵜ', es: 'Degradado moderno' },
+    label: { ar: 'تدريج عصري (Taper / Fade)', fr: 'Dégradé moderne (Taper/Fade)', en: 'Modern Taper / Fade', amz: 'ⵜⴰⴽⵔⴹⴰ ⵜⴰⵎⴰⵢⵏⵓⵜ', es: 'Degradado moderno', zh: '现代渐变 (Taper / Fade)', pt: 'Degradê moderno (Taper/Fade)', de: 'Moderner Taper / Fade', hi: 'मॉडर्न टेपर / फ़ेड' },
   },
   {
     id: 'classic_clean',
-    label: { ar: 'كلاسيكي أنيق للعمل/الدراسة', fr: 'Classique élégant', en: 'Classic & Executive', amz: 'ⴰⴽⵍⴰⵙⵉⴽ ⵉⴼⵓⵍⴽⵉⵏ', es: 'Clásico elegante' },
+    label: { ar: 'كلاسيكي أنيق للعمل/الدراسة', fr: 'Classique élégant', en: 'Classic & Executive', amz: 'ⴰⴽⵍⴰⵙⵉⴽ ⵉⴼⵓⵍⴽⵉⵏ', es: 'Clásico elegante', zh: '经典商务 / 校园利落风', pt: 'Clássico elegante', de: 'Klassisch & gepflegt', hi: 'क्लासिक और प्रोफेशनल' },
   },
   {
     id: 'low_maintenance',
-    label: { ar: 'عملي وسهل التصفيف يومياً', fr: 'Facile à coiffer', en: 'Low Maintenance', amz: 'ⵉⵙⵔⵅⵓⵏ ⵉ ⵓⵙⵎⵙⴰⵙ', es: 'Fácil de peinar' },
+    label: { ar: 'عملي وسهل التصفيف يومياً', fr: 'Facile à coiffer', en: 'Low Maintenance', amz: 'ⵉⵙⵔⵅⵓⵏ ⵉ ⵓⵙⵎⵙⴰⵙ', es: 'Fácil de peinar', zh: '日常好打理', pt: 'Fácil de pentear', de: 'Pflegeleicht', hi: 'रोज़ाना आसान स्टाइलिंग' },
   },
   {
     id: 'vip_occasion',
-    label: { ar: 'مناسبة خاصة / عرس + عناية', fr: 'Événement / Mariage + Soin', en: 'Special Occasion & Care', amz: 'ⵜⴰⴼⵓⴳⵍⴰ + ⴰⵙⵓⵊⵊⵉ', es: 'Evento especial + cuidado' },
+    label: { ar: 'مناسبة خاصة / عرس + عناية', fr: 'Événement / Mariage + Soin', en: 'Special Occasion & Care', amz: 'ⵜⴰⴼⵓⴳⵍⴰ + ⴰⵙⵓⵊⵊⵉ', es: 'Evento especial + cuidado', zh: '重要场合 / 婚礼护理套装', pt: 'Ocasião especial + cuidado', de: 'Besonderer Anlass + Pflege', hi: 'खास अवसर / शादी + केयर' },
   },
 ];
 
 export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
   hidden = false,
+  hasMobileBottomBar = false,
   onOpenBooking,
+  onOpenTrackBooking,
   selectedBarberId = 'hassan',
+  bookingState,
 }) => {
   const { lang, isRtl } = useLanguage();
   const salonSettings = useSalonProfileSettings();
@@ -468,6 +497,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [pendingPreBooking, setPendingPreBooking] = useState<PreBookingSummary | null>(null);
+  const [showDraftDetails, setShowDraftDetails] = useState(false);
 
   // Haircut & Grooming Advisor controls
   const [faceShape, setFaceShape] = useState<StyleFaceShapeId>('oval');
@@ -530,6 +560,59 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
     [profilesMap, roster]
   );
 
+  const resolveBarberIdFromContext = useCallback(
+    (preferredText?: string): string | undefined => {
+      const matchInText = (raw?: string): string | undefined => {
+        if (!raw) return undefined;
+        const norm = normalizeAssistantText(raw);
+        if (!norm) return undefined;
+        const matches: string[] = [];
+        for (const barber of activeBarbers) {
+          const candidates = [
+            barber.id,
+            barber.name.ar,
+            barber.name.fr,
+            barber.name.en,
+            barber.name[lang],
+            barber.name.ar?.split(' ')[0],
+            barber.name.fr?.split(' ')[0],
+          ]
+            .filter(Boolean)
+            .map((v) => normalizeAssistantText(String(v)));
+          if (candidates.some((token) => token.length >= 3 && norm.includes(token))) {
+            matches.push(barber.id);
+          }
+        }
+        return matches.length === 1 ? matches[0] : undefined;
+      };
+
+      const direct = matchInText(preferredText);
+      if (direct) return direct;
+
+      if (pendingPreBooking?.barberName) {
+        const preMatch = matchInText(pendingPreBooking.barberName);
+        if (preMatch) return preMatch;
+      }
+
+      for (let i = messages.length - 1; i >= Math.max(0, messages.length - 4); i--) {
+        const m = messages[i];
+        const found = matchInText(m.text);
+        if (found) return found;
+      }
+
+      if (
+        bookingState &&
+        bookingState.bookingStep !== null &&
+        bookingState.selectedBarberId &&
+        activeBarbers.some((b) => b.id === bookingState.selectedBarberId)
+      ) {
+        return bookingState.selectedBarberId;
+      }
+      return undefined;
+    },
+    [activeBarbers, lang, pendingPreBooking, messages, bookingState]
+  );
+
   // Strictly public, PII-free salon context payload for Gemini
   const publicContext = useMemo(() => {
     const trustedNow = getTrustedNowDate();
@@ -559,19 +642,35 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
     const bundles = getEffectiveBundlesForBarber(shopPricingConfig, barberProfile)
       .filter((b) => b.active !== false)
       .map((b) => ({
-        label: pickLang(lang, { ar: b.labelAr, fr: b.labelFr, en: b.labelEn }),
+        label: pickLang(lang, {
+          ar: b.labelAr,
+          fr: b.labelFr,
+          amz: b.labelAmz,
+          en: b.labelEn,
+          es: b.labelEs,
+          zh: b.labelZh,
+          pt: b.labelPt,
+          de: b.labelDe,
+          hi: b.labelHi,
+        }),
         priceMAD: b.bundlePriceMAD,
       }));
 
     const barbersSummary = activeBarbers.map((b) => ({
       name: pickLang(lang, b.name),
-      specialty: b.specialty ? pickLang(lang, b.specialty) : pickLang(lang, {
-        ar: 'حلاقة عصرية وتنسيق اللحية',
-        fr: 'Dégradés & Barbe',
-        en: 'Fades & Beard Styling',
-        amz: 'ⵜⴰⴽⵔⴹⴰ ⴷ ⵜⵎⴰⵔⵜ',
-        es: 'Degradados y Barba',
-      }),
+      specialty: b.specialty
+        ? pickLang(lang, b.specialty)
+        : pickLang(lang, {
+            ar: 'حلاقة عصرية وتنسيق اللحية',
+            fr: 'Dégradés & Barbe',
+            en: 'Fades & Beard Styling',
+            amz: 'ⵜⴰⴽⵔⴹⴰ ⴷ ⵜⵎⴰⵔⵜ',
+            es: 'Degradados y Barba',
+            zh: '现代渐变与胡须造型',
+            pt: 'Degradês e Barba',
+            de: 'Fades & Bartstyling',
+            hi: 'फ़ेड्स और बियर्ड स्टाइलिंग',
+          }),
     }));
 
     // Build upcoming days up to configured booking horizon using evaluateBarberDayAvailability (zero past slots / zero client PII)
@@ -660,9 +759,11 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       bundles,
       barbers: barbersSummary,
       availability,
+      ...(bookingState ? { currentBookingState: bookingState } : {}),
     };
   }, [
     activeBarbers,
+    bookingState,
     bookings,
     lang,
     profilesMap,
@@ -672,51 +773,101 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
     shopPricingConfig,
   ]);
 
+  const hasActiveDraftContext = Boolean(
+    bookingState &&
+      (bookingState.bookingStep !== null || bookingState.selectedServices.length > 0)
+  );
+
   const starterChips = useMemo(() => {
-    if (lang === 'fr') {
-      return [
-        { id: 'hours', label: 'Horaires & adresse ?' },
-        { id: 'slots', label: 'Créneaux libres aujourd’hui et demain ?' },
-        { id: 'prices', label: 'Services & tarifs ?' },
-        { id: 'howto', label: 'Comment réserver et suivre mon tour ?' },
-        { id: 'cut', label: 'Conseil de coupe selon mon visage' },
-      ];
-    }
-    if (lang === 'en') {
-      return [
-        { id: 'hours', label: 'Opening hours & directions?' },
-        { id: 'slots', label: 'Open slots today & tomorrow?' },
-        { id: 'prices', label: 'Services & pricing?' },
-        { id: 'howto', label: 'How to book & track my ticket?' },
-        { id: 'cut', label: 'Haircut recommendation for my face' },
-      ];
-    }
-    if (lang === 'es') {
-      return [
-        { id: 'hours', label: '¿Horarios y dirección?' },
-        { id: 'slots', label: '¿Turnos libres hoy y mañana?' },
-        { id: 'prices', label: '¿Servicios y precios?' },
-        { id: 'howto', label: '¿Cómo reservar y seguir mi cita?' },
-        { id: 'cut', label: 'Consejo de corte según mi rostro' },
-      ];
-    }
-    if (lang === 'amz') {
-      return [
-        { id: 'hours', label: 'ⵉⵎⵉⵔⵏ ⴷ ⵓⴷⵖⴰⵔ?' },
-        { id: 'slots', label: 'ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⴰⵙⵙ-ⴰ?' },
-        { id: 'prices', label: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵉⵜⵉⴳⵏ?' },
-        { id: 'howto', label: 'ⵎⴰⵎⵏⴽ ⴰⴷ ⵃⵊⵣⵖ ⵜⴰⵎⵓⴷⵉⵜ?' },
-        { id: 'cut', label: 'ⵜⴰⴽⵔⴹⴰ ⵉⴼⵓⵍⴽⵉⵏ ⵉ ⵡⵓⴷⵎ ⵉⵏⵓ' },
-      ];
-    }
+    const firstChip = hasActiveDraftContext
+      ? {
+          id: 'draft_summary',
+          label: pickLang(lang, {
+            ar: 'ملخص اختياري والخطوة الحالية؟',
+            fr: 'Résumé de ma sélection & étape ?',
+            amz: 'ⴰⵙⴽⴽⵉⵍ ⵏ ⵓⵃⵊⴰⵣ ⵉⵏⵓ?',
+            en: 'My current selection & next step?',
+            es: '¿Resumen de mi selección y paso actual?',
+            zh: '我当前的选择和下一步？',
+            pt: 'Resumo da minha seleção e passo atual?',
+            de: 'Meine aktuelle Auswahl & nächster Schritt?',
+            hi: 'मेरा वर्तमान चयन और अगला कदम?',
+          }),
+        }
+      : {
+          id: 'hours',
+          label: pickLang(lang, {
+            ar: 'أوقات العمل والعنوان والاتجاهات؟',
+            fr: 'Horaires & adresse ?',
+            amz: 'ⵉⵎⵉⵔⵏ ⴷ ⵓⴷⵖⴰⵔ?',
+            en: 'Opening hours & directions?',
+            es: '¿Horarios y dirección?',
+            zh: '营业时间与门店地址？',
+            pt: 'Horários e localização?',
+            de: 'Öffnungszeiten & Adresse?',
+            hi: 'खुलने का समय और पता?',
+          }),
+        };
     return [
-      { id: 'hours', label: 'أوقات العمل والعنوان والاتجاهات؟' },
-      { id: 'slots', label: 'شنو الأوقات المتاحة اليوم وغداً؟' },
-      { id: 'prices', label: 'شنو الخدمات والأثمنة المتوفرة؟' },
-      { id: 'howto', label: 'كيفاش نحجز ونتبع الموعد ديالي؟' },
-      { id: 'cut', label: 'بغيت نصيحة لقصة مناسبة ليا' },
+      firstChip,
+      {
+        id: 'slots',
+        label: pickLang(lang, {
+          ar: 'شنو الأوقات المتاحة اليوم وغداً؟',
+          fr: 'Créneaux libres aujourd’hui et demain ?',
+          amz: 'ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⴰⵙⵙ-ⴰ?',
+          en: 'Open slots today & tomorrow?',
+          es: '¿Turnos libres hoy y mañana?',
+          zh: '今天和明天有哪些空余时段？',
+          pt: 'Vagas hoje e amanhã?',
+          de: 'Freie Termine heute & morgen?',
+          hi: 'आज और कल उपलब्ध समय?',
+        }),
+      },
+      {
+        id: 'prices',
+        label: pickLang(lang, {
+          ar: 'شنو الخدمات والأثمنة المتوفرة؟',
+          fr: 'Services & tarifs ?',
+          amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵉⵜⵉⴳⵏ?',
+          en: 'Services & pricing?',
+          es: '¿Servicios y precios?',
+          zh: '有哪些服务项目和价格？',
+          pt: 'Serviços e preços?',
+          de: 'Services & Preise?',
+          hi: 'सेवाएं और कीमतें क्या हैं?',
+        }),
+      },
+      {
+        id: 'lost_ticket',
+        label: pickLang(lang, {
+          ar: 'نسيت كود التذكرة (#SB-)؟',
+          fr: 'Code ticket (#SB-) oublié ?',
+          amz: 'ⵜⵜⵓⵖ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⴽⵉ (#SB-)?',
+          en: 'Forgot my ticket code (#SB-)?',
+          es: '¿Olvidaste tu código de ticket (#SB-)?',
+          zh: '忘记预约单号 (#SB-) 怎么办？',
+          pt: 'Esqueceu o código do bilhete (#SB-)?',
+          de: 'Ticketcode (#SB-) vergessen?',
+          hi: 'टिकट कोड (#SB-) भूल गए?',
+        }),
+      },
+      {
+        id: 'cut',
+        label: pickLang(lang, {
+          ar: 'بغيت نصيحة لقصة مناسبة ليا',
+          fr: 'Conseil de coupe selon mon visage',
+          amz: 'ⵜⴰⴽⵔⴹⴰ ⵉⴼⵓⵍⴽⵉⵏ ⵉ ⵡⵓⴷⵎ ⵉⵏⵓ',
+          en: 'Haircut recommendation for my face',
+          es: 'Consejo de corte según mi rostro',
+          zh: '根据脸型推荐适合我的发型',
+          pt: 'Conselho de corte para o meu rosto',
+          de: 'Frisuren-Empfehlung für mein Gesicht',
+          hi: 'मेरे चेहरे के अनुसार हेयरकट सलाह',
+        }),
+      },
     ];
-  }, [lang]);
+  }, [hasActiveDraftContext, lang]);
 
   const waitRemainingDelay = useCallback((startedAt: number, minMs = 400) => {
     const elapsed = Date.now() - startedAt;
@@ -814,7 +965,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
               sourceBookings = bookings;
             }
           }
-          const tracking = buildOwnTicketTrackingReply(cleanText, lang, sourceBookings);
+          const tracking = buildOwnTicketTrackingReply(cleanText, lang, sourceBookings, publicContext);
           if (tracking.handled) {
             await waitRemainingDelay(startedAt, 400);
             if (!mountedRef.current) return;
@@ -1011,16 +1162,17 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
     );
     const noteClean = styleExtraNote.trim();
 
-    let composedPrompt = '';
-    if (lang === 'fr') {
-      composedPrompt = `Conseil coupe & barbe : Visage (${faceLabel}), Cheveux (${hairLabel}), Barbe (${beardLabel}), Style souhaité (${goalLabel})${noteClean ? `, Note: ${noteClean}` : ''}. Quelles coupes et prestations du salon me conseillez-vous ?`;
-    } else if (lang === 'en') {
-      composedPrompt = `Haircut & grooming recommendation: Face shape (${faceLabel}), Hair type (${hairLabel}), Beard (${beardLabel}), Goal (${goalLabel})${noteClean ? `, Note: ${noteClean}` : ''}. Which styles and Salon Boumlik services suit me best?`;
-    } else if (lang === 'es') {
-      composedPrompt = `Consejo de corte y barba: Rostro (${faceLabel}), Cabello (${hairLabel}), Barba (${beardLabel}), Estilo (${goalLabel})${noteClean ? `, Nota: ${noteClean}` : ''}. ¿Qué cortes y servicios me recomiendas?`;
-    } else {
-      composedPrompt = `بغيت اقتراح قصة وتنسيق مناسب حسب المواصفات ديالي: شكل الوجه (${faceLabel})، نوع الشعر (${hairLabel})، اللحية (${beardLabel})، اللوك المطلوب (${goalLabel})${noteClean ? `، ملاحظة: ${noteClean}` : ''}. شنو القصات وخدمات صالون بومليك المناسبة ليا وعلاش؟`;
-    }
+    const composedPrompt = pickLang(lang, {
+      ar: `بغيت اقتراح قصة وتنسيق مناسب حسب المواصفات ديالي: شكل الوجه (${faceLabel})، نوع الشعر (${hairLabel})، اللحية (${beardLabel})، اللوك المطلوب (${goalLabel})${noteClean ? `، ملاحظة: ${noteClean}` : ''}. شنو القصات وخدمات صالون بومليك المناسبة ليا وعلاش؟`,
+      fr: `Conseil coupe & barbe : Visage (${faceLabel}), Cheveux (${hairLabel}), Barbe (${beardLabel}), Style souhaité (${goalLabel})${noteClean ? `, Note: ${noteClean}` : ''}. Quelles coupes et prestations du salon me conseillez-vous ?`,
+      amz: `ⴰⵙⵜⴰⵢ ⵏ ⵜⴽⵔⴹⴰ ⴷ ⵜⵎⴰⵔⵜ: ⵓⴷⵎ (${faceLabel}), ⴰⵣⵣⴰⵔ (${hairLabel}), ⵜⴰⵎⴰⵔⵜ (${beardLabel}), ⴰⵎⵓⴽⵏ (${goalLabel})${noteClean ? `, ⵜⴰⵎⴰⵜⴰⵔⵜ: ${noteClean}` : ''}. ⵎⴰⵏ ⵜⴰⴽⵔⴹⴰ ⴷ ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⵉⴼⵓⵍⴽⵉⵏ?`,
+      en: `Haircut & grooming recommendation: Face shape (${faceLabel}), Hair type (${hairLabel}), Beard (${beardLabel}), Goal (${goalLabel})${noteClean ? `, Note: ${noteClean}` : ''}. Which styles and Salon Boumlik services suit me best?`,
+      es: `Consejo de corte y barba: Rostro (${faceLabel}), Cabello (${hairLabel}), Barba (${beardLabel}), Estilo (${goalLabel})${noteClean ? `, Nota: ${noteClean}` : ''}. ¿Qué cortes y servicios me recomiendas?`,
+      zh: `发型与修须建议需求：脸型（${faceLabel}）、发质（${hairLabel}）、胡须偏好（${beardLabel}）、期望风格（${goalLabel}）${noteClean ? `、补充说明：${noteClean}` : ''}。请问推荐哪些发型与 Salon Boumlik 服务？`,
+      pt: `Conselho de corte e barba: Rosto (${faceLabel}), Cabelo (${hairLabel}), Barba (${beardLabel}), Objetivo (${goalLabel})${noteClean ? `, Nota: ${noteClean}` : ''}. Que estilos e serviços do Salon Boumlik me aconselham?`,
+      de: `Frisur- & Bartberatung: Gesichtsform (${faceLabel}), Haartyp (${hairLabel}), Bart (${beardLabel}), Ziel (${goalLabel})${noteClean ? `, Hinweis: ${noteClean}` : ''}. Welche Schnitte und Services bei Salon Boumlik passen zu mir?`,
+      hi: `हेयरकट और ग्रूमिंग सलाह: चेहरे का आकार (${faceLabel}), बाल (${hairLabel}), दाढ़ी (${beardLabel}), लक्ष्य (${goalLabel})${noteClean ? `, नोट: ${noteClean}` : ''}। कौन से स्टाइल और सैलून बौमलिक सेवाएं मेरे लिए सबसे उपयुक्त हैं?`,
+    });
 
     const styleSelection: StyleSelectionInput = {
       faceShape,
@@ -1049,6 +1201,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Smart Help',
       amz: 'ⴰⵎⴰⵡⴰⵙ',
       es: 'Asistente IA',
+      zh: '智能助手',
+      pt: 'Assistente',
+      de: 'Hilfe',
+      hi: 'स्मार्ट सहायता',
     }),
     launcherAria: pickLang(lang, {
       ar: 'فتح مساعد صالون بومليك الذكي',
@@ -1056,6 +1212,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Open Salon Boumlik Smart Assistant',
       amz: 'ⵕⵥⵎ ⴰⵎⴰⵡⴰⵙ ⵏ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
       es: 'Abrir asistente inteligente Salon Boumlik',
+      zh: '打开 Salon Boumlik 智能助手',
+      pt: 'Abrir assistente inteligente Salon Boumlik',
+      de: 'Salon Boumlik Smart-Assistent öffnen',
+      hi: 'सैलून बूमलिक स्मार्ट असिस्टेंट खोलें',
     }),
     title: pickLang(lang, {
       ar: 'مساعد صالون بومليك الذكي',
@@ -1063,6 +1223,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Salon Boumlik Smart Assistant',
       amz: 'ⴰⵎⴰⵡⴰⵙ ⵏ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
       es: 'Asistente Salon Boumlik',
+      zh: 'Salon Boumlik 智能助手',
+      pt: 'Assistente Salon Boumlik',
+      de: 'Salon Boumlik Assistent',
+      hi: 'सैलून बूमलिक स्मार्ट असिस्टेंट',
     }),
     subtitle: pickLang(lang, {
       ar: 'استفسارات الزبناء، الأوقات المفتوحة، واقتراح القصات المناسبة',
@@ -1070,6 +1234,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Client Q&A, open slots & tailored haircut advice',
       amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵉⵎⵣⴷⴰⵖ, ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⴷ ⵓⵙⵜⴰⵢ ⵏ ⵜⴽⵔⴹⴰ',
       es: 'Consultas de clientes, turnos disponibles y consejos de corte',
+      zh: '顾客咨询、空余时段查询与定制发型建议',
+      pt: 'Informações, vagas disponíveis e conselhos de corte',
+      de: 'Kundenfragen, freie Termine & individuelle Schnittberatung',
+      hi: 'ग्राहक प्रश्न, उपलब्ध स्लॉट और हेयरकट सलाह',
     }),
     privacyBadge: pickLang(lang, {
       ar: 'مساعد عمومي للزبناء فقط — بدون أي بيانات شخصية للزبناء أو حسابات داخلية',
@@ -1077,6 +1245,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Public client assistant only — zero access to private client data or finances',
       amz: 'ⴰⵎⴰⵡⴰⵙ ⴰⴳⴷⵓⴷⴰⵏ ⵖⴰⵙ — ⵡⴰⵔ ⵉⵏⵖⵎⵉⵙⵏ ⵉⵙⵍⵉⴳⵏ',
       es: 'Asistente público solamente — sin acceso a datos privados ni finanzas',
+      zh: '仅面向顾客的公共助手 — 绝不访问隐私数据或内部账务',
+      pt: 'Assistente público apenas — sem acesso a dados privados ou finanças',
+      de: 'Öffentlicher Kundenassistent — kein Zugriff auf private Daten oder Finanzen',
+      hi: 'केवल सार्वजनिक ग्राहक सहायक — निजी डेटा या खातों तक कोई पहुंच नहीं',
     }),
     tabChat: pickLang(lang, {
       ar: 'الدردشة والاستفسار',
@@ -1084,6 +1256,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Chat & Q&A',
       amz: 'ⴰⵎⵙⴰⵡⴰⵍ',
       es: 'Chat y Consultas',
+      zh: '问答咨询',
+      pt: 'Conversa e Infos',
+      de: 'Chat & Fragen',
+      hi: 'चैट और प्रश्न',
     }),
     tabStyle: pickLang(lang, {
       ar: 'مستشار القصة والستايل',
@@ -1091,6 +1267,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Haircut Advisor',
       amz: 'ⴰⵙⵜⴰⵢ ⵏ ⵜⴽⵔⴹⴰ',
       es: 'Asesor de Corte',
+      zh: '发型造型顾问',
+      pt: 'Consultor de Corte',
+      de: 'Frisuren-Berater',
+      hi: 'हेयरकट सलाहकार',
     }),
     welcomeTitle: pickLang(lang, {
       ar: 'مرحباً بك في صالون بومليك — تارودانت!',
@@ -1098,6 +1278,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Welcome to Salon Boumlik — Taroudant!',
       amz: 'ⵎⵔⵃⴱⴰ ⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ — ⵜⴰⵔⵓⴷⴰⵏⵜ!',
       es: '¡Bienvenido a Salon Boumlik — Taroudant!',
+      zh: '欢迎来到塔鲁丹特 Salon Boumlik！',
+      pt: 'Bem-vindo ao Salon Boumlik — Taroudant!',
+      de: 'Willkommen bei Salon Boumlik — Taroudant!',
+      hi: 'सैलून बूमलिक — तारूदांत में आपका स्वागत है!',
     }),
     welcomeBody: pickLang(lang, {
       ar: 'سولني على أوقات العمل، العنوان، الأثمنة، الأوقات الفارغة للحجز، طريقة استعمال الموقع، أو طلب اقتراح لقصة شعر مناسبة لوجهك وشعرك.',
@@ -1105,6 +1289,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Ask about opening hours, directions, service prices, open booking slots, how to use the website, or get haircut suggestions.',
       amz: 'ⵙⵇⵙⴰ ⵖⴼ ⵉⵎⵉⵔⵏ ⵏ ⵜⵡⵓⵔⵉ, ⴰⴷⵖⴰⵔ, ⵉⵜⵉⴳⵏ, ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⵏⵖ ⵜⴰⴽⵔⴹⴰ ⵉⴼⵓⵍⴽⵉⵏ.',
       es: 'Pregunta sobre horarios, ubicación, precios, turnos disponibles o pide consejos para tu corte de pelo.',
+      zh: '您可以询问营业时间、地址导航、服务价格、可预约时段、网站使用方法，或获取专属发型推荐。',
+      pt: 'Pergunte sobre horários, localização, preços, vagas disponíveis ou peça conselhos de corte.',
+      de: 'Fragen Sie nach Öffnungszeiten, Anfahrt, Preisen, freien Terminen oder erhalten Sie eine Frisuren-Empfehlung.',
+      hi: 'खुलने का समय, पता, सेवा कीमतें, उपलब्ध स्लॉट, वेबसाइट उपयोग या हेयरकट सुझाव के बारे में पूछें।',
     }),
     placeholder: pickLang(lang, {
       ar: 'اكتب سؤالك بالدارجة، العربية أو العربيزي (مثلاً: بغيت المرة ديال حسن)...',
@@ -1112,6 +1300,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Type your question here...',
       amz: 'ⴰⵔⴰ ⴰⵙⵇⵙⵉ ⵏⵏⴽ ⴷⴰ...',
       es: 'Escribe tu pregunta aquí...',
+      zh: '在此输入您的问题…',
+      pt: 'Escreva a sua pergunta aqui...',
+      de: 'Stellen Sie hier Ihre Frage...',
+      hi: 'अपना प्रश्न यहाँ लिखें...',
     }),
     thinking: pickLang(lang, {
       ar: 'كايكتب / كيحلل...',
@@ -1119,6 +1311,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Analyzing & typing...',
       amz: 'ⴰⵙⵍⴰⴹ ⴷ ⵜⵉⵔⵔⴰ...',
       es: 'Analizando y escribiendo...',
+      zh: '正在分析与回复…',
+      pt: 'A analisar e escrever...',
+      de: 'Analysiert & schreibt...',
+      hi: 'विश्लेषण और उत्तर तैयार...',
     }),
     clearChat: pickLang(lang, {
       ar: 'مسح المحادثة',
@@ -1126,6 +1322,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Clear',
       amz: 'ⵙⴼⴹ',
       es: 'Limpiar',
+      zh: '清空对话',
+      pt: 'Limpar',
+      de: 'Löschen',
+      hi: 'साफ़ करें',
     }),
     bookNowCta: pickLang(lang, {
       ar: 'احجز موعد الآن',
@@ -1133,6 +1333,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Book Now',
       amz: 'ⵃⵊⵣ ⴷⵖⵉ',
       es: 'Reservar ahora',
+      zh: '立即预约',
+      pt: 'Reservar agora',
+      de: 'Jetzt buchen',
+      hi: 'अभी बुक करें',
     }),
     barberFinalNote: pickLang(lang, {
       ar: 'تذكير مهم: الاقتراحات إرشادية فقط، والقرار النهائي وتفاصيل القصة يضبطها الحلاق معك مباشرة بعد المعاينة.',
@@ -1140,6 +1344,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Reminder: these are tailored suggestions—final styling is always refined by your barber in person.',
       amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ: ⴰⵎⴳⴳⴰⵔⵓ ⵉⴳⴰ ⵜⴰⵖⵜⴰⵙⵜ ⵏ ⵓⵎⵣⵡⴰⵔⵓ ⴳ ⵙⴰⵍⵓⵏ.',
       es: 'Nota: son sugerencias orientativas; el barbero ajustará el corte final en persona.',
+      zh: '温馨提示：以上推荐仅供参考，最终造型将由理发师到店面诊后为您精细调整。',
+      pt: 'Nota: estas sugestões são indicativas; o estilo final é sempre ajustado pelo seu barbeiro presencialmente.',
+      de: 'Hinweis: Diese Empfehlungen sind Richtwerte — der Feinschliff erfolgt vor Ort mit Ihrem Barbier.',
+      hi: 'नोट: ये सुझाव मार्गदर्शन के लिए हैं — अंतिम स्टाइलिंग आपका नाई सामने देखकर तय करेगा।',
     }),
     submitStyleBtn: pickLang(lang, {
       ar: 'اقترح لي القصة المناسبة',
@@ -1147,18 +1355,24 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
       en: 'Get Haircut Suggestions',
       amz: 'ⴰⵡⵉ ⵜⴰⴽⵔⴹⴰ ⵉⴼⵓⵍⴽⵉⵏ',
       es: 'Sugerir corte ideal',
+      zh: '获取适合我的发型推荐',
+      pt: 'Obter sugestões de corte',
+      de: 'Frisuren-Vorschläge erhalten',
+      hi: 'हेयरकट सुझाव प्राप्त करें',
     }),
   };
 
   return (
     <>
-      {/* Floating Assistant Launcher Button — zero overlap with QuickScrollControl, WhatsApp or mobile bar */}
+      {/* Compact, Lightly Translucent Assistant Launcher — zero overlap with booking welcome/loyalty text */}
       <div
         dir="ltr"
-        className={`fixed z-40 bottom-[84px] ${
-          isRtl ? 'left-3.5' : 'right-3.5'
-        } sm:bottom-5 ${
-          isRtl ? 'sm:left-auto sm:right-5' : 'sm:right-auto sm:left-5'
+        className={`fixed z-40 ${
+          hasMobileBottomBar ? 'bottom-[82px]' : 'bottom-3'
+        } ${
+          isRtl ? 'left-3' : 'right-3'
+        } sm:bottom-4 ${
+          isRtl ? 'sm:left-auto sm:right-4' : 'sm:right-auto sm:left-4'
         }`}
       >
         <button
@@ -1167,22 +1381,25 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
           aria-label={uiText.launcherAria}
           title={uiText.title}
           dir={isRtl ? 'rtl' : 'ltr'}
-          className="group flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-amber-600 dark:hover:bg-amber-500 active:scale-95 text-white border border-slate-700 dark:border-amber-500 shadow-lg transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          className="sb-assistant-fab group flex items-center gap-2 px-3 py-1.5 rounded-2xl active:scale-95 text-slate-900 dark:text-zinc-100 border border-amber-500/35 dark:border-amber-500/40 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.16)] dark:shadow-[0_10px_28px_-6px_rgba(0,0,0,0.45)] transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-600 dark:bg-amber-700/70 border border-amber-500/50 flex-shrink-0">
-            <Sparkles className="w-4 h-4 text-white group-hover:scale-110 transition-transform" />
+          <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/35 flex-shrink-0">
+            <Sparkles className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 group-hover:scale-110 transition-transform" />
           </span>
-          <span className="text-xs font-black tracking-tight whitespace-nowrap pe-0.5">
+          <span className="text-[11px] font-extrabold whitespace-nowrap pe-0.5">
             {uiText.launcherShort}
           </span>
         </button>
       </div>
 
-      {/* Solid, Non-Transparent Smart Assistant Modal */}
+      {/* Lightly Translucent Floating Smart Assistant Window */}
       {isOpen && (
         <ModalPortal>
           <div
-            className="fixed inset-0 z-[65] flex items-end sm:items-center justify-center p-0 sm:p-4 sb-modal-backdrop"
+            dir="ltr"
+            className={`fixed inset-0 z-[65] flex items-end justify-center p-2.5 sm:p-5 bg-slate-950/20 sm:bg-transparent ${
+              isRtl ? 'sm:justify-end' : 'sm:justify-start'
+            }`}
             role="presentation"
             onClick={(e) => {
               if (e.target === e.currentTarget) {
@@ -1195,13 +1412,13 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
               aria-modal="true"
               aria-label={uiText.title}
               dir={isRtl ? 'rtl' : 'ltr'}
-              className="w-full sm:max-w-xl h-[90vh] sm:h-[650px] max-h-[92vh] bg-white dark:bg-[#13151B] text-slate-900 dark:text-zinc-100 rounded-t-3xl sm:rounded-3xl border border-stone-200 dark:border-zinc-800 shadow-2xl flex flex-col overflow-hidden"
+              className="sb-assistant-window w-full sm:w-[400px] sm:max-w-[calc(100vw-2.5rem)] h-[82vh] sm:h-[540px] max-h-[calc(100vh-4.5rem)] text-slate-900 dark:text-zinc-100 rounded-3xl border border-amber-500/30 dark:border-amber-500/35 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_56px_-12px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden"
             >
-              {/* Solid Header */}
-              <div className="px-4 sm:px-5 py-3.5 bg-stone-50 dark:bg-[#181B23] border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3 flex-shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-2xl bg-amber-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
-                    <Sparkles className="w-5 h-5" />
+              {/* Frosted Translucent Header */}
+              <div className="px-4 sm:px-5 py-3 bg-white/65 dark:bg-[#181B23]/75 border-b border-stone-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-3 flex-shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-2xl bg-amber-600/95 text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+                    <Sparkles className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
                     <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
@@ -1241,7 +1458,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
               </div>
 
               {/* Privacy Guardrail Strip & Mode Tabs */}
-              <div className="px-4 sm:px-5 pt-2.5 pb-2.5 bg-white dark:bg-[#13151B] border-b border-stone-200 dark:border-zinc-800 space-y-2.5 flex-shrink-0">
+              <div className="px-4 sm:px-5 pt-2.5 pb-2.5 bg-white/55 dark:bg-[#13151B]/65 border-b border-stone-200/80 dark:border-zinc-800/80 space-y-2.5 flex-shrink-0">
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200 text-[11px] font-semibold">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 flex-shrink-0" />
                   <span className="leading-snug">{uiText.privacyBadge}</span>
@@ -1278,7 +1495,113 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
               {/* Main Content Area */}
               {activeTab === 'chat' ? (
                 <>
-                  <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-3 bg-stone-50/70 dark:bg-[#0F1116]">
+                  {/* Compact Collapsed-Until-Tapped Booking Context Strip (PII-free) */}
+                  {bookingState && hasActiveDraftContext && (
+                    <div className="px-4 sm:px-5 py-2 bg-stone-50 dark:bg-[#171A23] border-b border-stone-200 dark:border-zinc-800 flex-shrink-0">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <div className="min-w-0 flex items-center gap-1.5 font-bold text-slate-800 dark:text-zinc-200 truncate">
+                          <CalendarCheck2 className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
+                          {bookingState.bookingStep !== null && (
+                            <span className="font-black text-amber-700 dark:text-amber-400 flex-shrink-0 tabular-nums">
+                              {bookingState.bookingStep}/5
+                              {bookingState.bookingStepLabel ? ` ${bookingState.bookingStepLabel}` : ''}
+                            </span>
+                          )}
+                          {bookingState.bookingStep !== null && (
+                            <span aria-hidden="true" className="text-stone-400">·</span>
+                          )}
+                          <span className="truncate">{bookingState.selectedBarberName}</span>
+                          {bookingState.finalTotalMAD > 0 && (
+                            <>
+                              <span aria-hidden="true" className="text-stone-400">·</span>
+                              <span className="font-black text-slate-900 dark:text-white flex-shrink-0 tabular-nums">
+                                {bookingState.finalTotalMAD} MAD
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowDraftDetails((prev) => !prev)}
+                          aria-expanded={showDraftDetails}
+                          className="min-h-[28px] px-2 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 font-bold inline-flex items-center gap-1 cursor-pointer flex-shrink-0 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors"
+                        >
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'التفاصيل',
+                              fr: 'Détails',
+                              en: 'Details',
+                              amz: 'ⵉⴼⵔⵓⵔⵉⵜⵏ',
+                              es: 'Detalles',
+                              zh: '详情',
+                              pt: 'Detalhes',
+                              de: 'Details',
+                              hi: 'विवरण',
+                            })}
+                          </span>
+                          {showDraftDetails ? (
+                            <ChevronUp className="w-3 h-3" />
+                          ) : (
+                            <ChevronDown className="w-3 h-3" />
+                          )}
+                        </button>
+                      </div>
+
+                      {showDraftDetails && (
+                        <div className="mt-2 pt-2 border-t border-stone-200/80 dark:border-zinc-800 text-[11px] text-slate-700 dark:text-zinc-300 space-y-1">
+                          {(bookingState.selectedDate || bookingState.selectedTimeSlot) && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-stone-500 dark:text-zinc-400">
+                                {pickLang(lang, { ar: 'الموعد:', fr: 'Créneau :', en: 'Slot:', amz: 'ⴰⴽⵓⴷ:', es: 'Turno:', zh: '时段：', pt: 'Horário:', de: 'Termin:', hi: 'समय:' })}
+                              </span>
+                              <span className="font-bold tabular-nums">
+                                {[
+                                  bookingState.selectedDate,
+                                  bookingState.selectedTimeSlot === 'FLEXIBLE'
+                                    ? pickLang(lang, { ar: 'مرن', fr: 'Flexible', en: 'Flexible', amz: 'ⵎⵔⵏ', es: 'Flexible', zh: '灵活时间', pt: 'Flexível', de: 'Flexibel', hi: 'लचीला समय' })
+                                    : bookingState.selectedTimeSlot,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' • ')}
+                              </span>
+                            </div>
+                          )}
+                          {bookingState.selectedServices.map((srv, idx) => (
+                            <div key={`${srv.name}-${idx}`} className="flex items-center justify-between gap-2">
+                              <span className="truncate">{srv.name}</span>
+                              <span className="font-bold flex-shrink-0 tabular-nums">
+                                {srv.finalPriceMAD <= 0
+                                  ? pickLang(lang, { ar: 'فابور (0 MAD)', fr: 'Offert (0 MAD)', en: 'Free (0 MAD)', amz: 'ⴼⴰⴱⵓⵔ (0 MAD)', es: 'Gratis (0 MAD)', zh: '免费 (0 MAD)', pt: 'Grátis (0 MAD)', de: 'Gratis (0 MAD)', hi: 'मुफ़्त (0 MAD)' })
+                                  : `${srv.finalPriceMAD} MAD`}
+                              </span>
+                            </div>
+                          ))}
+                          {bookingState.totalSavingsMAD > 0 && (
+                            <div className="flex items-center justify-between gap-2 text-emerald-700 dark:text-emerald-400 font-bold">
+                              <span>
+                                {pickLang(lang, { ar: 'التخفيض:', fr: 'Remise :', en: 'Savings:', amz: 'ⴰⵙⵏⵇⵙ:', es: 'Descuento:', zh: '已省：', pt: 'Poupança:', de: 'Ersparnis:', hi: 'बचत:' })}
+                              </span>
+                              <span className="tabular-nums">-{bookingState.totalSavingsMAD} MAD</span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/60 dark:border-zinc-800/80 font-black text-slate-900 dark:text-white">
+                            <span>
+                              {pickLang(lang, { ar: 'المجموع والمدة:', fr: 'Total & durée :', en: 'Total & duration:', amz: 'ⴰⵎⴰⵜⴰⵢ:', es: 'Total y duración:', zh: '总价与时长：', pt: 'Total e duração:', de: 'Gesamt & Dauer:', hi: 'कुल राशि व समय:' })}
+                            </span>
+                            <span className="tabular-nums">
+                              {bookingState.finalTotalMAD} MAD ({getCurrencyName(lang)}) ·{' '}
+                              {formatDurationMinutes(lang, bookingState.totalDurationMinutes, {
+                                approx: true,
+                                compact: true,
+                              })}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-3 bg-stone-50/45 dark:bg-[#0F1116]/55">
                     {/* Welcome Card & Quick Starter Chips */}
                     {messages.length === 0 && (
                       <div className="space-y-3">
@@ -1362,8 +1685,11 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                                           setPendingPreBooking(chip.preBookingSummary);
                                           return;
                                         }
+                                        const targetBarberId =
+                                          resolveBarberIdFromContext(chip.label) ||
+                                          resolveBarberIdFromContext(msg.text);
                                         setIsOpen(false);
-                                        onOpenBooking();
+                                        onOpenBooking(targetBarberId);
                                       }}
                                       className="min-h-[34px] max-w-full px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-[11px] font-extrabold leading-snug text-start inline-flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
                                     >
@@ -1372,19 +1698,39 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                                     </button>
                                   );
                                 }
-                                if (chip.type === 'open_style') {
-                                  return (
-                                    <button
-                                      key={`${msg.id}-fu-${idx}`}
-                                      type="button"
-                                      onClick={() => setActiveTab('style')}
-                                      className="min-h-[34px] max-w-full px-3 py-1.5 rounded-xl bg-white dark:bg-[#161922] hover:bg-amber-50 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-[11px] font-bold leading-snug text-start inline-flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
-                                    >
-                                      <Scissors className="w-3 h-3 text-amber-600 flex-shrink-0" />
-                                      <span>{chip.label}</span>
-                                    </button>
-                                  );
-                                }
+                                  if (chip.type === 'open_track') {
+                                    return (
+                                      <button
+                                        key={`${msg.id}-fu-${idx}`}
+                                        type="button"
+                                        onClick={() => {
+                                          setIsOpen(false);
+                                          if (onOpenTrackBooking) {
+                                            onOpenTrackBooking();
+                                          } else {
+                                            onOpenBooking();
+                                          }
+                                        }}
+                                        className="min-h-[34px] max-w-full px-3 py-1.5 rounded-xl bg-white dark:bg-[#161922] hover:bg-amber-50 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-[11px] font-bold leading-snug text-start inline-flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+                                      >
+                                        <Ticket className="w-3 h-3 text-amber-600 flex-shrink-0" />
+                                        <span>{chip.label}</span>
+                                      </button>
+                                    );
+                                  }
+                                  if (chip.type === 'open_style') {
+                                    return (
+                                      <button
+                                        key={`${msg.id}-fu-${idx}`}
+                                        type="button"
+                                        onClick={() => setActiveTab('style')}
+                                        className="min-h-[34px] max-w-full px-3 py-1.5 rounded-xl bg-white dark:bg-[#161922] hover:bg-amber-50 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-[11px] font-bold leading-snug text-start inline-flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
+                                      >
+                                        <Scissors className="w-3 h-3 text-amber-600 flex-shrink-0" />
+                                        <span>{chip.label}</span>
+                                      </button>
+                                    );
+                                  }
                                 return (
                                   <button
                                     key={`${msg.id}-fu-${idx}`}
@@ -1437,6 +1783,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                               en: 'Pre-Booking Summary',
                               amz: 'ⴰⵙⴽⴽⵉⵍ ⵏ ⵓⵃⵊⴰⵣ',
                               es: 'Resumen antes de reservar',
+                              zh: '预约前摘要',
+                              pt: 'Resumo pré-reserva',
+                              de: 'Buchungsübersicht',
+                              hi: 'बुकिंग-पूर्व सारांश',
                             })}
                           </span>
                         </span>
@@ -1452,14 +1802,14 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                       <div className="p-2.5 rounded-xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 text-[11px] text-slate-800 dark:text-zinc-200 space-y-1">
                         <div>
                           <span className="font-extrabold">
-                            {pickLang(lang, { ar: 'الحلاق:', fr: 'Barbier :', en: 'Barber:', amz: 'ⴰⵎⵣⵡⴰⵔⵓ:', es: 'Barbero:' })}{' '}
+                            {pickLang(lang, { ar: 'الحلاق:', fr: 'Barbier :', en: 'Barber:', amz: 'ⴰⵎⵣⵡⴰⵔⵓ:', es: 'Barbero:', zh: '理发师：', pt: 'Barbeiro:', de: 'Barbier:', hi: 'नाई:' })}{' '}
                           </span>
                           <span>{pendingPreBooking.barberName}</span>
                         </div>
                         {pendingPreBooking.serviceLabel && (
                           <div>
                             <span className="font-extrabold">
-                              {pickLang(lang, { ar: 'الخدمة:', fr: 'Prestation :', en: 'Service:', amz: 'ⵜⴰⵏⴰⴼⵓⵜ:', es: 'Servicio:' })}{' '}
+                              {pickLang(lang, { ar: 'الخدمة:', fr: 'Prestation :', en: 'Service:', amz: 'ⵜⴰⵏⴰⴼⵓⵜ:', es: 'Servicio:', zh: '服务：', pt: 'Serviço:', de: 'Service:', hi: 'सेवा:' })}{' '}
                             </span>
                             <span>{pendingPreBooking.serviceLabel}</span>
                           </div>
@@ -1467,7 +1817,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         {(pendingPreBooking.preferredDayLabel || pendingPreBooking.nextOpenSlot) && (
                           <div>
                             <span className="font-extrabold">
-                              {pickLang(lang, { ar: 'أقرب وقت متاح:', fr: 'Prochain créneau :', en: 'Next open slot:', amz: 'ⴰⵣⵎⵣ ⵢⴰⵔⴰⵏ:', es: 'Próximo turno:' })}{' '}
+                              {pickLang(lang, { ar: 'أقرب وقت متاح:', fr: 'Prochain créneau :', en: 'Next open slot:', amz: 'ⴰⵣⵎⵣ ⵢⴰⵔⴰⵏ:', es: 'Próximo turno:', zh: '最近空余时段：', pt: 'Próxima vaga:', de: 'Nächster freier Termin:', hi: 'अगला उपलब्ध समय:' })}{' '}
                             </span>
                             <span>
                               {[pendingPreBooking.preferredDayLabel, pendingPreBooking.nextOpenSlot]
@@ -1485,9 +1835,12 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            const targetBarberId = resolveBarberIdFromContext(
+                              pendingPreBooking.barberName
+                            );
                             setPendingPreBooking(null);
                             setIsOpen(false);
-                            onOpenBooking();
+                            onOpenBooking(targetBarberId);
                           }}
                           className="flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                         >
@@ -1499,6 +1852,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                               en: 'Proceed to Booking',
                               amz: 'ⴽⵎⵎⵍ ⴰⵃⵊⴰⵣ',
                               es: 'Continuar a la reserva',
+                              zh: '立即继续预约',
+                              pt: 'Avançar para a reserva',
+                              de: 'Weiter zur Buchung',
+                              hi: 'बुकिंग पर आगे बढ़ें',
                             })}
                           </span>
                         </button>
@@ -1507,7 +1864,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                   )}
 
                   {/* Quick Bottom Bar + Input Form */}
-                  <div className="p-3 sm:p-4 bg-white dark:bg-[#13151B] border-t border-stone-200 dark:border-zinc-800 space-y-2.5 flex-shrink-0">
+                  <div className="p-3 sm:p-4 bg-white/65 dark:bg-[#13151B]/75 border-t border-stone-200/80 dark:border-zinc-800/80 space-y-2.5 flex-shrink-0">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <button
                         type="button"
@@ -1541,8 +1898,9 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            const targetBarberId = resolveBarberIdFromContext();
                             setIsOpen(false);
-                            onOpenBooking();
+                            onOpenBooking(targetBarberId);
                           }}
                           className="min-h-[32px] px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-extrabold flex items-center gap-1 cursor-pointer"
                         >
@@ -1578,7 +1936,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                 /* Tab 2: Haircut & Grooming Advisor */
                 <form
                   onSubmit={handleStyleAdvisorSubmit}
-                  className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4 bg-stone-50/70 dark:bg-[#0F1116]"
+                  className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-4 bg-stone-50/45 dark:bg-[#0F1116]/55"
                 >
                   <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-amber-950 dark:text-amber-100 text-[11px] font-semibold flex items-start gap-2">
                     <UserCheck className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-0.5" />
@@ -1594,6 +1952,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         en: '1. Face Shape',
                         amz: '1. ⵜⴰⵍⵖⴰ ⵏ ⵡⵓⴷⵎ',
                         es: '1. Forma del rostro',
+                        zh: '1. 脸型',
+                        pt: '1. Formato do rosto',
+                        de: '1. Gesichtsform',
+                        hi: '1. चेहरे का आकार',
                       })}
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1623,6 +1985,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         en: '2. Hair Type & Length',
                         amz: '2. ⴰⵏⴰⵡ ⵏ ⵓⵣⵣⴰⵔ',
                         es: '2. Tipo de cabello',
+                        zh: '2. 发质与长度',
+                        pt: '2. Tipo e comprimento do cabelo',
+                        de: '2. Haartyp & Länge',
+                        hi: '2. बालों का प्रकार और लंबाई',
                       })}
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1652,6 +2018,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         en: '3. Beard Preference',
                         amz: '3. ⵜⴰⵎⴰⵔⵜ',
                         es: '3. Preferencia de barba',
+                        zh: '3. 胡须偏好',
+                        pt: '3. Preferência de barba',
+                        de: '3. Bart-Präferenz',
+                        hi: '3. दाढ़ी की पसंद',
                       })}
                     </label>
                     <div className="grid grid-cols-2 gap-2">
@@ -1681,6 +2051,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         en: '4. Desired Look',
                         amz: '4. ⴰⵎⵓⴽⵏ ⵉⴼⵓⵍⴽⵉⵏ',
                         es: '4. Estilo buscado',
+                        zh: '4. 期望造型效果',
+                        pt: '4. Estilo pretendido',
+                        de: '4. Gewünschter Look',
+                        hi: '4. मनचाहा लुक',
                       })}
                     </label>
                     <div className="grid grid-cols-2 gap-2">
@@ -1710,6 +2084,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         en: 'Additional note (optional)',
                         amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ (ⵎⴽ ⵜⵔⵉⴷ)',
                         es: 'Nota adicional (opcional)',
+                        zh: '补充说明（可选）',
+                        pt: 'Nota adicional (opcional)',
+                        de: 'Zusätzlicher Hinweis (optional)',
+                        hi: 'अतिरिक्त नोट (वैकल्पिक)',
                       })}
                     </label>
                     <input
@@ -1723,6 +2101,10 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         en: 'E.g. keep length on top, low fade, sensitive skin...',
                         amz: 'ⴰⵎⴷⵢⴰ: ⴰⴷ ⵢⵉⵍⵉ ⵓⵣⵣⴰⵔ ⵉⵖⵣⵣⵉⴼⵏ ⴰⴼⵍⵍⴰ...',
                         es: 'Ej: mantener largo arriba, degradado bajo...',
+                        zh: '例如：想保留头顶长度、低渐变、头皮敏感等…',
+                        pt: 'Ex.: manter comprimento em cima, degradê baixo...',
+                        de: 'Z. B. oben länger lassen, Low Fade, empfindliche Haut...',
+                        hi: 'जैसे: ऊपर लंबाई रखनी है, लो फ़ेड, संवेदनशील त्वचा...',
                       })}
                       className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#161922] border border-stone-300 dark:border-zinc-700 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />

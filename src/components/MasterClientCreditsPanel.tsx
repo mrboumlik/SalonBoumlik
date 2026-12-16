@@ -1,36 +1,42 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
   CreditCard,
   Edit3,
   FileUp,
+  History,
   Landmark,
   MessageCircle,
   Phone,
   Plus,
   RefreshCw,
-  Search,
   ShieldCheck,
   Trash2,
   User,
   Users,
-  Wallet,
   X,
 } from 'lucide-react';
 import { AppointmentBooking, CaisseEntry, ClientCreditRecord, CreditSettlementRequest, PaymentMethod } from '../types';
 import {
   addManualClientCredit,
+  appendTransactionToManualCredit,
+  buildUnifiedClientCreditAccounts,
   confirmCreditSettlementRequest,
   deleteCreditDispute,
   deleteCreditSettlementRequest,
   deleteManualClientCredit,
   getEffectiveManualCreditRemaining,
+  getManualCreditBarberBalances,
+  normalizeCreditPhoneKey,
   recordManualCreditPayment,
   rejectCreditSettlementRequest,
+  UnifiedClientCreditAccount,
   updateCreditDisputeStatus,
   updateManualClientCredit,
   useCreditDisputes,
@@ -60,6 +66,32 @@ import { PaymentMethodToggle } from './PaymentMethodToggle';
 import { ClearableSearchInput } from './SearchInputBar';
 import { matchesClientSearch } from '../utils/searchMatch';
 import { asDateString, asIsoString, asStr } from '../utils/safeCoerce';
+
+function formatTxTimestamp(createdAt?: string, fallbackDate?: string): string {
+  const datePart = asDateString(fallbackDate, '') || asIsoString(createdAt, '').slice(0, 10);
+  const rawIso = asIsoString(createdAt, '');
+  if (rawIso) {
+    const parsed = new Date(rawIso);
+    if (!Number.isNaN(parsed.getTime())) {
+      try {
+        const hhmm = parsed.toLocaleTimeString('fr-MA', {
+          timeZone: 'Africa/Casablanca',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+        const ymd = parsed.toLocaleDateString('en-CA', { timeZone: 'Africa/Casablanca' });
+        if (ymd && hhmm) return `${ymd} · ${hhmm}`;
+      } catch {
+        const hhmmLocal = `${String(parsed.getHours()).padStart(2, '0')}:${String(
+          parsed.getMinutes()
+        ).padStart(2, '0')}`;
+        if (datePart) return `${datePart} · ${hhmmLocal}`;
+      }
+    }
+  }
+  return datePart || '—';
+}
 
 function parseImportedContactText(rawText: string): {
   name: string;
@@ -166,14 +198,31 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
 
   // Filters & search
   const [searchQuery, setSearchQuery] = useState('');
+  const [quickClientSearch, setQuickClientSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'open_all' | 'all' | 'paid'>('open_all');
   const [barberFilter, setBarberFilter] = useState<string>('all');
 
-  // Inline payment / edit / delete confirmation state
-  const [payingId, setPayingId] = useState<string | null>(null);
+  // Unified account inline payment & expandable details
+  const [payingAccountKey, setPayingAccountKey] = useState<string | null>(null);
   const [payAmountInput, setPayAmountInput] = useState('');
-  const [manualPayMethodById, setManualPayMethodById] = useState<Record<string, PaymentMethod>>({});
-  const [caissePayMethodById, setCaissePayMethodById] = useState<Record<string, PaymentMethod>>({});
+  const [accountPayMethodByKey, setAccountPayMethodByKey] = useState<Record<string, PaymentMethod>>({});
+  const [expandedAccountDetails, setExpandedAccountDetails] = useState<Record<string, boolean>>({});
+
+  // Dedicated Client Credit Detail Modal state (live-bound via detailAccountKey)
+  const [detailAccountKey, setDetailAccountKey] = useState<string | null>(null);
+  const [detailActionTab, setDetailActionTab] = useState<'pay' | 'add'>('pay');
+  const [detailPayBarberId, setDetailPayBarberId] = useState<string>('all');
+  const [detailPayMethod, setDetailPayMethod] = useState<PaymentMethod>('cash');
+  const [detailPayAmount, setDetailPayAmount] = useState<string>('');
+  const [detailPayNote, setDetailPayNote] = useState<string>('');
+  const [detailAddAmount, setDetailAddAmount] = useState<string>('');
+  const [detailAddBarberId, setDetailAddBarberId] = useState<string>('hassan');
+  const [detailAddDate, setDetailAddDate] = useState<string>('');
+  const [detailAddNote, setDetailAddNote] = useState<string>('');
+  const [detailAddBusy, setDetailAddBusy] = useState<boolean>(false);
+  const [detailSubRecordsOpen, setDetailSubRecordsOpen] = useState<boolean>(false);
+  const detailAddAmountInputRef = useRef<HTMLInputElement | null>(null);
+
   const [editingRecord, setEditingRecord] = useState<ClientCreditRecord | null>(null);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
@@ -346,51 +395,144 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
 
   const grandTotalOwedMAD = Math.round((totalManualOwedMAD + totalCaisseOwedMAD) * 100) / 100;
 
-  const filteredManualCredits = useMemo(() => {
-    return manualCredits.filter((rec) => {
-      if (
-        barberFilter !== 'all' &&
-        !matchesCaisseBarber(rec.barberId || 'hassan', rec.barberName, barberFilter, roster)
-      ) {
-        return false;
-      }
-      const effRem = getEffectiveManualCreditRemaining(rec);
-      if (statusFilter === 'open_all' && effRem <= 0) {
-        return false;
-      }
-      if (statusFilter === 'paid' && effRem > 0) {
-        return false;
-      }
-      if (!searchQuery.trim()) return true;
-      return matchesClientSearch(searchQuery, {
-        names: [rec.clientName, rec.barberName, rec.createdBy],
-        phones: [
-          rec.clientPhone,
-          rec.normalizedPhone,
-          ...(Array.isArray(rec.additionalPhones) ? rec.additionalPhones : []),
-          ...(Array.isArray(rec.normalizedAdditionalPhones) ? rec.normalizedAdditionalPhones : []),
-        ],
-        extraTexts: [rec.note, rec.creditDate],
-      });
-    });
-  }, [manualCredits, searchQuery, statusFilter, barberFilter, roster]);
+  // Unified client accounts consolidated by normalized phone number
+  const unifiedAccounts = useMemo(
+    () => buildUnifiedClientCreditAccounts(manualCredits, caisseEntries, roster),
+    [manualCredits, caisseEntries, roster]
+  );
 
-  const filteredCaisseCredits = useMemo(() => {
-    return openCaisseCredits.filter((e) => {
-      if (
-        barberFilter !== 'all' &&
-        !matchesCaisseBarber(e.barberId, e.barberName, barberFilter, roster)
-      ) {
-        return false;
+  const openUnifiedAccountsCount = useMemo(
+    () => unifiedAccounts.filter((acc) => acc.totalOwedMAD > 0).length,
+    [unifiedAccounts]
+  );
+
+  const filteredUnifiedAccounts = useMemo(() => {
+    return unifiedAccounts.filter((acc) => {
+      if (statusFilter === 'open_all' && acc.totalOwedMAD <= 0) return false;
+      if (statusFilter === 'paid' && acc.totalOwedMAD > 0) return false;
+
+      if (barberFilter !== 'all') {
+        const barberMatches =
+          statusFilter === 'open_all'
+            ? acc.openBarberIds.some((id) => matchesCaisseBarber(id, undefined, barberFilter, roster))
+            : acc.involvedBarberIds.some((id) => matchesCaisseBarber(id, undefined, barberFilter, roster));
+        if (!barberMatches) return false;
       }
+
       if (!searchQuery.trim()) return true;
       return matchesClientSearch(searchQuery, {
-        names: [e.clientName, e.barberName, e.createdByName],
-        phones: [e.clientPhone],
-        extraTexts: [e.note, e.sourceTicketNumber, e.date, ...(e.serviceNames || [])],
+        names: [
+          acc.clientName,
+          ...acc.barberBreakdowns.map((b) => b.arName),
+          ...acc.barberBreakdowns.map((b) => b.barberName),
+        ],
+        phones: [...acc.allPhones, acc.normalizedPhone],
+        extraTexts: [
+          ...acc.manualRecords.map((r) => r.note),
+          ...acc.caisseEntries.map((c) => c.note),
+          ...acc.transactions.map((t) => t.note),
+          acc.latestDate,
+        ],
       });
     });
-  }, [openCaisseCredits, searchQuery, barberFilter, roster]);
+  }, [unifiedAccounts, statusFilter, barberFilter, searchQuery, roster]);
+
+  // Live phone match indicator & inline quick suggestions for Add Debtor form
+  const newPhoneMatchedAccount = useMemo(() => {
+    const norm = normalizeCreditPhoneKey(newPhone);
+    if (norm.length < 6) return undefined;
+    return unifiedAccounts.find(
+      (acc) =>
+        acc.normalizedPhone === norm ||
+        acc.allPhones.some((p) => normalizeCreditPhoneKey(p) === norm)
+    );
+  }, [newPhone, unifiedAccounts]);
+
+  const quickSearchSuggestions = useMemo(() => {
+    const q = quickClientSearch.trim();
+    if (!q) return [];
+    const byNorm = new Map<
+      string,
+      {
+        name: string;
+        phone: string;
+        extraPhones: string[];
+        owedMAD: number;
+        accountKey?: string;
+      }
+    >();
+    unifiedAccounts.forEach((acc) => {
+      const k = acc.normalizedPhone || acc.accountKey;
+      byNorm.set(k, {
+        name: acc.clientName,
+        phone: acc.primaryPhone,
+        extraPhones: acc.allPhones.slice(1),
+        owedMAD: acc.totalOwedMAD,
+        accountKey: acc.accountKey,
+      });
+    });
+    directoryContacts.forEach((dc) => {
+      const norm = normalizeCreditPhoneKey(dc.phone);
+      const k = norm || `dir:${dc.name}`;
+      if (!byNorm.has(k)) {
+        byNorm.set(k, {
+          name: dc.name,
+          phone: dc.phone,
+          extraPhones: dc.extraPhones,
+          owedMAD: 0,
+        });
+      }
+    });
+    return Array.from(byNorm.values())
+      .filter((item) =>
+        matchesClientSearch(q, {
+          names: [item.name],
+          phones: [item.phone, ...item.extraPhones],
+        })
+      )
+      .slice(0, 12);
+  }, [quickClientSearch, unifiedAccounts, directoryContacts]);
+
+  const inlineClientSuggestions = useMemo(() => {
+    const q = newPhone.trim() || newName.trim();
+    if (!q || q.length < 2) return [];
+    const byNorm = new Map<string, { name: string; phone: string; extraPhones: string[]; owedMAD: number }>();
+    unifiedAccounts.forEach((acc) => {
+      const k = acc.normalizedPhone || acc.accountKey;
+      byNorm.set(k, {
+        name: acc.clientName,
+        phone: acc.primaryPhone,
+        extraPhones: acc.allPhones.slice(1),
+        owedMAD: acc.totalOwedMAD,
+      });
+    });
+    directoryContacts.forEach((dc) => {
+      const norm = normalizeCreditPhoneKey(dc.phone);
+      const k = norm || `dir:${dc.name}`;
+      if (!byNorm.has(k)) {
+        byNorm.set(k, {
+          name: dc.name,
+          phone: dc.phone,
+          extraPhones: dc.extraPhones,
+          owedMAD: 0,
+        });
+      }
+    });
+    const list = Array.from(byNorm.values()).filter((item) =>
+      matchesClientSearch(q, {
+        names: [item.name],
+        phones: [item.phone, ...item.extraPhones],
+      })
+    );
+    if (
+      list.length === 1 &&
+      list[0].name === newName.trim() &&
+      normalizeCreditPhoneKey(list[0].phone) === normalizeCreditPhoneKey(newPhone)
+    ) {
+      return [];
+    }
+    return list.slice(0, 6);
+  }, [newName, newPhone, unifiedAccounts, directoryContacts]);
 
   const handleAddDebtor = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -407,6 +549,10 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
           amz: 'ⵙⴽⵛⵎ ⵉⵙⵎ ⴷ ⵓⵜⵉⴳ ⵏ ⵓⴽⵔⵉⴷⵉ.',
           en: 'Please enter client name and credit amount (phone is optional).',
           es: 'Ingresa nombre y monto adeudado (teléfono opcional).',
+          zh: '请先输入客户姓名和赊账金额（电话号码可选）。',
+          pt: 'Insira primeiro o nome do cliente e o valor do crédito (telefone opcional).',
+          de: 'Bitte zuerst Kundenname und Kreditbetrag eingeben (Telefon optional).',
+          hi: 'कृपया पहले ग्राहक का नाम और उधार राशि दर्ज करें (फ़ोन वैकल्पिक है)।',
         }),
         '',
         'warning'
@@ -428,6 +574,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
         creditDate: newCreditDate.trim() || undefined,
         note: newNote.trim(),
         createdBy: staffName,
+        rosterMembers: roster,
       });
       setNewName('');
       setNewPhone('');
@@ -436,13 +583,19 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
       setNewCreditDate('');
       setNewNote('');
       showToast(
-        pickLang(lang, {
-          ar: `تمت إضافة ${cleanName} (${cleanAmt} MAD — ${targetMeta.arName}) إلى سجل الكريدي ✓`,
-          fr: `${cleanName} (${cleanAmt} MAD) ajouté au registre des crédits ✓`,
-          amz: `ⵉⵜⵜⵓⵔⵏⴰ ${cleanName} (${cleanAmt} MAD) ✓`,
-          en: `Added ${cleanName} (${cleanAmt} MAD) to Credit Registry ✓`,
-          es: `${cleanName} (${cleanAmt} MAD) añadido al registro ✓`,
-        }),
+        newPhoneMatchedAccount
+          ? `تمت إضافة +${cleanAmt} MAD إلى ملف ${newPhoneMatchedAccount.clientName} الموحد (${targetMeta.arName}) ✓`
+          : pickLang(lang, {
+              ar: `تمت إضافة ${cleanName} (${cleanAmt} MAD — ${targetMeta.arName}) إلى سجل الكريدي ✓`,
+              fr: `${cleanName} (${cleanAmt} MAD) ajouté au registre des crédits ✓`,
+              amz: `ⵉⵜⵜⵓⵔⵏⴰ ${cleanName} (${cleanAmt} MAD) ✓`,
+              en: `Added ${cleanName} (${cleanAmt} MAD) to Credit Registry ✓`,
+              es: `${cleanName} (${cleanAmt} MAD) añadido al registro ✓`,
+              zh: `已将 ${cleanName} (${cleanAmt} MAD) 添加至赊账记录 ✓`,
+              pt: `Adicionado ${cleanName} (${cleanAmt} MAD) ao registo de créditos ✓`,
+              de: `${cleanName} (${cleanAmt} MAD) zum Kreditregister hinzugefügt ✓`,
+              hi: `${cleanName} (${cleanAmt} MAD) उधार रजिस्टर में जोड़ा गया ✓`,
+            }),
         '',
         'success'
       );
@@ -453,34 +606,194 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
     }
   };
 
-  const handlePayManualCredit = async (record: ClientCreditRecord, fullAmount?: number) => {
-    const payVal =
-      typeof fullAmount === 'number'
-        ? fullAmount
-        : Math.max(0, Number(payAmountInput) || 0);
-    if (payVal <= 0) return;
+  const detailAccount = useMemo(
+    () =>
+      detailAccountKey
+        ? unifiedAccounts.find((a) => a.accountKey === detailAccountKey) || null
+        : null,
+    [detailAccountKey, unifiedAccounts]
+  );
 
-    const chosenMethod: PaymentMethod = manualPayMethodById[record.id] || 'cash';
-    setBusyId(record.id);
+  const openDetailModal = (acc: UnifiedClientCreditAccount, initialTab?: 'pay' | 'add') => {
+    setDetailAccountKey(acc.accountKey);
+    const nextTab = initialTab || (acc.totalOwedMAD > 0 ? 'pay' : 'add');
+    setDetailActionTab(nextTab);
+    setDetailPayBarberId(barberFilter !== 'all' ? barberFilter : 'all');
+    setDetailPayMethod(accountPayMethodByKey[acc.accountKey] || 'cash');
+    setDetailPayAmount('');
+    setDetailPayNote('');
+    setDetailAddAmount('');
+    setDetailAddBarberId(
+      barberFilter !== 'all' ? barberFilter : acc.openBarberIds[0] || acc.involvedBarberIds[0] || 'hassan'
+    );
+    setDetailAddDate(getSalonBusinessDate());
+    setDetailAddNote('');
+    setDetailSubRecordsOpen(false);
+    if (nextTab === 'add') {
+      window.setTimeout(() => {
+        try {
+          detailAddAmountInputRef.current?.focus();
+        } catch {
+          // Ignore focus error on legacy browsers
+        }
+      }, 60);
+    }
+  };
+
+  const handleDetailAddCredit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detailAccount) return;
+    const amt = Math.max(0, Number(detailAddAmount) || 0);
+    if (amt <= 0) {
+      showToast('أدخل مبلغاً أكبر من 0 درهم.', '', 'warning');
+      return;
+    }
+    setDetailAddBusy(true);
     try {
-      await recordManualCreditPayment(record, payVal, {
-        paymentMethod: chosenMethod,
-        actorName: staffName,
-      });
-      setPayingId(null);
-      setPayAmountInput('');
-      setManualPayMethodById((prev) => ({ ...prev, [record.id]: 'cash' }));
+      const targetBarberId = detailAddBarberId || 'hassan';
+      const targetMeta = getCaisseBarberMeta(targetBarberId, roster);
+      const primaryManual = detailAccount.manualRecords[0];
+      if (primaryManual) {
+        await appendTransactionToManualCredit(primaryManual, {
+          amountMAD: amt,
+          barberId: targetBarberId,
+          barberName: targetMeta.arName,
+          creditDate: detailAddDate.trim() || undefined,
+          note: detailAddNote.trim() || undefined,
+          clientNameOverride: detailAccount.clientName,
+          clientPhoneOverride: detailAccount.primaryPhone || undefined,
+          additionalPhones: detailAccount.allPhones.slice(1),
+          actorName: staffName,
+          rosterMembers: roster,
+        });
+      } else {
+        const createdRec = await addManualClientCredit({
+          clientName: detailAccount.clientName,
+          clientPhone: detailAccount.primaryPhone,
+          additionalPhones: detailAccount.allPhones.slice(1),
+          barberId: targetBarberId,
+          barberName: targetMeta.arName,
+          amountOwedMAD: amt,
+          creditDate: detailAddDate.trim() || undefined,
+          note: detailAddNote.trim() || undefined,
+          createdBy: staffName,
+          rosterMembers: roster,
+        });
+        if (!detailAccount.normalizedPhone && createdRec?.id) {
+          setDetailAccountKey(`manual:${createdRec.id}`);
+        }
+      }
+      setDetailAddAmount('');
+      setDetailAddNote('');
       showToast(
-        chosenMethod === 'online_bank'
-          ? `تم تسجيل خلاص أونلاين (${payVal} MAD) للكونط البنكي لحسن ✓`
-          : payVal >= record.amountOwedMAD
-          ? `تمت تسوية كريدي ${record.clientName} بالكامل ✓`
-          : `تم تسجيل دفعة ${payVal} MAD من كريدي ${record.clientName} ✓`,
+        `تمت إضافة +${amt} MAD إلى حساب ${detailAccount.clientName} (${targetMeta.arName}) ✓`,
         '',
         'success'
       );
     } catch (err) {
-      console.error('Failed to record manual credit payment:', err);
+      console.error('Failed to add credit inside detail modal:', err);
+    } finally {
+      setDetailAddBusy(false);
+    }
+  };
+
+  const handlePayUnifiedAccount = async (
+    acc: UnifiedClientCreditAccount,
+    requestedPayOrOpts?:
+      | number
+      | {
+          requestedPay?: number;
+          targetBarberId?: string;
+          paymentMethod?: PaymentMethod;
+          note?: string;
+        }
+  ): Promise<boolean> => {
+    const opts =
+      typeof requestedPayOrOpts === 'number'
+        ? { requestedPay: requestedPayOrOpts }
+        : requestedPayOrOpts || {};
+    const payVal =
+      typeof opts.requestedPay === 'number'
+        ? opts.requestedPay
+        : Math.max(0, Number(payAmountInput) || 0);
+    if (payVal <= 0) return false;
+
+    const chosenMethod: PaymentMethod =
+      opts.paymentMethod || accountPayMethodByKey[acc.accountKey] || 'cash';
+    const targetBarberFilter =
+      opts.targetBarberId && opts.targetBarberId !== 'all'
+        ? opts.targetBarberId
+        : opts.targetBarberId === 'all'
+        ? undefined
+        : barberFilter !== 'all'
+        ? barberFilter
+        : undefined;
+    const cleanPayNote = opts.note?.trim() || undefined;
+    let remaining = payVal;
+    let totalApplied = 0;
+
+    setBusyId(acc.accountKey);
+    try {
+      // 1) Pay matching manual records first (respecting barberFilter if active)
+      for (const rec of acc.manualRecords) {
+        if (remaining <= 0) break;
+        const recRem = targetBarberFilter
+          ? getManualCreditBarberBalances(rec, roster)[targetBarberFilter] || 0
+          : getEffectiveManualCreditRemaining(rec);
+        if (recRem <= 0) continue;
+        const applyAmt = Math.min(recRem, remaining);
+        await recordManualCreditPayment(rec, applyAmt, {
+          paymentMethod: chosenMethod,
+          actorName: staffName,
+          barberId: targetBarberFilter,
+          note: cleanPayNote,
+          rosterMembers: roster,
+        });
+        totalApplied += applyAmt;
+        remaining = Math.max(0, Math.round((remaining - applyAmt) * 100) / 100);
+      }
+
+      // 2) Pay matching Caisse entries if remaining > 0
+      for (const ce of acc.openCaisseEntries) {
+        if (remaining <= 0) break;
+        if (
+          targetBarberFilter &&
+          !matchesCaisseBarber(ce.barberId, ce.barberName, targetBarberFilter, roster)
+        ) {
+          continue;
+        }
+        const ceRem = getEffectiveCaisseCreditRemaining(ce);
+        if (ceRem <= 0) continue;
+        const applyAmt = Math.min(ceRem, remaining);
+        await recordCaisseCreditRepayment({
+          creditEntry: ce,
+          amountRepaidMAD: applyAmt,
+          repaidDate: getSalonBusinessDate(),
+          paymentMethod: chosenMethod,
+          note: cleanPayNote,
+          actorRole: 'master',
+          actorName: staffName,
+        });
+        totalApplied += applyAmt;
+        remaining = Math.max(0, Math.round((remaining - applyAmt) * 100) / 100);
+      }
+
+      setPayingAccountKey(null);
+      setPayAmountInput('');
+      setAccountPayMethodByKey((prev) => ({ ...prev, [acc.accountKey]: 'cash' }));
+      showToast(
+        chosenMethod === 'online_bank'
+          ? `تم تسجيل خلاص أونلاين (${totalApplied} MAD) لـ ${acc.clientName} ✓`
+          : totalApplied >= acc.totalOwedMAD
+          ? `تمت تسوية كريدي ${acc.clientName} بالكامل ✓`
+          : `تم تسجيل دفعة ${totalApplied} MAD من كريدي ${acc.clientName} ✓`,
+        '',
+        'success'
+      );
+      return true;
+    } catch (err) {
+      console.error('Failed to settle unified credit account:', err);
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -585,37 +898,10 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
     }
   };
 
-  const handlePayCaisseCredit = async (entry: CaisseEntry) => {
-    const chosenMethod: PaymentMethod = caissePayMethodById[entry.id] || 'cash';
-    setBusyId(entry.id);
-    try {
-      await recordCaisseCreditRepayment({
-        creditEntry: entry,
-        amountRepaidMAD: entry.creditRemainingMAD,
-        repaidDate: getSalonBusinessDate(),
-        paymentMethod: chosenMethod,
-        actorRole: 'master',
-        actorName: staffName,
-      });
-      setCaissePayMethodById((prev) => ({ ...prev, [entry.id]: 'cash' }));
-      showToast(
-        chosenMethod === 'online_bank'
-          ? `تمت تسوية كريدي الموعد أونلاين (${entry.clientName || 'زبون'}) لكونط حسن ✓`
-          : `تمت تسوية كريدي الموعد (${entry.clientName || 'زبون'}) ✓`,
-        '',
-        'success'
-      );
-    } catch (err) {
-      console.error('Failed to settle caisse credit:', err);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   return (
     <div className="space-y-5 pb-28">
       {/* Header + Summary KPIs */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-orange-300/80 dark:border-orange-500/35 border-s-4 border-s-orange-500 shadow-sm space-y-4">
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-orange-300/80 dark:border-orange-500/35 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-black text-zinc-900 dark:text-white flex items-center gap-2">
@@ -627,6 +913,10 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                   amz: 'ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⴽⵔⵉⴷⵉ ⵏ ⵉⵎⵙⵙⴰⵖⵏ',
                   en: 'Client Credits Registry (الناس لي كانتسالهم)',
                   es: 'Registro de Créditos de Clientes',
+                  zh: '客户赊账总账本 (الكريدي)',
+                  pt: 'Registo de Créditos de Clientes',
+                  de: 'Kunden-Kreditregister',
+                  hi: 'ग्राहक उधार रजिस्टर',
                 })}
               </span>
             </h3>
@@ -667,10 +957,10 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
           </div>
           <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
             <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 block">
-              عدد الملفات المفتوحة
+              عدد الزبناء (الملفات الموحدة)
             </span>
             <span className="text-xl font-black font-mono tabular-nums text-zinc-900 dark:text-white">
-              {openManualCredits.length + openCaisseCredits.length}
+              {openUnifiedAccountsCount}
             </span>
           </div>
         </div>
@@ -1137,6 +1427,76 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
           </div>
         </div>
 
+        {/* Instant Search Input for Existing Client Selector or Opening Profile Directly */}
+        <div className="space-y-2">
+          <ClearableSearchInput
+            value={quickClientSearch}
+            onChange={setQuickClientSearch}
+            placeholder="بحث فوري عن زبون مسجل بالاسم أو الهاتف (أو أدخل زبوناً جديداً أسفله)..."
+            inputClassName="w-full bg-zinc-50 dark:bg-zinc-950 border border-orange-200 dark:border-zinc-800 rounded-xl ps-9 pe-9 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-orange-500"
+          />
+          {quickClientSearch.trim() && (
+            <div className="p-2 rounded-xl bg-orange-50/60 dark:bg-zinc-950/80 border border-orange-200/80 dark:border-zinc-800 space-y-1.5">
+              {quickSearchSuggestions.length === 0 ? (
+                <div className="text-[11px] text-zinc-600 dark:text-zinc-400 px-1">
+                  لا يوجد زبون مسجل مطابق لـ "{quickClientSearch.trim()}" — يمكنك تسجيله كزبون جديد مباشرة بالأسفل.
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {quickSearchSuggestions.map((item, idx) => {
+                    const matchedAcc = item.accountKey
+                      ? unifiedAccounts.find((a) => a.accountKey === item.accountKey)
+                      : undefined;
+                    return (
+                      <div
+                        key={`${item.phone}-${item.name}-${idx}`}
+                        className="inline-flex items-center rounded-lg bg-white dark:bg-zinc-900 border border-orange-200 dark:border-zinc-700 overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewName(item.name);
+                            setNewPhone(item.phone);
+                            setNewAdditionalPhones(item.extraPhones || []);
+                            setQuickClientSearch('');
+                          }}
+                          className="px-2.5 py-1.5 hover:bg-orange-50 dark:hover:bg-zinc-800 font-bold text-[11px] text-zinc-900 dark:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                          title="تعبئة بيانات الزبون لإضافة كريدي"
+                        >
+                          <span>{item.name}</span>
+                          {item.phone && (
+                            <span dir="ltr" className="font-mono text-[10px] text-zinc-500">
+                              {item.phone}
+                            </span>
+                          )}
+                          {item.owedMAD > 0 && (
+                            <span className="font-mono text-[10px] font-black text-orange-700 dark:text-orange-300 tabular-nums">
+                              ({item.owedMAD} MAD)
+                            </span>
+                          )}
+                        </button>
+                        {matchedAcc && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setQuickClientSearch('');
+                              openDetailModal(matchedAcc);
+                            }}
+                            className="px-2 py-1.5 border-s border-orange-200 dark:border-zinc-700 bg-orange-50/70 dark:bg-orange-950/30 hover:bg-orange-100 dark:hover:bg-orange-950/50 text-orange-800 dark:text-orange-200 font-black text-[10.5px] cursor-pointer"
+                            title="فتح ملف الزبون والسجل الكامل"
+                          >
+                            الملف
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
           <div className="sm:col-span-3">
             <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
@@ -1240,6 +1600,49 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
             </button>
           </div>
         </div>
+
+        {/* Inline Quick-Select Existing Client & Unified Phone Indicator */}
+        {inlineClientSuggestions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-500/30">
+            <span className="text-[10.5px] font-black text-amber-900 dark:text-amber-200">
+              زبناء مسجلون:
+            </span>
+            {inlineClientSuggestions.map((item, idx) => (
+              <button
+                key={`${item.phone}-${item.name}-${idx}`}
+                type="button"
+                onClick={() => {
+                  setNewName(item.name);
+                  if (item.phone) setNewPhone(item.phone);
+                  if (item.extraPhones.length > 0) setNewAdditionalPhones(item.extraPhones);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 hover:bg-amber-100 dark:hover:bg-zinc-800 border border-amber-200 dark:border-zinc-700 font-bold text-[11px] text-zinc-900 dark:text-white inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>{item.name}</span>
+                {item.phone && (
+                  <span dir="ltr" className="font-mono text-[10px] text-zinc-500">
+                    {item.phone}
+                  </span>
+                )}
+                {item.owedMAD > 0 && (
+                  <span className="font-mono text-[10px] font-black text-orange-700 dark:text-orange-300">
+                    ({item.owedMAD} MAD)
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {newPhoneMatchedAccount && (
+          <div className="p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/25 border border-emerald-300/80 dark:border-emerald-500/35 text-[11px] text-emerald-900 dark:text-emerald-200 font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>
+              هذا الرقم مرتبط بملف <strong>{newPhoneMatchedAccount.clientName}</strong> الموحد (الرصيد الحالي:{' '}
+              <span dir="ltr" className="font-mono font-black">{newPhoneMatchedAccount.totalOwedMAD} MAD</span>) — ستُضاف العملية مباشرة إلى حسابه بدون تكرار.
+            </span>
+          </div>
+        )}
 
         {/* Multi-phone quick add row */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1458,9 +1861,9 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
           <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end">
             {(
               [
-                { id: 'open_all', label: `مفتوح (${openManualCredits.length})` },
+                { id: 'open_all', label: `مفتوح (${openUnifiedAccountsCount})` },
                 { id: 'paid', label: 'خالص ✓' },
-                { id: 'all', label: `الكل (${manualCredits.length})` },
+                { id: 'all', label: `الكل (${unifiedAccounts.length})` },
               ] as const
             ).map((tab) => (
               <button
@@ -1492,12 +1895,14 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                 : 'bg-zinc-50 dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
             }`}
           >
-            جميع الحلاقين ({openManualCredits.length + openCaisseCredits.length})
+            جميع الحلاقين ({openUnifiedAccountsCount})
           </button>
           {barberOptions.map((b) => {
-            const countForB =
-              openManualCredits.filter((r) => (r.barberId || 'hassan') === b.id).length +
-              openCaisseCredits.filter((e) => e.barberId === b.id).length;
+            const countForB = unifiedAccounts.filter(
+              (acc) =>
+                acc.totalOwedMAD > 0 &&
+                acc.openBarberIds.some((id) => matchesCaisseBarber(id, undefined, b.id, roster))
+            ).length;
             return (
               <button
                 key={b.id}
@@ -1848,9 +2253,625 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
         </ModalPortal>
       )}
 
-      {/* Manual Credits List */}
+      {/* Dedicated Client Credit Detail Modal (Full History + Add Credit + Cash/Bank Partial or Full Payoff) */}
+      {detailAccount && (
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[104] flex items-center justify-center p-3 sm:p-4 sb-modal-backdrop"
+            onClick={() => setDetailAccountKey(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl text-xs"
+            >
+              {/* Modal Header */}
+              <div className="px-4 sm:px-6 py-4 border-b border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-900/70 flex flex-wrap items-start justify-between gap-3 shrink-0">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-base font-black text-zinc-900 dark:text-white truncate">
+                      {detailAccount.clientName}
+                    </h4>
+                    <span className="text-[11px] text-zinc-500 dark:text-zinc-400">·</span>
+                    <span
+                      className={`text-[11px] font-black ${
+                        detailAccount.totalOwedMAD <= 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : detailAccount.status === 'partial'
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : 'text-orange-700 dark:text-orange-300'
+                      }`}
+                    >
+                      {detailAccount.totalOwedMAD <= 0
+                        ? 'خالص ✓'
+                        : detailAccount.status === 'partial'
+                        ? 'دفعة جزئية'
+                        : 'كريدي مفتوح'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
+                    {detailAccount.allPhones.length > 0 ? (
+                      <span dir="ltr" className="font-mono font-bold text-zinc-700 dark:text-zinc-300">
+                        {detailAccount.allPhones.join(' · ')}
+                      </span>
+                    ) : (
+                      <span>بدون رقم هاتف</span>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">{detailAccount.latestDate}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{detailAccount.transactions.length} عملية</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <div className="px-3 py-1.5 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/35 font-mono font-black text-sm text-orange-800 dark:text-orange-200 tabular-nums">
+                    {detailAccount.totalOwedMAD} MAD
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailActionTab('add');
+                      window.setTimeout(() => {
+                        try {
+                          detailAddAmountInputRef.current?.focus();
+                        } catch {
+                          // Ignore focus error on legacy browsers
+                        }
+                      }, 40);
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-black text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>إضافة كريدي</span>
+                  </button>
+                  {(() => {
+                    const credStr =
+                      detailAccount.barberBreakdowns.length > 0
+                        ? detailAccount.barberBreakdowns
+                            .map((b) => `${b.arName} (${b.totalMAD} MAD)`)
+                            .join(' + ')
+                        : 'صالون بومليك';
+                    const modalWaUrl = buildCreditWhatsAppReminderUrl({
+                      clientPhone: detailAccount.primaryPhone,
+                      clientName: detailAccount.clientName,
+                      amountOwedMAD: detailAccount.totalOwedMAD,
+                      creditorName: credStr,
+                      creditDate: detailAccount.latestDate,
+                      lang,
+                    });
+                    return modalWaUrl ? (
+                      <a
+                        href={modalWaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1"
+                        title="تذكير واتساب"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">واتساب</span>
+                      </a>
+                    ) : null;
+                  })()}
+                  <button
+                    type="button"
+                    onClick={() => setDetailAccountKey(null)}
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer"
+                    aria-label="إغلاق"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Modal Body */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                {/* Per-Barber Remaining Summary */}
+                {detailAccount.barberBreakdowns.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {detailAccount.barberBreakdowns.map((b) => (
+                      <div
+                        key={b.barberId}
+                        className="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-black text-zinc-900 dark:text-white truncate">
+                            {b.arName}
+                          </div>
+                          {(b.manualMAD > 0 || b.caisseMAD > 0) && (
+                            <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                              {[
+                                b.manualMAD > 0 ? `السجل: ${b.manualMAD} MAD` : '',
+                                b.caisseMAD > 0 ? `لاكيس: ${b.caisseMAD} MAD` : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          dir="ltr"
+                          className="font-mono font-black text-sm text-orange-700 dark:text-orange-300 tabular-nums shrink-0"
+                        >
+                          {b.totalMAD} MAD
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Segmented Action Switcher: Pay (Cash / Bank) vs Add Credit */}
+                <div className="rounded-2xl border border-stone-200 dark:border-zinc-800 bg-stone-50/50 dark:bg-zinc-900/50 p-3.5 sm:p-4 space-y-3">
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-stone-200/70 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => setDetailActionTab('pay')}
+                      className={`py-2 px-3 rounded-lg font-black text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        detailActionTab === 'pay'
+                          ? 'bg-white dark:bg-zinc-800 text-emerald-700 dark:text-emerald-300 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>تسجيل أداء / خلاص</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDetailActionTab('add')}
+                      className={`py-2 px-3 rounded-lg font-black text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        detailActionTab === 'add'
+                          ? 'bg-white dark:bg-zinc-800 text-orange-700 dark:text-orange-300 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>إضافة كريدي جديد (+)</span>
+                    </button>
+                  </div>
+
+                  {detailActionTab === 'pay' ? (
+                    (() => {
+                      const targetRow =
+                        detailPayBarberId !== 'all'
+                          ? detailAccount.barberBreakdowns.find((b) =>
+                              matchesCaisseBarber(b.barberId, undefined, detailPayBarberId, roster)
+                            )
+                          : undefined;
+                      const maxPayableMAD = targetRow
+                        ? targetRow.totalMAD
+                        : detailAccount.totalOwedMAD;
+
+                      if (detailAccount.totalOwedMAD <= 0) {
+                        return (
+                          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold">
+                              حساب هذا الزبون خالص حالياً (0 MAD).
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setDetailActionTab('add')}
+                              className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-black text-[11px] cursor-pointer"
+                            >
+                              إضافة كريدي جديد +
+                            </button>
+                          </div>
+                        );
+                      }
+
+                      const numericPayAmt = Math.max(0, Number(detailPayAmount) || 0);
+
+                      return (
+                        <div className="space-y-3">
+                          {detailAccount.barberBreakdowns.length > 1 && (
+                            <div>
+                              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                                الأداء مخصص لـ:
+                              </label>
+                              <select
+                                value={detailPayBarberId}
+                                onChange={(e) => {
+                                  setDetailPayBarberId(e.target.value);
+                                  setDetailPayAmount('');
+                                }}
+                                className="w-full bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 rounded-xl px-3 py-2 font-bold text-zinc-900 dark:text-white"
+                              >
+                                <option value="all">
+                                  جميع الحلاقين ({detailAccount.totalOwedMAD} MAD)
+                                </option>
+                                {detailAccount.barberBreakdowns.map((b) => (
+                                  <option key={b.barberId} value={b.barberId}>
+                                    {b.arName} ({b.totalMAD} MAD)
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+
+                          <PaymentMethodToggle
+                            compact
+                            value={detailPayMethod}
+                            onChange={setDetailPayMethod}
+                          />
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                                مبلغ الدفعة (MAD) — الأقصى: {maxPayableMAD}
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={maxPayableMAD}
+                                step="1"
+                                value={detailPayAmount}
+                                onChange={(e) => setDetailPayAmount(e.target.value)}
+                                placeholder={`مثال: ${Math.min(50, maxPayableMAD)}`}
+                                className="w-full bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 rounded-xl px-3 py-2 font-mono font-black text-zinc-900 dark:text-white tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                                ملاحظة الأداء (اختياري)
+                              </label>
+                              <input
+                                type="text"
+                                value={detailPayNote}
+                                onChange={(e) => setDetailPayNote(e.target.value)}
+                                placeholder="مثال: تسبيق / أداء جزء من الدين..."
+                                className="w-full bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={
+                                busyId === detailAccount.accountKey ||
+                                numericPayAmt <= 0 ||
+                                maxPayableMAD <= 0
+                              }
+                              onClick={async () => {
+                                const applied = Math.min(maxPayableMAD, numericPayAmt);
+                                const ok = await handlePayUnifiedAccount(detailAccount, {
+                                  requestedPay: applied,
+                                  targetBarberId: detailPayBarberId,
+                                  paymentMethod: detailPayMethod,
+                                  note: detailPayNote,
+                                });
+                                if (ok) {
+                                  setDetailPayAmount('');
+                                  setDetailPayNote('');
+                                }
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>
+                                {numericPayAmt > 0
+                                  ? `تسجيل دفعة جزئية (${Math.min(maxPayableMAD, numericPayAmt)} MAD)`
+                                  : 'تسجيل دفعة جزئية'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busyId === detailAccount.accountKey || maxPayableMAD <= 0}
+                              onClick={async () => {
+                                const ok = await handlePayUnifiedAccount(detailAccount, {
+                                  requestedPay: maxPayableMAD,
+                                  targetBarberId: detailPayBarberId,
+                                  paymentMethod: detailPayMethod,
+                                  note: detailPayNote,
+                                });
+                                if (ok) {
+                                  setDetailPayAmount('');
+                                  setDetailPayNote('');
+                                }
+                              }}
+                              className={`px-4 py-2 rounded-xl text-white font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                                detailPayMethod === 'online_bank'
+                                  ? 'bg-sky-600 hover:bg-sky-500'
+                                  : 'bg-emerald-600 hover:bg-emerald-500'
+                              }`}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>
+                                {detailPayMethod === 'online_bank'
+                                  ? `خلص الكل أونلاين (${maxPayableMAD} MAD)`
+                                  : `خلص الكل نقداً (${maxPayableMAD} MAD)`}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <form onSubmit={handleDetailAddCredit} className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                            المبلغ المضاف (MAD) *
+                          </label>
+                          <input
+                            ref={detailAddAmountInputRef}
+                            type="number"
+                            min={1}
+                            step="1"
+                            required
+                            value={detailAddAmount}
+                            onChange={(e) => setDetailAddAmount(e.target.value)}
+                            placeholder="50"
+                            className="w-full bg-white dark:bg-zinc-950 border border-orange-300 dark:border-orange-500/40 rounded-xl px-3 py-2 font-mono font-black text-zinc-900 dark:text-white tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                            الحلاق المستحق *
+                          </label>
+                          <select
+                            value={detailAddBarberId}
+                            onChange={(e) => setDetailAddBarberId(e.target.value)}
+                            className="w-full bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 rounded-xl px-3 py-2 font-bold text-zinc-900 dark:text-white"
+                          >
+                            {barberOptions.map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.isOwner ? `${b.arName} (الإدارة)` : b.arName}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                            التاريخ
+                          </label>
+                          <input
+                            type="date"
+                            value={detailAddDate}
+                            onChange={(e) => setDetailAddDate(e.target.value)}
+                            className="w-full bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 rounded-xl px-3 py-2 font-mono text-zinc-900 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                            تفاصيل / ملاحظة (الخدمة...)
+                          </label>
+                          <input
+                            type="text"
+                            value={detailAddNote}
+                            onChange={(e) => setDetailAddNote(e.target.value)}
+                            placeholder="مثال: حسانة + لحية..."
+                            className="w-full bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={detailAddBusy}
+                          className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          {detailAddBusy ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Plus className="w-3.5 h-3.5" />
+                          )}
+                          <span>إضافة للحساب دون مس السجل القديم ✓</span>
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+
+                {/* Full Chronological Transaction Log */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h5 className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
+                      <History className="w-4 h-4 text-orange-600 dark:text-orange-400" />
+                      <span>السجل الكامل للعمليات ({detailAccount.transactions.length})</span>
+                    </h5>
+                  </div>
+
+                  {detailAccount.transactions.length === 0 ? (
+                    <div className="p-6 text-center rounded-xl bg-stone-50 dark:bg-zinc-900/50 border border-stone-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
+                      لا توجد عمليات مسجلة بعد لهذا الحساب.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-stone-200/80 dark:divide-zinc-800 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/60 overflow-hidden">
+                      {detailAccount.transactions.map((tx) => (
+                        <div
+                          key={tx.id}
+                          className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                        >
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`px-2 py-0.5 rounded-md font-black text-[11px] font-mono tabular-nums ${
+                                  tx.type === 'add'
+                                    ? 'bg-orange-100 dark:bg-orange-500/20 text-orange-800 dark:text-orange-200'
+                                    : tx.type === 'payment'
+                                    ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
+                                    : tx.type === 'clear'
+                                    ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                                    : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                                }`}
+                              >
+                                {tx.type === 'add'
+                                  ? `إضافة +${tx.amountMAD} MAD`
+                                  : tx.type === 'payment'
+                                  ? `أداء -${tx.amountMAD} MAD`
+                                  : tx.type === 'clear'
+                                  ? `تسوية -${tx.amountMAD} MAD`
+                                  : `تعديل ${tx.amountMAD} MAD`}
+                              </span>
+                              <span className="font-bold text-zinc-900 dark:text-white">
+                                {tx.barberName}
+                              </span>
+                              {tx.type === 'payment' && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                    tx.paymentMethod === 'online_bank'
+                                      ? 'bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                                      : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                                  }`}
+                                >
+                                  {tx.paymentMethod === 'online_bank'
+                                    ? 'أونلاين / الكونط'
+                                    : 'نقداً / لاكيس'}
+                                </span>
+                              )}
+                              {tx.source === 'caisse' && (
+                                <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                                  · لاكيس
+                                </span>
+                              )}
+                            </div>
+
+                            {tx.note && (
+                              <div className="text-[11px] text-zinc-700 dark:text-zinc-300">
+                                {tx.note}
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                              <span dir="ltr" className="font-mono tabular-nums">
+                                {formatTxTimestamp(tx.createdAt, tx.date)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>بواسطة: {tx.createdBy}</span>
+                            </div>
+                          </div>
+
+                          {tx.balanceAfterMAD !== undefined && (
+                            <div className="text-start sm:text-end shrink-0">
+                              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                                الباقي بعد العملية
+                              </div>
+                              <div
+                                dir="ltr"
+                                className="font-mono font-black text-xs text-zinc-900 dark:text-white tabular-nums"
+                              >
+                                {tx.balanceAfterMAD} MAD
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Collapsed-by-Default Underlying Records (Edit / Delete) */}
+                {(detailAccount.manualRecords.length > 0 ||
+                  detailAccount.openCaisseEntries.length > 0) && (
+                  <div className="pt-2 border-t border-stone-200 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => setDetailSubRecordsOpen((p) => !p)}
+                      className="w-full flex items-center justify-between gap-2 text-[11px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer py-1"
+                    >
+                      <span>تعديل أو حذف السجلات الأصلية</span>
+                      {detailSubRecordsOpen ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    {detailSubRecordsOpen && (
+                      <div className="mt-2 space-y-1.5">
+                        {detailAccount.manualRecords.map((rec) => (
+                          <div
+                            key={rec.id}
+                            className="p-2.5 rounded-xl bg-amber-50/50 dark:bg-zinc-900 border border-amber-200/70 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                          >
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-zinc-800 dark:text-zinc-200">
+                                سجل الكريدي ·{' '}
+                                {rec.barberName ||
+                                  getCaisseBarberMeta(rec.barberId || 'hassan', roster).arName}
+                              </span>
+                              <span className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
+                                {getEffectiveManualCreditRemaining(rec)} MAD
+                              </span>
+                              {rec.note && (
+                                <span className="text-zinc-500 dark:text-zinc-400">· {rec.note}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(rec)}
+                                className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                title="تعديل"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === rec.id}
+                                onClick={() => setConfirmDeleteCredit(rec)}
+                                className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                title="حذف"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                        {detailAccount.openCaisseEntries.map((ce) => (
+                          <div
+                            key={ce.id}
+                            className="p-2.5 rounded-xl bg-emerald-50/40 dark:bg-zinc-900 border border-emerald-200/70 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                          >
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-zinc-800 dark:text-zinc-200">
+                                لاكيس · {getCaisseBarberMeta(ce.barberId, roster).arName}
+                              </span>
+                              <span className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
+                                {getEffectiveCaisseCreditRemaining(ce)} MAD
+                              </span>
+                              <span className="font-mono text-zinc-400">· {ce.date}</span>
+                              {ce.note && (
+                                <span className="text-zinc-500 dark:text-zinc-400">· {ce.note}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditCaisseCredit(ce)}
+                                className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                title="تعديل"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === ce.id}
+                                onClick={() => setConfirmDeleteCaisseCredit(ce)}
+                                className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                title="حذف"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* Unified Client Credit Cards (Tap Any Client for Full Detail Modal) */}
       <div className="space-y-2.5">
-        {filteredManualCredits.length === 0 ? (
+        {filteredUnifiedAccounts.length === 0 ? (
           <div className="p-8 text-center rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
             <p>
               {searchQuery.trim()
@@ -1868,42 +2889,58 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
             )}
           </div>
         ) : (
-          filteredManualCredits.map((rec) => {
-            const isPaid = rec.status === 'paid' || rec.amountOwedMAD <= 0;
-            const displayDate = asDateString(rec.creditDate, '') || asIsoString(rec.createdAt, '').slice(0, 10);
-            const assignedBarberId = rec.barberId || 'hassan';
-            const assignedBarberMeta = getCaisseBarberMeta(assignedBarberId, roster);
-            const allPhones = [rec.clientPhone, ...(Array.isArray(rec.additionalPhones) ? rec.additionalPhones : [])]
-              .map((p) => String(p || '').trim())
-              .filter(Boolean);
-            const primaryWaPhone = allPhones[0] || '';
+          filteredUnifiedAccounts.map((acc) => {
+            const isPaid = acc.totalOwedMAD <= 0;
+            const activeBarberRow =
+              barberFilter !== 'all'
+                ? acc.barberBreakdowns.find((b) =>
+                    matchesCaisseBarber(b.barberId, undefined, barberFilter, roster)
+                  )
+                : undefined;
+            const payableTargetMAD = activeBarberRow ? activeBarberRow.totalMAD : acc.totalOwedMAD;
+            const chosenPayMethod = accountPayMethodByKey[acc.accountKey] || 'cash';
+            const isPayingThis = payingAccountKey === acc.accountKey;
+            const isDetailsExpanded = Boolean(expandedAccountDetails[acc.accountKey]);
+
+            const creditorDesc =
+              acc.barberBreakdowns.length > 0
+                ? acc.barberBreakdowns.map((b) => `${b.arName} (${b.totalMAD} MAD)`).join(' + ')
+                : 'صالون بومليك';
             const waUrl = buildCreditWhatsAppReminderUrl({
-              clientPhone: primaryWaPhone,
-              clientName: rec.clientName,
-              amountOwedMAD: rec.amountOwedMAD,
-              creditorName:
-                assignedBarberId === 'hassan'
-                  ? 'إدارة صالون بومليك (Hassan ait boumlik)'
-                  : assignedBarberMeta.arName,
-              creditDate: displayDate,
-              note: rec.note,
+              clientPhone: acc.primaryPhone,
+              clientName: acc.clientName,
+              amountOwedMAD: acc.totalOwedMAD,
+              creditorName: creditorDesc,
+              creditDate: acc.latestDate,
+              note: acc.manualRecords[0]?.note || acc.openCaisseEntries[0]?.note,
               lang,
             });
-            const isPayingThis = payingId === rec.id;
+
+            const primaryManual = acc.manualRecords[0];
+            const primaryCaisse = acc.openCaisseEntries[0] || acc.caisseEntries[0];
 
             return (
               <div
-                key={rec.id}
-                className={`p-3.5 sm:p-4 rounded-2xl border transition-all text-xs space-y-2.5 ${
+                key={acc.accountKey}
+                role="button"
+                tabIndex={0}
+                onClick={() => openDetailModal(acc)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openDetailModal(acc);
+                  }
+                }}
+                className={`p-3.5 sm:p-4 rounded-2xl border transition-all text-xs space-y-2.5 cursor-pointer ${
                   isPaid
-                    ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-500/30 opacity-85'
-                    : 'bg-white dark:bg-[#141720] border-stone-200 dark:border-zinc-800 border-s-4 border-s-orange-500 shadow-2xs'
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-500/30 opacity-90 hover:border-emerald-400'
+                    : 'bg-white dark:bg-[#141720] border-stone-200 dark:border-zinc-800 hover:border-orange-300 dark:hover:border-orange-500/50 shadow-2xs'
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex flex-wrap items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
                         isPaid
                           ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                           : 'bg-orange-100 dark:bg-orange-500/20 text-orange-700 dark:text-orange-300'
@@ -1911,103 +2948,136 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                     >
                       <User className="w-4 h-4" />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-black text-sm text-zinc-900 dark:text-white truncate">
-                          {rec.clientName}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[10px] font-black">
-                          الحلاق: {rec.barberName || assignedBarberMeta.arName}
+                          {acc.clientName}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          className={`text-[10.5px] font-bold ${
                             isPaid
-                              ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
-                              : rec.status === 'partial'
-                              ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                              : 'bg-orange-100 dark:bg-orange-500/20 text-orange-800 dark:text-orange-300'
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : acc.status === 'partial'
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-orange-700 dark:text-orange-300'
                           }`}
                         >
-                          {isPaid ? 'خالص ✓' : rec.status === 'partial' ? 'دفعة جزئية' : 'كريدي مفتوح'}
+                          {isPaid ? 'خالص ✓' : acc.status === 'partial' ? 'دفعة جزئية' : 'كريدي مفتوح'}
                         </span>
+                        {acc.barberBreakdowns.length > 1 && (
+                          <span className="text-[10.5px] font-black text-amber-800 dark:text-amber-200">
+                            · عند {acc.barberBreakdowns.length} حلاقين
+                          </span>
+                        )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        {allPhones.length > 0 ? (
-                          allPhones.map((ph, idx) => (
+
+                      {/* Per-Barber Breakdown */}
+                      {acc.barberBreakdowns.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
+                          {acc.barberBreakdowns.map((b) => (
                             <span
-                              key={`${ph}-${idx}`}
-                              dir="ltr"
-                              className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 font-mono font-bold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1"
+                              key={b.barberId}
+                              className="font-bold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1"
                             >
-                              <Phone className="w-2.5 h-2.5" />
-                              {ph}
+                              <span>{b.arName}:</span>
+                              <span dir="ltr" className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
+                                {b.totalMAD} MAD
+                              </span>
                             </span>
-                          ))
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {acc.allPhones.length > 0 ? (
+                          <span dir="ltr" className="font-mono font-bold text-zinc-700 dark:text-zinc-300">
+                            {acc.allPhones.join(' · ')}
+                          </span>
                         ) : (
-                          <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 text-[10px] text-zinc-500">
-                            بدون رقم هاتف
-                          </span>
+                          <span>بدون رقم هاتف</span>
                         )}
-                        <span>·</span>
-                        <span className="font-mono">{displayDate}</span>
-                        {rec.note && (
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono">{acc.latestDate}</span>
+                        {primaryManual?.lastPaymentMethod === 'online_bank' && (
                           <>
-                            <span>·</span>
-                            <span className="text-zinc-600 dark:text-zinc-300">{rec.note}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-sky-700 dark:text-sky-300 font-bold inline-flex items-center gap-1">
+                              <Landmark className="w-3 h-3 shrink-0" />
+                              <span>أونلاين / الكونط</span>
+                            </span>
                           </>
-                        )}
-                        {rec.lastPaymentMethod === 'online_bank' && (
-                          <span className="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-500/20 border border-sky-300 dark:border-sky-500/40 text-sky-900 dark:text-sky-200 text-[10px] font-black inline-flex items-center gap-1">
-                            <Landmark className="w-2.5 h-2.5 shrink-0" />
-                            <span>أونلاين / الكونط</span>
-                          </span>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Card Actions & Per-Client "+" Credit Entry */}
+                  <div
+                    className="flex flex-wrap items-center gap-1.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <div className="px-3 py-1.5 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 font-mono font-black text-sm text-orange-800 dark:text-orange-200 tabular-nums">
-                      {isPaid ? '0 MAD' : `${rec.amountOwedMAD} MAD`}
+                      {isPaid ? '0 MAD' : `${acc.totalOwedMAD} MAD`}
                     </div>
 
-                    {!isPaid && (
+                    <button
+                      type="button"
+                      onClick={() => openDetailModal(acc)}
+                      className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <History className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
+                      <span>الملف والسجل</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openDetailModal(acc, 'add')}
+                      title="إضافة كريدي جديد لهذا الزبون"
+                      aria-label={`إضافة كريدي جديد لـ ${acc.clientName}`}
+                      className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-black text-[11px] inline-flex items-center gap-1 shadow-xs cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>إضافة</span>
+                    </button>
+
+                    {!isPaid && payableTargetMAD > 0 && (
                       <>
                         <button
                           type="button"
                           onClick={() =>
-                            setManualPayMethodById((prev) => ({
+                            setAccountPayMethodByKey((prev) => ({
                               ...prev,
-                              [rec.id]: prev[rec.id] === 'online_bank' ? 'cash' : 'online_bank',
+                              [acc.accountKey]:
+                                prev[acc.accountKey] === 'online_bank' ? 'cash' : 'online_bank',
                             }))
                           }
                           title="اختيار طريقة الأداء: نقداً أو أونلاين لكونط حسن"
                           className={`min-h-[34px] px-2.5 py-1.5 rounded-xl border font-black text-[11px] flex items-center gap-1 cursor-pointer transition-colors ${
-                            (manualPayMethodById[rec.id] || 'cash') === 'online_bank'
+                            chosenPayMethod === 'online_bank'
                               ? 'bg-sky-100 dark:bg-sky-500/20 border-sky-500 text-sky-950 dark:text-sky-100'
                               : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-sky-300'
                           }`}
                         >
                           <Landmark className="w-3.5 h-3.5 shrink-0" />
                           <span>
-                            {(manualPayMethodById[rec.id] || 'cash') === 'online_bank'
-                              ? 'أونلاين / الكونط ✓'
-                              : 'نقداً | أونلاين'}
+                            {chosenPayMethod === 'online_bank' ? 'أونلاين / الكونط ✓' : 'نقداً | أونلاين'}
                           </span>
                         </button>
                         <button
                           type="button"
-                          disabled={busyId === rec.id}
-                          onClick={() => handlePayManualCredit(rec, rec.amountOwedMAD)}
+                          disabled={busyId === acc.accountKey}
+                          onClick={() => void handlePayUnifiedAccount(acc, payableTargetMAD)}
                           className={`min-h-[34px] px-3 py-1.5 rounded-xl text-white font-black flex items-center gap-1 cursor-pointer ${
-                            (manualPayMethodById[rec.id] || 'cash') === 'online_bank'
+                            chosenPayMethod === 'online_bank'
                               ? 'bg-sky-600 hover:bg-sky-500'
                               : 'bg-emerald-600 hover:bg-emerald-500'
                           }`}
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>
-                            {(manualPayMethodById[rec.id] || 'cash') === 'online_bank'
+                            {activeBarberRow
+                              ? `خلص (${activeBarberRow.arName})`
+                              : chosenPayMethod === 'online_bank'
                               ? 'خلص الكل أونلاين'
                               : 'خلص الكل'}
                           </span>
@@ -2015,7 +3085,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                         <button
                           type="button"
                           onClick={() => {
-                            setPayingId(isPayingThis ? null : rec.id);
+                            setPayingAccountKey(isPayingThis ? null : acc.accountKey);
                             setPayAmountInput('');
                           }}
                           className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 font-bold cursor-pointer"
@@ -2038,36 +3108,37 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                       </a>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => handleStartEdit(rec)}
-                      className="min-h-[34px] p-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
-                      title="تعديل"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={busyId === rec.id}
-                      onClick={() => setConfirmDeleteCredit(rec)}
-                      className="min-h-[34px] p-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                      title="حذف"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {(primaryManual || primaryCaisse) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (primaryManual) {
+                            handleStartEdit(primaryManual);
+                          } else if (primaryCaisse) {
+                            handleOpenEditCaisseCredit(primaryCaisse);
+                          }
+                        }}
+                        className="min-h-[34px] p-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                        title="تعديل"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {isPayingThis && !isPaid && (
-                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
+                {isPayingThis && !isPaid && payableTargetMAD > 0 && (
+                  <div
+                    className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <PaymentMethodToggle
                       compact
-                      value={manualPayMethodById[rec.id] || 'cash'}
+                      value={chosenPayMethod}
                       onChange={(next) =>
-                        setManualPayMethodById((prev) => ({
+                        setAccountPayMethodByKey((prev) => ({
                           ...prev,
-                          [rec.id]: next,
+                          [acc.accountKey]: next,
                         }))
                       }
                     />
@@ -2078,18 +3149,18 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                       <input
                         type="number"
                         min={1}
-                        max={rec.amountOwedMAD}
+                        max={payableTargetMAD}
                         value={payAmountInput}
                         onChange={(e) => setPayAmountInput(e.target.value)}
-                        placeholder={`أقصى مبلغ: ${rec.amountOwedMAD}`}
+                        placeholder={`أقصى مبلغ: ${payableTargetMAD}`}
                         className="w-32 bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
                       />
                       <button
                         type="button"
-                        disabled={busyId === rec.id}
-                        onClick={() => handlePayManualCredit(rec)}
+                        disabled={busyId === acc.accountKey}
+                        onClick={() => void handlePayUnifiedAccount(acc)}
                         className={`px-3 py-1.5 rounded-lg text-white font-black cursor-pointer ${
-                          (manualPayMethodById[rec.id] || 'cash') === 'online_bank'
+                          chosenPayMethod === 'online_bank'
                             ? 'bg-sky-600 hover:bg-sky-500'
                             : 'bg-emerald-600 hover:bg-emerald-500'
                         }`}
@@ -2098,7 +3169,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                       </button>
                       <button
                         type="button"
-                        onClick={() => setPayingId(null)}
+                        onClick={() => setPayingAccountKey(null)}
                         className="px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
                       >
                         إلغاء
@@ -2106,134 +3177,196 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                     </div>
                   </div>
                 )}
+
+                {/* Progressive "Hide Until Tapped" Transaction Log & Underlying Sub-Records */}
+                <div
+                  className="pt-1.5 border-t border-zinc-100 dark:border-zinc-800/80"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedAccountDetails((prev) => ({
+                        ...prev,
+                        [acc.accountKey]: !prev[acc.accountKey],
+                      }))
+                    }
+                    className="w-full flex items-center justify-between gap-2 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-orange-700 dark:hover:text-orange-300 cursor-pointer py-0.5"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                      <span>
+                        سجل المعاملات والتفاصيل ({acc.transactions.length})
+                      </span>
+                    </span>
+                    {isDetailsExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+
+                  {isDetailsExpanded && (
+                    <div className="mt-2.5 space-y-2.5">
+                      {acc.transactions.length > 0 && (
+                        <div className="space-y-1">
+                          {acc.transactions.map((tx) => (
+                            <div
+                              key={tx.id}
+                              className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-950/75 border border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md font-black font-mono tabular-nums ${
+                                    tx.type === 'add'
+                                      ? 'bg-orange-100 dark:bg-orange-500/20 text-orange-800 dark:text-orange-200'
+                                      : tx.type === 'payment'
+                                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
+                                      : tx.type === 'clear'
+                                      ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                                      : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                                  }`}
+                                >
+                                  {tx.type === 'add'
+                                    ? `+${tx.amountMAD} MAD`
+                                    : tx.type === 'payment'
+                                    ? `أداء -${tx.amountMAD} MAD`
+                                    : tx.type === 'clear'
+                                    ? `فك -${tx.amountMAD} MAD`
+                                    : `تعديل ${tx.amountMAD} MAD`}
+                                </span>
+                                <span className="font-bold text-zinc-800 dark:text-zinc-200">
+                                  {tx.barberName}
+                                </span>
+                                {tx.type === 'payment' && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                      tx.paymentMethod === 'online_bank'
+                                        ? 'bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                                        : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                                    }`}
+                                  >
+                                    {tx.paymentMethod === 'online_bank'
+                                      ? 'أونلاين / الكونط'
+                                      : 'نقداً / لاكيس'}
+                                  </span>
+                                )}
+                                {tx.source === 'caisse' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                                    لاكيس
+                                  </span>
+                                )}
+                                {tx.note && (
+                                  <span className="text-zinc-600 dark:text-zinc-400">
+                                    · {tx.note}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">
+                                {tx.balanceAfterMAD !== undefined && (
+                                  <span className="font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
+                                    الباقي: {tx.balanceAfterMAD} MAD
+                                  </span>
+                                )}
+                                <span dir="ltr">{formatTxTimestamp(tx.createdAt, tx.date)}</span>
+                                <span className="font-sans">({tx.createdBy})</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Underlying Manual & Caisse Records Management (Edit / Delete) */}
+                      {(acc.manualRecords.length > 0 || acc.openCaisseEntries.length > 0) && (
+                        <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-800 space-y-1.5">
+                          <div className="text-[10px] font-black text-zinc-500 dark:text-zinc-400">
+                            الملفات المرتبطة بالحساب (تعديل أو حذف):
+                          </div>
+                          {acc.manualRecords.map((rec) => (
+                            <div
+                              key={rec.id}
+                              className="p-2 rounded-lg bg-amber-50/50 dark:bg-zinc-900/70 border border-amber-200/70 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-zinc-800 dark:text-zinc-200">
+                                  سجل الكريدي · {rec.barberName || getCaisseBarberMeta(rec.barberId || 'hassan', roster).arName}
+                                </span>
+                                <span className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
+                                  {getEffectiveManualCreditRemaining(rec)} MAD
+                                </span>
+                                {rec.note && (
+                                  <span className="text-zinc-500 dark:text-zinc-400">· {rec.note}</span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEdit(rec)}
+                                  className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                  title="تعديل"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === rec.id}
+                                  onClick={() => setConfirmDeleteCredit(rec)}
+                                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                  title="حذف"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                          {acc.openCaisseEntries.map((ce) => (
+                            <div
+                              key={ce.id}
+                              className="p-2 rounded-lg bg-emerald-50/40 dark:bg-zinc-900/70 border border-emerald-200/70 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-zinc-800 dark:text-zinc-200">
+                                  لاكيس · {getCaisseBarberMeta(ce.barberId, roster).arName}
+                                </span>
+                                <span className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
+                                  {getEffectiveCaisseCreditRemaining(ce)} MAD
+                                </span>
+                                <span className="font-mono text-zinc-400">· {ce.date}</span>
+                                {ce.note && (
+                                  <span className="text-zinc-500 dark:text-zinc-400">· {ce.note}</span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditCaisseCredit(ce)}
+                                  className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                                  title="تعديل"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === ce.id}
+                                  onClick={() => setConfirmDeleteCaisseCredit(ce)}
+                                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                  title="حذف"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })
         )}
       </div>
-
-      {/* Unified Caisse Appointment Credits Section */}
-      {filteredCaisseCredits.length > 0 && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 space-y-3 text-xs">
-          <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
-            <div className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
-              <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>كريدي مسجل من المواعيد ولاكيس ({filteredCaisseCredits.length})</span>
-            </div>
-            <span className="font-mono font-black text-orange-700 dark:text-orange-300">
-              {totalCaisseOwedMAD} MAD
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            {filteredCaisseCredits.map((entry) => {
-              const barberMeta = getCaisseBarberMeta(entry.barberId, roster);
-              const waUrl = buildCreditWhatsAppReminderUrl({
-                clientPhone: entry.clientPhone,
-                clientName: entry.clientName,
-                amountOwedMAD: entry.creditRemainingMAD,
-                creditorName: barberMeta.arName,
-                creditDate: entry.date,
-                note: entry.note,
-                lang,
-              });
-              return (
-                <div
-                  key={entry.id}
-                  className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2"
-                >
-                  <div>
-                    <div className="font-bold text-zinc-900 dark:text-white flex items-center gap-2">
-                      <span>{entry.clientName || 'زبون'}</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                        {barberMeta.arName}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-zinc-500 font-mono flex items-center gap-2 mt-0.5">
-                      {entry.clientPhone && <span dir="ltr">{entry.clientPhone}</span>}
-                      <span>· {entry.date}</span>
-                      {entry.sourceTicketNumber && <span>· {entry.sourceTicketNumber}</span>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-mono font-black text-orange-700 dark:text-orange-300">
-                      {entry.creditRemainingMAD} MAD
-                    </span>
-                    {waUrl && (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1 shadow-xs transition-colors"
-                        title="تذكير عبر واتساب"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>واتساب</span>
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCaissePayMethodById((prev) => ({
-                          ...prev,
-                          [entry.id]: prev[entry.id] === 'online_bank' ? 'cash' : 'online_bank',
-                        }))
-                      }
-                      title="اختيار طريقة التسوية: نقداً أو أونلاين لكونط حسن"
-                      className={`px-2.5 py-1.5 rounded-lg border font-black flex items-center gap-1 cursor-pointer transition-colors ${
-                        (caissePayMethodById[entry.id] || 'cash') === 'online_bank'
-                          ? 'bg-sky-100 dark:bg-sky-500/20 border-sky-500 text-sky-950 dark:text-sky-100'
-                          : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-sky-300'
-                      }`}
-                    >
-                      <Landmark className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {(caissePayMethodById[entry.id] || 'cash') === 'online_bank'
-                          ? 'أونلاين / الكونط ✓'
-                          : 'نقداً | أونلاين'}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === entry.id}
-                      onClick={() => handlePayCaisseCredit(entry)}
-                      className={`px-3 py-1.5 rounded-lg text-white font-black flex items-center gap-1 cursor-pointer ${
-                        (caissePayMethodById[entry.id] || 'cash') === 'online_bank'
-                          ? 'bg-sky-600 hover:bg-sky-500'
-                          : 'bg-emerald-600 hover:bg-emerald-500'
-                      }`}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>
-                        {(caissePayMethodById[entry.id] || 'cash') === 'online_bank'
-                          ? 'تسوية أونلاين (الكونط)'
-                          : 'تسوية في لاكيس'}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEditCaisseCredit(entry)}
-                      className="p-1.5 rounded-lg bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-300 cursor-pointer"
-                      title="تعديل"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === entry.id}
-                      onClick={() => setConfirmDeleteCaisseCredit(entry)}
-                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                      title="حذف"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

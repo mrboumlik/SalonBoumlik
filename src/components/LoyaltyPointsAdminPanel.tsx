@@ -117,6 +117,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
           amz: `ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏⵜ ⵜⵏⵇⵇⵉⴹⵉⵏ ⵏ ${c.clientName} ✓`,
           en: `Updated points for ${c.clientName} ✓`,
           es: `Puntos de ${c.clientName} actualizados ✓`,
+          zh: `已更新 ${c.clientName} 的积分 ✓`,
+          pt: `Pontos de ${c.clientName} atualizados ✓`,
+          de: `Punkte für ${c.clientName} aktualisiert ✓`,
+          hi: `${c.clientName} के अंक अपडेट किए गए ✓`,
         }),
         {
           body:
@@ -127,6 +131,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                   amz: `ⵜⵜⵓⵔⵏⴰⵏⵜ +${delta} ⵜⵏⵇⵇⵉⴹⵉⵏ ⵏ ⵜⵏⵎⵎⵉⵔⵜ.`,
                   en: `+${delta} loyalty points added successfully.`,
                   es: `+${delta} puntos de fidelidad añadidos con éxito.`,
+                  zh: `已成功添加 +${delta} 忠诚积分。`,
+                  pt: `+${delta} pontos de fidelidade adicionados com sucesso.`,
+                  de: `+${delta} Treuepunkte erfolgreich hinzugefügt.`,
+                  hi: `+${delta} लॉयल्टी अंक सफलतापूर्वक जोड़े गए।`,
                 })
               : pickLang(lang, {
                   ar: `تم تعديل الرصيد (${delta} نقطة).`,
@@ -134,6 +142,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                   amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵓⵎⴹⴰⵏ (${delta} pts).`,
                   en: `Balance adjusted (${delta} pts).`,
                   es: `Saldo ajustado (${delta} pts).`,
+                  zh: `积分余额已调整（${delta} 分）。`,
+                  pt: `Saldo ajustado (${delta} pts).`,
+                  de: `Kontostand angepasst (${delta} Pkt.).`,
+                  hi: `बैलेंस समायोजित किया गया (${delta} अंक)।`,
                 }),
           type: 'success',
           skipSound: true,
@@ -181,6 +193,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
           amz: `🎟️ ⴰⵙⵏⴼⵍ ${tier.pointsCost} pts ← ${tierLabel}`,
           en: `🎟️ Redeemed ${tier.pointsCost} pts ← ${tierLabel}`,
           es: `🎟️ Canje ${tier.pointsCost} pts ← ${tierLabel}`,
+          zh: `🎟️ 兑换 ${tier.pointsCost} 积分 ← ${tierLabel}`,
+          pt: `🎟️ Resgate ${tier.pointsCost} pts ← ${tierLabel}`,
+          de: `🎟️ Eingelöst ${tier.pointsCost} Pkt. ← ${tierLabel}`,
+          hi: `🎟️ ${tier.pointsCost} अंक रिडीम ← ${tierLabel}`,
         }),
         crmMap,
       });
@@ -203,6 +219,22 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
             tier.discountMAD > 0
               ? 'Puntos canjeados por descuento inmediato 🎁'
               : 'Puntos canjeados por recompensa gratuita 🎁',
+          zh:
+            tier.discountMAD > 0
+              ? '积分已兑换为立减优惠 🎁'
+              : '积分已兑换为免费服务奖励 🎁',
+          pt:
+            tier.discountMAD > 0
+              ? 'Pontos trocados por desconto imediato 🎁'
+              : 'Pontos trocados por serviço gratuito 🎁',
+          de:
+            tier.discountMAD > 0
+              ? 'Treuepunkte gegen Sofortrabatt eingelöst 🎁'
+              : 'Treuepunkte gegen Gratis-Service eingelöst 🎁',
+          hi:
+            tier.discountMAD > 0
+              ? 'तुरंत छूट के लिए लॉयल्टी अंक रिडीम किए गए 🎁'
+              : 'मुफ़्त सेवा पुरस्कार के लिए लॉयल्टी अंक रिडीम किए गए 🎁',
         }),
         {
           body:
@@ -213,6 +245,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                   amz: `${c.clientName}: -${tier.pointsCost} pts ← ⴰⵙⵏⵇⵙ ${tier.discountMAD} MAD.`,
                   en: `${c.clientName}: -${tier.pointsCost} pts ← ${tier.discountMAD} MAD discount ready for next booking.`,
                   es: `${c.clientName}: -${tier.pointsCost} pts ← descuento de ${tier.discountMAD} MAD listo.`,
+                  zh: `${c.clientName}：-${tier.pointsCost} 积分 ← ${tier.discountMAD} MAD 优惠已就绪，可用于下次预约。`,
+                  pt: `${c.clientName}: -${tier.pointsCost} pts ← desconto de ${tier.discountMAD} MAD pronto para a próxima marcação.`,
+                  de: `${c.clientName}: -${tier.pointsCost} Pkt. ← ${tier.discountMAD} MAD Rabatt für die nächste Buchung bereit.`,
+                  hi: `${c.clientName}: -${tier.pointsCost} अंक ← अगली बुकिंग के लिए ${tier.discountMAD} MAD की छूट तैयार है।`,
                 })
               : pickLang(lang, {
                   ar: `${c.clientName}: \u200E-${tier.pointsCost}\u200E نقطة ← ${tierLabel} مسجلة في ملف الزبون.`,
@@ -220,6 +256,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                   amz: `${c.clientName}: -${tier.pointsCost} pts ← ${tierLabel}.`,
                   en: `${c.clientName}: -${tier.pointsCost} pts ← ${tierLabel} recorded on client profile.`,
                   es: `${c.clientName}: -${tier.pointsCost} pts ← ${tierLabel} registrada en el perfil.`,
+                  zh: `${c.clientName}：-${tier.pointsCost} 积分 ← ${tierLabel} 已记录到客户档案。`,
+                  pt: `${c.clientName}: -${tier.pointsCost} pts ← ${tierLabel} registada no perfil do cliente.`,
+                  de: `${c.clientName}: -${tier.pointsCost} Pkt. ← ${tierLabel} im Kundenprofil vermerkt.`,
+                  hi: `${c.clientName}: -${tier.pointsCost} अंक ← ग्राहक प्रोफ़ाइल में ${tierLabel} दर्ज किया गया।`,
                 }),
           type: 'success',
           skipSound: true,
@@ -243,6 +283,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
           amz: '✓ ⵉⵜⵜⵓⵙⴼⵔⴰ ⵓⵙⵏⵇⵙ ⵙⴳ ⵜⵎⵙⵙⵓⴳⵓⵔⵜ',
           en: '✓ Loyalty discount settled by management',
           es: '✓ Descuento liquidado por administración',
+          zh: '✓ 管理员已结清忠诚折扣',
+          pt: '✓ Desconto de fidelidade liquidado pela gerência',
+          de: '✓ Treuerabatt von der Verwaltung abgerechnet',
+          hi: '✓ प्रबंधन द्वारा लॉयल्टी छूट निपटा दी गई',
         }),
         crmMap
       );
@@ -253,6 +297,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
           amz: 'ⵉⵜⵜⵓⵙⴼⵔⴰ ⵓⵙⵏⵇⵙ ✓',
           en: 'Discount balance cleared ✓',
           es: 'Saldo de descuento liquidado ✓',
+          zh: '折扣余额已清零 ✓',
+          pt: 'Saldo de desconto limpo ✓',
+          de: 'Rabattguthaben gelöscht ✓',
+          hi: 'छूट बैलेंस साफ़ किया गया ✓',
         }),
         {
           body: pickLang(lang, {
@@ -261,6 +309,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
             amz: `ⵉⵜⵜⵓⵙⴼⵔⴰ ⵓⵙⵏⵇⵙ ⵉ ${c.clientName}.`,
             en: `Active discount cleared for ${c.clientName}.`,
             es: `Descuento activo restablecido para ${c.clientName}.`,
+            zh: `已清除 ${c.clientName} 的当前可用折扣。`,
+            pt: `Desconto ativo limpo para ${c.clientName}.`,
+            de: `Aktiver Rabatt für ${c.clientName} zurückgesetzt.`,
+            hi: `${c.clientName} की सक्रिय छूट साफ़ कर दी गई।`,
           }),
           type: 'success',
           skipSound: true,
@@ -286,6 +338,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                   amz: 'ⴰⵏⴳⵔⴰⵡ ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ ⵏ ⵜⵏⵎⵎⵉⵔⵜ',
                   en: 'Loyalty Points & Rewards System',
                   es: 'Sistema de Puntos de Fidelidad y Recompensas',
+                  zh: '忠诚积分与奖励系统',
+                  pt: 'Sistema de Pontos e Recompensas',
+                  de: 'Treuepunkte- & Prämiensystem',
+                  hi: 'लॉयल्टी अंक और पुरस्कार प्रणाली',
                 })}
               </span>
             </h3>
@@ -296,6 +352,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                 amz: 'ⵉⵜⵜⴰⵎⵥ ⵓⵎⵙⴰⵖ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵙ ⵜⵡⵓⵔⵉ (+3–22 pts/ⵜⵉⵔⵣⵉ) ⴷⴼⴼⵉⵔ ⵓⵙⵏⵜⵎ.',
                 en: 'Clients earn service-based points (+3 to +22 pts/visit) upon confirmed check-in, redeemable for balanced rewards and discounts.',
                 es: 'El cliente gana puntos según el servicio (+3 a +22 pts/visita) al confirmar asistencia.',
+                zh: '顾客在确认签到后可按服务项目获得积分（每次 +3 至 +22 分），用于兑换礼品与折扣。',
+                pt: 'Os clientes ganham pontos por serviço (+3 a +22 pts/visita) após check-in confirmado, trocáveis por prémios e descontos.',
+                de: 'Kunden sammeln je nach Leistung Punkte (+3 bis +22 Pkt./Besuch) beim bestätigten Check-in für Prämien und Rabatte.',
+                hi: 'ग्राहक पुष्टि के बाद प्रत्येक सेवा के अनुसार (+3 से +22 अंक/विज़िट) कमाते हैं, जिन्हें पुरस्कारों और छूट के लिए रिडीम किया जा सकता है।',
               })}
             </p>
           </div>
@@ -317,7 +377,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div className="p-3 rounded-xl bg-stone-50 dark:bg-[#191D28] border border-stone-200 dark:border-zinc-800">
             <span className="text-[10px] text-slate-500 dark:text-zinc-400 block">
-              {pickLang(lang, { ar: 'إجمالي النقاط المتاحة', fr: 'Total points actifs', amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵉⵍⵍⴰⵏ', en: 'Total Active Points', es: 'Puntos activos totales' })}
+              {pickLang(lang, { ar: 'إجمالي النقاط المتاحة', fr: 'Total points actifs', amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵉⵍⵍⴰⵏ', en: 'Total Active Points', es: 'Puntos activos totales', zh: '当前有效总积分', pt: 'Total de pontos ativos', de: 'Aktive Punkte gesamt', hi: 'कुल सक्रिय अंक' })}
             </span>
             <span className="text-xl font-black text-amber-700 dark:text-amber-400 font-mono tabular-nums">
               {kpis.totalActivePoints.toLocaleString('en-US')} <span className="text-[11px]">pts</span>
@@ -326,7 +386,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
 
           <div className="p-3 rounded-xl bg-stone-50 dark:bg-[#191D28] border border-stone-200 dark:border-zinc-800">
             <span className="text-[10px] text-slate-500 dark:text-zinc-400 block">
-              {pickLang(lang, { ar: 'إجمالي النقاط المكتسبة', fr: 'Total points gagnés', amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵉⵜⵜⵓⵙⴽⵔⵏ', en: 'Total Earned Points', es: 'Puntos ganados totales' })}
+              {pickLang(lang, { ar: 'إجمالي النقاط المكتسبة', fr: 'Total points gagnés', amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵉⵜⵜⵓⵙⴽⵔⵏ', en: 'Total Earned Points', es: 'Puntos ganados totales', zh: '累计获得积分', pt: 'Total de pontos ganhos', de: 'Verdiente Punkte gesamt', hi: 'कुल अर्जित अंक' })}
             </span>
             <span className="text-xl font-black text-slate-900 dark:text-white font-mono tabular-nums">
               {kpis.totalEarnedPoints.toLocaleString('en-US')} <span className="text-[11px] text-slate-500 dark:text-zinc-400">pts</span>
@@ -335,7 +395,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
 
           <div className="p-3 rounded-xl bg-stone-50 dark:bg-[#191D28] border border-stone-200 dark:border-zinc-800">
             <span className="text-[10px] text-slate-500 dark:text-zinc-400 block">
-              {pickLang(lang, { ar: 'النقاط المستبدلة', fr: 'Points échangés', amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'Redeemed Points', es: 'Puntos canjeados' })}
+              {pickLang(lang, { ar: 'النقاط المستبدلة', fr: 'Points échangés', amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'Redeemed Points', es: 'Puntos canjeados', zh: '已兑换积分', pt: 'Pontos resgatados', de: 'Eingelöste Punkte', hi: 'रिडीम किए गए अंक' })}
             </span>
             <span className="text-xl font-black text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
               {kpis.totalRedeemedPoints.toLocaleString('en-US')} <span className="text-[11px]">pts</span>
@@ -344,7 +404,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
 
           <div className="p-3 rounded-xl bg-stone-50 dark:bg-[#191D28] border border-stone-200 dark:border-zinc-800">
             <span className="text-[10px] text-slate-500 dark:text-zinc-400 block">
-              {pickLang(lang, { ar: 'خصومات نشطة غير مستخدمة', fr: 'Remises actives non utilisées', amz: 'ⵉⵙⵏⵇⵙⵏ ⵉⵔⵎⵉⴷⵏ', en: 'Unused Active Discounts', es: 'Descuentos activos sin usar' })}
+              {pickLang(lang, { ar: 'خصومات نشطة غير مستخدمة', fr: 'Remises actives non utilisées', amz: 'ⵉⵙⵏⵇⵙⵏ ⵉⵔⵎⵉⴷⵏ', en: 'Unused Active Discounts', es: 'Descuentos activos sin usar', zh: '未使用有效折扣', pt: 'Descontos ativos por usar', de: 'Ungenutzte aktive Rabatte', hi: 'अप्रयुक्त सक्रिय छूट' })}
             </span>
             <span className="text-xl font-black text-cyan-700 dark:text-cyan-300 font-mono tabular-nums">
               {kpis.activeDiscountMAD.toLocaleString('en-US')} <span className="text-[11px]">MAD</span>
@@ -356,6 +416,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                 amz: `ⵖⵓⵔ ${kpis.activeDiscountClients} ⵉⵎⵙⴰⵖⵏ`,
                 en: `Across ${kpis.activeDiscountClients} clients`,
                 es: `En ${kpis.activeDiscountClients} clientes`,
+                zh: `共 ${kpis.activeDiscountClients} 位客户`,
+                pt: `Em ${kpis.activeDiscountClients} clientes`,
+                de: `Bei ${kpis.activeDiscountClients} Kunden`,
+                hi: `${kpis.activeDiscountClients} ग्राहकों के पास`,
               })}
             </span>
           </div>
@@ -373,6 +437,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
             amz: 'ⴰⵔⵣⵣⵓ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
             en: 'Search by client name or phone...',
             es: 'Buscar por nombre o teléfono...',
+            zh: '按客户姓名或手机号搜索...',
+            pt: 'Pesquisar por nome ou telefone...',
+            de: 'Nach Kundenname oder Telefon suchen...',
+            hi: 'ग्राहक के नाम या फ़ोन से खोजें...',
           })}
           className="w-full sm:w-80"
           inputClassName="w-full bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-xl ps-9 pe-9 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
@@ -380,9 +448,9 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
 
         <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
           {[
-            { id: 'all', label: pickLang(lang, { ar: `الكل (${allClients.length})`, fr: `Tous (${allClients.length})`, amz: `ⴰⴽⴽʷ (${allClients.length})`, en: `All (${allClients.length})`, es: `Todos (${allClients.length})` }) },
-            { id: 'redeemable', label: pickLang(lang, { ar: `قابل للاستبدال (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, fr: `Échangeable (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, amz: `ⵉⵜⵜⵓⵙⵏⴼⴰⵍ (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, en: `Redeemable (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, es: `Canjeable (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)` }) },
-            { id: 'active_discount', label: pickLang(lang, { ar: 'خصم نشط', fr: 'Remise active', amz: 'ⴰⵙⵏⵇⵙ ⵉⵔⵎⵉⴷⵏ', en: 'Active Discount', es: 'Descuento activo' }) },
+            { id: 'all', label: pickLang(lang, { ar: `الكل (${allClients.length})`, fr: `Tous (${allClients.length})`, amz: `ⴰⴽⴽʷ (${allClients.length})`, en: `All (${allClients.length})`, es: `Todos (${allClients.length})`, zh: `全部 (${allClients.length})`, pt: `Todos (${allClients.length})`, de: `Alle (${allClients.length})`, hi: `सभी (${allClients.length})` }) },
+            { id: 'redeemable', label: pickLang(lang, { ar: `قابل للاستبدال (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, fr: `Échangeable (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, amz: `ⵉⵜⵜⵓⵙⵏⴼⴰⵍ (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, en: `Redeemable (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, es: `Canjeable (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, zh: `可兑换 (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, pt: `Resgatável (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, de: `Einlösbar (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, hi: `रिडीम योग्य (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)` }) },
+            { id: 'active_discount', label: pickLang(lang, { ar: 'خصم نشط', fr: 'Remise active', amz: 'ⴰⵙⵏⵇⵙ ⵉⵔⵎⵉⴷⵏ', en: 'Active Discount', es: 'Descuento activo', zh: '有效折扣', pt: 'Desconto ativo', de: 'Aktiver Rabatt', hi: 'सक्रिय छूट' }) },
             { id: 'vip', label: 'VIP' },
           ].map((tab) => (
             <button
@@ -411,6 +479,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
               amz: 'ⵓⵔ ⵉⵍⵍⵉ ⵓⵎⵙⴰⵖ ⵉⵎⵙⴰⵙⴰⵏ ⴳ ⵓⵏⴳⵔⴰⵡ ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ.',
               en: 'No matching client accounts found in the points program.',
               es: 'No hay cuentas de clientes que coincidan en el programa de puntos.',
+              zh: '积分计划中未找到匹配的客户账户。',
+              pt: 'Nenhuma conta de cliente correspondente encontrada no programa de pontos.',
+              de: 'Keine passenden Kundenkonten im Punkteprogramm gefunden.',
+              hi: 'अंक कार्यक्रम में कोई मेल खाता ग्राहक खाता नहीं मिला।',
             })}
           </p>
           {search.trim() && (
@@ -419,7 +491,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
               onClick={() => setSearch('')}
               className="px-3 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
             >
-              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo', zh: '显示全部', pt: 'Mostrar tudo', de: 'Alle anzeigen', hi: 'सभी दिखाएं' })}
             </button>
           )}
         </div>
@@ -457,7 +529,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                     </div>
                     <span dir="ltr" className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 block mt-0.5">
                       {c.phoneDisplay} · {c.verifiedVisits}{' '}
-                      {pickLang(lang, { ar: 'زيارة مؤكدة', fr: 'visites confirmées', amz: 'ⵜⵉⵔⵣⴰ', en: 'verified visits', es: 'visitas confirmadas' })}
+                      {pickLang(lang, { ar: 'زيارة مؤكدة', fr: 'visites confirmées', amz: 'ⵜⵉⵔⵣⴰ', en: 'verified visits', es: 'visitas confirmadas', zh: '次已确认到店', pt: 'visitas confirmadas', de: 'bestätigte Besuche', hi: 'सत्यापित विज़िट' })}
                     </span>
                   </div>
 
@@ -466,7 +538,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                       {c.loyaltyPoints} <span className="text-[11px] text-amber-600 dark:text-amber-300">pts</span>
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-zinc-500 font-mono tabular-nums mt-1">
-                      <span dir="ltr">+{c.pointsEarnedTotal}</span> {pickLang(lang, { ar: 'مكتسبة', fr: 'gagnés', amz: 'ⵉⵜⵜⵓⵙⴽⵔⵏ', en: 'earned', es: 'ganados' })} · <span dir="ltr">-{c.pointsRedeemedTotal}</span> {pickLang(lang, { ar: 'مستبدلة', fr: 'échangés', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'redeemed', es: 'canjeados' })}
+                      <span dir="ltr">+{c.pointsEarnedTotal}</span> {pickLang(lang, { ar: 'مكتسبة', fr: 'gagnés', amz: 'ⵉⵜⵜⵓⵙⴽⵔⵏ', en: 'earned', es: 'ganados', zh: '已获', pt: 'ganhos', de: 'verdient', hi: 'अर्जित' })} · <span dir="ltr">-{c.pointsRedeemedTotal}</span> {pickLang(lang, { ar: 'مستبدلة', fr: 'échangés', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'redeemed', es: 'canjeados', zh: '已兑', pt: 'resgatados', de: 'eingelöst', hi: 'रिडीम' })}
                     </div>
                   </div>
                 </div>
@@ -482,6 +554,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                             amz: 'ⵉⵣⵎⵔ ⵉ ⵜⵏⵎⵎⵉⵔⵜ ⵜⴰⵎⵇⵔⴰⵏⵜ VIP (-10 MAD)',
                             en: 'Eligible for max VIP reward (-10 MAD)',
                             es: 'Elegible para recompensa máxima VIP (-10 MAD)',
+                            zh: '已达到最高 VIP 奖励资格（-10 MAD）',
+                            pt: 'Elegível para recompensa máxima VIP (-10 MAD)',
+                            de: 'Berechtigt für höchste VIP-Prämie (-10 MAD)',
+                            hi: 'अधिकतम VIP पुरस्कार के लिए योग्य (-10 MAD)',
                           })
                         : pickLang(lang, {
                             ar: `الهدف القادم: ${nextTierLabel} (${nextTier.pointsCost} pts)`,
@@ -489,6 +565,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                             amz: `ⴰⵙⵡⵉⵔ ⴷ-ⵉⴷⴷⴰⵏ: ${nextTierLabel} (${nextTier.pointsCost} pts)`,
                             en: `Next goal: ${nextTierLabel} (${nextTier.pointsCost} pts)`,
                             es: `Próxima meta: ${nextTierLabel} (${nextTier.pointsCost} pts)`,
+                            zh: `下一目标：${nextTierLabel}（${nextTier.pointsCost} 积分）`,
+                            pt: `Próximo objetivo: ${nextTierLabel} (${nextTier.pointsCost} pts)`,
+                            de: `Nächstes Ziel: ${nextTierLabel} (${nextTier.pointsCost} Pkt.)`,
+                            hi: `अगला लक्ष्य: ${nextTierLabel} (${nextTier.pointsCost} pts)`,
                           })}
                     </span>
                     <span className="text-amber-700 dark:text-amber-300 font-bold">
@@ -515,6 +595,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                           amz: `ⴰⵙⵏⵇⵙ ⵉ ⵓⵎⵓⵄⵉⴷ ⴷ-ⵉⴷⴷⴰⵏ: -${c.customDiscountMAD} MAD`,
                           en: `Discount ready for next booking: -${c.customDiscountMAD} MAD`,
                           es: `Descuento listo para próxima cita: -${c.customDiscountMAD} MAD`,
+                          zh: `下次预约可用折扣：-${c.customDiscountMAD} MAD`,
+                          pt: `Desconto pronto para próxima marcação: -${c.customDiscountMAD} MAD`,
+                          de: `Rabatt für nächsten Termin bereit: -${c.customDiscountMAD} MAD`,
+                          hi: `अगली बुकिंग के लिए छूट तैयार: -${c.customDiscountMAD} MAD`,
                         })}
                       </span>
                     </span>
@@ -524,7 +608,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                       onClick={() => handleResetActiveDiscount(c)}
                       className="px-2 py-0.5 rounded-lg bg-white hover:bg-stone-100 dark:bg-black/50 dark:hover:bg-black border border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold cursor-pointer disabled:opacity-50"
                     >
-                      {pickLang(lang, { ar: 'تصفير', fr: 'Réinitialiser', amz: 'ⵙⴼⵔ', en: 'Clear', es: 'Limpiar' })}
+                      {pickLang(lang, { ar: 'تصفير', fr: 'Réinitialiser', amz: 'ⵙⴼⵔ', en: 'Clear', es: 'Limpiar', zh: '清零', pt: 'Limpar', de: 'Löschen', hi: 'साफ़ करें' })}
                     </button>
                   </div>
                 )}
@@ -540,6 +624,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                         amz: 'ⵙⵏⴼⵍ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵙ ⵓⵙⵏⵇⵙ:',
                         en: 'Redeem points for instant client discount:',
                         es: 'Canjear puntos por descuento inmediato:',
+                        zh: '为客户兑换积分立减优惠：',
+                        pt: 'Trocar pontos por desconto imediato:',
+                        de: 'Punkte gegen Sofortrabatt einlösen:',
+                        hi: 'ग्राहक के लिए तुरंत छूट हेतु अंक रिडीम करें:',
                       })}
                     </span>
                   </div>
@@ -581,7 +669,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                         <Plus className="w-3 h-3" />
                         <span>
                           +{DEFAULT_FALLBACK_POINTS_PER_VISIT}{' '}
-                          {pickLang(lang, { ar: 'نقاط', fr: 'pts', amz: 'pts', en: 'pts', es: 'pts' })}
+                          {pickLang(lang, { ar: 'نقاط', fr: 'pts', amz: 'pts', en: 'pts', es: 'pts', zh: '分', pt: 'pts', de: 'Pkt.', hi: 'अंक' })}
                         </span>
                       </button>
 
@@ -593,7 +681,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                       >
                         <Sparkles className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                         <span>
-                          {pickLang(lang, { ar: 'تعديل النقاط', fr: 'Ajuster points', amz: 'ⵙⵏⴼⵍ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ', en: 'Adjust Points', es: 'Ajustar puntos' })}
+                          {pickLang(lang, { ar: 'تعديل النقاط', fr: 'Ajuster points', amz: 'ⵙⵏⴼⵍ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ', en: 'Adjust Points', es: 'Ajustar puntos', zh: '调整积分', pt: 'Ajustar pontos', de: 'Punkte anpassen', hi: 'अंक समायोजित करें' })}
                         </span>
                       </button>
                     </div>
@@ -606,7 +694,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                       >
                         <ExternalLink className="w-3 h-3" />
                         <span>
-                          {pickLang(lang, { ar: 'ملف الزبون', fr: 'Profil client', amz: 'ⴰⴼⴰⵢⵍⵓ', en: 'Client Profile', es: 'Perfil cliente' })}
+                          {pickLang(lang, { ar: 'ملف الزبون', fr: 'Profil client', amz: 'ⴰⴼⴰⵢⵍⵓ', en: 'Client Profile', es: 'Perfil cliente', zh: '客户档案', pt: 'Perfil do cliente', de: 'Kundenprofil', hi: 'ग्राहक प्रोफ़ाइल' })}
                         </span>
                       </button>
                     )}
@@ -628,14 +716,14 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                         onClick={() => void handleSubmitCustomPointsAdjust(c)}
                         className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-[11px] cursor-pointer disabled:opacity-50"
                       >
-                        {pickLang(lang, { ar: 'حفظ', fr: 'Valider', amz: 'ⵃⴹⵓ', en: 'Apply', es: 'Aplicar' })}
+                        {pickLang(lang, { ar: 'حفظ', fr: 'Valider', amz: 'ⵃⴹⵓ', en: 'Apply', es: 'Aplicar', zh: '应用', pt: 'Aplicar', de: 'Anwenden', hi: 'लागू करें' })}
                       </button>
                       <button
                         type="button"
                         onClick={() => setAdjustTargetClientId(null)}
                         className="px-2 py-1 rounded-lg text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white text-[11px] cursor-pointer"
                       >
-                        {pickLang(lang, { ar: 'إلغاء', fr: 'Annuler', amz: 'ⵙⵔⵓⵙ', en: 'Cancel', es: 'Cancelar' })}
+                        {pickLang(lang, { ar: 'إلغاء', fr: 'Annuler', amz: 'ⵙⵔⵓⵙ', en: 'Cancel', es: 'Cancelar', zh: '取消', pt: 'Cancelar', de: 'Abbrechen', hi: 'रद्द करें' })}
                       </button>
                     </div>
                   )}
@@ -656,6 +744,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
             amz: 'ⵉⵙⵏⵇⵙⵏ ⵜⵜⵓⵙⵏⴼⴰⵍⵏⵉⵏ ⵜⵜⵓⵙⴽⴰⵔⵏ ⵙ ⵜⵓⵔⵎⵉⵜ ⴳ ⵜⵉⴳⵉⵔⴰ ⵏ ⵓⵎⵓⵄⵉⴷ.',
             en: 'Redeemed discounts apply automatically to the total when the client enters their phone number at confirmation.',
             es: 'Los descuentos canjeados se aplican automáticamente al total al confirmar la reserva.',
+            zh: '已兑换的折扣将在顾客确认预约输入手机号时自动应用到总价中。',
+            pt: 'Os descontos resgatados aplicam-se automaticamente ao total quando o cliente insere o número na confirmação.',
+            de: 'Eingelöste Rabatte werden automatisch auf den Gesamtbetrag angewendet, sobald der Kunde bei der Bestätigung seine Nummer eingibt.',
+            hi: 'बुकिंग की पुष्टि के समय फ़ोन नंबर दर्ज करते ही रिडीम की गई छूट कुल राशि पर स्वतः लागू हो जाती है।',
           })}
         </span>
       </div>

@@ -14,6 +14,7 @@ import {
   X,
   Wifi,
   Shield,
+  ChevronDown,
 } from 'lucide-react';
 import { SALON_INFO } from '../data/barbershopData';
 import { createGmailComposeUrl, createWhatsAppUrl } from '../utils/calendar';
@@ -51,6 +52,7 @@ export const ContactSection: React.FC = () => {
   const [copiedWifiPass, setCopiedWifiPass] = useState(false);
   const [copiedWifiSsid, setCopiedWifiSsid] = useState(false);
   const [wifiConnectFeedback, setWifiConnectFeedback] = useState(false);
+  const [showWifiDetails, setShowWifiDetails] = useState(false);
   const [submittedInApp, setSubmittedInApp] = useState(false);
 
   const [activeQrModal, setActiveQrModal] = useState<{
@@ -97,6 +99,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵎⵢⴰⵡⴰⴹ ⴷ ⴱⴰⵔⴽⵓⴷ',
       en: 'CONTACT, SOCIALS & QR CODES',
       es: 'CONTACTO, REDES Y QR',
+      zh: '联系方式、社交网络与二维码',
+      pt: 'CONTACTO, REDES E QR CODES',
+      de: 'KONTAKT, SOZIALE NETZWERKE & QR',
+      hi: 'संपर्क, सोशल मीडिया और QR कोड',
     }),
     subtitle: pickLang(lang, {
       ar: `امسح رموز الاستجابة السريعة الرسمية أو تواصل مع حسن مباشرة عبر الواتساب على الرقم ${liveWhatsappCompact}.`,
@@ -104,6 +110,10 @@ export const ContactSection: React.FC = () => {
       amz: `ⵙⴽⴰⵏ ⴱⴰⵔⴽⵓⴷ ⵏⵏⵖ ⵏⵖ ⵙⴰⵡⵍ ⴷ ⵃⴰⵙⴰⵏ ⴳ ⵡⴰⵜⵙⴰⴱ ${liveWhatsappCompact}.`,
       en: `Scan our official QR codes or reach Hassan directly on WhatsApp at ${liveWhatsappCompact} or via Gmail.`,
       es: `Escanea nuestros códigos QR o contacta a Hassan directamente por WhatsApp al ${liveWhatsappCompact} o Gmail.`,
+      zh: `扫描我们的官方二维码，或直接通过 WhatsApp (${liveWhatsappCompact}) 或 Gmail 联系 Hassan。`,
+      pt: `Digitalize os nossos QR codes oficiais ou contacte Hassan diretamente pelo WhatsApp (${liveWhatsappCompact}) ou Gmail.`,
+      de: `Scannen Sie unsere offiziellen QR-Codes oder kontaktieren Sie Hassan direkt per WhatsApp (${liveWhatsappCompact}) oder Gmail.`,
+      hi: `हमारे आधिकारिक QR कोड स्कैन करें या ${liveWhatsappCompact} पर WhatsApp या Gmail के ज़रिए सीधे हसन से संपर्क करें।`,
     }),
     zoomQr: pickLang(lang, {
       ar: 'تكبير الباركود',
@@ -111,6 +121,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵙⵉⵎⵖⵓⵔ QR',
       en: 'Zoom QR',
       es: 'Ampliar QR',
+      zh: '放大二维码',
+      pt: 'Ampliar QR',
+      de: 'QR vergrößern',
+      hi: 'QR बड़ा करें',
     }),
     openLink: pickLang(lang, {
       ar: 'فتح الرابط',
@@ -118,6 +132,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵕⵥⵎ ⴰⵙⵖⵏ',
       en: 'Open link',
       es: 'Abrir enlace',
+      zh: '打开链接',
+      pt: 'Abrir ligação',
+      de: 'Link öffnen',
+      hi: 'लिंक खोलें',
     }),
     directContactTitle: pickLang(lang, {
       ar: 'الاتصال المباشر والمالك',
@@ -125,6 +143,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵎⵢⴰⵡⴰⴹ ⵓⵙⵔⵉⴷ',
       en: 'Direct Contact & Owner',
       es: 'Contacto Directo y Propietario',
+      zh: '直接联系与店主',
+      pt: 'Contacto Direto & Proprietário',
+      de: 'Direktkontakt & Inhaber',
+      hi: 'सीधा संपर्क और मालिक',
     }),
     ownerRoleLabel: pickLang(lang, {
       ar: 'المؤسس وخبير الحلاقة :',
@@ -132,6 +154,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵎⵙⴱⴷⴰⴷ ⵏ ⵓⵙⴰⵍⵓⵏ :',
       en: 'Owner & Master Barber:',
       es: 'Propietario y Maestro Barbero:',
+      zh: '创始人兼首席理发师：',
+      pt: 'Proprietário & Mestre Barbeiro:',
+      de: 'Inhaber & Meisterbarbier:',
+      hi: 'संस्थापक और मास्टर नाई:',
     }),
     emailLabel: pickLang(lang, {
       ar: 'البريد الإلكتروني / Gmail :',
@@ -139,6 +165,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵉⵎⵉⵢⵍ :',
       en: 'Official Email / Gmail:',
       es: 'Correo oficial / Gmail:',
+      zh: '官方邮箱 / Gmail：',
+      pt: 'E-mail oficial / Gmail:',
+      de: 'Offizielle E-Mail / Gmail:',
+      hi: 'आधिकारिक ईमेल / Gmail:',
     }),
     openMaps: pickLang(lang, {
       ar: 'فتح في خرائط Google',
@@ -146,6 +176,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵕⵥⵎ ⴳ Google Maps',
       en: 'Open in Google Maps',
       es: 'Abrir en Google Maps',
+      zh: '在 Google 地图中打开',
+      pt: 'Abrir no Google Maps',
+      de: 'In Google Maps öffnen',
+      hi: 'Google मैप्स में खोलें',
     }),
     formTitle: pickLang(lang, {
       ar: 'إرسال استفسار أو رسالة',
@@ -153,6 +187,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵣⵏ ⵜⴰⴱⵔⴰⵜ ⵏⵖ ⴰⵙⵇⵙⵉ',
       en: 'Send an Inquiry / Message',
       es: 'Enviar Consulta / Mensaje',
+      zh: '发送咨询或留言',
+      pt: 'Enviar Pedido / Mensagem',
+      de: 'Anfrage / Nachricht senden',
+      hi: 'पूछताछ या संदेश भेजें',
     }),
     formSubtitle: pickLang(lang, {
       ar: 'اطرح أسئلتك أو تواصل مباشرة مع حسن وفريق صالون بومليك.',
@@ -160,6 +198,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵙⵇⵙⴰ ⵃⴰⵙⴰⵏ ⵓⵙⵔⵉⴷ ⵖⴼ ⵜⵡⵓⵔⵉⵡⵉⵏ ⴷ ⵉⵎⵉⵔⵏ.',
       en: 'Ask your questions or message Hassan directly.',
       es: 'Haz tus preguntas o consulta directamente con Hassan.',
+      zh: '向 Hassan 及 Salon Boumlik 团队直接提问或留言。',
+      pt: 'Coloque as suas questões ou envie mensagem diretamente ao Hassan.',
+      de: 'Stellen Sie Ihre Fragen oder schreiben Sie Hassan direkt.',
+      hi: 'अपने प्रश्न पूछें या सीधे हसन को संदेश भेजें।',
     }),
     submittedTitle: pickLang(lang, {
       ar: 'تم تسجيل رسالتك بنجاح!',
@@ -167,6 +209,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵜⵓⵣⵏ ⵜⴱⵔⴰⵜ ⵏⵏⴽ ⵙ ⵜⵖⴰⵔⴰⵙⵜ ⵉⴼⵓⵍⴽⵉⵏ!',
       en: 'Message recorded successfully!',
       es: '¡Mensaje guardado correctamente!',
+      zh: '您的留言已成功记录！',
+      pt: 'Mensagem registada com sucesso!',
+      de: 'Nachricht erfolgreich erfasst!',
+      hi: 'आपका संदेश सफलतापूर्वक दर्ज हो गया!',
     }),
     submittedDesc: pickLang(lang, {
       ar: `شكراً ${fullName}. سيتواصل معك فريق صالون بومليك قريباً على ${phone || 'رقمك'}.`,
@@ -174,6 +220,10 @@ export const ContactSection: React.FC = () => {
       amz: `ⵜⴰⵏⵎⵎⵉⵔⵜ ${fullName}. ⵜⴰⵔⴰⴱⴱⵓⵜ ⵏ ⵓⵙⴰⵍⵓⵏ ⴰⴷ ⴽ ⵜⵎⵙⴰⵡⴰⴹ ⵙ ⵜⵉⵣⵣⵍⴰ.`,
       en: `Thank you ${fullName}. The Salon Boumlik team will reply shortly on ${phone || 'your number'}.`,
       es: `Gracias ${fullName}. El equipo de Salon Boumlik te responderá pronto al ${phone || 'tu número'}.`,
+      zh: `感谢 ${fullName}。Salon Boumlik 团队将尽快通过 ${phone || '您的号码'} 与您联系。`,
+      pt: `Obrigado ${fullName}. A equipa do Salon Boumlik responderá em breve para ${phone || 'o seu número'}.`,
+      de: `Danke ${fullName}. Das Team von Salon Boumlik meldet sich in Kürze unter ${phone || 'Ihrer Nummer'}.`,
+      hi: `धन्यवाद ${fullName}। Salon Boumlik की टीम जल्द ही ${phone || 'आपके नंबर'} पर उत्तर देगी।`,
     }),
     nameLabel: pickLang(lang, {
       ar: 'الاسم الكامل *',
@@ -181,6 +231,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵉⵙⵎ ⵓⵎⵎⵉⴷ *',
       en: 'Full Name *',
       es: 'Nombre y Apellido *',
+      zh: '全名 *',
+      pt: 'Nome Completo *',
+      de: 'Vollständiger Name *',
+      hi: 'पूरा नाम *',
     }),
     namePlaceholder: pickLang(lang, {
       ar: 'مثال: طارق',
@@ -188,6 +242,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵎⴷⵢⴰ: Tariq',
       en: 'Ex: Tariq',
       es: 'Ej: Tariq',
+      zh: '例如：Tariq',
+      pt: 'Ex: Tariq',
+      de: 'Bsp: Tariq',
+      hi: 'उदा.: Tariq',
     }),
     phoneLabel: pickLang(lang, {
       ar: 'رقم الهاتف *',
@@ -195,6 +253,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ *',
       en: 'Phone Number *',
       es: 'Número de Teléfono *',
+      zh: '手机号码 *',
+      pt: 'Número de Telefone *',
+      de: 'Telefonnummer *',
+      hi: 'फ़ोन नंबर *',
     }),
     messageLabel: pickLang(lang, {
       ar: 'رسالتك أو استفسارك *',
@@ -202,6 +264,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵜⴰⴱⵔⴰⵜ ⵏⵏⴽ / ⴰⵙⵇⵙⵉ *',
       en: 'Your Message / Question *',
       es: 'Tu Mensaje / Consulta *',
+      zh: '您的留言或咨询 *',
+      pt: 'A sua Mensagem / Questão *',
+      de: 'Ihre Nachricht / Frage *',
+      hi: 'आपका संदेश / प्रश्न *',
     }),
     messagePlaceholder: pickLang(lang, {
       ar: 'اكتب طلبك (قصة شعر، بروتين، لحية، أو الوقت المناسب بشارع بئر أنزران)...',
@@ -209,6 +275,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵔⴰ ⵜⵓⵜⵜⵔⴰ ⵏⵏⴽ (ⵜⴰⴽⵔⴹⴰ, ⴱⵔⵓⵜⵉⵏ, ⵜⴰⵎⴰⵔⵜ)...',
       en: 'Describe your inquiry (haircut, protein treatment, beard, or preferred time)...',
       es: 'Indica tu consulta (corte, proteína, barba u horario preferido)...',
+      zh: '请填写您的需求（剪发、蛋白护理、修须或期望时间）...',
+      pt: 'Indique o seu pedido (corte, proteína, barba ou horário pretendido)...',
+      de: 'Beschreiben Sie Ihr Anliegen (Haarschnitt, Protein, Bart oder Wunschzeit)...',
+      hi: 'अपना अनुरोध लिखें (हेयरकट, प्रोटीन, दाढ़ी, या पसंदीदा समय)...',
     }),
     sendWaBtn: pickLang(lang, {
       ar: `إرسال عبر واتساب (${liveWhatsappCompact})`,
@@ -216,6 +286,10 @@ export const ContactSection: React.FC = () => {
       amz: `ⴰⵣⵏ ⴳ ⵡⴰⵜⵙⴰⴱ (${liveWhatsappCompact})`,
       en: `Send via WhatsApp (${liveWhatsappCompact})`,
       es: `Enviar por WhatsApp (${liveWhatsappCompact})`,
+      zh: `通过 WhatsApp 发送 (${liveWhatsappCompact})`,
+      pt: `Enviar por WhatsApp (${liveWhatsappCompact})`,
+      de: `Per WhatsApp senden (${liveWhatsappCompact})`,
+      hi: `WhatsApp से भेजें (${liveWhatsappCompact})`,
     }),
     sendGmailBtn: pickLang(lang, {
       ar: 'مراسلة عبر Gmail مباشر',
@@ -223,6 +297,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵣⵏ ⴳ Gmail',
       en: 'Compose via Gmail',
       es: 'Enviar por Gmail',
+      zh: '通过 Gmail 发送邮件',
+      pt: 'Escrever via Gmail',
+      de: 'Über Gmail schreiben',
+      hi: 'Gmail से लिखें',
     }),
     scanHint: pickLang(lang, {
       ar: 'امسح هذا الرمز بكاميرا هاتفك.',
@@ -230,6 +308,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵙⴽⴰⵏ ⴰⴽⵓⴷ ⴰⴷ ⵙ ⵜⴽⴰⵎⵉⵔⴰⵜ ⵏ ⵜⵉⵍⵉⴼⵓⵏ ⵏⵏⴽ.',
       en: 'Scan this code with your phone camera.',
       es: 'Escanea este código con la cámara de tu teléfono.',
+      zh: '使用手机相机扫描此二维码。',
+      pt: 'Digitalize este código com a câmara do telemóvel.',
+      de: 'Scannen Sie diesen Code mit Ihrer Handykamera.',
+      hi: 'अपने फ़ोन के कैमरे से यह कोड स्कैन करें।',
     }),
     socialStripTitle: pickLang(lang, {
       ar: 'مواقع التواصل والاتصال المباشر',
@@ -237,6 +319,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵉⵥⴹⵡⴰⵏ ⵏ ⵓⵎⵢⴰⵡⴰⴹ ⵓⵙⵔⵉⴷ',
       en: 'Social Media & Direct Access',
       es: 'Redes Sociales y Acceso Directo',
+      zh: '社交媒体与直达入口',
+      pt: 'Redes Sociais & Acesso Direto',
+      de: 'Soziale Medien & Direktzugang',
+      hi: 'सोशल मीडिया और सीधा संपर्क',
     }),
     socialStripSub: pickLang(lang, {
       ar: 'ادخل مباشرة إلى صفحات صالون بومليك الرسمية أو راسلنا بنقرة واحدة',
@@ -244,6 +330,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴽⵛⵎ ⵓⵙⵔⵉⴷ ⵖⵔ ⵜⵙⵏⵉⵡⵉⵏ ⵏ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
       en: 'Open Salon Boumlik official social pages or message us in one tap',
       es: 'Abre las páginas oficiales de Salon Boumlik o escríbenos en un clic',
+      zh: '一键打开 Salon Boumlik 官方社交页面或向我们发消息',
+      pt: 'Aceda às páginas oficiais do Salon Boumlik ou envie mensagem num toque',
+      de: 'Offizielle Seiten von Salon Boumlik öffnen oder direkt schreiben',
+      hi: 'Salon Boumlik के आधिकारिक सोशल पेज खोलें या एक टैप में संदेश भेजें',
     }),
     openWhatsappBtn: pickLang(lang, {
       ar: 'فتح واتساب',
@@ -251,6 +341,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵕⵥⵎ ⵡⴰⵜⵙⴰⴱ',
       en: 'Open WhatsApp',
       es: 'Abrir WhatsApp',
+      zh: '打开 WhatsApp',
+      pt: 'Abrir WhatsApp',
+      de: 'WhatsApp öffnen',
+      hi: 'WhatsApp खोलें',
     }),
     openInstagramBtn: pickLang(lang, {
       ar: 'فتح إنستغرام',
@@ -258,6 +352,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵕⵥⵎ ⵉⵏⵙⵜⴰⴳⵔⴰⵎ',
       en: 'Open Instagram',
       es: 'Abrir Instagram',
+      zh: '打开 Instagram',
+      pt: 'Abrir Instagram',
+      de: 'Instagram öffnen',
+      hi: 'Instagram खोलें',
     }),
     openFacebookBtn: pickLang(lang, {
       ar: 'فتح فيسبوك',
@@ -265,6 +363,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵕⵥⵎ ⴼⵉⵙⴱⵓⴽ',
       en: 'Open Facebook',
       es: 'Abrir Facebook',
+      zh: '打开 Facebook',
+      pt: 'Abrir Facebook',
+      de: 'Facebook öffnen',
+      hi: 'Facebook खोलें',
     }),
     wifiQuickConnectBtn: pickLang(lang, {
       ar: 'اتصال بالواي فاي',
@@ -272,6 +374,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵎⵢⴰⵡⴰⴹ Wi-Fi',
       en: 'Connect Wi-Fi',
       es: 'Conectar Wi-Fi',
+      zh: '连接 Wi-Fi',
+      pt: 'Ligar ao Wi-Fi',
+      de: 'Mit WLAN verbinden',
+      hi: 'Wi-Fi से जुड़ें',
     }),
     wifiCopyBtn: pickLang(lang, {
       ar: 'نسخ كلمة المرور',
@@ -279,6 +385,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵏⵖⵍ ⴰⵙⴰⵔⵓⵜ',
       en: 'Copy Password',
       es: 'Copiar clave',
+      zh: '复制密码',
+      pt: 'Copiar palavra-passe',
+      de: 'Passwort kopieren',
+      hi: 'पासवर्ड कॉपी करें',
     }),
     wifiCopiedBtn: pickLang(lang, {
       ar: 'تم النسخ!',
@@ -286,6 +396,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵉⵜⵜⵓⵏⵖⴰⵍ!',
       en: 'Copied!',
       es: '¡Copiado!',
+      zh: '已复制！',
+      pt: 'Copiado!',
+      de: 'Kopiert!',
+      hi: 'कॉपी हो गया!',
     }),
     wifiSsidLabel: pickLang(lang, {
       ar: 'الشبكة:',
@@ -293,6 +407,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵥⵟⵟⴰ:',
       en: 'SSID:',
       es: 'Red:',
+      zh: '网络名称：',
+      pt: 'Rede:',
+      de: 'Netzwerk:',
+      hi: 'नेटवर्क:',
     }),
     wifiSecurityLabel: pickLang(lang, {
       ar: 'الحماية:',
@@ -300,6 +418,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵜⴰⵏⴼⵔⵓⵜ:',
       en: 'Security:',
       es: 'Seguridad:',
+      zh: '安全类型：',
+      pt: 'Segurança:',
+      de: 'Sicherheit:',
+      hi: 'सुरक्षा:',
     }),
     wifiPassLabel: pickLang(lang, {
       ar: 'كلمة المرور:',
@@ -307,6 +429,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵙⴰⵔⵓⵜ:',
       en: 'Password:',
       es: 'Clave:',
+      zh: '密码：',
+      pt: 'Palavra-passe:',
+      de: 'Passwort:',
+      hi: 'पासवर्ड:',
     }),
     wifiFeedback: pickLang(lang, {
       ar: 'تم نسخ كلمة المرور (@SalonBoumlik) للاتصال السريع.',
@@ -314,6 +440,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⵉⵜⵜⵓⵏⵖⴰⵍ ⵓⵙⴰⵔⵓⵜ (@SalonBoumlik).',
       en: 'Password copied (@SalonBoumlik) — select @SalonBoumlik in Wi-Fi settings if not auto-connected.',
       es: 'Contraseña copiada (@SalonBoumlik) para conexión rápida.',
+      zh: '密码已复制 (@SalonBoumlik) — 若未自动连接，请在 Wi-Fi 设置中选择 @SalonBoumlik。',
+      pt: 'Palavra-passe copiada (@SalonBoumlik) — selecione @SalonBoumlik nas definições Wi-Fi.',
+      de: 'Passwort kopiert (@SalonBoumlik) — wählen Sie @SalonBoumlik in den WLAN-Einstellungen.',
+      hi: 'पासवर्ड कॉपी हो गया (@SalonBoumlik) — यदि स्वतः न जुड़े तो Wi-Fi सेटिंग में @SalonBoumlik चुनें।',
     }),
     subjectLine: pickLang(lang, {
       ar: 'استفسار من موقع صالون بومليك',
@@ -321,6 +451,10 @@ export const ContactSection: React.FC = () => {
       amz: 'ⴰⵙⵇⵙⵉ ⵙⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
       en: 'Salon Boumlik Website Inquiry',
       es: 'Consulta desde Salon Boumlik',
+      zh: '来自 Salon Boumlik 网站的咨询',
+      pt: 'Pedido de informação — Salon Boumlik',
+      de: 'Anfrage über Salon Boumlik Website',
+      hi: 'Salon Boumlik वेबसाइट से पूछताछ',
     }),
   };
 
@@ -389,6 +523,10 @@ Salon Boumlik Taroudant`;
         en: `Direct WhatsApp (${liveWhatsappCompact})`,
         es: `WhatsApp Directo (${liveWhatsappCompact})`,
         fr: `WhatsApp Direct (${liveWhatsappCompact})`,
+        zh: `直连 WhatsApp (${liveWhatsappCompact})`,
+        pt: `WhatsApp Direto (${liveWhatsappCompact})`,
+        de: `Direkt-WhatsApp (${liveWhatsappCompact})`,
+        hi: `सीधा WhatsApp (${liveWhatsappCompact})`,
       }),
       subtitle: pickLang(lang, {
         ar: 'امسح الباركود أو راسل حسن مباشرة',
@@ -396,6 +534,10 @@ Salon Boumlik Taroudant`;
         en: 'Scan or message Hassan directly',
         es: 'Escanea o escribe a Hassan',
         fr: 'Scanner ou écrire à Hassan',
+        zh: '扫码或直接给 Hassan 发消息',
+        pt: 'Digitalize ou escreva ao Hassan',
+        de: 'Scannen oder Hassan direkt schreiben',
+        hi: 'स्कैन करें या सीधे हसन को संदेश भेजें',
       }),
       image: SALON_INFO.media.qrWhatsApp,
       icon: MessageCircle,
@@ -412,6 +554,10 @@ Salon Boumlik Taroudant`;
         en: 'Fade & haircut photos & videos',
         es: 'Fotos y vídeos de cortes',
         fr: 'Photos de coupes, dégradés & vidéos',
+        zh: '渐变与剪发照片及视频',
+        pt: 'Fotos e vídeos de cortes e degradês',
+        de: 'Fotos & Videos von Haarschnitten & Fades',
+        hi: 'हेयरकट और फ़ेड के फ़ोटो व वीडियो',
       }),
       image: SALON_INFO.media.qrInstagram,
       icon: Instagram,
@@ -428,6 +574,10 @@ Salon Boumlik Taroudant`;
         en: 'Taroudant news & community',
         es: 'Novedades en Taroudant',
         fr: 'Actualités & communauté Taroudant',
+        zh: '塔鲁丹特动态与社区',
+        pt: 'Novidades & comunidade Taroudant',
+        de: 'Neuigkeiten & Community Taroudant',
+        hi: 'तारूदांत समाचार और समुदाय',
       }),
       image: SALON_INFO.media.qrFacebook,
       icon: Facebook,
@@ -443,6 +593,10 @@ Salon Boumlik Taroudant`;
         en: 'Free Salon Wi-Fi',
         es: 'Wi-Fi Gratis del Salón',
         fr: 'Wi-Fi Gratuit du Salon',
+        zh: '沙龙免费 Wi-Fi',
+        pt: 'Wi-Fi Gratuito no Salão',
+        de: 'Kostenloses Salon-WLAN',
+        hi: 'सैलून में मुफ़्त Wi-Fi',
       }),
       subtitle: pickLang(lang, {
         ar: 'اتصال مباشر أو امسح الباركود في الطابق الثاني',
@@ -450,6 +604,10 @@ Salon Boumlik Taroudant`;
         en: 'Quick connect or scan at 2nd floor',
         es: 'Conexión directa o escanea en 2º piso',
         fr: 'Connexion directe ou scan au 2ème étage',
+        zh: '二楼直接连接或扫码连接',
+        pt: 'Ligação direta ou scan no 2º andar',
+        de: 'Direkt verbinden oder im 2. Stock scannen',
+        hi: 'दूसरी मंज़िल पर सीधे जुड़ें या स्कैन करें',
       }),
       image: SALON_INFO.media.qrWifi,
       icon: Wifi,
@@ -464,7 +622,7 @@ Salon Boumlik Taroudant`;
       id="contact"
       className="py-10 sm:py-14 bg-[#FAF9F6] dark:bg-[#0B0C10] relative transition-colors"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-2.5 mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-xs font-bold text-amber-700 dark:text-amber-400">
@@ -571,25 +729,55 @@ Salon Boumlik Taroudant`;
                   <p className="text-[11px] text-stone-500 dark:text-zinc-400">{item.subtitle}</p>
 
                   {isWifiCard && (
-                    <div className="mt-2 p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-[11px] space-y-1 text-start">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-stone-500 dark:text-zinc-400">{ui.wifiSsidLabel}</span>
-                        <span className="font-mono font-bold text-slate-900 dark:text-white" dir="ltr">
-                          {SALON_WIFI_CONFIG.ssid}
+                    <div className="mt-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 text-[11px] overflow-hidden text-start">
+                      <button
+                        type="button"
+                        aria-expanded={showWifiDetails}
+                        onClick={() => setShowWifiDetails((prev) => !prev)}
+                        className="w-full px-2.5 py-2 flex items-center justify-between gap-2 font-bold text-stone-700 dark:text-zinc-300 cursor-pointer hover:bg-stone-100/70 dark:hover:bg-zinc-900/60 transition-colors"
+                      >
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'تفاصيل الشبكة وكلمة المرور',
+                            fr: 'Détails Wi-Fi & mot de passe',
+                            amz: 'ⵉⴼⵔⵓⵔⵉⵜⵏ ⵏ Wi-Fi',
+                            en: 'Network & password details',
+                            es: 'Detalles Wi-Fi y contraseña',
+                            zh: 'Wi-Fi 网络与密码详情',
+                            pt: 'Detalhes do Wi-Fi e palavra-passe',
+                            de: 'WLAN-Details & Passwort',
+                            hi: 'Wi-Fi नेटवर्क और पासवर्ड विवरण',
+                          })}
                         </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-stone-500 dark:text-zinc-400">{ui.wifiSecurityLabel}</span>
-                        <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400" dir="ltr">
-                          {SALON_WIFI_CONFIG.security}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-stone-500 dark:text-zinc-400">{ui.wifiPassLabel}</span>
-                        <span className="font-mono font-bold text-amber-700 dark:text-amber-400" dir="ltr">
-                          {SALON_WIFI_CONFIG.password}
-                        </span>
-                      </div>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-stone-400 transition-transform duration-200 ${
+                            showWifiDetails ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {showWifiDetails && (
+                        <div className="px-2.5 pb-2.5 pt-2 border-t border-stone-200 dark:border-zinc-800 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-stone-500 dark:text-zinc-400">{ui.wifiSsidLabel}</span>
+                            <span className="font-mono font-bold text-slate-900 dark:text-white" dir="ltr">
+                              {SALON_WIFI_CONFIG.ssid}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-stone-500 dark:text-zinc-400">{ui.wifiSecurityLabel}</span>
+                            <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400" dir="ltr">
+                              {SALON_WIFI_CONFIG.security}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-stone-500 dark:text-zinc-400">{ui.wifiPassLabel}</span>
+                            <span className="font-mono font-bold text-amber-700 dark:text-amber-400" dir="ltr">
+                              {SALON_WIFI_CONFIG.password}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

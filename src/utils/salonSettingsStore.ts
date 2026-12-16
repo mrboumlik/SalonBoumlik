@@ -25,6 +25,7 @@ export const DEFAULT_SALON_PROFILE_SETTINGS: SalonProfileSettings = {
   salonWhatsapp: SALON_INFO.whatsappNumber,
   additionalPhones: [],
   bookingHorizonDays: DEFAULT_BOOKING_HORIZON_DAYS,
+  whatsappBookingConfirmEnabled: true,
   updatedAt: new Date().toISOString(),
 };
 
@@ -93,6 +94,10 @@ function parseSettingsSnapshotData(
       rawData.bookingHorizonDays,
       DEFAULT_BOOKING_HORIZON_DAYS
     ),
+    whatsappBookingConfirmEnabled:
+      typeof rawData.whatsappBookingConfirmEnabled === 'boolean'
+        ? rawData.whatsappBookingConfirmEnabled
+        : true,
     updatedAt: rawData.updatedAt || new Date().toISOString(),
   };
 }
@@ -201,6 +206,7 @@ export async function saveSalonProfileSettings(
     salonWhatsapp?: string;
     additionalPhones?: string[];
     bookingHorizonDays?: number;
+    whatsappBookingConfirmEnabled?: boolean;
   }
 ): Promise<SalonProfileSettings> {
   const cleanMapsUrl = googleMapsUrl.trim();
@@ -237,6 +243,13 @@ export async function saveSalonProfileSettings(
     DEFAULT_BOOKING_HORIZON_DAYS
   );
 
+  const nextWhatsappConfirmEnabled =
+    typeof contactPatch?.whatsappBookingConfirmEnabled === 'boolean'
+      ? contactPatch.whatsappBookingConfirmEnabled
+      : typeof cachedSettings.whatsappBookingConfirmEnabled === 'boolean'
+      ? cachedSettings.whatsappBookingConfirmEnabled
+      : true;
+
   const payload: SalonProfileSettings = {
     googleMapsUrl: cleanMapsUrl.slice(0, 500),
     googleReviewUrl: cleanReviewUrl.slice(0, 500),
@@ -244,6 +257,7 @@ export async function saveSalonProfileSettings(
     salonWhatsapp: nextWhatsapp || SALON_INFO.whatsappNumber,
     additionalPhones: nextAdditional,
     bookingHorizonDays: nextBookingHorizonDays,
+    whatsappBookingConfirmEnabled: nextWhatsappConfirmEnabled,
     updatedAt: new Date().toISOString(),
   };
 
@@ -255,6 +269,18 @@ export async function saveSalonProfileSettings(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
+}
+
+export async function setWhatsappBookingConfirmEnabled(
+  enabled: boolean
+): Promise<SalonProfileSettings> {
+  return saveSalonProfileSettings(
+    cachedSettings.googleMapsUrl || SALON_INFO.googleMapsDirectionsUrl,
+    cachedSettings.googleReviewUrl || SALON_INFO.social.googleReviewUrl,
+    {
+      whatsappBookingConfirmEnabled: enabled,
+    }
+  );
 }
 
 export function useSalonProfileSettings(): SalonProfileSettings {

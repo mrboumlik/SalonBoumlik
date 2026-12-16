@@ -29,8 +29,8 @@ import {
 } from '../utils/bookingStore';
 import {
   getRememberedClientName,
-  getRememberedPhones,
   getRememberedTickets,
+  getRememberedVerifiedPairs,
 } from '../utils/clientReminderWatcher';
 import { pickLang } from '../utils/i18n';
 import { ModalPortal } from './ModalPortal';
@@ -39,12 +39,12 @@ function findBookingClientNameFromDevice(bookingsList: AppointmentBooking[]): {
   name: string;
   ticketNumber?: string;
 } {
+  const verifiedPairs = getRememberedVerifiedPairs();
   const rememberedTickets = getRememberedTickets().map((t) =>
     t.trim().toUpperCase().replace(/^#/, '')
   );
-  const rememberedPhones = getRememberedPhones();
 
-  if (bookingsList.length > 0 && (rememberedTickets.length > 0 || rememberedPhones.length > 0)) {
+  if (bookingsList.length > 0 && (verifiedPairs.length > 0 || rememberedTickets.length > 0)) {
     const matching = bookingsList.filter((b) => {
       const bName = String(b.clientName || '').trim();
       if (!bName || bName.toLowerCase() === 'client') return false;
@@ -53,9 +53,12 @@ function findBookingClientNameFromDevice(bookingsList: AppointmentBooking[]): {
         .toUpperCase()
         .replace(/^#/, '');
       const cleanPhone = normalizeMoroccanPhoneDigits(b.clientPhone || '');
-      const ticketMatch = cleanTicket.length >= 3 && rememberedTickets.includes(cleanTicket);
-      const phoneMatch = cleanPhone.length >= 6 && rememberedPhones.includes(cleanPhone);
-      return ticketMatch || phoneMatch;
+      const pairMatch =
+        cleanTicket.length >= 4 &&
+        cleanPhone.length >= 9 &&
+        verifiedPairs.some((p) => p.ticket === cleanTicket && p.phone === cleanPhone);
+      const ticketMatch = cleanTicket.length >= 4 && rememberedTickets.includes(cleanTicket);
+      return pairMatch || ticketMatch;
     });
 
     if (matching.length > 0) {
@@ -161,7 +164,7 @@ export const ReviewsSection: React.FC = () => {
     applyAutoFill(getAllBookings());
 
     const hasHints =
-      getRememberedTickets().length > 0 || getRememberedPhones().length > 0;
+      getRememberedVerifiedPairs().length > 0 || getRememberedTickets().length > 0;
     if (!hasHints) return;
 
     const unsub = subscribeToBookings((live) => {
@@ -227,14 +230,17 @@ export const ReviewsSection: React.FC = () => {
         serviceName: serviceName || SERVICES[0].name[lang] || SERVICES[0].name.fr,
         rating,
         comment: comment.trim(),
-        dateLabel:
-          {
-            fr: "À l'instant",
-            ar: 'الآن',
-            en: 'Just now',
-            amz: 'ⵖⵉⵍⴰⴷ',
-            es: 'Ahora mismo',
-          }[lang] || 'Just now',
+        dateLabel: pickLang(lang, {
+          fr: "À l'instant",
+          ar: 'الآن',
+          en: 'Just now',
+          amz: 'ⵖⵉⵍⴰⴷ',
+          es: 'Ahora mismo',
+          zh: '刚刚',
+          pt: 'Agora mesmo',
+          de: 'Gerade eben',
+          hi: 'अभी-अभी',
+        }),
       });
 
       setOfflineFallbackReviews((prev) => [
@@ -273,6 +279,10 @@ export const ReviewsSection: React.FC = () => {
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵢⴰⵣⵏ ⵜⴰⵏⵏⴰⵢⵜ ⵖⵉⵍⴰⴷ. ⴰⵔⵎ ⵜⵉⴽⴽⵍⵜ ⵢⴰⴹⵏ.',
           en: 'Unable to publish your review right now. Please try again.',
           es: 'No se pudo publicar tu reseña ahora. Inténtalo de nuevo.',
+          zh: '暂时无法提交评价，请稍后重试。',
+          pt: 'Não foi possível publicar a sua avaliação agora. Tente novamente.',
+          de: 'Bewertung konnte derzeit nicht gesendet werden. Bitte erneut versuchen.',
+          hi: 'अभी आपकी समीक्षा सबमिट नहीं हो सकी। कृपया पुनः प्रयास करें।',
         })
       );
     } finally {
@@ -316,48 +326,72 @@ export const ReviewsSection: React.FC = () => {
   const GOOGLE_REVIEW_URL = salonSettings.googleReviewUrl;
 
   const ui = {
-    badge: {
+    badge: pickLang(lang, {
       fr: 'Avis Clients Vérifiés • Google Reviews',
       ar: 'تقييمات زبناء صالون بومليك على Google',
       en: 'Verified Reviews • Google 5.0 Rating',
       amz: 'ⵜⵉⵡⵍⴰⴼⵉⵏ ⵏ ⵉⵎⵣⴷⴰⵖ',
       es: 'Opiniones verificadas en Google',
-    }[lang] || 'Avis Vérifiés',
-    title: {
+      zh: 'Google 真实顾客好评 • 5.0 满分',
+      pt: 'Avaliações Verificadas • Google 5.0',
+      de: 'Verifizierte Bewertungen • Google 5.0',
+      hi: 'सत्यापित समीक्षाएं • Google 5.0 रेटिंग',
+    }),
+    title: pickLang(lang, {
       fr: 'La Référence Masculine à Taroudant',
       ar: 'رأي زبنائنا وتجربتهم في الصالون',
       en: 'Rated 5.0 on Google Maps',
       amz: 'ⵜⴰⵏⵏⴰⵢⵉⵏ ⵏ ⵉⵎⵣⴷⴰⵖ',
       es: 'Valorado 5.0 en Google Maps',
-    }[lang] || 'Avis Clients',
-    subtitle: {
+      zh: '谷歌地图 5.0 满分口碑评价',
+      pt: 'Classificado 5.0 no Google Maps',
+      de: 'Mit 5,0 auf Google Maps bewertet',
+      hi: 'Google Maps पर 5.0 रेटिंग',
+    }),
+    subtitle: pickLang(lang, {
       fr: 'Rejoignez plus de 200 clients satisfaits. Donnez votre avis ou scannez le QR code en salon.',
       ar: 'انضم لمئات الزبناء الراضين في تارودانت. اترك تقييمك على جوجل أو امسح رمز الاستجابة السريعة.',
       en: 'Join our community of satisfied gentlemen in Taroudant. Leave a Google Review or scan the QR Code.',
       amz: 'ⴰⵔⵎ ⵜⵉⵔⵎⵜ ⵏⵏⴽ ⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⵜⴰⵔⵓⴷⴰⵏⵜ.',
       es: 'Únete a nuestros clientes satisfechos en Taroudant. Deja tu reseña en Google o escanea el QR.',
-    }[lang] || 'Rejoignez nos clients satisfaits',
-    btnGoogle: {
+      zh: '加入塔鲁丹特数百位满意顾客的行列，欢迎留下谷歌评价或扫码点评。',
+      pt: 'Junte-se aos nossos clientes satisfeitos em Taroudant. Deixe uma avaliação no Google ou leia o QR.',
+      de: 'Schließen Sie sich hunderten zufriedenen Gästen in Taroudant an. Bewerten Sie uns auf Google oder per QR.',
+      hi: 'तारूदांत के संतुष्ट ग्राहकों के समुदाय से जुड़ें। Google पर समीक्षा लिखें या QR स्कैन करें।',
+    }),
+    btnGoogle: pickLang(lang, {
       fr: 'Laisser un Avis 5 Étoiles sur Google',
       ar: 'أضف تقييمك 5 نجوم على Google',
       en: 'Leave a 5-Star Review on Google',
       amz: 'ⴰⵔⵔⴰ ⵜⴰⵏⵏⴰⵢⵜ ⴳ ⴳⵓⴳⵍ',
       es: 'Dejar reseña 5 estrellas en Google',
-    }[lang] || 'Laisser un avis sur Google',
-    btnQr: {
+      zh: '前往 Google 给予五星好评',
+      pt: 'Deixar avaliação 5 estrelas no Google',
+      de: '5-Sterne-Bewertung auf Google abgeben',
+      hi: 'Google पर 5-स्टार समीक्षा दें',
+    }),
+    btnQr: pickLang(lang, {
       fr: 'Scanner le QR Code Google',
       ar: 'مسح رمز الاستجابة السريعة QR',
       en: 'Scan QR Review Code',
       amz: 'ⵙⴽⴰⵏⵉ QR Code',
       es: 'Escanear código QR de Google',
-    }[lang] || 'Scanner le QR',
-    btnLocal: {
+      zh: '扫描评价二维码',
+      pt: 'Ler QR Code Google',
+      de: 'Google-QR-Code scannen',
+      hi: 'QR समीक्षा कोड स्कैन करें',
+    }),
+    btnLocal: pickLang(lang, {
       fr: 'Écrire un Commentaire Direct',
       ar: 'كتابة تعليق مباشر في الموقع',
       en: 'Write On-Site Review',
       amz: 'ⴰⵔⵔⴰ ⵜⴰⵏⵏⴰⵢⵜ ⴳ ⵓⵙⵉⵜ',
       es: 'Escribir reseña en la web',
-    }[lang] || 'Écrire un avis',
+      zh: '直接在网站写评价',
+      pt: 'Escrever avaliação no site',
+      de: 'Direkte Bewertung schreiben',
+      hi: 'वेबसाइट पर सीधी समीक्षा लिखें',
+    }),
   };
 
   const resolveReviewBarberDisplay = (rev: CustomerReview): string => {
@@ -368,6 +402,10 @@ export const ReviewsSection: React.FC = () => {
         amz: 'ⴰⴽⴽⵯ ⵉⵎⴽⵔⴰⴹⵏ',
         en: 'All Barbers',
         es: 'Todos los barberos',
+        zh: '全体理发师',
+        pt: 'Todos os barbeiros',
+        de: 'Alle Barbiere',
+        hi: 'सभी नाई',
       });
     }
     if (Array.isArray(rev.barberIds) && rev.barberIds.length > 1) {
@@ -391,7 +429,7 @@ export const ReviewsSection: React.FC = () => {
       id="reviews"
       className="py-16 sm:py-24 bg-slate-50 dark:bg-black text-slate-900 dark:text-white relative border-t border-slate-200 dark:border-zinc-900 transition-colors"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto mb-12">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-bold text-red-600 dark:text-red-400 mb-3 shadow-2xs">
@@ -455,6 +493,10 @@ export const ReviewsSection: React.FC = () => {
                     amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵜⴰⵎⴰⴷⴷⵓⴷⵜ ⴳ Google Maps • Salon Boumlik',
                     en: 'Official Google Maps Rating • Salon Boumlik Taroudant',
                     es: 'Calificación oficial en Google Maps • Salon Boumlik Taroudant',
+                    zh: 'Google 地图官方评分 • 塔鲁丹特 Salon Boumlik',
+                    pt: 'Classificação oficial no Google Maps • Salon Boumlik Taroudant',
+                    de: 'Offizielle Google-Maps-Bewertung • Salon Boumlik Taroudant',
+                    hi: 'आधिकारिक Google Maps रेटिंग • सैलून बूमलिक तारूदांत',
                   })}
                 </p>
               </div>
@@ -501,6 +543,10 @@ export const ReviewsSection: React.FC = () => {
                 amz: 'ⵙⵜⵢ ⵙ ⵜⴰⵏⵏⴰⵢⵜ :',
                 en: 'Filter by rating:',
                 es: 'Filtrar por nota:',
+                zh: '按评分筛选：',
+                pt: 'Filtrar por avaliação:',
+                de: 'Nach Bewertung filtern:',
+                hi: 'रेटिंग से फ़िल्टर करें:',
               })}
             </span>
             <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -519,6 +565,10 @@ export const ReviewsSection: React.FC = () => {
                   amz: 'ⴰⴽⴽⵯ',
                   en: 'All',
                   es: 'Todos',
+                  zh: '全部',
+                  pt: 'Todos',
+                  de: 'Alle',
+                  hi: 'सभी',
                 })}{' '}
                 ({reviews.length})
               </button>
@@ -551,6 +601,10 @@ export const ReviewsSection: React.FC = () => {
                 amz: 'ⵙⵙⵓⵜⵍ ⵉ ⵜⵏⵏⴰⵢⵉⵏ',
                 en: 'Swipe to browse testimonials',
                 es: 'Desliza para ver opiniones',
+                zh: '左右滑动查看更多评价',
+                pt: 'Deslize para ver avaliações',
+                de: 'Wischen für weitere Bewertungen',
+                hi: 'समीक्षाएं देखने के लिए स्वाइप करें',
               })}
             </span>
             <div className="flex items-center gap-1.5" dir="ltr">
@@ -593,19 +647,19 @@ export const ReviewsSection: React.FC = () => {
                   amz: 'ⴰⵎⵣⴷⴰⵖ (ⵡⴰⵔ ⵉⵙⵎ)',
                   en: 'Client (Anonymous)',
                   es: 'Cliente (Anónimo)',
+                  zh: '顾客（匿名）',
+                  pt: 'Cliente (Anónimo)',
+                  de: 'Kunde (Anonym)',
+                  hi: 'ग्राहक (गुमनाम)',
                 })
               : rev.author;
             const cityName =
-              typeof rev.city === 'object'
-                ? (rev.city as Record<string, string>)[lang] || rev.city.fr
-                : rev.city;
+              typeof rev.city === 'object' ? pickLang(lang, rev.city) : rev.city;
             const commentText =
-              typeof rev.comment === 'object'
-                ? (rev.comment as Record<string, string>)[lang] || rev.comment.fr
-                : rev.comment;
+              typeof rev.comment === 'object' ? pickLang(lang, rev.comment) : rev.comment;
             const serviceStr =
               typeof rev.serviceName === 'object'
-                ? (rev.serviceName as Record<string, string>)[lang] || rev.serviceName.fr
+                ? pickLang(lang, rev.serviceName)
                 : rev.serviceName;
             const barberDisplay = resolveReviewBarberDisplay(rev);
 
@@ -668,6 +722,10 @@ export const ReviewsSection: React.FC = () => {
                         amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵉⵜⵜⵓⵙⵙⴷⴰⵏ',
                         en: 'Verified Review',
                         es: 'Reseña verificada',
+                        zh: '已验证评价',
+                        pt: 'Avaliação verificada',
+                        de: 'Verifizierte Bewertung',
+                        hi: 'सत्यापित समीक्षा',
                       })}
                     </span>
                   </span>
@@ -745,6 +803,10 @@ export const ReviewsSection: React.FC = () => {
                     amz: 'ⵙⴽⴰⵏⵉ QR Code Google',
                     en: 'Scan the Google Review QR Code',
                     es: 'Escanea el QR de Google',
+                    zh: '扫描 Google 评价二维码',
+                    pt: 'Digitalize o QR Code do Google',
+                    de: 'Google-Bewertungs-QR scannen',
+                    hi: 'Google समीक्षा QR कोड स्कैन करें',
                   })}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1">
@@ -754,6 +816,10 @@ export const ReviewsSection: React.FC = () => {
                     amz: 'ⵕⵥⵎ ⵜⴰⴽⴰⵎⵉⵔⴰ ⵏⵏⴽ ⴰⴼⴰⴷ ⴰⴷ ⵜⴼⴽⴷ ⵜⴰⵏⵏⴰⵢⵜ ⵏⵏⴽ',
                     en: 'Point your phone camera at the code to rate Salon Boumlik in seconds',
                     es: 'Apunta tu cámara para valorar a Salon Boumlik al instante',
+                    zh: '将手机摄像头对准二维码，几秒即可为 Salon Boumlik 评分',
+                    pt: 'Aponte a câmara do telemóvel para avaliar o Salon Boumlik em segundos',
+                    de: 'Richten Sie Ihre Kamera auf den Code, um Salon Boumlik schnell zu bewerten',
+                    hi: 'कुछ ही सेकंड में Salon Boumlik को रेट करने के लिए कैमरा कोड पर रखें',
                   })}
                 </p>
               </div>
@@ -780,6 +846,10 @@ export const ReviewsSection: React.FC = () => {
                       amz: 'ⵏⵖ ⵕⵥⵎ ⴰⵙⵖⵏ ⵓⵙⵔⵉⴷ',
                       en: 'Or Open Direct Link',
                       es: 'O abrir enlace directo',
+                      zh: '或直接打开链接',
+                      pt: 'Ou abrir ligação direta',
+                      de: 'Oder direkten Link öffnen',
+                      hi: 'या सीधा लिंक खोलें',
                     })}
                   </span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -808,6 +878,10 @@ export const ReviewsSection: React.FC = () => {
                       amz: 'ⴼⴽ ⵜⴰⵏⵏⴰⵢⵜ ⵏⵏⴽ ⵖⴼ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
                       en: 'Share Your Review',
                       es: 'Deja tu reseña',
+                      zh: '分享您的评价',
+                      pt: 'Partilhe a sua opinião',
+                      de: 'Bewertung teilen',
+                      hi: 'अपनी समीक्षा साझा करें',
                     })}
                   </h3>
                   <p className="text-[11px] sm:text-xs text-slate-600 dark:text-zinc-400 mt-0.5">
@@ -817,6 +891,10 @@ export const ReviewsSection: React.FC = () => {
                       amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵏⵏⴽ ⵜⴰⵡⵙ ⴰⵖ ⵉ ⵓⵙⴱⵓⵖⵍⵓ ⵏ ⵜⵏⴰⴼⵓⵜ.',
                       en: 'Your feedback helps us keep delivering the best service in Taroudant.',
                       es: 'Tu opinión nos ayuda a mejorar nuestro servicio.',
+                      zh: '您的反馈帮助我们在塔鲁丹特持续提供优质理发服务。',
+                      pt: 'A sua opinião ajuda-nos a oferecer o melhor serviço em Taroudant.',
+                      de: 'Ihr Feedback hilft uns, den besten Service in Taroudant zu bieten.',
+                      hi: 'आपकी प्रतिक्रिया हमें तारूदांत में सर्वश्रेष्ठ सेवा देने में मदद करती है।',
                     })}
                   </p>
                 </div>
@@ -841,6 +919,10 @@ export const ReviewsSection: React.FC = () => {
                       amz: 'ⵜⴰⵏⵎⵎⵉⵔⵜ ⵉ ⵜⵏⵏⴰⵢⵜ ⵏⵏⴽ!',
                       en: 'Thank you for your review!',
                       es: '¡Muchas gracias por tu reseña!',
+                      zh: '非常感谢您的评价！',
+                      pt: 'Muito obrigado pela sua avaliação!',
+                      de: 'Vielen Dank für Ihre Bewertung!',
+                      hi: 'आपकी समीक्षा के लिए बहुत धन्यवाद!',
                     })}
                   </p>
                 </div>
@@ -861,6 +943,10 @@ export const ReviewsSection: React.FC = () => {
                             amz: 'ⴰⵎⴽⵔⴰⴹ / ⵉⵎⴽⵔⴰⴹⵏ :',
                             en: 'Barber(s) Concerned:',
                             es: 'Barbero(s):',
+                            zh: '相关理发师：',
+                            pt: 'Barbeiro(s):',
+                            de: 'Betreffende(r) Barbier(e):',
+                            hi: 'संबंधित नाई:',
                           })}
                         </label>
                         <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-500/40 text-[10px] font-bold text-amber-800 dark:text-amber-300">
@@ -871,6 +957,10 @@ export const ReviewsSection: React.FC = () => {
                                 amz: 'ⴰⴽⴽⵯ ⵉⵜⵜⵓⵙⵜⵢ',
                                 en: 'All Selected',
                                 es: 'Todos',
+                                zh: '已全选',
+                                pt: 'Todos selecionados',
+                                de: 'Alle ausgewählt',
+                                hi: 'सभी चयनित',
                               })
                             : pickLang(lang, {
                                 ar: `${selectedBarberIds.length} من ${mergedBarbers.length}`,
@@ -878,6 +968,10 @@ export const ReviewsSection: React.FC = () => {
                                 amz: `${selectedBarberIds.length} / ${mergedBarbers.length}`,
                                 en: `${selectedBarberIds.length} of ${mergedBarbers.length}`,
                                 es: `${selectedBarberIds.length} de ${mergedBarbers.length}`,
+                                zh: `${selectedBarberIds.length} / ${mergedBarbers.length}`,
+                                pt: `${selectedBarberIds.length} de ${mergedBarbers.length}`,
+                                de: `${selectedBarberIds.length} von ${mergedBarbers.length}`,
+                                hi: `${selectedBarberIds.length} / ${mergedBarbers.length}`,
                               })}
                         </span>
                       </div>
@@ -901,6 +995,10 @@ export const ReviewsSection: React.FC = () => {
                               amz: 'ⴰⴽⴽⵯ ⵉⵎⴽⵔⴰⴹⵏ',
                               en: 'All Barbers (Entire Team)',
                               es: 'Todos los barberos',
+                              zh: '全部理发师（整个团队）',
+                              pt: 'Todos os barbeiros (Equipa completa)',
+                              de: 'Alle Barbiere (Gesamtes Team)',
+                              hi: 'सभी नाई (पूरी टीम)',
                             })}
                           </span>
                         </span>
@@ -960,6 +1058,10 @@ export const ReviewsSection: React.FC = () => {
                           amz: 'ⵜⵣⵎⵔⴷ ⴰⴷ ⵜⵙⵜⵉⴷ ⵢⴰⵏ, ⵙⵉⵏ, ⴽⵕⴰⴹ ⵏⵖ ⴰⴽⴽⵯ.',
                           en: 'You can select 1, 2, 3, or all barbers.',
                           es: 'Puedes elegir 1, 2, 3 o todos los barberos.',
+                          zh: '您可以选择 1 位、2 位、3 位或全部理发师。',
+                          pt: 'Pode selecionar 1, 2, 3 ou todos os barbeiros.',
+                          de: 'Sie können 1, 2, 3 oder alle Barbiere auswählen.',
+                          hi: 'आप 1, 2, 3 या सभी नाई चुन सकते हैं।',
                         })}
                       </p>
                     </div>
@@ -974,6 +1076,10 @@ export const ReviewsSection: React.FC = () => {
                             amz: 'ⵉⵙⵎ ⵏⵏⴽ (ⵉⵖ ⵜⵔⵉⴷ) :',
                             en: 'Full Name (optional):',
                             es: 'Tu nombre (opcional):',
+                            zh: '全名（可选）：',
+                            pt: 'Nome completo (opcional):',
+                            de: 'Vollständiger Name (optional):',
+                            hi: 'पूरा नाम (वैकल्पिक):',
                           })}
                         </label>
                         <button
@@ -993,6 +1099,10 @@ export const ReviewsSection: React.FC = () => {
                               amz: 'ⵡⴰⵔ ⵉⵙⵎ',
                               en: 'Anonymous',
                               es: 'Sin nombre',
+                              zh: '匿名',
+                              pt: 'Anónimo',
+                              de: 'Anonym',
+                              hi: 'गुमनाम',
                             })}
                           </span>
                           {isAnonymous && <Check className="w-3 h-3" />}
@@ -1015,6 +1125,10 @@ export const ReviewsSection: React.FC = () => {
                                 amz: 'ⴰⴷ ⵉⵜⵜⵓⴼⵙⵔ ⵡⴰⵔ ⵉⵙⵎ',
                                 en: 'Will be posted without a name',
                                 es: 'Se publicará sin nombre',
+                                zh: '将以匿名方式发布',
+                                pt: 'Será publicado sem nome',
+                                de: 'Wird anonym veröffentlicht',
+                                hi: 'बिना नाम के प्रकाशित किया जाएगा',
                               })
                             : pickLang(lang, {
                                 ar: 'اكتب اسمك أو اتركه فارغاً للنشر بدون اسم',
@@ -1022,6 +1136,10 @@ export const ReviewsSection: React.FC = () => {
                                 amz: 'ⵉⵙⵎ ⵏⵏⴽ (ⵏⵖ ⴰⴷ ⵜⵜⵓⴼⵙⵔ ⵡⴰⵔ ⵉⵙⵎ)',
                                 en: 'Your name (or leave blank for anonymous)',
                                 es: 'Tu nombre (o déjalo vacío para anónimo)',
+                                zh: '您的姓名（留空则匿名）',
+                                pt: 'O seu nome (ou deixe vazio para anónimo)',
+                                de: 'Ihr Name (oder leer lassen für anonym)',
+                                hi: 'आपका नाम (गुमनाम के लिए खाली छोड़ें)',
                               })
                         }
                         className={`w-full border rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none ${
@@ -1041,6 +1159,10 @@ export const ReviewsSection: React.FC = () => {
                               amz: 'ⵉⵜⵜⵓⵙⴽⵔ ⵉⵙⵎ ⵏⵏⴽ ⵙⴳ ⵓⵙⵉⵀⴰⵔ ⵏⵏⴽ.',
                               en: 'Auto-filled from your booking — editable or post anonymously.',
                               es: 'Nombre completado desde tu reserva — editable o anónimo.',
+                              zh: '已从您的预约自动填写——可编辑或匿名发布。',
+                              pt: 'Preenchido automaticamente da sua reserva — editável ou anónimo.',
+                              de: 'Aus Ihrer Buchung übernommen — bearbeitbar oder anonym.',
+                              hi: 'आपकी बुकिंग से स्वतः भरा गया — संपादित करें या गुमनाम पोस्ट करें।',
                             })}
                           </span>
                         </p>
@@ -1056,6 +1178,10 @@ export const ReviewsSection: React.FC = () => {
                           amz: 'ⵜⴰⵎⴷⵉⵏⵜ / ⴰⵙⵓⵏ :',
                           en: 'City / Area:',
                           es: 'Ciudad / Zona:',
+                          zh: '城市 / 区域：',
+                          pt: 'Cidade / Bairro:',
+                          de: 'Stadt / Viertel:',
+                          hi: 'शहर / क्षेत्र:',
                         })}
                       </label>
                       <input
@@ -1076,6 +1202,10 @@ export const ReviewsSection: React.FC = () => {
                           amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵙ ⵉⵜⵔⴰⵏ :',
                           en: 'Star Rating:',
                           es: 'Tu puntuación:',
+                          zh: '星级评分：',
+                          pt: 'Classificação:',
+                          de: 'Sterne-Bewertung:',
+                          hi: 'स्टार रेटिंग:',
                         })}
                       </label>
                       <div className="flex gap-1 text-amber-500 dark:text-amber-400 py-1">
@@ -1107,6 +1237,10 @@ export const ReviewsSection: React.FC = () => {
                           amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵏⵏⴽ :',
                           en: 'Your comment:',
                           es: 'Tu comentario:',
+                          zh: '您的评价内容：',
+                          pt: 'O seu comentário:',
+                          de: 'Ihr Kommentar:',
+                          hi: 'आपकी टिप्पणी:',
                         })}
                       </label>
                       <textarea
@@ -1120,6 +1254,10 @@ export const ReviewsSection: React.FC = () => {
                           amz: 'ⴰⵔⴰ ⵜⴰⵏⵏⴰⵢⵜ ⵏⵏⴽ...',
                           en: 'Share your experience...',
                           es: 'Comparte tu experiencia...',
+                          zh: '分享您的理发体验...',
+                          pt: 'Partilhe a sua experiência...',
+                          de: 'Teilen Sie Ihre Erfahrung...',
+                          hi: 'अपना अनुभव साझा करें...',
                         })}
                         className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-red-500"
                       />
@@ -1146,6 +1284,10 @@ export const ReviewsSection: React.FC = () => {
                         amz: 'ⵙⵔ',
                         en: 'Cancel',
                         es: 'Cancelar',
+                        zh: '取消',
+                        pt: 'Cancelar',
+                        de: 'Abbrechen',
+                        hi: 'रद्द करें',
                       })}
                     </button>
                     <button
@@ -1161,6 +1303,10 @@ export const ReviewsSection: React.FC = () => {
                             amz: 'ⵙⵙⵉⴼⴹ',
                             en: 'Submit',
                             es: 'Publicar',
+                            zh: '提交评价',
+                            pt: 'Publicar',
+                            de: 'Absenden',
+                            hi: 'सबमिट करें',
                           })}
                     </button>
                   </div>

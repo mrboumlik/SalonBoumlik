@@ -113,5 +113,66 @@ export const FlagIcon: React.FC<{ lang: Language; className?: string }> = ({ lan
           <rect width="750" height="250" y="125" fill="#F1BF00" />
         </svg>
       );
+
+    case 'zh':
+      // Flag of China (Red field with golden stars)
+      return (
+        <svg
+          viewBox="0 0 900 600"
+          className={`inline-block rounded-xs shadow-xs object-cover flex-shrink-0 ${className}`}
+          aria-label="Flag of China"
+        >
+          <rect width="900" height="600" fill="#DE2910" />
+          <polygon points="150,70 169,128 230,128 180,164 199,222 150,186 101,222 120,164 70,128 131,128" fill="#FFDE00" />
+          <circle cx="290" cy="75" r="24" fill="#FFDE00" />
+          <circle cx="335" cy="130" r="24" fill="#FFDE00" />
+          <circle cx="335" cy="200" r="24" fill="#FFDE00" />
+          <circle cx="290" cy="255" r="24" fill="#FFDE00" />
+        </svg>
+      );
+
+    case 'pt':
+      // Flag of Portugal (Green and Red vertical bicolor with golden armillary emblem)
+      return (
+        <svg
+          viewBox="0 0 900 600"
+          className={`inline-block rounded-xs shadow-xs object-cover flex-shrink-0 ${className}`}
+          aria-label="Bandeira de Portugal"
+        >
+          <rect width="360" height="600" x="0" fill="#006600" />
+          <rect width="540" height="600" x="360" fill="#FF0000" />
+          <circle cx="360" cy="300" r="95" fill="#FFCC00" />
+          <rect x="320" y="255" width="80" height="90" rx="14" fill="#FFFFFF" stroke="#003399" strokeWidth="14" />
+        </svg>
+      );
+
+    case 'de':
+      // Flag of Germany (Black, Red, Gold horizontal tricolor)
+      return (
+        <svg
+          viewBox="0 0 900 600"
+          className={`inline-block rounded-xs shadow-xs object-cover flex-shrink-0 ${className}`}
+          aria-label="Flagge Deutschlands"
+        >
+          <rect width="900" height="200" y="0" fill="#000000" />
+          <rect width="900" height="200" y="200" fill="#DD0000" />
+          <rect width="900" height="200" y="400" fill="#FFCE00" />
+        </svg>
+      );
+
+    case 'hi':
+      // Flag of India (Saffron, White, Green horizontal tricolor with Ashoka Chakra)
+      return (
+        <svg
+          viewBox="0 0 900 600"
+          className={`inline-block rounded-xs shadow-xs object-cover flex-shrink-0 ${className}`}
+          aria-label="Flag of India"
+        >
+          <rect width="900" height="200" y="0" fill="#FF9933" />
+          <rect width="900" height="200" y="200" fill="#FFFFFF" />
+          <rect width="900" height="200" y="400" fill="#138808" />
+          <circle cx="450" cy="300" r="65" fill="none" stroke="#000080" strokeWidth="18" />
+        </svg>
+      );
   }
 };

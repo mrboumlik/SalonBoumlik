@@ -78,6 +78,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
       amz: 'ⵙⴱⴷⴷ',
       en: 'Install',
       es: 'Instalar',
+      zh: '安装',
+      pt: 'Instalar',
+      de: 'Installieren',
+      hi: 'इंस्टॉल',
     }),
     installFull: pickLang(lang, {
       ar: 'تثبيت التطبيق',
@@ -85,6 +89,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
       amz: 'ⵙⴱⴷⴷ ⴰⵙⵏⴰⵙ',
       en: 'Install App',
       es: 'Instalar App',
+      zh: '安装应用',
+      pt: 'Instalar App',
+      de: 'App installieren',
+      hi: 'ऐप इंस्टॉल करें',
     }),
     modalTitle: isIOS
       ? pickLang(lang, {
@@ -93,6 +101,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⵙⴱⴷⴷ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⵖⴼ iPhone',
           en: 'Install Salon Boumlik on iPhone',
           es: 'Instalar Salon Boumlik en iPhone',
+          zh: '在 iPhone 上安装 Salon Boumlik',
+          pt: 'Instalar Salon Boumlik no iPhone',
+          de: 'Salon Boumlik auf dem iPhone installieren',
+          hi: 'iPhone पर Salon Boumlik इंस्टॉल करें',
         })
       : pickLang(lang, {
           ar: 'تثبيت تطبيق صالون بومليك',
@@ -100,6 +112,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⵙⴱⴷⴷ ⴰⵙⵏⴰⵙ ⵏ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
           en: 'Install Salon Boumlik App',
           es: 'Instalar la app Salon Boumlik',
+          zh: '安装 Salon Boumlik 应用',
+          pt: 'Instalar App Salon Boumlik',
+          de: 'Salon Boumlik App installieren',
+          hi: 'Salon Boumlik ऐप इंस्टॉल करें',
         }),
     modalSubtitle: isIOS
       ? pickLang(lang, {
@@ -108,6 +124,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⵔⵏⵓ ⵜⴰⵎⴰⵜⴰⵔⵜ ⵏ Salon Boumlik ⵖⵔ ⵓⴳⴷⵉⵍ ⵏ iPhone :',
           en: 'Add the Salon Boumlik icon to your iPhone Home Screen in 3 quick steps:',
           es: 'Añade el icono de Salon Boumlik a tu pantalla de inicio en 3 pasos:',
+          zh: '只需 3 步将 Salon Boumlik 添加到 iPhone 主屏幕：',
+          pt: 'Adicione o ícone do Salon Boumlik à tela inicial do seu iPhone em 3 passos:',
+          de: 'Fügen Sie Salon Boumlik in 3 schnellen Schritten zum iPhone-Home-Bildschirm hinzu:',
+          hi: '3 आसान चरणों में अपने iPhone होम स्क्रीन पर Salon Boumlik जोड़ें:',
         })
       : pickLang(lang, {
           ar: 'أضف التطبيق إلى الشاشة الرئيسية للوصول السريع وتلقي التذكيرات في 3 خطوات بسيطة:',
@@ -115,6 +135,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⵔⵏⵓ ⴰⵙⵏⴰⵙ ⵖⵔ ⵓⴳⴷⵉⵍ ⴰⵎⵣⵡⴰⵔⵓ ⴳ 3 ⵉⵙⵓⵔⴰⴼⵏ :',
           en: 'Add Salon Boumlik to your device in 3 quick steps:',
           es: 'Añade la app a tu pantalla de inicio en 3 simples pasos:',
+          zh: '只需 3 步将应用添加到主屏幕，快速预约并接收提醒：',
+          pt: 'Adicione o app à tela inicial do seu dispositivo em 3 passos:',
+          de: 'Fügen Sie Salon Boumlik in 3 einfachen Schritten zu Ihrem Gerät hinzu:',
+          hi: '3 सरल चरणों में Salon Boumlik को अपने डिवाइस पर जोड़ें:',
         }),
     step1: isIOS
       ? pickLang(lang, {
@@ -123,6 +147,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⴳ Safari, ⴰⴷⵔ ⵖⴼ « Share » (⎋) ⵏⵖ ⵖⴼ (⋯) ⵉⵍⵎⵎⴰ « Share ».',
           en: 'In Safari, tap the Share button (⎋) in the bar, or tap (⋯) then Share on newer iOS Safari.',
           es: 'En Safari, pulsa Compartir (⎋) en la barra, o pulsa (⋯) y luego Compartir en versiones nuevas de iOS.',
+          zh: '在 Safari 浏览器中点击底部的“分享”图标 (⎋)，或点击 (⋯) 再选择“分享”。',
+          pt: 'No Safari, toque em Compartilhar (⎋) na barra ou toque em (⋯) e depois em Compartilhar.',
+          de: 'Tippen Sie in Safari auf „Teilen“ (⎋) oder auf (⋯) und dann „Teilen“.',
+          hi: 'Safari में Share बटन (⎋) दबाएं, या (⋯) फिर Share पर टैप करें।',
         })
       : pickLang(lang, {
           ar: 'اضغط على قائمة المتصفح (⋮ أو ⋯) في الأعلى، أو أيقونة التثبيت في شريط العنوان على الحاسوب.',
@@ -130,6 +158,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⵕⵥⵎ ⴰⵎⵓⵖ ⵏ ⵓⵎⵙⵙⵓⴷⵓ (⋮) ⵏⵖ ⵜⴰⵎⴰⵜⴰⵔⵜ ⵏ ⵓⵙⴱⴷⴷ ⴳ ⵓⴼⵍⵍⴰ.',
           en: 'Open your browser menu (⋮ or ⋯) at the top, or the install icon in the address bar on desktop.',
           es: 'Abre el menú del navegador (⋮ o ⋯) arriba o el icono de instalar en la barra de direcciones.',
+          zh: '点击浏览器右上角菜单 (⋮ 或 ⋯)，或点击电脑地址栏中的安装图标。',
+          pt: 'Abra o menu do navegador (⋮ ou ⋯) no topo ou o ícone de instalação na barra de endereço.',
+          de: 'Öffnen Sie das Browser-Menü (⋮ oder ⋯) oben oder das Installationssymbol in der Adressleiste.',
+          hi: 'ऊपर ब्राउज़र मेनू (⋮ या ⋯) खोलें, या डेस्कटॉप एड्रेस बार में इंस्टॉल आइकन दबाएं।',
         }),
     step2: isIOS
       ? pickLang(lang, {
@@ -138,6 +170,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⴼⵔⵏ « Add to Home Screen ».',
           en: 'Scroll down and tap “Add to Home Screen”.',
           es: 'Desliza y elige “Añadir a pantalla de inicio”.',
+          zh: '向下滑动并选择“添加到主屏幕” (Add to Home Screen)。',
+          pt: 'Role para baixo e toque em “Adicionar à Tela de Início”.',
+          de: 'Scrollen Sie nach unten und wählen Sie „Zum Home-Bildschirm“.',
+          hi: 'नीचे स्क्रॉल करें और “Add to Home Screen” चुनें।',
         })
       : pickLang(lang, {
           ar: 'اختر «تثبيت التطبيق» (Install App) أو «الإضافة إلى الشاشة الرئيسية» (Add to Home screen).',
@@ -145,6 +181,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⴼⵔⵏ « Install App » ⵏⵖ « Add to Home Screen ».',
           en: 'Select “Install App” or “Add to Home screen”.',
           es: 'Selecciona “Instalar aplicación” o “Añadir a pantalla de inicio”.',
+          zh: '选择“安装应用” (Install App) 或“添加到主屏幕”。',
+          pt: 'Selecione “Instalar aplicativo” ou “Adicionar à tela inicial”.',
+          de: 'Wählen Sie „App installieren“ oder „Zum Startbildschirm hinzufügen“.',
+          hi: '“Install App” या “Add to Home screen” चुनें।',
         }),
     step3: isIOS
       ? pickLang(lang, {
@@ -153,6 +193,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⴰⴷⵔ « Add » ⵉ ⵓⵙⵎⴷ ⵏ ⵜⵎⴰⵜⴰⵔⵜ ⵖⴼ iPhone.',
           en: 'Tap “Add” in the top corner to install the Salon Boumlik icon on your iPhone.',
           es: 'Pulsa “Añadir” arriba para guardar el icono de Salon Boumlik en tu iPhone.',
+          zh: '点击右上角“添加” (Add)，即可将 Salon Boumlik 图标固定到主屏幕。',
+          pt: 'Toque em “Adicionar” no canto superior para salvar o ícone no seu iPhone.',
+          de: 'Tippen Sie oben auf „Hinzufügen“, um Salon Boumlik auf dem iPhone zu speichern.',
+          hi: 'iPhone पर आइकन जोड़ने के लिए ऊपर कोने में “Add” पर टैप करें।',
         })
       : pickLang(lang, {
           ar: 'اضغط «تثبيت» (Install) لتظهر أيقونة صالون بومليك مباشرة كتطبيق سريع على جهازك.',
@@ -160,6 +204,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⵙⵏⵜⵎ ⵙ « Install » ⵉ ⵓⵙⵎⴷ.',
           en: 'Confirm “Install” to add the Salon Boumlik icon directly on your device.',
           es: 'Confirma en “Instalar” para acceder directamente desde tu pantalla.',
+          zh: '确认点击“安装” (Install)，即可在设备上快捷启动。',
+          pt: 'Confirme “Instalar” para acessar o Salon Boumlik direto da tela.',
+          de: 'Bestätigen Sie „Installieren“, um das Symbol direkt auf Ihrem Gerät zu speichern.',
+          hi: 'डिवाइस पर आइकन जोड़ने के लिए “Install” कन्फ़र्म करें।',
         }),
     iosInAppWarning: pickLang(lang, {
       ar: 'أنت تتصفح حالياً من داخل تطبيق (واتساب/إنستغرام/Chrome). على الآيفون، افتح الموقع أولاً في متصفح Safari ليظهر خيار «إضافة إلى الشاشة الرئيسية».',
@@ -167,6 +215,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
       amz: 'ⵜⵍⵍⵉⴷ ⴷⴰ ⴱⵕⵕⴰ ⵏ Safari (WhatsApp/Instagram/Chrome). ⵕⵥⵎ ⴰⵙⵖⵏ ⴳ Safari ⴰⵎⵣⵡⴰⵔⵓ.',
       en: 'You are currently in Chrome or an in-app browser (WhatsApp/Instagram). On iPhone, open this link in Safari first to install.',
       es: 'Estás en Chrome o dentro de otra app (WhatsApp/Instagram). En iPhone, abre primero este enlace en Safari para instalar.',
+      zh: '您当前正处于内置浏览器或 Chrome 中。在 iPhone 上，请先使用 Safari 打开链接再添加到主屏幕。',
+      pt: 'Você está fora do Safari (WhatsApp, Instagram ou Chrome). No iPhone, abra primeiro no Safari para instalar.',
+      de: 'Sie nutzen gerade Chrome oder einen In-App-Browser. Auf dem iPhone öffnen Sie diesen Link bitte zuerst in Safari.',
+      hi: 'आप अभी Chrome या इन-ऐप ब्राउज़र में हैं। iPhone पर इंस्टॉल करने के लिए पहले इसे Safari में खोलें।',
     }),
     copyLinkBtn: copiedUrl
       ? pickLang(lang, {
@@ -175,6 +227,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⵉⵜⵜⵓⵏⵖⵍ ⵓⵙⵖⵏ ✓',
           en: 'Link copied ✓ Open in Safari',
           es: 'Enlace copiado ✓ Abrir en Safari',
+          zh: '链接已复制 ✓ 请在 Safari 中打开',
+          pt: 'Link copiado ✓ Abrir no Safari',
+          de: 'Link kopiert ✓ In Safari öffnen',
+          hi: 'लिंक कॉपी हुआ ✓ Safari में खोलें',
         })
       : pickLang(lang, {
           ar: 'نسخ الرابط لفتحه في Safari',
@@ -182,6 +238,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
           amz: 'ⵏⵖⵍ ⴰⵙⵖⵏ ⵉ Safari',
           en: 'Copy link for Safari',
           es: 'Copiar enlace para Safari',
+          zh: '复制链接到 Safari 打开',
+          pt: 'Copiar link para o Safari',
+          de: 'Link für Safari kopieren',
+          hi: 'Safari के लिए लिंक कॉपी करें',
         }),
     browserHint: pickLang(lang, {
       ar: 'ملاحظة: إذا فتحت الرابط من داخل WhatsApp أو Instagram، اختر «الفتح في Chrome / المتصفح» أولاً لتثبيت التطبيق.',
@@ -189,6 +249,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
       amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ: ⵉⵖ ⵜⵍⵍⵉⴷ ⴳ WhatsApp ⵏⵖ Instagram, ⵕⵥⵎ ⴰⵙⵖⵏ ⴳ Chrome ⴰⵎⵣⵡⴰⵔⵓ.',
       en: 'Tip: If opened inside WhatsApp or Instagram, choose “Open in Browser / Chrome” first to install.',
       es: 'Consejo: si abriste el enlace desde WhatsApp o Instagram, elige “Abrir en Chrome / navegador” primero.',
+      zh: '提示：如果从微信/WhatsApp/Instagram 内打开，请先选择“在浏览器/Chrome 中打开”后再安装。',
+      pt: 'Dica: se abriu pelo WhatsApp ou Instagram, escolha “Abrir no Chrome / navegador” primeiro.',
+      de: 'Hinweis: Falls über WhatsApp oder Instagram geöffnet, wählen Sie zuerst „Im Browser / Chrome öffnen“.',
+      hi: 'टिप: यदि WhatsApp या Instagram से खोला है, तो पहले “Open in Browser / Chrome” चुनें।',
     }),
     gotIt: pickLang(lang, {
       ar: 'فهمت',
@@ -196,6 +260,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
       amz: 'ⵔⵎⵙⵖ',
       en: 'Got it',
       es: 'Entendido',
+      zh: '知道了',
+      pt: 'Entendi',
+      de: 'Verstanden',
+      hi: 'समझ गया',
     }),
     closeAria: pickLang(lang, {
       ar: 'إغلاق',
@@ -203,6 +271,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'n
       amz: 'ⵇⵇⵏ',
       en: 'Close',
       es: 'Cerrar',
+      zh: '关闭',
+      pt: 'Fechar',
+      de: 'Schließen',
+      hi: 'बंद करें',
     }),
   };
 

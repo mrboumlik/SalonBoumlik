@@ -8,6 +8,7 @@ import {
   normalizeSalonWhatsappDigits,
 } from '../utils/salonSettingsStore';
 import { buildWhatsAppInquiryMessage } from '../utils/whatsappAutomation';
+import { pickLang } from '../utils/i18n';
 
 interface FloatingWhatsAppButtonProps {
   pricingResult: PricingEngineResult;
@@ -57,25 +58,35 @@ export const FloatingWhatsAppButton: React.FC<FloatingWhatsAppButtonProps> = ({
     return `https://wa.me/${phone}?text=${encodeURIComponent(formattedMessage)}`;
   }, [formattedMessage, salonSettings.salonWhatsapp]);
 
-  const buttonLabel = useMemo(() => {
-    if (lang === 'ar') return 'مراسلة عبر واتساب';
-    if (lang === 'en') return 'Message on WhatsApp';
-    if (lang === 'es') return 'Mensaje por WhatsApp';
-    if (lang === 'amz') return 'ⴰⵣⵏ ⴳ ⵡⴰⵜⵙⴰⴱ';
-    return 'Message sur WhatsApp';
-  }, [lang]);
+  const buttonLabel = useMemo(
+    () =>
+      pickLang(lang, {
+        ar: 'مراسلة عبر واتساب',
+        fr: 'Message sur WhatsApp',
+        en: 'Message on WhatsApp',
+        es: 'Mensaje por WhatsApp',
+        amz: 'ⴰⵣⵏ ⴳ ⵡⴰⵜⵙⴰⴱ',
+        zh: '通过 WhatsApp 联系',
+        pt: 'Mensagem no WhatsApp',
+        de: 'Nachricht über WhatsApp',
+        hi: 'WhatsApp पर संदेश भेजें',
+      }),
+    [lang]
+  );
 
   const primaryServicePreview = useMemo(() => {
     if (pricingResult.items.length === 0) {
-      return lang === 'ar'
-        ? 'استفسار سريع'
-        : lang === 'amz'
-        ? 'ⴰⵙⵇⵙⵉ ⵉⵣⵔⴱⵏ'
-        : lang === 'en'
-        ? 'Quick support'
-        : lang === 'es'
-        ? 'Consulta rápida'
-        : 'Réponse rapide';
+      return pickLang(lang, {
+        ar: 'استفسار سريع',
+        amz: 'ⴰⵙⵇⵙⵉ ⵉⵣⵔⴱⵏ',
+        en: 'Quick support',
+        es: 'Consulta rápida',
+        fr: 'Réponse rapide',
+        zh: '快速咨询',
+        pt: 'Suporte rápido',
+        de: 'Schnelle Hilfe',
+        hi: 'त्वरित सहायता',
+      });
     }
     const first = pricingResult.items[0].name;
     if (pricingResult.items.length === 1) return first;

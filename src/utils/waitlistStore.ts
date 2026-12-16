@@ -149,6 +149,10 @@ export function subscribeToWaitlist(
   };
 }
 
+export function getAllWaitlistEntries(): WaitlistEntry[] {
+  return cachedWaitlist;
+}
+
 export function useWaitlist(): WaitlistEntry[] {
   const [entries, setEntries] = useState<WaitlistEntry[]>(cachedWaitlist);
 

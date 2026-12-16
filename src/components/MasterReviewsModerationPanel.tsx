@@ -95,6 +95,10 @@ export const MasterReviewsModerationPanel: React.FC<
           amz: 'ⴰⴽⴽⵯ ⵉⵎⴽⵔⴰⴹⵏ',
           en: 'All Barbers',
           es: 'Todos los barberos',
+          zh: '所有理发师（全部）',
+          pt: 'Todos os barbeiros',
+          de: 'Alle Friseure',
+          hi: 'सभी बार्बर',
         }),
       ];
     }
@@ -124,6 +128,10 @@ export const MasterReviewsModerationPanel: React.FC<
           amz: '🗑️ ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵏⵉ ⵙ ⵓⵎⵓⵔⵙ',
           en: '🗑️ Review deleted across the site',
           es: '🗑️ Comentario eliminado del sitio',
+          zh: '🗑️ 评价已成功从网站删除',
+          pt: '🗑️ Avaliação removida do site com sucesso',
+          de: '🗑️ Bewertung erfolgreich gelöscht',
+          hi: '🗑️ समीक्षा साइट से सफलतापूर्वक हटाई गई',
         }),
         pickLang(lang, {
           ar: 'تمت إزالة التعليق فوراً ولن يظهر للزبناء.',
@@ -131,6 +139,10 @@ export const MasterReviewsModerationPanel: React.FC<
           amz: 'ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵏⵉ ⵖⵉⵍⴰⴷ.',
           en: 'The comment has been removed immediately.',
           es: 'El comentario ha sido eliminado de inmediato.',
+          zh: '该评价已立即移除，不会再向顾客展示。',
+          pt: 'O comentário foi removido imediatamente.',
+          de: 'Der Kommentar wurde sofort entfernt.',
+          hi: 'टिप्पणी तुरंत हटा दी गई है।',
         }),
         'info'
       );
@@ -144,6 +156,10 @@ export const MasterReviewsModerationPanel: React.FC<
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⴽⴽⵙ ⴰⵙⵏⵉ',
           en: 'Could not delete this review',
           es: 'No se pudo eliminar el comentario',
+          zh: '暂时无法删除此评价',
+          pt: 'Não foi possível eliminar este comentário',
+          de: 'Bewertung konnte nicht gelöscht werden',
+          hi: 'यह समीक्षा हटाई नहीं जा सकी',
         }),
         '',
         'warning'
@@ -168,6 +184,10 @@ export const MasterReviewsModerationPanel: React.FC<
                   amz: 'ⴰⵙⵡⵓⴷⴷⵓ ⵏ ⵜⵏⵏⴰⵢⵉⵏ ⵏ ⵉⵎⵣⴷⴰⵖⵏ',
                   en: 'Client Reviews & Comments Moderation',
                   es: 'Moderación de Reseñas y Comentarios',
+                  zh: '顾客评价与评论审核管理',
+                  pt: 'Moderação de Avaliações e Comentários',
+                  de: 'Moderation von Kundenbewertungen',
+                  hi: 'ग्राहक समीक्षा एवं टिप्पणी प्रबंधन',
                 })}
               </span>
             </h3>
@@ -178,6 +198,10 @@ export const MasterReviewsModerationPanel: React.FC<
                 amz: 'ⵥⵕ ⴰⴽⴽⵯ ⵜⵉⵏⵏⴰⵢⵉⵏ ⵜⴽⴽⵙⴷ ⵜⵉⵏⵏⴰ ⵓⵔ ⵉⴼⵓⵍⴽⵉⵏ.',
                 en: 'Inspect all client comments and immediately remove any inappropriate review.',
                 es: 'Revisa los comentarios y elimina al instante cualquier reseña inapropiada.',
+                zh: '查看全部顾客评价，并可立即删除任何不当评论。',
+                pt: 'Consulte todas as avaliações e remova imediatamente comentários inadequados.',
+                de: 'Alle Bewertungen prüfen und unangebrachte Kommentare sofort entfernen.',
+                hi: 'सभी समीक्षाएं देखें और किसी भी अनुपयुक्त टिप्पणी को तुरंत हटाएं।',
               })}
             </p>
           </div>
@@ -193,6 +217,10 @@ export const MasterReviewsModerationPanel: React.FC<
                 amz: 'ⴰⵎⴹⴰⵏ ⵏ ⵜⵏⵏⴰⵢⵉⵏ',
                 en: 'Total Reviews',
                 es: 'Total reseñas',
+                zh: '评价总数',
+                pt: 'Total avaliações',
+                de: 'Bewertungen gesamt',
+                hi: 'कुल समीक्षाएं',
               })}
             </div>
             <div className="text-xl font-black font-mono text-slate-900 dark:text-white mt-0.5">
@@ -208,6 +236,10 @@ export const MasterReviewsModerationPanel: React.FC<
                 amz: 'ⴰⵜⵉⴳ ⴰⵏⴰⵎⵎⴰⵙ',
                 en: 'Average Rating',
                 es: 'Media',
+                zh: '平均评分',
+                pt: 'Média',
+                de: 'Durchschnitt',
+                hi: 'औसत रेटिंग',
               })}
             </div>
             <div className="text-xl font-black font-mono text-amber-700 dark:text-amber-300 mt-0.5 flex items-center gap-1">
@@ -224,6 +256,10 @@ export const MasterReviewsModerationPanel: React.FC<
                 amz: 'ⵡⴰⵔ ⵉⵙⵎ',
                 en: 'Anonymous',
                 es: 'Anónimos',
+                zh: '匿名评价',
+                pt: 'Anónimos',
+                de: 'Anonym',
+                hi: 'गुमनाम',
               })}
             </div>
             <div className="text-xl font-black font-mono text-slate-900 dark:text-white mt-0.5">
@@ -239,6 +275,10 @@ export const MasterReviewsModerationPanel: React.FC<
                 amz: '≤ 3★',
                 en: 'Low (≤ 3★)',
                 es: 'Bajas (≤ 3★)',
+                zh: '低分 (≤ 3★)',
+                pt: 'Baixas (≤ 3★)',
+                de: 'Niedrig (≤ 3★)',
+                hi: 'कम (≤ 3★)',
               })}
             </div>
             <div className="text-xl font-black font-mono text-rose-700 dark:text-rose-300 mt-0.5">
@@ -258,6 +298,10 @@ export const MasterReviewsModerationPanel: React.FC<
               amz: 'ⵔⵣⵓ ⴳ ⵜⵏⵏⴰⵢⵉⵏ...',
               en: 'Search comments, customer, or barber...',
               es: 'Buscar comentarios, cliente o barbero...',
+              zh: '搜索评论、顾客或理发师...',
+              pt: 'Pesquisar comentários, cliente ou barbeiro...',
+              de: 'Kommentare, Kunde oder Friseur suchen...',
+              hi: 'टिप्पणी, ग्राहक या बार्बर खोजें...',
             })}
             className="flex-1"
             inputClassName="w-full ps-9 pe-9 py-2 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-amber-500"
@@ -274,6 +318,10 @@ export const MasterReviewsModerationPanel: React.FC<
                     amz: 'ⴰⴽⴽⵯ',
                     en: 'All',
                     es: 'Todos',
+                    zh: '全部',
+                    pt: 'Todos',
+                    de: 'Alle',
+                    hi: 'सभी',
                   }),
                 },
                 {
@@ -292,6 +340,10 @@ export const MasterReviewsModerationPanel: React.FC<
                     amz: 'ⵡⴰⵔ ⵉⵙⵎ',
                     en: 'Anonymous',
                     es: 'Anónimos',
+                    zh: '匿名',
+                    pt: 'Anónimos',
+                    de: 'Anonym',
+                    hi: 'गुमनाम',
                   }),
                 },
               ] as const
@@ -324,6 +376,10 @@ export const MasterReviewsModerationPanel: React.FC<
               amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵏⵉⵜⵏ.',
               en: 'No matching reviews found.',
               es: 'No hay comentarios que coincidan.',
+              zh: '未找到匹配的评价。',
+              pt: 'Sem avaliações correspondentes.',
+              de: 'Keine passenden Bewertungen gefunden.',
+              hi: 'कोई मेल खाती समीक्षा नहीं मिली।',
             })}
           </p>
           {searchQuery.trim() && (
@@ -332,7 +388,7 @@ export const MasterReviewsModerationPanel: React.FC<
               onClick={() => setSearchQuery('')}
               className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
             >
-              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo', zh: '显示全部', pt: 'Mostrar Tudo', de: 'Alle anzeigen', hi: 'सभी दिखाएं' })}
             </button>
           )}
         </div>
@@ -348,24 +404,30 @@ export const MasterReviewsModerationPanel: React.FC<
                   amz: 'ⴰⵎⵣⴷⴰⵖ (ⵡⴰⵔ ⵉⵙⵎ)',
                   en: 'Client (Anonymous)',
                   es: 'Cliente (Anónimo)',
+                  zh: '顾客（匿名）',
+                  pt: 'Cliente (Anónimo)',
+                  de: 'Kunde (Anonym)',
+                  hi: 'ग्राहक (गुमनाम)',
                 })
               : rev.author;
             const commentText =
               typeof rev.comment === 'string'
                 ? rev.comment
-                : (rev.comment as Record<string, string>)?.[lang] ||
-                  rev.comment?.fr ||
-                  '';
+                : rev.comment
+                ? pickLang(lang, rev.comment)
+                : '';
             const cityText =
               typeof rev.city === 'string'
                 ? rev.city
-                : (rev.city as Record<string, string>)?.[lang] || rev.city?.fr || '';
+                : rev.city
+                ? pickLang(lang, rev.city)
+                : '';
             const serviceText =
               typeof rev.serviceName === 'string'
                 ? rev.serviceName
-                : (rev.serviceName as Record<string, string>)?.[lang] ||
-                  rev.serviceName?.fr ||
-                  '';
+                : rev.serviceName
+                ? pickLang(lang, rev.serviceName)
+                : '';
             const barberBadges = getBarberBadges(rev);
             const dateDisplay = rev.createdAt
               ? rev.createdAt.slice(0, 16).replace('T', ' ')
@@ -400,6 +462,10 @@ export const MasterReviewsModerationPanel: React.FC<
                               amz: 'ⵡⴰⵔ ⵉⵙⵎ',
                               en: 'Anonymous',
                               es: 'Anónimo',
+                              zh: '匿名',
+                              pt: 'Anónimo',
+                              de: 'Anonym',
+                              hi: 'गुमनाम',
                             })}
                           </span>
                         )}
@@ -457,6 +523,10 @@ export const MasterReviewsModerationPanel: React.FC<
                           amz: 'ⴽⴽⵙ',
                           en: 'Delete',
                           es: 'Eliminar',
+                          zh: '删除评价',
+                          pt: 'Eliminar',
+                          de: 'Löschen',
+                          hi: 'हटाएं',
                         })}
                       </span>
                     </button>
@@ -480,6 +550,10 @@ export const MasterReviewsModerationPanel: React.FC<
                           amz: 'ⴰⵎⴽⵔⴰⴹ :',
                           en: 'Barber(s):',
                           es: 'Barbero(s):',
+                          zh: '相关理发师：',
+                          pt: 'Barbeiro(s):',
+                          de: 'Friseur(e):',
+                          hi: 'संबंधित बार्बर:',
                         })}
                       </span>
                     </span>
@@ -519,6 +593,10 @@ export const MasterReviewsModerationPanel: React.FC<
                       amz: 'ⵙⵙⵏⵜⵎ ⵜⵓⴽⴽⵙⴰ ⵏ ⵓⵙⵏⵉ',
                       en: 'Confirm Review Deletion',
                       es: 'Confirmar eliminación',
+                      zh: '确认永久删除评价',
+                      pt: 'Confirmar eliminação',
+                      de: 'Löschen bestätigen',
+                      hi: 'समीक्षा हटाने की पुष्टि करें',
                     })}
                   </h4>
                   <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1">
@@ -528,6 +606,10 @@ export const MasterReviewsModerationPanel: React.FC<
                       amz: 'ⵉⵙ ⵜⵔⵉⴷ ⴰⴷ ⵜⴽⴽⵙⴷ ⴰⵙⵏⵉ ⴰⴷ ⵙⴳ ⵓⵙⵉⵜ ?',
                       en: 'Are you sure you want to delete this review? It will disappear across the site immediately.',
                       es: '¿Seguro que deseas eliminar este comentario? Desaparecerá del sitio al instante.',
+                      zh: '确定要删除此评价吗？它将立即从网站展示与统计中移除。',
+                      pt: 'Tem a certeza de que pretende eliminar este comentário? Irá desaparecer de imediato.',
+                      de: 'Möchten Sie diese Bewertung wirklich löschen? Sie verschwindet sofort von der Website.',
+                      hi: 'क्या आप वाकई यह समीक्षा हटाना चाहते हैं? यह वेबसाइट से तुरंत हट जाएगी।',
                     })}
                   </p>
                 </div>
@@ -562,6 +644,10 @@ export const MasterReviewsModerationPanel: React.FC<
                     amz: 'ⵙⵔ',
                     en: 'Cancel',
                     es: 'Cancelar',
+                    zh: '取消',
+                    pt: 'Cancelar',
+                    de: 'Abbrechen',
+                    hi: 'रद्द करें',
                   })}
                 </button>
                 <button
@@ -580,6 +666,10 @@ export const MasterReviewsModerationPanel: React.FC<
                           amz: 'ⵢⴰⵀ, ⴽⴽⵙ',
                           en: 'Yes, Delete Review',
                           es: 'Sí, eliminar',
+                          zh: '确认删除',
+                          pt: 'Sim, Eliminar',
+                          de: 'Ja, endgültig löschen',
+                          hi: 'हाँ, समीक्षा हटाएं',
                         })}
                   </span>
                 </button>

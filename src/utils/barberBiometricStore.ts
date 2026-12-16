@@ -22,11 +22,19 @@ export interface BarberUpdateNoticeConfig {
   titleEn: string;
   titleAmz: string;
   titleEs: string;
+  titleZh: string;
+  titlePt: string;
+  titleDe: string;
+  titleHi: string;
   highlightsAr: string[];
   highlightsFr: string[];
   highlightsEn: string[];
   highlightsAmz: string[];
   highlightsEs: string[];
+  highlightsZh: string[];
+  highlightsPt: string[];
+  highlightsDe: string[];
+  highlightsHi: string[];
 }
 
 export const BARBER_LATEST_UPDATE_NOTICE: BarberUpdateNoticeConfig = {
@@ -37,6 +45,10 @@ export const BARBER_LATEST_UPDATE_NOTICE: BarberUpdateNoticeConfig = {
   titleEn: 'New Salon Update',
   titleAmz: 'ⴰⵙⵎⴰⵢⵏⵓ ⴰⵎⴰⵢⵏⵓ ⵏ ⵓⵙⴰⵍⵓⵏ',
   titleEs: 'Nueva actualización del salón',
+  titleZh: '沙龙新功能更新',
+  titlePt: 'Nova atualização do salão',
+  titleDe: 'Neues Salon-Update',
+  titleHi: 'नया सैलून अपडेट',
   highlightsAr: [
     'تفعيل الدخول بالبصمة والتعرف على الوجه مع إعدادات الأمان لحساب المشرف العام حسن أيت بومليك والحلاقين (تظهر مرة واحدة فقط).',
     'زر جديد «أونلاين / الكونط» في كل خانات إدخال الفلوس: الوضع الافتراضي يبقى نقداً في المجر، والتحويل البنكي يُحسب للحلاق ولا يدخل للمجر.',
@@ -61,6 +73,26 @@ export const BARBER_LATEST_UPDATE_NOTICE: BarberUpdateNoticeConfig = {
     'Huella y Reconocimiento facial activados para Hassan Ait Boumlik y los barberos (avisos una sola vez).',
     'Nuevo botón «En línea / Cuenta» en cada ingreso: efectivo en caja por defecto; transferencias acreditan al barbero sin entrar en la caja física.',
     'Tarjeta resumen en tiempo real para Hassan con todos los pagos recibidos en su cuenta bancaria.',
+  ],
+  highlightsZh: [
+    '已为 Hassan Ait Boumlik 和所有理发师启用指纹和面容 ID 快速解锁及安全设置（仅提示一次）。',
+    '每笔收款流程新增“在线 / 银行账户”切换：默认现金入抽屉；在线付款计入理发师账目而不进入实体现金抽屉。',
+    '为 Hassan 提供专属实时汇总卡片，追踪转入其银行账户的每笔付款。',
+  ],
+  highlightsPt: [
+    'Desbloqueio rápido por Impressão Digital e Face ID ativado para Hassan Ait Boumlik e barbeiros (aviso único).',
+    'Novo seletor «Online / Conta» em cada lançamento: dinheiro no caixa físico por padrão; pagamentos online creditam o barbeiro sem entrar no caixa.',
+    'Cartão de resumo em tempo real dedicado a Hassan acompanhando cada pagamento enviado à sua conta bancária.',
+  ],
+  highlightsDe: [
+    'Schnellentsperrung per Fingerabdruck & Face ID sowie Sicherheitseinstellungen für Hassan Ait Boumlik und alle Barbiere aktiviert (einmaliger Hinweis).',
+    'Neuer Schalter „Online / Konto“ bei jeder Zahlungserfassung: Bargeld in der Kasse bleibt Standard; Online-Zahlungen werden dem Barbier gutgeschrieben, ohne die Kasse zu verändern.',
+    'Eigene Echtzeit-Übersichtskarte für Hassan zur Verfolgung aller Eingänge auf seinem Bankkonto.',
+  ],
+  highlightsHi: [
+    'हसन ऐत बुमलिक और सभी नाइयों के लिए फ़िंगरप्रिंट और फेस आईडी त्वरित अनलॉक व सुरक्षा सेटिंग्स सक्षम (केवल एक बार सूचना)।',
+    'प्रत्येक भुगतान प्रविष्टि में नया "ऑनलाइन / बैंक खाता" टॉगल: डिफ़ॉल्ट रूप से नकद दराज में रहता है; ऑनलाइन भुगतान नाई के खाते में जुड़ता है और नकद दराज को बायपास करता है।',
+    'हसन के बैंक खाते में आने वाले प्रत्येक भुगतान को लाइव ट्रैक करने वाला समर्पित सारांश कार्ड।',
   ],
 } as BarberUpdateNoticeConfig;
 

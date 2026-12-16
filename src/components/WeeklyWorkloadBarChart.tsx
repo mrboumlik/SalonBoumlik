@@ -134,6 +134,10 @@ export const WeeklyWorkloadBarChart: React.FC<WeeklyWorkloadBarChartProps> = ({
                 amz: 'ⴰⴱⴹⴰⵢ ⵏ ⵉⵎⵓⵄⵉⴷⵏ ⵉⵎⴷⵏ ⵉⵎⴰⵍⴰⵙⵙ ⴰⴷ',
                 en: 'Weekly Team Completed Workload',
                 es: 'Carga semanal completada del equipo',
+                zh: '本周团队已完成预约分布',
+                pt: 'Distribuição semanal de marcações concluídas',
+                de: 'Wöchentliche Verteilung abgeschlossener Termine',
+                hi: 'साप्ताहिक पूर्ण अपॉइंटमेंट वितरण',
               })}
             </span>
           </h4>
@@ -144,6 +148,10 @@ export const WeeklyWorkloadBarChart: React.FC<WeeklyWorkloadBarChartProps> = ({
               amz: `ⴰⵎⴹⴰⵏ ⵏ ⵉⵎⵓⵄⵉⴷⵏ ⵉⵎⴷⵏ ⵉ ⴽⵓ ⴰⵎⵣⵣⴰⴳ ⵉ ⵓⴹⴼⴰⵕ ⵏ ⵜⵡⵓⵔⵉ (${bounds.label})`,
               en: `Completed appointments per barber to monitor team workload balance (${bounds.label})`,
               es: `Citas completadas por barbero para equilibrar la carga (${bounds.label})`,
+              zh: `每位理发师已完成预约数，用于平衡团队工作负荷 (${bounds.label})`,
+              pt: `Marcações concluídas por barbeiro para acompanhar o equilíbrio da equipa (${bounds.label})`,
+              de: `Abgeschlossene Termine pro Barbier zur Überwachung der Teamauslastung (${bounds.label})`,
+              hi: `टीम के कार्यभार संतुलन के लिए प्रत्येक नाई के पूर्ण अपॉइंटमेंट (${bounds.label})`,
             })}
           </p>
         </div>
@@ -159,7 +167,7 @@ export const WeeklyWorkloadBarChart: React.FC<WeeklyWorkloadBarChartProps> = ({
                   : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {pickLang(lang, { ar: 'هذا الأسبوع', fr: 'Cette semaine', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴰⴷ', en: 'This Week', es: 'Esta semana' })}
+              {pickLang(lang, { ar: 'هذا الأسبوع', fr: 'Cette semaine', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴰⴷ', en: 'This Week', es: 'Esta semana', zh: '本周', pt: 'Esta semana', de: 'Diese Woche', hi: 'इस सप्ताह' })}
             </button>
             <button
               type="button"
@@ -170,12 +178,12 @@ export const WeeklyWorkloadBarChart: React.FC<WeeklyWorkloadBarChartProps> = ({
                   : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {pickLang(lang, { ar: 'آخر 7 أيام', fr: '7 derniers jours', amz: '7 ⵡⵓⵙⵙⴰⵏ', en: 'Last 7 Days', es: 'Últimos 7 días' })}
+              {pickLang(lang, { ar: 'آخر 7 أيام', fr: '7 derniers jours', amz: '7 ⵡⵓⵙⵙⴰⵏ', en: 'Last 7 Days', es: 'Últimos 7 días', zh: '最近 7 天', pt: 'Últimos 7 dias', de: 'Letzte 7 Tage', hi: 'पिछले 7 दिन' })}
             </button>
           </div>
 
           <span className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-            {pickLang(lang, { ar: 'المجموع:', fr: 'Total :', amz: 'ⴰⵎⴰⵜⴰⵢ:', en: 'Total:', es: 'Total:' })} {chartStats.totalCompleted}
+            {pickLang(lang, { ar: 'المجموع:', fr: 'Total :', amz: 'ⴰⵎⴰⵜⴰⵢ:', en: 'Total:', es: 'Total:', zh: '总计：', pt: 'Total:', de: 'Gesamt:', hi: 'कुल:' })} {chartStats.totalCompleted}
           </span>
         </div>
       </div>
@@ -215,7 +223,7 @@ export const WeeklyWorkloadBarChart: React.FC<WeeklyWorkloadBarChartProps> = ({
                 style={{ bottom: `${avgPctFromBottom}%` }}
               >
                 <span className="-translate-y-4 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-zinc-950 border border-amber-300 dark:border-amber-500/35 text-[9px] font-mono text-amber-800 dark:text-amber-300 tabular-nums">
-                  {pickLang(lang, { ar: 'المتوسط:', fr: 'Moy. :', amz: 'ⴰⵏⴰⵎⵎⴰⵙ:', en: 'Avg:', es: 'Prom.:' })} {chartStats.avgCount.toFixed(1)}
+                  {pickLang(lang, { ar: 'المتوسط:', fr: 'Moy. :', amz: 'ⴰⵏⴰⵎⵎⴰⵙ:', en: 'Avg:', es: 'Prom.:', zh: '平均：', pt: 'Média:', de: 'Durchschn.:', hi: 'औसत:' })} {chartStats.avgCount.toFixed(1)}
                 </span>
               </div>
             )}
@@ -296,7 +304,7 @@ export const WeeklyWorkloadBarChart: React.FC<WeeklyWorkloadBarChartProps> = ({
                   </div>
                   <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400 tabular-nums">
                     {sharePct}% · {count}{' '}
-                    {pickLang(lang, { ar: 'موعد', fr: 'RDV', amz: 'ⴰⵎⵓⵄⵉⴷ', en: 'visits', es: 'citas' })}
+                    {pickLang(lang, { ar: 'موعد', fr: 'RDV', amz: 'ⴰⵎⵓⵄⵉⴷ', en: 'visits', es: 'citas', zh: '次预约', pt: 'visitas', de: 'Termine', hi: 'विज़िट' })}
                   </div>
                 </div>
               );

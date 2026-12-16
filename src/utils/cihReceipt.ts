@@ -3,6 +3,8 @@ export const CIH_BANK_DETAILS = {
   accountNumber: '4698323211022800',
 } as const;
 
+export const CIH_QR_IMAGE_SRC = '/assets/aistudio/1797281318536_3571ed3b.png';
+
 export interface ProcessedCihReceipt {
   cihReceiptName: string;
   cihReceiptPreview: string;

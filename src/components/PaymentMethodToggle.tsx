@@ -32,6 +32,10 @@ export const PaymentMethodToggle: React.FC<PaymentMethodToggleProps> = ({
             amz: 'ⵜⴰⵖⴰⵔⴰⵙⵜ ⵏ ⵓⴼⵔⴰ :',
             en: 'Payment Destination:',
             es: 'Método de cobro:',
+            zh: '收款方式：',
+            pt: 'Método de pagamento:',
+            de: 'Zahlungsziel:',
+            hi: 'भुगतान माध्यम:',
           })}
         </span>
         {isOnline && (
@@ -44,6 +48,10 @@ export const PaymentMethodToggle: React.FC<PaymentMethodToggleProps> = ({
                 amz: 'ⵍⴽⵓⵏⵟ ⵏ ⵃⴰⵙⴰⵏ',
                 en: 'To Hassan Bank Account',
                 es: 'A cuenta bancaria Hassan',
+                zh: '转入 Hassan 银行账户',
+                pt: 'Para conta bancária Hassan',
+                de: 'Auf Hassans Bankkonto',
+                hi: 'हसन के बैंक खाते में',
               })}
             </span>
           </span>
@@ -71,6 +79,10 @@ export const PaymentMethodToggle: React.FC<PaymentMethodToggleProps> = ({
               amz: 'ⵉⴷⵔⵉⵎⵏ / ⵍⴰⴽⵉⵙ',
               en: 'Cash / Drawer',
               es: 'Efectivo / Caja',
+              zh: '现金 / 钱箱',
+              pt: 'Dinheiro / Caixa',
+              de: 'Bar / Kasse',
+              hi: 'नकद / गल्ला',
             })}
           </span>
         </button>
@@ -95,6 +107,10 @@ export const PaymentMethodToggle: React.FC<PaymentMethodToggleProps> = ({
               amz: 'ⴰⵏⵜⵉⵔⵏⵉⵜ / ⵍⴽⵓⵏⵟ',
               en: 'Online / Bank',
               es: 'En línea / Cuenta',
+              zh: '线上 / 银行账户',
+              pt: 'Online / Banco',
+              de: 'Online / Bank',
+              hi: 'ऑनलाइन / बैंक',
             })}
           </span>
         </button>
@@ -110,6 +126,10 @@ export const PaymentMethodToggle: React.FC<PaymentMethodToggleProps> = ({
               amz: 'ⵉⵜⵜⵓⵃⵙⴰⴱ ⵉ ⵓⵎⴽⵕⴰⴹ ✓ ⵓⵔ ⵉⵜⵜⴽⵛⵉⵎ ⵖⵔ ⵍⴰⴽⵉⵙ ✓',
               en: 'Credited to barber ✓ & excluded from cash drawer (direct to Hassan bank) ✓',
               es: 'Acreditado al barbero ✓ y excluido de la caja física (cuenta Hassan) ✓',
+              zh: '计入理发师业绩 ✓ 且不计入现金钱箱（直入 Hassan 银行账户）✓',
+              pt: 'Creditado ao barbeiro ✓ e excluído da caixa física (direto para conta Hassan) ✓',
+              de: 'Dem Barbier gutgeschrieben ✓ & nicht in der Barkasse (direkt an Hassans Konto) ✓',
+              hi: 'नाई के खाते में जुड़ेगा ✓ और नकद गल्ले में नहीं (सीधे हसन के बैंक खाते में) ✓',
             })}
           </span>
         </div>

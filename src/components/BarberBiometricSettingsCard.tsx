@@ -64,6 +64,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
           amz: 'ⴰⴽⴰⵣ ⵏ ⵡⵓⴷⵎ',
           en: 'Face ID',
           es: 'Reconocimiento facial',
+          zh: '人脸识别',
+          pt: 'Reconhecimento facial',
+          de: 'Gesichtserkennung',
+          hi: 'चेहरा पहचान',
         })
       : pickLang(lang, {
           ar: 'البصمة',
@@ -71,6 +75,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
           amz: 'ⵜⴰⴱⴰⵚⵎⵜ',
           en: 'Fingerprint',
           es: 'Huella digital',
+          zh: '指纹识别',
+          pt: 'Impressão digital',
+          de: 'Fingerabdruck',
+          hi: 'फ़िंगरप्रिंट',
         });
 
   const handleSelectMethod = (method: BiometricMethod) => {
@@ -83,6 +91,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
         amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵖⵔ ${methodLabel(method)} ✓`,
         en: `Switched to ${methodLabel(method)} ✓`,
         es: `Cambiado a ${methodLabel(method)} ✓`,
+        zh: `已切换至 ${methodLabel(method)} ✓`,
+        pt: `Alterado para ${methodLabel(method)} ✓`,
+        de: `Gewechselt zu ${methodLabel(method)} ✓`,
+        hi: `${methodLabel(method)} पर स्विच किया गया ✓`,
       }),
       '',
       'success'
@@ -97,6 +109,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
         amz: 'ⵉⵜⵜⵓⴳⴷⵍ ⵓⵙⵎⵔⵙ ⵏ ⵜⴱⴰⵚⵎⵜ ⴳ ⵓⵙⴰⵜⴰⵍ ⴰⴷ. ⵙⵎⵔⵙ PIN ⵏⵏⴽ.',
         en: 'Embedded frame policy blocks biometrics here. Instant PIN sign-in works normally.',
         es: 'El marco restringido bloquea la biometría aquí. Tu PIN instantáneo sigue activo.',
+        zh: '当前嵌入框架限制了生物识别功能。您仍可使用 PIN 码即时登录。',
+        pt: 'O frame incorporado bloqueia a biometria aqui. O acesso por PIN funciona normalmente.',
+        de: 'Der eingebettete Rahmen blockiert hier die Biometrie. Die PIN-Anmeldung funktioniert weiterhin.',
+        hi: 'एम्बेडेड फ़्रेम नीति यहाँ बायोमेट्रिक्स को रोकती है। आपका PIN लॉगिन सामान्य रूप से काम करता है।',
       });
     }
     if (res.errorCode === 'unsupported') {
@@ -106,6 +122,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
         amz: 'ⴰⵍⵍⴰⵍ ⴰⴷ ⵓⵔ ⵉⵜⵜⴰⵡⵙ ⵜⴰⴱⴰⵚⵎⵜ. ⴰⴽⵛⵓⵎ ⵙ PIN ⵉⵙⵡⵓⵔⵉ.',
         en: 'This device or browser does not support platform biometrics. Instant PIN unlock remains active.',
         es: 'Este dispositivo o navegador no soporta biometría. El PIN instantáneo sigue activo.',
+        zh: '此设备或浏览器不支持系统生物识别，PIN 码快速解锁仍可正常使用。',
+        pt: 'Este dispositivo ou navegador não suporta biometria. O desbloqueio por PIN continua ativo.',
+        de: 'Dieses Gerät bzw. dieser Browser unterstützt keine Biometrie. PIN-Entsperrung bleibt aktiv.',
+        hi: 'यह डिवाइस या ब्राउज़र बायोमेट्रिक्स का समर्थन नहीं करता। त्वरित PIN अनलॉक सक्रिय रहेगा।',
       });
     }
     if (res.errorCode === 'cancelled') {
@@ -115,6 +135,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
         amz: 'ⵉⵜⵜⵓⵙⵔⵓⵙ ⵓⵙⵏⵜⵎ.',
         en: 'Biometric prompt was cancelled before completion.',
         es: 'La verificación se canceló antes de completarse.',
+        zh: '生物识别验证在完成前已取消。',
+        pt: 'A verificação biométrica foi cancelada.',
+        de: 'Biometrieprüfung wurde vor Abschluss abgebrochen.',
+        hi: 'पूर्ण होने से पहले बायोमेट्रिक सत्यापन रद्द किया गया।',
       });
     }
     return pickLang(lang, {
@@ -123,6 +147,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
       amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⵏⵜⵎ. ⴰⵔⵎ ⴷⴰⵖ ⵏⵖ ⵙⵎⵔⵙ PIN.',
       en: 'Could not complete biometric check on this device. Try again or use PIN.',
       es: 'No se pudo completar la verificación biométrica. Reintenta o usa tu PIN.',
+      zh: '无法在此设备上完成验证。请重试或使用 PIN 码。',
+      pt: 'Não foi possível concluir a verificação biométrica. Tente novamente ou use o PIN.',
+      de: 'Biometrieprüfung auf diesem Gerät fehlgeschlagen. Erneut versuchen oder PIN nutzen.',
+      hi: 'इस डिवाइस पर बायोमेट्रिक जांच पूरी नहीं हो सकी। पुनः प्रयास करें या PIN का उपयोग करें।',
     });
   };
 
@@ -146,6 +174,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
           amz: `ⵉⵜⵜⵓⵔⵥⵎ ${methodLabel(activeMethod)} ⴳ ⵡⴰⵍⵍⴰⵍ ⴰⴷ ✓`,
           en: `${methodLabel(activeMethod)} enabled on this device ✓`,
           es: `${methodLabel(activeMethod)} activado en este dispositivo ✓`,
+          zh: `已在此设备上成功绑定 ${methodLabel(activeMethod)} ✓`,
+          pt: `${methodLabel(activeMethod)} ativado neste dispositivo ✓`,
+          de: `${methodLabel(activeMethod)} auf diesem Gerät aktiviert ✓`,
+          hi: `इस डिवाइस पर ${methodLabel(activeMethod)} सक्षम हो गया ✓`,
         }),
         '',
         'success'
@@ -173,6 +205,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
           amz: `ⴰⵙⵏⵜⵎ ⵉⵎⵓⵔⵙ ⵙ ${methodLabel(activeMethod)} ✓`,
           en: `Verified successfully with ${methodLabel(activeMethod)} ✓`,
           es: `Verificado con éxito mediante ${methodLabel(activeMethod)} ✓`,
+          zh: `已通过 ${methodLabel(activeMethod)} 成功验证 ✓`,
+          pt: `Verificado com sucesso via ${methodLabel(activeMethod)} ✓`,
+          de: `Erfolgreich per ${methodLabel(activeMethod)} verifiziert ✓`,
+          hi: `${methodLabel(activeMethod)} के माध्यम से सफलतापूर्वक सत्यापित ✓`,
         }),
         '',
         'success'
@@ -194,6 +230,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
             amz: 'ⴰⵕⵥⵥⵓⵎ ⴰⵔⵓⵔⴰⴷ ⵉⵜⵜⵓⵙⵎⵔ ✓',
             en: 'Quick biometric unlock enabled ✓',
             es: 'Desbloqueo rápido activado ✓',
+            zh: '已启用锁屏快捷解锁 ✓',
+            pt: 'Desbloqueio rápido ativado ✓',
+            de: 'Schnellentsperrung aktiviert ✓',
+            hi: 'त्वरित बायोमेट्रिक अनलॉक सक्षम ✓',
           })
         : pickLang(lang, {
             ar: 'تم إيقاف زر الفتح السريع (رمز PIN يبقى شغالاً)',
@@ -201,6 +241,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
             amz: 'ⴰⵕⵥⵥⵓⵎ ⴰⵔⵓⵔⴰⴷ ⵉⵜⵜⵓⵙⴱⴷⴷ',
             en: 'Quick unlock paused (PIN remains active)',
             es: 'Desbloqueo rápido pausado (PIN activo)',
+            zh: '已暂停快捷解锁（PIN 码依然有效）',
+            pt: 'Desbloqueio rápido pausado (PIN ativo)',
+            de: 'Schnellentsperrung pausiert (PIN bleibt aktiv)',
+            hi: 'त्वरित अनलॉक रोका गया (PIN सक्रिय रहेगा)',
           }),
       '',
       'success'
@@ -217,6 +261,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
         amz: 'ⵜⵜⵓⴽⴽⵙ ⵜⴱⴰⵚⵎⵜ ⵙⴳ ⵡⴰⵍⵍⴰⵍ ⴰⴷ',
         en: 'Biometric passkey removed from this device',
         es: 'Biometría desvinculada de este dispositivo',
+        zh: '已从此设备移除生物识别密钥',
+        pt: 'Biometria removida deste dispositivo',
+        de: 'Biometrie von diesem Gerät entfernt',
+        hi: 'इस डिवाइस से बायोमेट्रिक हटा दिया गया',
       }),
       '',
       'success'
@@ -233,6 +281,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
             amz: 'ⵙⵜⵉ ⵜⴰⵖⴰⵔⴰⵙⵜ ⵏ ⵓⵕⵥⵥⵓⵎ (ⴰⴷⵔ ⵉ ⵓⵙⵏⴼⵍ):',
             en: 'Choose preferred unlock method (click to switch):',
             es: 'Elige tu método preferido (clic para cambiar):',
+            zh: '选择首选解锁方式（点击切换）：',
+            pt: 'Escolha o método preferido (clique para alternar):',
+            de: 'Bevorzugte Entsperrmethode wählen (zum Wechseln klicken):',
+            hi: 'पसंदीदा अनलॉक तरीका चुनें (बदलने के लिए क्लिक करें):',
           })}
         </span>
         {hasCredential && (
@@ -245,6 +297,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                 amz: 'ⵉⵇⵇⵏ ⵙ ⵡⴰⵍⵍⴰⵍ',
                 en: 'Linked to this device',
                 es: 'Vinculado a este dispositivo',
+                zh: '已绑定到此设备',
+                pt: 'Associado a este dispositivo',
+                de: 'Mit diesem Gerät verknüpft',
+                hi: 'इस डिवाइस से लिंक किया गया',
               })}
             </span>
           </span>
@@ -280,6 +336,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                   amz: 'ⵜⴰⴱⴰⵚⵎⵜ',
                   en: 'Fingerprint',
                   es: 'Huella',
+                  zh: '指纹',
+                  pt: 'Impressão digital',
+                  de: 'Fingerabdruck',
+                  hi: 'फ़िंगरप्रिंट',
                 })}
               </span>
               {activeMethod === 'fingerprint' && (
@@ -319,6 +379,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                   amz: 'ⴰⴽⴰⵣ ⵏ ⵡⵓⴷⵎ',
                   en: 'Face ID',
                   es: 'Reconocimiento facial',
+                  zh: '面容识别',
+                  pt: 'Face ID',
+                  de: 'Face ID',
+                  hi: 'फेस आईडी',
                 })}
               </span>
               {activeMethod === 'face' && (
@@ -340,6 +404,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
             amz: 'ⵜⴰⵎⴰⵡⵜ: ⵉⵎⵙⵙⵉⴳⴳⵣ ⴰⴷ ⵓⵔ ⵖⵓⵔⵙ ⵜⴰⴱⴰⵚⵎⵜ, ⵎⴰⵛⴰ ⴰⴽⵛⵓⵎ ⵙ PIN ⵉⵙⵡⵓⵔⵉ.',
             en: 'Note: this browser does not expose hardware biometrics, so your mode preference is saved while instant PIN unlock works automatically.',
             es: 'Nota: este navegador no expone biometría física, pero tu preferencia está guardada y el acceso instantáneo por PIN funciona automáticamente.',
+            zh: '注意：此浏览器不支持硬件生物识别，但您的偏好已保存，输入 PIN 码即可自动快速解锁。',
+            pt: 'Nota: este navegador não possui biometria física, mas a sua preferência fica guardada e o PIN instantâneo funciona automaticamente.',
+            de: 'Hinweis: Dieser Browser stellt keine Hardware-Biometrie bereit; Ihre Einstellung ist gespeichert und PIN-Sofortentsperrung funktioniert automatisch.',
+            hi: 'नोट: यह ब्राउज़र हार्डवेयर बायोमेट्रिक्स प्रदान नहीं करता है, लेकिन आपकी पसंद सहेजी गई है और त्वरित PIN लॉगिन स्वचालित रूप से काम करता है।',
           })}
         </div>
       )}
@@ -374,6 +442,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                     amz: `ⵙⵎⴰⵢⵏⵓ (${methodLabel(activeMethod)})`,
                     en: `Re-link (${methodLabel(activeMethod)})`,
                     es: `Actualizar (${methodLabel(activeMethod)})`,
+                    zh: `更新绑定 (${methodLabel(activeMethod)})`,
+                    pt: `Atualizar (${methodLabel(activeMethod)})`,
+                    de: `Neu verknüpfen (${methodLabel(activeMethod)})`,
+                    hi: `पुनः लिंक करें (${methodLabel(activeMethod)})`,
                   })
                 : pickLang(lang, {
                     ar: `تفعيل وربط ${methodLabel(activeMethod)} بهذا الجهاز`,
@@ -381,6 +453,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                     amz: `ⵙⵎⵔ ${methodLabel(activeMethod)} ⴳ ⵡⴰⵍⵍⴰⵍ`,
                     en: `Enable ${methodLabel(activeMethod)} on this device`,
                     es: `Activar ${methodLabel(activeMethod)} en este dispositivo`,
+                    zh: `在此设备上启用 ${methodLabel(activeMethod)}`,
+                    pt: `Ativar ${methodLabel(activeMethod)} neste dispositivo`,
+                    de: `${methodLabel(activeMethod)} auf diesem Gerät aktivieren`,
+                    hi: `इस डिवाइस पर ${methodLabel(activeMethod)} सक्षम करें`,
                   })}
             </span>
           </button>
@@ -404,6 +480,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                     amz: 'ⴰⵕⵥⵥⵓⵎ ⴰⵔⵓⵔⴰⴷ: ⵉⵙⵡⵓⵔⵉ ✓',
                     en: 'Lock-screen button: On ✓',
                     es: 'Botón rápido: Activo ✓',
+                    zh: '锁屏快捷按钮：开启 ✓',
+                    pt: 'Botão rápido: Ativo ✓',
+                    de: 'Schnellzugriff-Taste: Ein ✓',
+                    hi: 'लॉक-स्क्रीन बटन: चालू ✓',
                   })
                 : pickLang(lang, {
                     ar: 'زر القفل السريع: موقوف',
@@ -411,6 +491,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                     amz: 'ⴰⵕⵥⵥⵓⵎ ⴰⵔⵓⵔⴰⴷ: ⵉⴱⴷⴷ',
                     en: 'Lock-screen button: Off',
                     es: 'Botón rápido: Apagado',
+                    zh: '锁屏快捷按钮：关闭',
+                    pt: 'Botão rápido: Desativado',
+                    de: 'Schnellzugriff-Taste: Aus',
+                    hi: 'लॉक-स्क्रीन बटन: बंद',
                   })}
             </button>
 
@@ -433,6 +517,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                     amz: 'ⴰⵔⵎ',
                     en: 'Test',
                     es: 'Probar',
+                    zh: '测试验证',
+                    pt: 'Testar',
+                    de: 'Testen',
+                    hi: 'जांचें',
                   })}
                 </span>
               </button>
@@ -449,6 +537,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                 amz: 'ⴽⴽⵙ ⵙⴳ ⵡⴰⵍⵍⴰⵍ',
                 en: 'Remove from this device',
                 es: 'Eliminar de este dispositivo',
+                zh: '从此设备移除绑定',
+                pt: 'Remover deste dispositivo',
+                de: 'Von diesem Gerät entfernen',
+                hi: 'इस डिवाइस से हटाएं',
               })}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -459,6 +551,10 @@ export const BarberBiometricSettingsCard: React.FC<BarberBiometricSettingsCardPr
                   amz: 'ⴽⴽⵙ',
                   en: 'Remove',
                   es: 'Quitar',
+                  zh: '移除',
+                  pt: 'Remover',
+                  de: 'Entfernen',
+                  hi: 'हटाएं',
                 })}
               </span>
             </button>

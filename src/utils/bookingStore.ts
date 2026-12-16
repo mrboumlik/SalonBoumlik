@@ -11,7 +11,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { AppointmentBooking, BookingStatus } from '../types';
+import { AppointmentBooking, BookingAccessProof, BookingStatus } from '../types';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   emitRealtimeSyncHint,
@@ -23,7 +23,12 @@ import {
   dispatchClientBackgroundPush,
   dispatchStaffBackgroundPush,
 } from './webPushClient';
-import { generateCheckInToken } from './clientQr';
+import { generateCheckInToken, parseScannedQrResult } from './clientQr';
+import {
+  getSessionOtpVerifiedPhones,
+  isValidClientBookingPhoneFormat,
+  verifyBookingAccessProof,
+} from './bookingSecurity';
 import {
   asDateString,
   asFiniteNum,
@@ -54,7 +59,11 @@ const listeners = new Set<BookingsListener>();
 let activeUnsubscribe: (() => void) | null = null;
 let bookingsRefreshUnsub: (() => void) | null = null;
 
-function coerceBookingDoc(rawInput: unknown, docId: string): AppointmentBooking {
+function coerceBookingDoc(
+  rawInput: unknown,
+  docId: string,
+  options?: { serverTimestampPending?: boolean }
+): AppointmentBooking {
   const raw = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Record<string, unknown>;
   const id = asStr(raw.id, docId) || docId;
   const createdAt = asIsoString(raw.createdAt, '');
@@ -91,10 +100,30 @@ function coerceBookingDoc(rawInput: unknown, docId: string): AppointmentBooking 
       raw.advanceCaisseEntryId !== undefined
         ? asStr(raw.advanceCaisseEntryId, '')
         : undefined,
+    whatsappVerificationCode:
+      raw.whatsappVerificationCode !== undefined
+        ? asStr(raw.whatsappVerificationCode, '').slice(0, 32) || undefined
+        : undefined,
+    whatsappConfirmedAt:
+      raw.whatsappConfirmedAt !== undefined
+        ? asIsoString(raw.whatsappConfirmedAt, '') || undefined
+        : undefined,
+    otpVerifiedAt:
+      raw.otpVerifiedAt !== undefined
+        ? asIsoString(raw.otpVerifiedAt, '') || undefined
+        : undefined,
+    accessVerificationMethod:
+      raw.accessVerificationMethod === 'ticket_phone' ||
+      raw.accessVerificationMethod === 'otp' ||
+      raw.accessVerificationMethod === 'whatsapp_code' ||
+      raw.accessVerificationMethod === 'staff'
+        ? raw.accessVerificationMethod
+        : undefined,
     firestoreServerCreatedAt:
       raw.firestoreServerCreatedAt !== undefined && raw.firestoreServerCreatedAt !== null
         ? asIsoString(raw.firestoreServerCreatedAt, '') || undefined
         : undefined,
+    serverTimestampPending: options?.serverTimestampPending ?? false,
   };
 }
 
@@ -271,6 +300,21 @@ function buildSanitizedBooking(booking: AppointmentBooking): Record<string, unkn
   if (typeof booking.isAdminWalkIn === 'boolean') {
     sanitized.isAdminWalkIn = booking.isAdminWalkIn;
   }
+  if (booking.whatsappVerificationCode && booking.whatsappVerificationCode.trim()) {
+    sanitized.whatsappVerificationCode = booking.whatsappVerificationCode.trim().slice(0, 32);
+  }
+  if (booking.whatsappConfirmedAt && booking.whatsappConfirmedAt.trim()) {
+    sanitized.whatsappConfirmedAt = booking.whatsappConfirmedAt.trim().slice(0, 64);
+  }
+  if (booking.otpVerifiedAt && booking.otpVerifiedAt.trim()) {
+    sanitized.otpVerifiedAt = booking.otpVerifiedAt.trim().slice(0, 64);
+  }
+  if (
+    booking.accessVerificationMethod &&
+    ['ticket_phone', 'otp', 'whatsapp_code', 'staff'].includes(booking.accessVerificationMethod)
+  ) {
+    sanitized.accessVerificationMethod = booking.accessVerificationMethod;
+  }
 
   return sanitized;
 }
@@ -292,7 +336,9 @@ function ensureFirestoreListener() {
             }
           })();
           const items: AppointmentBooking[] = snap.docs.map((docSnap) =>
-            coerceBookingDoc(docSnap.data({ serverTimestamps: 'estimate' }), docSnap.id)
+            coerceBookingDoc(docSnap.data({ serverTimestamps: 'estimate' }), docSnap.id, {
+              serverTimestampPending: Boolean(docSnap.metadata?.hasPendingWrites),
+            })
           );
           commitBookingsCache(items);
         } catch (err) {
@@ -308,7 +354,9 @@ function ensureFirestoreListener() {
     (snapshot) => {
       resetResilientRetry('bookings');
       const nextBookings: AppointmentBooking[] = snapshot.docs.map((docSnap) =>
-        coerceBookingDoc(docSnap.data({ serverTimestamps: 'estimate' }), docSnap.id)
+        coerceBookingDoc(docSnap.data({ serverTimestamps: 'estimate' }), docSnap.id, {
+          serverTimestampPending: Boolean(docSnap.metadata?.hasPendingWrites),
+        })
       );
 
       commitBookingsCache(nextBookings);
@@ -419,6 +467,8 @@ export function normalizeMoroccanPhoneDigits(rawPhone: string): string {
     digits = digits.slice(5);
   } else if (digits.startsWith('212') && digits.length >= 11) {
     digits = digits.slice(3);
+  } else if (digits.startsWith('00') && digits.length >= 10) {
+    digits = digits.slice(2);
   }
   if (digits.startsWith('0') && digits.length >= 10) {
     digits = digits.slice(1);
@@ -542,40 +592,106 @@ export function findBookingsUniversal(
 }
 
 /**
- * Restricted client-facing lookup: prevents partial-name/prefix enumeration
- * on public tracking, lookup, and loyalty screens by matching ONLY:
- * - exact ticket code / check-in token / booking ID, OR
- * - a full >= 8-digit Moroccan phone number, OR
- * - an explicit QR client ID (`c_<digits>=8+`).
+ * Verified client-facing booking lookup (Stage 1 security):
+ * External clients CANNOT inspect appointments using a phone number alone or ticket code alone.
+ * Access requires EITHER:
+ *   - Staff override (`bypassForStaff: true`, Admin/barber inspection only), OR
+ *   - Session-verified Phone OTP (`otpVerifiedPhone` / Firebase Phone Auth), OR
+ *   - Paired matching Phone + `#SB-XXXX` Ticket Code (including signed Check-In QR payloads).
+ */
+export function findVerifiedClientBookings(
+  proof: BookingAccessProof,
+  sourceBookings: AppointmentBooking[] = memoryCache
+): AppointmentBooking[] {
+  if (proof.bypassForStaff) {
+    const rawQ = (proof.ticketCode || proof.phone || proof.checkInToken || '').trim();
+    if (!rawQ) return [];
+    const byTicket = getBookingByTicket(rawQ, sourceBookings);
+    const digitsSource = /^c_\d+$/i.test(rawQ) ? rawQ.slice(2) : rawQ;
+    const norm = normalizeMoroccanPhoneDigits(digitsSource);
+    const results: AppointmentBooking[] = [];
+    const seen = new Set<string>();
+    if (byTicket) {
+      seen.add(byTicket.id);
+      results.push(byTicket);
+    }
+    if (norm.length >= 8) {
+      getBookingsByPhone(digitsSource, sourceBookings).forEach((b) => {
+        if (!seen.has(b.id)) {
+          seen.add(b.id);
+          results.push(b);
+        }
+      });
+    }
+    return results;
+  }
+
+  return sourceBookings.filter((b) => verifyBookingAccessProof(b, proof));
+}
+
+/**
+ * Restricted client-facing lookup: prevents phone-only or ticket-only enumeration
+ * on public tracking, lookup, and loyalty screens unless staff bypass or verified OTP/paired proof is supplied.
  */
 export function findPublicClientBookings(
   rawQuery: string,
-  sourceBookings: AppointmentBooking[] = memoryCache
+  sourceBookings: AppointmentBooking[] = memoryCache,
+  proof?: BookingAccessProof
 ): AppointmentBooking[] {
   const q = rawQuery.trim();
-  if (!q) return [];
+  if (!q && !proof?.otpVerifiedPhone) return [];
 
-  const results: AppointmentBooking[] = [];
-  const seen = new Set<string>();
-
-  const byExactTicket = getBookingByTicket(q, sourceBookings);
-  if (byExactTicket) {
-    seen.add(byExactTicket.id);
-    results.push(byExactTicket);
+  if (proof?.bypassForStaff) {
+    return findVerifiedClientBookings(
+      {
+        bypassForStaff: true,
+        ticketCode: q,
+        phone: q,
+      },
+      sourceBookings
+    );
   }
 
+  // If caller passed a paired QR payload (#checkin=#SB-1234&k=0635392503), verify both ticket + phone token
+  const parsedQr = q ? parseScannedQrResult(q) : null;
+  if (parsedQr?.kind === 'checkin' && parsedQr.query && parsedQr.checkInToken) {
+    return findVerifiedClientBookings(
+      {
+        ticketCode: parsedQr.query,
+        phone: parsedQr.checkInToken,
+        checkInToken: parsedQr.checkInToken,
+        otpVerifiedPhone: proof?.otpVerifiedPhone,
+      },
+      sourceBookings
+    );
+  }
+
+  // Allow query via explicit proof or verified OTP phone in active session
+  const sessionOtpPhones = getSessionOtpVerifiedPhones();
   const digitsSource = /^c_\d+$/i.test(q) ? q.slice(2) : q;
-  const normalizedPhone = normalizeMoroccanPhoneDigits(digitsSource);
-  if (normalizedPhone.length >= 8) {
-    getBookingsByPhone(digitsSource, sourceBookings).forEach((b) => {
-      if (!seen.has(b.id)) {
-        seen.add(b.id);
-        results.push(b);
-      }
-    });
+  const queryPhoneNorm = normalizeMoroccanPhoneDigits(digitsSource);
+  const effectiveOtpPhone =
+    proof?.otpVerifiedPhone ||
+    (queryPhoneNorm.length >= 8 && sessionOtpPhones.includes(queryPhoneNorm)
+      ? queryPhoneNorm
+      : undefined);
+
+  if (effectiveOtpPhone) {
+    return findVerifiedClientBookings(
+      {
+        phone: queryPhoneNorm || effectiveOtpPhone,
+        ticketCode: proof?.ticketCode,
+        otpVerifiedPhone: effectiveOtpPhone,
+      },
+      sourceBookings
+    );
   }
 
-  return results;
+  if (proof && (proof.phone || proof.checkInToken) && proof.ticketCode) {
+    return findVerifiedClientBookings(proof, sourceBookings);
+  }
+
+  return [];
 }
 
 /**
@@ -588,6 +704,10 @@ export async function createNewBooking(
     status?: BookingStatus;
   }
 ): Promise<AppointmentBooking> {
+  if (!bookingData.isAdminWalkIn && !isValidClientBookingPhoneFormat(bookingData.clientPhone)) {
+    throw new Error('INVALID_MOROCCAN_PHONE');
+  }
+
   const nextNum = Math.floor(1000 + Math.random() * 9000);
   const ticketNumber = bookingData.ticketNumber || `#SB-${nextNum}`;
   const id =
@@ -609,30 +729,54 @@ export async function createNewBooking(
       ...buildSanitizedBooking(newBooking),
       firestoreServerCreatedAt: serverTimestamp(),
     };
-    await setDoc(doc(db, BOOKINGS_COLLECTION, id), payload);
-    commitBookingsCache([newBooking, ...memoryCache.filter((b) => b.id !== id)], true);
+    const bookingDocRef = doc(db, BOOKINGS_COLLECTION, id);
+    await setDoc(bookingDocRef, payload);
+
+    let resolvedBooking: AppointmentBooking = newBooking;
+    try {
+      const createdSnap = await getDoc(bookingDocRef);
+      if (createdSnap.exists()) {
+        const coerced = coerceBookingDoc(
+          createdSnap.data({ serverTimestamps: 'estimate' }),
+          createdSnap.id,
+          { serverTimestampPending: Boolean(createdSnap.metadata?.hasPendingWrites) }
+        );
+        resolvedBooking = {
+          ...newBooking,
+          ...coerced,
+          firestoreServerCreatedAt: coerced.firestoreServerCreatedAt || newBooking.firestoreServerCreatedAt,
+          serverTimestampPending: coerced.serverTimestampPending,
+        };
+      }
+    } catch {
+      // Fallback safely to optimistic memory cache until snapshot resolves serverTimestamp
+    }
+
+    commitBookingsCache([resolvedBooking, ...memoryCache.filter((b) => b.id !== id)], true);
 
     // Dispatch background VAPID Web Push to Master Admin + assigned barber
     const slotText =
-      newBooking.status === 'flexible_pending' || newBooking.isFlexibleTime
-        ? `توقيت مرن (بانتظار اختيارك لأقرب وقت${newBooking.preferredTimeHint ? ` حول ${newBooking.preferredTimeHint}` : ''})`
-        : `${newBooking.date} الساعة ${newBooking.timeSlot}`;
+      resolvedBooking.status === 'flexible_pending' || resolvedBooking.isFlexibleTime
+        ? `توقيت مرن (بانتظار اختيارك لأقرب وقت${resolvedBooking.preferredTimeHint ? ` حول ${resolvedBooking.preferredTimeHint}` : ''})`
+        : `${resolvedBooking.date} الساعة ${resolvedBooking.timeSlot}`;
     void dispatchStaffBackgroundPush({
-      barberId: newBooking.barberId,
+      barberId: resolvedBooking.barberId,
       eventType: 'new_booking',
-      ticketNumber: newBooking.ticketNumber,
+      ticketNumber: resolvedBooking.ticketNumber,
       url: '/admin',
-      tag: `sb-new-booking-${newBooking.id}`,
+      tag: `sb-new-booking-${resolvedBooking.id}`,
       title:
-        newBooking.status === 'flexible_pending'
-          ? `Salon Boumlik • طلب وقت مرن (${newBooking.ticketNumber})`
-          : `Salon Boumlik • حجز جديد (${newBooking.ticketNumber})`,
-      body: newBooking.cihReceiptName
-        ? `الزبون ${newBooking.clientName} حجز مع ${newBooking.barberName} (${slotText}) مع إيصال CIH.`
-        : `الزبون ${newBooking.clientName} حجز مع ${newBooking.barberName} (${slotText}).`,
+        resolvedBooking.status === 'flexible_pending'
+          ? `Salon Boumlik • طلب وقت مرن (${resolvedBooking.ticketNumber})`
+          : resolvedBooking.status === 'confirmed'
+          ? `Salon Boumlik • حجز مؤكد (${resolvedBooking.ticketNumber})`
+          : `Salon Boumlik • حجز جديد بانتظار الموافقة (${resolvedBooking.ticketNumber})`,
+      body: resolvedBooking.cihReceiptName
+        ? `الزبون ${resolvedBooking.clientName} حجز مع ${resolvedBooking.barberName} (${slotText}) مع إيصال CIH.`
+        : `الزبون ${resolvedBooking.clientName} حجز مع ${resolvedBooking.barberName} (${slotText}).`,
     });
 
-    return newBooking;
+    return resolvedBooking;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -920,10 +1064,12 @@ export async function markBookingAttendanceCompleted(
 
 /**
  * Handles Client Acceptance or Rejection of a Proposed Rescheduled Time in Cloud Firestore.
+ * Requires verified ownership proof (Phone + Ticket Code, Verified OTP, or Staff override).
  */
 export async function clientRescheduleResponse(
   id: string,
-  accepted: boolean
+  accepted: boolean,
+  proof?: BookingAccessProof
 ): Promise<AppointmentBooking | null> {
   const path = `${BOOKINGS_COLLECTION}/${id}`;
   try {
@@ -931,7 +1077,11 @@ export async function clientRescheduleResponse(
     if (!existing) {
       const snap = await getDoc(doc(db, BOOKINGS_COLLECTION, id));
       if (!snap.exists()) return null;
-      existing = snap.data() as AppointmentBooking;
+      existing = coerceBookingDoc(snap.data(), snap.id);
+    }
+
+    if (!verifyBookingAccessProof(existing, proof)) {
+      throw new Error('UNAUTHORIZED_BOOKING_ACCESS');
     }
 
     if (accepted && existing.rescheduledTo) {
@@ -978,16 +1128,21 @@ export async function clientRescheduleResponse(
       return updatedBooking;
     }
   } catch (error) {
+    if (error instanceof Error && error.message === 'UNAUTHORIZED_BOOKING_ACCESS') {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
 /**
  * Cancels a booking directly from the client tracking page in Cloud Firestore.
+ * Requires verified ownership proof (Phone + Ticket Code, Verified OTP, or Staff override).
  */
 export async function cancelClientBooking(
   id: string,
-  reason?: string
+  reason?: string,
+  proof?: BookingAccessProof
 ): Promise<AppointmentBooking | null> {
   const path = `${BOOKINGS_COLLECTION}/${id}`;
   try {
@@ -995,7 +1150,11 @@ export async function cancelClientBooking(
     if (!existing) {
       const snap = await getDoc(doc(db, BOOKINGS_COLLECTION, id));
       if (!snap.exists()) return null;
-      existing = snap.data() as AppointmentBooking;
+      existing = coerceBookingDoc(snap.data(), snap.id);
+    }
+
+    if (!verifyBookingAccessProof(existing, proof)) {
+      throw new Error('UNAUTHORIZED_BOOKING_ACCESS');
     }
 
     const nextNotes = (
@@ -1016,6 +1175,9 @@ export async function cancelClientBooking(
     commitBookingsCache(memoryCache.map((b) => (b.id === id ? updatedBooking : b)), true);
     return updatedBooking;
   } catch (error) {
+    if (error instanceof Error && error.message === 'UNAUTHORIZED_BOOKING_ACCESS') {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -1046,6 +1208,7 @@ export async function updateBookingAdminNote(
 
 /**
  * Attaches or updates a client's CIH transfer receipt on an existing booking in Cloud Firestore.
+ * Requires verified ownership proof when invoked by an external client.
  */
 export async function updateBookingCihReceipt(
   id: string,
@@ -1053,10 +1216,24 @@ export async function updateBookingCihReceipt(
     cihReceiptName: string;
     cihReceiptPreview?: string;
     cihReceiptUploadedAt: string;
-  }
+  },
+  proof?: BookingAccessProof
 ): Promise<AppointmentBooking | null> {
   const path = `${BOOKINGS_COLLECTION}/${id}`;
   try {
+    let targetBooking = memoryCache.find((b) => b.id === id);
+    if (!targetBooking) {
+      const snap = await getDoc(doc(db, BOOKINGS_COLLECTION, id));
+      if (snap.exists()) {
+        targetBooking = coerceBookingDoc(snap.data(), snap.id);
+      }
+    }
+
+    if (!targetBooking) return null;
+    if (!verifyBookingAccessProof(targetBooking, proof)) {
+      throw new Error('UNAUTHORIZED_BOOKING_ACCESS');
+    }
+
     const cleanName = String(receipt.cihReceiptName || '').trim().slice(0, 160);
     const cleanUploadedAt = String(receipt.cihReceiptUploadedAt || getTrustedNowIso())
       .trim()
@@ -1074,27 +1251,16 @@ export async function updateBookingCihReceipt(
 
     await updateDoc(doc(db, BOOKINGS_COLLECTION, id), updatePayload);
 
-    let targetBooking = memoryCache.find((b) => b.id === id);
-    if (!targetBooking) {
-      const snap = await getDoc(doc(db, BOOKINGS_COLLECTION, id));
-      if (snap.exists()) {
-        targetBooking = snap.data() as AppointmentBooking;
-      }
-    }
+    void dispatchStaffBackgroundPush({
+      barberId: targetBooking.barberId,
+      eventType: 'cih_receipt_uploaded',
+      ticketNumber: targetBooking.ticketNumber,
+      url: '/admin',
+      tag: `sb-cih-receipt-${targetBooking.id}`,
+      title: `Salon Boumlik • إيصال تحويل CIH (${targetBooking.ticketNumber})`,
+      body: `قام الزبون ${targetBooking.clientName} بإرفاق إيصال التحويل البنكي CIH لموعد ${targetBooking.date} (${targetBooking.timeSlot}).`,
+    });
 
-    if (targetBooking) {
-      void dispatchStaffBackgroundPush({
-        barberId: targetBooking.barberId,
-        eventType: 'cih_receipt_uploaded',
-        ticketNumber: targetBooking.ticketNumber,
-        url: '/admin',
-        tag: `sb-cih-receipt-${targetBooking.id}`,
-        title: `Salon Boumlik • إيصال تحويل CIH (${targetBooking.ticketNumber})`,
-        body: `قام الزبون ${targetBooking.clientName} بإرفاق إيصال التحويل البنكي CIH لموعد ${targetBooking.date} (${targetBooking.timeSlot}).`,
-      });
-    }
-
-    if (!targetBooking) return null;
     const updatedBooking: AppointmentBooking = {
       ...targetBooking,
       cihReceiptName: cleanName,
@@ -1104,6 +1270,9 @@ export async function updateBookingCihReceipt(
     commitBookingsCache(memoryCache.map((b) => (b.id === id ? updatedBooking : b)), true);
     return updatedBooking;
   } catch (error) {
+    if (error instanceof Error && error.message === 'UNAUTHORIZED_BOOKING_ACCESS') {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

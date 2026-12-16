@@ -793,6 +793,14 @@ export const DARIJA_QUIET_TIME_TERMS: string[] = [
   'makaynch z7am',
   'makaynch zham',
   'quiet hours',
+  '清闲时段',
+  '人少',
+  'horas tranquilas',
+  'sem fila',
+  'ruhige zeiten',
+  'wenig los',
+  'शांत समय',
+  'कम भीड़',
 ];
 
 export const DARIJA_HOURS_TERMS: string[] = [
@@ -943,6 +951,14 @@ export const DARIJA_HOURS_TERMS: string[] = [
   'blati wach halin',
   '7ta llil',
   'hta llil',
+  '营业时间',
+  '几点开门',
+  'horario de funcionamento',
+  'horário',
+  'offnungszeiten',
+  'geoffnet',
+  'खुलने का समय',
+  'समय क्या है',
 ];
 
 export const DARIJA_LOCATION_TERMS: string[] = [
@@ -1067,6 +1083,18 @@ export const DARIJA_LOCATION_TERMS: string[] = [
   'qrib men',
   'fin tari9',
   'taroudant fin',
+  '地址',
+  '位置',
+  '在哪里',
+  'localizacao',
+  'onde fica',
+  'endereco',
+  'adresse',
+  'wo ist',
+  'standort',
+  'पता',
+  'लोकेशन',
+  'कहाँ है',
 ];
 
 export const DARIJA_SLOTS_AVAILABILITY_TERMS: string[] = [
@@ -1290,6 +1318,16 @@ export const DARIJA_SLOTS_AVAILABILITY_TERMS: string[] = [
   'khawi ghda',
   'msali lyoum',
   'msali ghda',
+  '空位',
+  '空闲时段',
+  '有空吗',
+  'horarios livres',
+  'vagas',
+  'disponibilidade',
+  'freie termine',
+  'verfugbar',
+  'खाली स्लॉट',
+  'उपलब्ध समय',
 ];
 
 export const DARIJA_TEAM_TERMS: string[] = [
@@ -1467,6 +1505,18 @@ export const DARIJA_PRICE_TERMS: string[] = [
   'pack kbir',
   'promotion',
   'taman monasib',
+  '价格',
+  '价目表',
+  '多少钱',
+  'precos',
+  'servicos e precos',
+  'quanto custa',
+  'preise',
+  'was kostet',
+  'leistungen und preise',
+  'कीमत',
+  'सेवाएं और कीमतें',
+  'कितने पैसे',
 ];
 
 export const DARIJA_BOOKING_FLOW_TERMS: string[] = [
@@ -1643,6 +1693,31 @@ export const DARIJA_TICKET_TRACKING_TERMS: string[] = [
   'code dyali',
   'ticket dyali',
   'ma reservation',
+  'نسيت الكود',
+  'نسيت التذكره',
+  'نسيت رقم التذكره',
+  'مشا ليا الكود',
+  'مشا ليا التذكره',
+  'مشات ليا التذكره',
+  'فقدت التذكره',
+  'ضاع الكود',
+  'ما بقيتش عاقل على الكود',
+  'فين نلقى الكود',
+  'فين نلقى التذكره',
+  'nsit code',
+  'nsit ticket',
+  'nsit lcode',
+  'mcha liya ticket',
+  'fin nl9a code',
+  'code oublie',
+  'perdu mon ticket',
+  'ticket perdu',
+  'forgot ticket',
+  'forgot my code',
+  'lost my ticket',
+  'lost ticket',
+  'olvide mi ticket',
+  'ticket perdido',
 ];
 
 export const DARIJA_WIFI_LOYALTY_TERMS: string[] = [
@@ -1946,6 +2021,15 @@ export const DARIJA_HAIRCUT_GROOMING_TERMS: string[] = [
   'burst fade',
   'drop fade',
   'skin taper',
+  '我想理发',
+  '剪发',
+  '发型建议',
+  'quero cortar',
+  'corte de cabelo',
+  'ich mochte einen haarschnitt',
+  'haarschnitt',
+  'मुझे हेयरकट चाहिए',
+  'बाल कटवाना',
 ];
 
 export const DARIJA_COLORING_TERMS: string[] = [
@@ -2055,6 +2139,10 @@ export const DARIJA_TODAY_TERMS: string[] = [
   'daba',
   'daba nit',
   'had nhar',
+  '今天',
+  'hoje',
+  'heute',
+  'आज',
 ];
 
 export const DARIJA_TOMORROW_TERMS: string[] = [
@@ -2073,6 +2161,10 @@ export const DARIJA_TOMORROW_TERMS: string[] = [
   'gheda',
   'rada',
   'ghda inchallah',
+  '明天',
+  'amanha',
+  'morgen',
+  'कल',
 ];
 
 export const DARIJA_AFTER_TOMORROW_TERMS: string[] = [
@@ -2154,6 +2246,36 @@ export function getGreetingPrefixes(lang: Language): string[] {
       '¡Buenas! Con mucho gusto te ayudo: ',
     ];
   }
+  if (lang === 'zh') {
+    return [
+      '您好，欢迎来到 Salon Boumlik！ ',
+      '你好！很高兴立即为您提供帮助： ',
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      'Olá e bem-vindo ao Salon Boumlik! ',
+      'Olá! Com todo o gosto ajudo já: ',
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      'Hallo und willkommen bei Salon Boumlik! ',
+      'Guten Tag! Sehr gerne helfe ich Ihnen weiter: ',
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      'नमस्ते, Salon Boumlik में आपका स्वागत है! ',
+      'नमस्ते! आपकी मदद करके खुशी होगी: ',
+    ];
+  }
+  if (lang === 'amz') {
+    return [
+      'ⴰⵣⵓⵍ ⴷ ⵎⵔⵃⴱⴰ ⵖⵓⵔ Salon Boumlik! ',
+      'ⴰⵣⵓⵍ! ⵙ ⵜⵓⵎⵔⵜ ⴰⴷ ⴽ ⴰⵡⵙⵖ: ',
+    ];
+  }
   return [
     'وعليكم السلام ورحمة الله! بخير والحمد لله، مرحباً بك في صالون بومليك.\n',
     'أهلاً وسهلاً بك خويا في صالون بومليك بتارودانت! بكل فرح:\n',
@@ -2181,6 +2303,35 @@ export function getPureGreetingReplies(lang: Language, barbersLine: string): str
     return [
       `¡Hola! Todo muy bien, bienvenido a Salon Boumlik (Taroudant) 👋\nPuedo ayudarte con horarios, dirección, turnos disponibles (${barbersLine}), precios y consejos de corte.`,
       `¡Buenas! Encantado de atenderte en Salon Boumlik. ¿Quieres ver turnos libres, precios o consejos para tu corte y barba?`,
+    ];
+  }
+  if (lang === 'zh') {
+    return [
+      `您好！一切顺利，欢迎来到塔鲁丹特 Salon Boumlik 👋\n我可以帮您查询：\n• 实时空位与已约时段 (${barbersLine})\n• 营业时间、价目表与门店位置\n• 适合您脸型的发型与胡须建议\n\n您想先了解哪一项？`,
+      `你好，欢迎来到 Salon Boumlik！💈 您可以问我任意理发师的空余时间 (${barbersLine})、价格或发型建议。`,
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      `Olá! Tudo ótimo, bem-vindo ao Salon Boumlik (Taroudant) 👋\nPosso ajudar com:\n• Horários livres vs. ocupados (${barbersLine})\n• Horário de funcionamento, preços e localização\n• Sugestões de corte e barba\n\nO que gostaria de ver primeiro?`,
+      `Olá e bem-vindo ao Salon Boumlik! 💈 Pergunte sobre vagas dos barbeiros (${barbersLine}), preços ou dicas de corte.`,
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      `Hallo! Alles bestens, willkommen bei Salon Boumlik (Taroudant) 👋\nIch kann für Sie prüfen:\n• Live freie vs. gebuchte Termine (${barbersLine})\n• Öffnungszeiten, Preise & Anfahrt\n• Passende Haarschnitt- & Bart-Empfehlungen\n\nWas möchten Sie zuerst ansehen?`,
+      `Hallo und willkommen bei Salon Boumlik! 💈 Fragen Sie nach freien Zeiten (${barbersLine}), Preisen oder einer Stil-Empfehlung.`,
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      `नमस्ते! सब बढ़िया है, तारूदांत में सैलून बूमलिक में आपका स्वागत है 👋\nमैं आपकी मदद कर सकता हूँ:\n• लाइव खाली बनाम बुक किए गए स्लॉट (${barbersLine})\n• खुलने का समय, कीमतें और लोकेशन\n• हेयरकट और दाढ़ी के सुझाव\n\nआप पहले क्या देखना चाहेंगे?`,
+      `नमस्ते और सैलून बूमलिक में स्वागत है! 💈 किसी भी नाई के खाली समय (${barbersLine}), सेवाओं की कीमत या हेयरकट सलाह के बारे में पूछें।`,
+    ];
+  }
+  if (lang === 'amz') {
+    return [
+      `ⴰⵣⵓⵍ, ⵎⵔⵃⴱⴰ ⵖⵓⵔ Salon Boumlik (Taroudant) 👋\nⵥⴹⴰⵕⵖ ⴰⴷ ⴽ ⴰⵡⵙⵖ ⵙ:\n• ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ (${barbersLine})\n• ⵉⵎⵉⵔⵏ, ⵉⵜⵉⴳⵏ ⴷ ⵓⴷⵖⴰⵔ\n• ⵜⴰⴽⵔⴹⴰ ⵉⵎⵙⴰⵙⴰⵏ ⴷ ⵡⵓⴷⵎ ⵏⵏⴽ`,
     ];
   }
   return [
@@ -2211,6 +2362,35 @@ export function getThanksReplies(lang: Language): string[] {
       '¡De nada! Será un placer recibirte pronto en Salon Boumlik.',
     ];
   }
+  if (lang === 'zh') {
+    return [
+      '不客气！随时很高兴为您服务。如需查看空余时段或预约，请随时告诉我。',
+      '我的荣幸！期待很快在塔鲁丹特 Salon Boumlik 见到您。',
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      'Com todo o gosto! Estamos ao seu dispor em Taroudant sempre que quiser consultar ou reservar.',
+      'De nada! Esperamos recebê-lo em breve no Salon Boumlik.',
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      'Sehr gerne! Wir sind jederzeit in Taroudant für Sie da, wenn Sie Fragen haben oder buchen möchten.',
+      'Gern geschehen! Wir freuen uns, Sie bald bei Salon Boumlik begrüßen zu dürfen.',
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      'आपका स्वागत है! हम तारूदांत में आपकी सेवा के लिए हमेशा तैयार हैं। बुकिंग के लिए कभी भी पूछें।',
+      'कोई बात नहीं! सैलून बूमलिक में जल्द ही आपसे मिलने की उम्मीद है।',
+    ];
+  }
+  if (lang === 'amz') {
+    return [
+      'ⵙ ⵜⵓⵎⵔⵜ! ⵏⵍⵍⴰ ⴷⴰ ⵖⵓⵔ Salon Boumlik ⵉ ⵜⵡⵓⵔⵉ ⵏⵏⴽ ⴽⵓ ⴰⴽⵓⴷ.',
+    ];
+  }
   return [
     'على الرأس والعين! مرحباً بك في صالون بومليك بتارودانت في أي وقت. إذا احتجتي تحجز موعد أو تعرف الأوقات الفارغة، أنا هنا.',
     'العفو خويا، بارك الله فيك! بالصحة والراحة مسبقاً، وإذا بغيتي تشد نوبتك تقدر تضغط على «احجز موعد الآن» وقتما بغيتي.',
@@ -2235,6 +2415,26 @@ export function getFallbackClarificationReplies(lang: Language): string[] {
   if (lang === 'es') {
     return [
       'Perdona, no entendí bien tu mensaje 😅\n\n¿Querías reservar una cita, consultar los horarios o ver la ubicación del salón? Elige una opción abajo:',
+    ];
+  }
+  if (lang === 'zh') {
+    return [
+      '抱歉，我不太明白您的问题 😅\n\n您是想预约理发、查看营业时间，还是了解地址与价格？请点击下方快捷选项：',
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      'Desculpe, não percebi bem a sua pergunta 😅\n\nQueria marcar um horário, ver o horário de funcionamento ou saber a localização e preços? Escolha abaixo:',
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      'Entschuldigung, ich habe Ihre Frage nicht ganz verstanden 😅\n\nMöchten Sie einen Termin buchen, Öffnungszeiten prüfen oder Adresse & Preise sehen? Wählen Sie unten eine Option:',
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      'क्षमा करें, मैं आपका प्रश्न ठीक से समझ नहीं पाया 😅\n\nक्या आप अपॉइंटमेंट बुक करना, समय देखना, या सैलून का पता व कीमत जानना चाहते हैं? नीचे एक विकल्प चुनें:',
     ];
   }
   if (lang === 'amz') {
@@ -2266,6 +2466,26 @@ export function getConversationalQuestionReadyReplies(lang: Language): string[] 
       '¡Claro, dime con confianza! 😊\nPuedes preguntarme por horarios, precios, turnos libres, dirección o consejos de corte.',
     ];
   }
+  if (lang === 'zh') {
+    return [
+      '当然可以，请随时提问！😊\n您可以问我空余时段、理发师排班、价格、地址或发型建议。',
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      'Claro, pode perguntar à vontade! 😊\nPosso ajudar com horários livres, preços, localização ou sugestões de corte.',
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      'Natürlich, fragen Sie gerne! 😊\nIch helfe Ihnen bei freien Terminen, Preisen, Anfahrt oder Schnitt-Tipps.',
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      'बिल्कुल, बेझिझक पूछें! 😊\nआप खाली स्लॉट, नाई के समय, कीमतें, पता या हेयरकट सलाह के बारे में कुछ भी पूछ सकते हैं।',
+    ];
+  }
   if (lang === 'amz') {
     return [
       'ⴰⵡⴰⵀ, ⵙⵙⵓⵍ ⵙ ⵜⵓⵎⵔⵜ! 😊\nⵜⵥⴹⴰⵕⴷ ⴰⴷ ⵜⵙⵙⵓⵍⴷ ⵖⴼ ⵉⵎⵉⵔⵏ, ⵉⵜⵉⴳⵏ, ⴰⴷⵖⴰⵔ, ⵏⵖ ⵜⴰⴽⵔⴹⴰ.',
@@ -2290,6 +2510,7 @@ export function getConversationalUnderstandingReplies(
   const barberNoteEn = activeBarberName
     ? ` (we were checking ${activeBarberName})`
     : '';
+  const barberNoteOther = activeBarberName ? ` (${activeBarberName})` : '';
 
   if (lang === 'fr') {
     return [
@@ -2305,12 +2526,32 @@ export function getConversationalUnderstandingReplies(
   }
   if (lang === 'es') {
     return [
-      `¡Sí, entendido perfectamente! 👍\nPuedes seguir con tu consulta o elegir una opción abajo.`,
+      `¡Sí, entendido perfectamente! 👍${barberNoteOther}\nPuedes seguir con tu consulta o elegir una opción abajo.`,
+    ];
+  }
+  if (lang === 'zh') {
+    return [
+      `明白，完全清楚！👍${barberNoteOther}\n您可以继续提问，或点击下方快捷选项。`,
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      `Sim, percebi perfeitamente! 👍${barberNoteOther}\nPode continuar a sua pergunta ou escolher uma opção abaixo.`,
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      `Ja, alles klar verstanden! 👍${barberNoteOther}\nStellen Sie gerne Ihre nächste Frage oder wählen Sie unten eine Option.`,
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      `जी हाँ, बिल्कुल समझ गया! 👍${barberNoteOther}\nआप अपना सवाल जारी रख सकते हैं या नीचे से कोई विकल्प चुन सकते हैं।`,
     ];
   }
   if (lang === 'amz') {
     return [
-      'ⵢⴰⵀ, ⴼⵀⵉⵎⵖ ⴽ ⵎⵍⵉⵃ! 👍\nⵜⵥⴹⴰⵕⴷ ⴰⴷ ⵜⵙⵎⴷⴷ ⴰⵙⵇⵙⵉ ⵏⵏⴽ ⵏⵖ ⵜⵙⵜⵢⴷ ⴷⴷⴰⵡ-ⴰⵙ.',
+      `ⵢⴰⵀ, ⴼⵀⵉⵎⵖ ⴽ ⵎⵍⵉⵃ! 👍${barberNoteOther}\nⵜⵥⴹⴰⵕⴷ ⴰⴷ ⵜⵙⵎⴷⴷ ⴰⵙⵇⵙⵉ ⵏⵏⴽ ⵏⵖ ⵜⵙⵜⵢⴷ ⴷⴷⴰⵡ-ⴰⵙ.`,
     ];
   }
   return [
@@ -2338,11 +2579,23 @@ export function getShortAffirmationReplies(
     if (lang === 'es') {
       return ['¡Perfecto! 👍 Elige tu barbero en los botones de abajo para continuar.'];
     }
+    if (lang === 'zh') {
+      return ['太好了！👍 请在下方按钮中直接选择您喜欢的理发师以继续。'];
+    }
+    if (lang === 'pt') {
+      return ['Perfeito! 👍 Escolha o seu barbeiro nos botões abaixo para continuar.'];
+    }
+    if (lang === 'de') {
+      return ['Perfekt! 👍 Wählen Sie unten direkt Ihren Barber aus, um fortzufahren.'];
+    }
+    if (lang === 'hi') {
+      return ['बहुत बढ़िया! 👍 आगे बढ़ने के लिए नीचे दिए गए बटनों में से अपना पसंदीदा नाई चुनें।'];
+    }
     if (lang === 'amz') {
       return ['ⵉⴼⵓⵍⴽⵉ! 👍 ⵙⵜⵢ ⴰⵎⴽⵔⴰⴹ ⵏⵏⴽ ⵙⴳ ⵉⵇⴼⴰⵍⵏ ⴷⴷⴰⵡ-ⴰⵙ ⴰⴷ ⵏⵙⵎⴷ.'];
     }
     return [
-      'مزيان بزاف خويا! 👍 اختار غير الحلاق لي بغيتي من الأزرار التحت (أنور، منير، لحسن، ولا حسن) وغادي نكملو دغيا.',
+      'مزيان بزاف خويا! 👍 اختار غير الحلاق لي بغيتي من الأزرار التحت وغادي نكملو دغيا.',
       'واخا على الراس والعين! ✨ ضغط غير على سمية الحلاق لي مرتاح معاه التحت ونطلع ليك الخطوة الجاية.',
     ];
   }
@@ -2356,6 +2609,18 @@ export function getShortAffirmationReplies(
     }
     if (lang === 'es') {
       return [`¡Muy bien con ${context.barberName || 'tu barbero'}! 👍 Elige el servicio abajo para ver los turnos libres.`];
+    }
+    if (lang === 'zh') {
+      return [`已选 ${context.barberName || '理发师'}！👍 请在下方选择您需要的服务（剪发、修须、套餐或护理）。`];
+    }
+    if (lang === 'pt') {
+      return [`Ótimo com ${context.barberName || 'o seu barbeiro'}! 👍 Escolha o serviço abaixo para ver os horários livres.`];
+    }
+    if (lang === 'de') {
+      return [`Super mit ${context.barberName || 'Ihrem Barber'}! 👍 Wählen Sie unten Ihren Service, um freie Termine zu sehen.`];
+    }
+    if (lang === 'hi') {
+      return [`${context.barberName || 'आपके नाई'} के साथ बढ़िया चयन! 👍 खाली स्लॉट देखने के लिए नीचे अपनी सेवा चुनें।`];
     }
     if (lang === 'amz') {
       return [`ⵉⴼⵓⵍⴽⵉ ⴷ ${context.barberName || 'ⵓⵎⴽⵔⴰⴹ'}! 👍 ⵙⵜⵢ ⵜⴰⵏⴰⴼⵓⵜ ⵏⵏⴽ ⴷⴷⴰⵡ-ⴰⵙ.`];
@@ -2382,6 +2647,26 @@ export function getShortAffirmationReplies(
         `¡Genial! 👍 Pulsa abajo para reservar con ${shortBarber}, o dime si prefieres revisar otro horario.`,
       ];
     }
+    if (lang === 'zh') {
+      return [
+        `太好了！👍 点击下方“预约 ${shortBarber}”锁定您的时段，或告诉我您想查看其他时间。`,
+      ];
+    }
+    if (lang === 'pt') {
+      return [
+        `Perfeito! 👍 Toque abaixo para reservar com ${shortBarber}, ou diga-me se pretende ver outro horário.`,
+      ];
+    }
+    if (lang === 'de') {
+      return [
+        `Klingt super! 👍 Tippen Sie unten auf „Bei ${shortBarber} buchen“, oder sagen Sie mir Bescheid, falls Sie eine andere Uhrzeit prüfen möchten.`,
+      ];
+    }
+    if (lang === 'hi') {
+      return [
+        `बढ़िया! 👍 अपना स्लॉट पक्का करने के लिए नीचे "${shortBarber} के साथ बुक करें" दबाएं, या दूसरा समय देखने के लिए बताएं।`,
+      ];
+    }
     if (lang === 'amz') {
       return [
         `ⵉⴼⵓⵍⴽⵉ! 👍 ⴰⴷⵔ ⵖⴼ «ⵃⵊⵣ» ⴷ ${shortBarber} ⴷⴷⴰⵡ-ⴰⵙ ⵏⵖ ⵙⵙⵓⵍ ⵖⴼ ⵡⴰⴽⵓⴷ ⵢⴰⴹⵏ.`,
@@ -2399,6 +2684,21 @@ export function getShortAffirmationReplies(
     }
     if (lang === 'en') {
       return ['Great! 👍 Tap the topic you meant below (Book Now, Hours, Location, or Prices) and I will help right away.'];
+    }
+    if (lang === 'es') {
+      return ['¡Perfecto! 👍 Selecciona el tema abajo (Reservar, Horarios, Ubicación o Precios) y te ayudo al instante.'];
+    }
+    if (lang === 'zh') {
+      return ['好的！👍 请点击下方您想了解的主题（预约、营业时间、地址或价格），我立即为您解答。'];
+    }
+    if (lang === 'pt') {
+      return ['Perfeito! 👍 Escolha o tema abaixo (Reservar, Horários, Localização ou Preços) para responder já.'];
+    }
+    if (lang === 'de') {
+      return ['Super! 👍 Wählen Sie unten das passende Thema (Buchen, Zeiten, Adresse oder Preise), ich helfe sofort weiter.'];
+    }
+    if (lang === 'hi') {
+      return ['बढ़िया! 👍 नीचे अपना विषय चुनें (बुक करें, समय, पता या कीमतें) और मैं तुरंत मदद करूँगा।'];
     }
     return [
       'واخا خويا! 👍 اختار غير الموضوع لي بغيتي من الأزرار التحت (حجز موعد، ساعات العمل، موقع الصالون، ولا الأثمنة) باش نجاوبك نيشان.',
@@ -2420,6 +2720,26 @@ export function getShortAffirmationReplies(
   if (lang === 'es') {
     return [
       '¡Perfecto! 👍 Cuando quieras puedes pulsar "Reservar ahora" abajo o preguntarme cualquier otra duda.',
+    ];
+  }
+  if (lang === 'zh') {
+    return [
+      '太好了！👍 您随时可以点击下方“立即预约”或选择其他问题。',
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      'Perfeito! 👍 Pode tocar em "Reservar agora" abaixo ou escolher outra opção.',
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      'Klingt super! 👍 Sie können jederzeit unten auf „Jetzt buchen“ tippen oder eine weitere Frage stellen.',
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      'बहुत अच्छा! 👍 आप कभी भी नीचे "अभी बुक करें" दबा सकते हैं या कोई और सवाल पूछ सकते हैं।',
     ];
   }
   if (lang === 'amz') {
@@ -2455,6 +2775,18 @@ export function getShortNegationAlternativeReplies(
     if (lang === 'es') {
       return ['¡Sin problema! 👌 Si prefieres no elegir barbero ahora, puedes ver los horarios libres de hoy o las tarifas abajo.'];
     }
+    if (lang === 'zh') {
+      return ['没关系！👌 如果您暂时不想选理发师，可以在下方查看今日空余时段、价格或发型建议。'];
+    }
+    if (lang === 'pt') {
+      return ['Sem problema! 👌 Se preferir não escolher barbeiro agora, veja abaixo os horários livres de hoje ou os preços.'];
+    }
+    if (lang === 'de') {
+      return ['Kein Problem! 👌 Wenn Sie noch keinen Barber wählen möchten, sehen Sie unten freie Termine heute oder unsere Preise.'];
+    }
+    if (lang === 'hi') {
+      return ['कोई बात नहीं! 👌 यदि आप अभी नाई नहीं चुनना चाहते, तो नीचे आज के खाली स्लॉट, कीमतें या हेयरकट सुझाव देखें।'];
+    }
     return [
       'ما كاين حتى مشكل خويا! 👌 إلى ما بغيتيش تختار الحلاق دابا، نقدر نوريك الأوقات الخاوية اليوم، قائمة الأثمنة، ولا نقترح عليك قصة مناسبة. اختار لي عجبك التحت:',
     ];
@@ -2466,6 +2798,21 @@ export function getShortNegationAlternativeReplies(
     }
     if (lang === 'en') {
       return [`No worries! 👌 Would you like to switch to another barber${shortOther ? ` (such as ${shortOther})` : ''} or view services & prices first?`];
+    }
+    if (lang === 'es') {
+      return [`¡Sin problema! 👌 ¿Prefieres cambiar a otro barbero${shortOther ? ` (${shortOther})` : ''} o ver precios y horarios primero?`];
+    }
+    if (lang === 'zh') {
+      return [`没问题！👌 您想换一位理发师${shortOther ? `（如 ${shortOther}）` : ''}，还是先查看服务价格和空位？`];
+    }
+    if (lang === 'pt') {
+      return [`Sem problema! 👌 Prefere mudar de barbeiro${shortOther ? ` (ver ${shortOther})` : ''} ou consultar preços e horários primeiro?`];
+    }
+    if (lang === 'de') {
+      return [`Kein Problem! 👌 Möchten Sie einen anderen Barber wählen${shortOther ? ` (z. B. ${shortOther})` : ''} oder zuerst Preise & Zeiten ansehen?`];
+    }
+    if (lang === 'hi') {
+      return [`कोई चिंता नहीं! 👌 क्या आप किसी अन्य नाई${shortOther ? ` (जैसे ${shortOther})` : ''} को चुनना चाहेंगे या पहले कीमतें व समय देखना चाहेंगे?`];
     }
     return [
       `على خاطرك خويا! 👌 بغيتي نبدلو الحلاق${shortOther ? ` (مثلاً نشوفو ${shortOther})` : ''}، ولا تطل على الأثمنة والأوقات الخاوية قبل ما تقرر؟ اختار من التحت:`,
@@ -2481,6 +2828,31 @@ export function getShortNegationAlternativeReplies(
     if (lang === 'en') {
       return [
         `No problem! 👌 If ${shortBarber} or that time doesn’t work for you, tap below to check ${shortOther || 'another barber'}, tomorrow’s slots, or quieter hours.`,
+      ];
+    }
+    if (lang === 'es') {
+      return [
+        `¡Sin problema! 👌 Si ${shortBarber} o ese horario no te encaja, revisa abajo ${shortOther || 'otro barbero'}, mañana o las horas más tranquilas.`,
+      ];
+    }
+    if (lang === 'zh') {
+      return [
+        `没问题！👌 如果 ${shortBarber} 或该时间不合适，请在下方查看 ${shortOther || '其他理发师'}、明天时段或较清闲时段。`,
+      ];
+    }
+    if (lang === 'pt') {
+      return [
+        `Sem problema! 👌 Se ${shortBarber} ou esse horário não der jeito, veja abaixo ${shortOther || 'outro barbeiro'}, amanhã ou horas mais calmas.`,
+      ];
+    }
+    if (lang === 'de') {
+      return [
+        `Kein Problem! 👌 Wenn ${shortBarber} oder diese Zeit nicht passt, prüfen Sie unten ${shortOther || 'einen anderen Barber'}, morgen oder ruhigere Zeiten.`,
+      ];
+    }
+    if (lang === 'hi') {
+      return [
+        `कोई बात नहीं! 👌 यदि ${shortBarber} या वह समय ठीक नहीं है, तो नीचे ${shortOther || 'दूसरे नाई'}, कल के स्लॉट या शांत समय देखें।`,
       ];
     }
     return [
@@ -2503,6 +2875,26 @@ export function getShortNegationAlternativeReplies(
   if (lang === 'es') {
     return [
       '¡Sin problema, tómate tu tiempo! 😊 Dime si prefieres consultar horarios, precios, ubicación o turnos disponibles abajo.',
+    ];
+  }
+  if (lang === 'zh') {
+    return [
+      '没关系，慢慢考虑！😊 您可以随时告诉我需要查询营业时间、价格、地址或空位，或点击下方选项。',
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      'Sem problema, leve o seu tempo! 😊 Diga-me se prefere ver horários, preços, localização ou vagas abaixo.',
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      'Kein Problem, lassen Sie sich Zeit! 😊 Sagen Sie mir einfach, ob Sie Öffnungszeiten, Preise, Anfahrt oder freie Termine sehen möchten.',
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      'कोई बात नहीं, अपना समय लें! 😊 मुझे बताएं कि आप समय, कीमतें, पता या खाली स्लॉट में से क्या देखना चाहते हैं।',
     ];
   }
   if (lang === 'amz') {

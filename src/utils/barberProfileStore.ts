@@ -153,7 +153,9 @@ function parseProfileDocs(
       customHiddenServiceIds: sanitizeHiddenServiceIds(raw.customHiddenServiceIds),
       customBundles: sanitizeServiceBundles(raw.customBundles, false),
       customColorTierPrices: sanitizeColorTierPrices(raw.customColorTierPrices),
-      enableNoWaitOption: false,
+      ...(typeof raw.enableNoWaitOption === 'boolean'
+        ? { enableNoWaitOption: raw.enableNoWaitOption }
+        : {}),
       updatedBy: raw.updatedBy || 'System',
       updatedAt: raw.updatedAt || '',
     };
@@ -290,7 +292,9 @@ export async function saveBarberProfile(
     customHiddenServiceIds: sanitizedHiddenIds,
     customBundles: sanitizedCustomBundles,
     customColorTierPrices: sanitizedColorTierPrices,
-    enableNoWaitOption: false,
+    ...(typeof profile.enableNoWaitOption === 'boolean'
+      ? { enableNoWaitOption: profile.enableNoWaitOption }
+      : {}),
     updatedBy: String(profile.updatedBy || 'Staff').trim().slice(0, 100),
     updatedAt: nowIso,
   };
@@ -370,6 +374,10 @@ export function getMergedBarbers(
             en: rosterItem.nameEn || rosterItem.nameFr,
             amz: rosterItem.nameAr,
             es: rosterItem.nameFr,
+            zh: rosterItem.nameEn || rosterItem.nameFr,
+            pt: rosterItem.nameFr,
+            de: rosterItem.nameEn || rosterItem.nameFr,
+            hi: rosterItem.nameEn || rosterItem.nameFr,
           },
           role: {
             fr: 'Barbier Professionnel',
@@ -377,6 +385,10 @@ export function getMergedBarbers(
             en: 'Master Barber',
             amz: 'ⴰⵎⵣⵡⴰⵔⵓ',
             es: 'Barbero Profesional',
+            zh: '专业理发师',
+            pt: 'Barbeiro Profissional',
+            de: 'Meister-Barber',
+            hi: 'मास्टर नाई',
           },
           experience: {
             fr: 'Équipe Boumlik',
@@ -384,6 +396,10 @@ export function getMergedBarbers(
             en: 'Boumlik Team',
             amz: 'ⵜⴰⵔⴱⴰܥⵜ ⵏ ⴱⵓⵎⵍⵉⴽ',
             es: 'Equipo Boumlik',
+            zh: 'Boumlik 团队',
+            pt: 'Equipa Boumlik',
+            de: 'Team Boumlik',
+            hi: 'Boumlik टीम',
           },
           specialty: {
             fr: 'Dégradés & Barbe',
@@ -391,6 +407,10 @@ export function getMergedBarbers(
             en: 'Fades & Beard Styling',
             amz: 'ⵜⴰⴽⵔⴹⴰ ⴷ ⵜⵎⴰⵔⵜ',
             es: 'Degradados y Barba',
+            zh: '渐变修剪与胡须造型',
+            pt: 'Degradês e Barba',
+            de: 'Fades & Bartstyling',
+            hi: 'फेड और दाढ़ी स्टाइलिंग',
           },
           phone: rosterItem.defaultPhone || '+212635392503',
           whatsappNumber: rosterItem.defaultWhatsapp || '212635392503',
@@ -426,11 +446,11 @@ export function getMergedBarbers(
       instagram: nextIgUrl,
       bio: fallbackMember.isOwner
         ? {
+            ...fallbackMember.bio,
             fr: override.bioFr?.trim() || fallbackMember.bio?.fr || '',
             ar: override.bioAr?.trim() || fallbackMember.bio?.ar || '',
             en: override.bioEn?.trim() || fallbackMember.bio?.en || '',
             amz: fallbackMember.bio?.amz || '',
-            es: fallbackMember.bio?.es,
           }
         : fallbackMember.bio,
     };

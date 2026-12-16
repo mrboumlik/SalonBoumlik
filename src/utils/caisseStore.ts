@@ -29,6 +29,7 @@ import {
   CaissePeriodReportType,
   ClientCreditRecord,
   CommissionPeriodOverride,
+  Language,
   PaymentMethod,
   RosterMemberAccount,
   StaffRole,
@@ -154,21 +155,33 @@ export function resolveCaisseBarberId(
 
 export function getCaisseBarberMeta(
   barberId: CaisseBarberId,
-  rosterMembers?: RosterMemberAccount[]
+  rosterMembers?: RosterMemberAccount[],
+  lang?: Language
 ): CaisseBarberInfo {
   const fromRoster = rosterMembers?.find((m) => m.id === barberId);
   if (fromRoster) {
     const tokens = getBarberIdentityTokens(fromRoster.id, fromRoster.nameAr, fromRoster.colorKey);
+    const displayArOrLocalized =
+      lang && lang !== 'ar'
+        ? lang === 'en' && fromRoster.nameEn
+          ? fromRoster.nameEn
+          : fromRoster.nameFr || fromRoster.nameAr
+        : fromRoster.nameAr;
     return {
       id: fromRoster.id,
       name: fromRoster.nameFr,
-      arName: fromRoster.nameAr,
+      arName: displayArOrLocalized,
       color: tokens.accentHex,
       isOwner: Boolean(fromRoster.isOwner),
     };
   }
   const fromDefault = CAISSE_BARBERS.find((b) => b.id === barberId);
-  if (fromDefault) return fromDefault;
+  if (fromDefault) {
+    if (lang && lang !== 'ar') {
+      return { ...fromDefault, arName: fromDefault.name };
+    }
+    return fromDefault;
+  }
   const tokens = getBarberIdentityTokens(barberId);
   return {
     id: barberId,
@@ -244,6 +257,83 @@ export function matchesCaisseBarber(
     resolveCaisseBarberId(rawBarberId || 'hassan', rawBarberName, rosterMembers) ===
     targetBarberId
   );
+}
+
+/**
+ * Resolves per-barber open credit balances on a unified `ClientCreditRecord`.
+ * Supports multi-barber unified records (`barberBalances`) while preserving
+ * backward compatibility with single-barber legacy records.
+ */
+export function getManualCreditBarberBalances(
+  rec: ClientCreditRecord | undefined | null,
+  rosterMembers?: RosterMemberAccount[]
+): Record<string, number> {
+  if (!rec || rec.status === 'paid') return {};
+  const owed = Number(rec.amountOwedMAD);
+  if (!Number.isFinite(owed) || owed <= 0) return {};
+  const effOwed = Math.max(0, Math.round(owed * 100) / 100);
+
+  if (rec.barberBalances && typeof rec.barberBalances === 'object' && !Array.isArray(rec.barberBalances)) {
+    const merged: Record<string, number> = {};
+    let mapTotal = 0;
+    Object.entries(rec.barberBalances).forEach(([rawKey, rawVal]) => {
+      const cleanKey = String(rawKey || '').trim();
+      const val = Number(rawVal);
+      if (!cleanKey || !Number.isFinite(val) || val <= 0) return;
+      const canonical = resolveCaisseBarberId(cleanKey, undefined, rosterMembers);
+      const rounded = Math.round(val * 100) / 100;
+      merged[canonical] = Math.round(((merged[canonical] || 0) + rounded) * 100) / 100;
+      mapTotal += rounded;
+    });
+
+    if (mapTotal > 0) {
+      if (Math.abs(mapTotal - effOwed) <= 0.05) {
+        return merged;
+      }
+      const keys = Object.keys(merged);
+      if (keys.length === 1) {
+        return { [keys[0]]: effOwed };
+      }
+      // Keep exact sum equal to effOwed if legacy amountOwedMAD was manually adjusted
+      const scaled: Record<string, number> = {};
+      let assigned = 0;
+      keys.forEach((k, idx) => {
+        if (idx === keys.length - 1) {
+          const rem = Math.max(0, Math.round((effOwed - assigned) * 100) / 100);
+          if (rem > 0) scaled[k] = rem;
+        } else {
+          const part = Math.max(0, Math.round(((merged[k] / mapTotal) * effOwed) * 100) / 100);
+          if (part > 0) {
+            scaled[k] = part;
+            assigned += part;
+          }
+        }
+      });
+      return scaled;
+    }
+  }
+
+  const fallbackBarberId = resolveCaisseBarberId(
+    rec.barberId || 'hassan',
+    rec.barberName,
+    rosterMembers
+  );
+  return { [fallbackBarberId]: effOwed };
+}
+
+export function getManualCreditRemainingForBarber(
+  rec: ClientCreditRecord | undefined | null,
+  targetBarberId: CaisseBarberId,
+  rosterMembers?: RosterMemberAccount[]
+): number {
+  const balances = getManualCreditBarberBalances(rec, rosterMembers);
+  let total = 0;
+  Object.entries(balances).forEach(([key, val]) => {
+    if (val > 0 && matchesCaisseBarber(key, undefined, targetBarberId, rosterMembers)) {
+      total += val;
+    }
+  });
+  return Math.max(0, Math.round(total * 100) / 100);
 }
 
 /**
@@ -3770,7 +3860,8 @@ export function computeBarberCarryOverOwed(
   referenceDate: string,
   entries: CaisseEntry[],
   settingsMap: Record<string, CaisseBarberSetting>,
-  settlementsMap: Record<string, CaisseDailySettlement>
+  settlementsMap: Record<string, CaisseDailySettlement>,
+  rosterMembers?: RosterMemberAccount[]
 ): BarberCarryOverSummary {
   const safeRefDate = asDateString(referenceDate, getSalonBusinessDate());
   const month = safeRefDate.slice(0, 7);
@@ -3778,13 +3869,21 @@ export function computeBarberCarryOverOwed(
   const dateSet = new Set<string>();
   entries.forEach((e) => {
     const ed = asDateString(e.date, '');
-    if (e.barberId === barberId && ed.startsWith(month) && ed < safeRefDate) {
+    if (
+      matchesCaisseFinancialBarber(e, barberId, rosterMembers) &&
+      ed.startsWith(month) &&
+      ed < safeRefDate
+    ) {
       dateSet.add(ed);
     }
   });
   Object.values(settlementsMap).forEach((s) => {
     const sd = asDateString(s.date, '');
-    if (s.barberId === barberId && sd.startsWith(month) && sd < safeRefDate) {
+    if (
+      matchesCaisseBarber(s.barberId, s.barberName, barberId, rosterMembers) &&
+      sd.startsWith(month) &&
+      sd < safeRefDate
+    ) {
       dateSet.add(sd);
     }
   });
@@ -3795,8 +3894,8 @@ export function computeBarberCarryOverOwed(
 
   for (const d of sortedDates) {
     const pct = getEffectiveCommissionPercentForDate(barberId, d, settingsMap);
-    const dayStats = computeBarberDayStats(barberId, d, entries, pct);
-    const settlement = settlementsMap[`${barberId}_${d}`];
+    const dayStats = computeBarberDayStats(barberId, d, entries, pct, rosterMembers);
+    const settlement = findBarberDaySettlement(barberId, d, settlementsMap, rosterMembers);
     if (settlement?.collected) continue;
 
     const alreadyPaid = Number(settlement?.collectedAmountMAD) || 0;
@@ -3965,7 +4064,12 @@ export function computeMonthlyCaisseRollup(
       barberNetShareMAD += ds.barberNetShareMAD;
       shopShareMAD += ds.shopShareMAD;
 
-      const settlement = settlementsMap[`${barber.id}_${d}`];
+      const settlement = findBarberDaySettlement(
+        barber.id,
+        d,
+        settlementsMap,
+        rosterMembers
+      );
       if (!settlement?.collected) {
         const paid = Number(settlement?.collectedAmountMAD) || 0;
         uncollectedOwedMAD += Math.max(0, ds.barberNetShareMAD - paid);
@@ -3992,14 +4096,12 @@ export function computeMonthlyCaisseRollup(
     );
     const manualMonthOpenCreditsMAD = (manualCredits || [])
       .filter((r) => {
-        if (r.status === 'paid' || (Number(r.amountOwedMAD) || 0) <= 0) return false;
-        if (!matchesCaisseBarber(r.barberId || 'hassan', r.barberName, barber.id, rosterMembers)) {
-          return false;
-        }
+        const barberShare = getManualCreditRemainingForBarber(r, barber.id, rosterMembers);
+        if (barberShare <= 0) return false;
         const recDate = asDateString(r.creditDate, '') || asIsoString(r.createdAt, '').slice(0, 10);
         return recDate.startsWith(monthYYYYMM);
       })
-      .reduce((acc, r) => acc + Math.max(0, Number(r.amountOwedMAD) || 0), 0);
+      .reduce((acc, r) => acc + getManualCreditRemainingForBarber(r, barber.id, rosterMembers), 0);
     const openCreditsMAD = caisseMonthOpenCreditsMAD + manualMonthOpenCreditsMAD;
 
     return {
@@ -4222,14 +4324,10 @@ export function computeBarberCycleBalance(
     .filter((e) => matchesCaisseBarber(e.barberId, e.barberName, barberId, rosterMembers))
     .reduce((acc, e) => acc + getEffectiveCaisseCreditRemaining(e), 0);
 
-  const manualOpenCreditsMAD = (manualCredits || [])
-    .filter(
-      (r) =>
-        r.status !== 'paid' &&
-        (Number(r.amountOwedMAD) || 0) > 0 &&
-        matchesCaisseBarber(r.barberId || 'hassan', r.barberName, barberId, rosterMembers)
-    )
-    .reduce((acc, r) => acc + Math.max(0, Number(r.amountOwedMAD) || 0), 0);
+  const manualOpenCreditsMAD = (manualCredits || []).reduce(
+    (acc, r) => acc + getManualCreditRemainingForBarber(r, barberId, rosterMembers),
+    0
+  );
 
   return {
     barberId,

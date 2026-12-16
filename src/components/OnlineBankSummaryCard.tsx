@@ -349,6 +349,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
           amz: 'ⴰⵙⴼⵔⵓ ⵏ ⵓⵎⵙⴰⵙⴰ',
           en: 'Booking payment',
           es: 'Pago de cita',
+          zh: '预约付款 / 预付',
+          pt: 'Pagamento de reserva',
+          de: 'Terminzahlung',
+          hi: 'बुकिंग भुगतान',
         });
       case 'caisse_credit_repay':
         return pickLang(lang, {
@@ -357,6 +361,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
           amz: 'ⴰⵙⴼⵔⵓ ⵏ ⵓⴽⵔⵉⴷⵉ',
           en: 'Caisse credit paid',
           es: 'Pago crédito caja',
+          zh: '收银台赊账还款',
+          pt: 'Crédito caixa pago',
+          de: 'Kassen-Kredit bezahlt',
+          hi: 'कैशियर उधार भुगतान',
         });
       case 'manual_credit_repay':
         return pickLang(lang, {
@@ -365,6 +373,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
           amz: 'ⴰⵙⴼⵔⵓ ⵏ ⵓⵣⵎⵎⵉⵎ',
           en: 'Credit registry paid',
           es: 'Pago registro crédito',
+          zh: '赊账台账还款',
+          pt: 'Crédito livro pago',
+          de: 'Kreditbuch bezahlt',
+          hi: 'उधार रजिस्टर भुगतान',
         });
       case 'direct_income':
       default:
@@ -374,6 +386,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
           amz: 'ⴰⴽⵛⵓⵎ ⵓⵙⵔⵉⴷ',
           en: 'Direct income',
           es: 'Ingreso directo',
+          zh: '直接收款',
+          pt: 'Receita direta',
+          de: 'Direkte Einnahme',
+          hi: 'सीधी आय',
         });
     }
   };
@@ -386,6 +402,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
         amz: 'ⴰⵏⴱⴷⴰⴷ',
         en: 'Admin',
         es: 'Admin',
+        zh: '管理员',
+        pt: 'Admin',
+        de: 'Admin',
+        hi: 'एडमिन',
       });
     }
     if (role === 'caisse') {
@@ -395,6 +415,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
         amz: 'ⵜⴰⵙⵏⴷⵓⵇⵜ',
         en: 'Caisse',
         es: 'Caja',
+        zh: '收银台',
+        pt: 'Caixa',
+        de: 'Kasse',
+        hi: 'कैशियर',
       });
     }
     return pickLang(lang, {
@@ -403,6 +427,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
       amz: 'ⴰⵃⵍⵍⴰⵇ',
       en: 'Barber',
       es: 'Barbero',
+      zh: '理发师',
+      pt: 'Barbeiro',
+      de: 'Barbier',
+      hi: 'नाई',
     });
   };
 
@@ -451,6 +479,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                     amz: 'ⵉⵣⵔⵉ ⵙ ⵍⴱⴰⵏⴽ — ⴰⵎⵉⴹⴰⵏ ⵏ ⵃⴰⵙⴰⵏ',
                     en: "Bank Transfers — Hassan's Bank Account",
                     es: 'Transferencias — Cuenta Bancaria Hassan',
+                    zh: '银行转账 — Hassan 银行账户',
+                    pt: 'Transferências — Conta Bancária Hassan',
+                    de: 'Überweisungen — Bankkonto Hassan',
+                    hi: 'बैंक ट्रांसफ़र — हसन बैंक खाता',
                   })}
                 </h4>
                 {openDailyTotalMAD > 0 && (
@@ -463,6 +495,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                         amz: 'ⵢⵓⵡⴹ ⵙ ⵍⴱⴰⵏⴽ ✓',
                         en: 'Bank settled ✓',
                         es: 'En banco ✓',
+                        zh: '已入账银行 ✓',
+                        pt: 'Confirmado no banco ✓',
+                        de: 'Bank bestätigt ✓',
+                        hi: 'बैंक में दर्ज ✓',
                       })}
                     </span>
                   </span>
@@ -475,6 +511,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                   amz: 'ⴰⵖⵔⵓⴷ ⵏ ⵉⵙⵉⵡⴹⵏ ⵙ ⵍⴱⴰⵏⴽ. ⴰⴷⵔ ⴰⴼⴰⴷ ⴰⴷ ⵜⵥⵕⴹ ⵎⴰⵏ ⵉⵙⴽⵔⵏ, ⵎⴰⵏⵜⵓⵔ ⴷ ⵓⵎⵓⴹⴰⵏ.',
                   en: 'Total transferred to the bank (excluded from drawer). Click to view who recorded it, server time & amount.',
                   es: 'Total transferido al banco (fuera de caja). Haz clic para ver quién lo registró, cuándo y el monto.',
+                  zh: '转入银行总额（不计入现金抽屉）。点击查看经手人、时间与金额。',
+                  pt: 'Total transferido ao banco (fora do caixa). Clique para ver quem registrou, hora e valor.',
+                  de: 'Gesamtbetrag auf das Bankkonto (außerhalb der Kasse). Klicken für Erfasser, Zeit & Betrag.',
+                  hi: 'बैंक खाते में भेजी गई कुल राशि (नकद दराज से अलग)। किसने, कब और कितनी राशि दर्ज की, देखने के लिए क्लिक करें।',
                 })}
               </p>
             </div>
@@ -490,6 +530,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                   amz: 'ⴰⵙⵙ-ⴰ :',
                   en: 'Today:',
                   es: 'Hoy:',
+                  zh: '今日转账：',
+                  pt: 'Hoje:',
+                  de: 'Heute:',
+                  hi: 'आज:',
                 })}
               </span>
               <strong
@@ -517,6 +561,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                   amz: 'ⵜⴰⵙⵓⵜⵍⵜ :',
                   en: 'Cycle:',
                   es: 'Ciclo:',
+                  zh: '周期：',
+                  pt: 'Ciclo:',
+                  de: 'Zyklus:',
+                  hi: 'चक्र:',
                 })}
               </span>
               <strong
@@ -535,6 +583,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                   amz: 'ⵉⴼⵔⵓⵔⵉⵜⵏ',
                   en: 'View details',
                   es: 'Ver detalles',
+                  zh: '查看详情',
+                  pt: 'Ver detalhes',
+                  de: 'Details',
+                  hi: 'विवरण देखें',
                 })}
               </span>
               <ExternalLink className="w-3 h-3" />
@@ -590,6 +642,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                         amz: 'ⵉⴼⵔⵓⵔⵉⵜⵏ « ⵉⵣⵔⵉ ⵙ ⵍⴱⴰⵏⴽ » — ⵃⴰⵙⴰⵏ',
                         en: 'Bank Transfers ("داز للبنك") — Hassan Account',
                         es: 'Detalles de transferencias — Cuenta Hassan',
+                        zh: '银行转账明细 — Hassan 账户',
+                        pt: 'Detalhes das transferências — Conta Hassan',
+                        de: 'Überweisungsdetails — Konto Hassan',
+                        hi: 'बैंक ट्रांसफ़र विवरण — हसन खाता',
                       })}
                     </h3>
                     <p className="text-[10.5px] font-bold text-zinc-600 dark:text-zinc-400 mt-0.5">
@@ -599,6 +655,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                         amz: 'ⴰⴽⵓⴷ ⵏ ⵍⵎⵖⵔⵉⴱ · ⵎⴰⵏ ⵉⵙⴽⵔⵏ · ⵎⴰⵏⵜⵓⵔ · ⴰⵎⵓⴹⴰⵏ',
                         en: 'Morocco server time · Recorded by · Timestamp · Amount',
                         es: 'Hora de Marruecos (servidor) · Registrado por · Fecha/hora · Monto',
+                        zh: '摩洛哥服务器时间 · 经手人 · 时间戳 · 金额',
+                        pt: 'Hora do Marrocos (servidor) · Registrado por · Data/hora · Valor',
+                        de: 'Marokko-Serverzeit · Erfasst von · Zeitstempel · Betrag',
+                        hi: 'मोरक्को सर्वर समय · दर्जकर्ता · समय · राशि',
                       })}
                     </p>
                   </div>
@@ -610,7 +670,17 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                     type="button"
                     onClick={() => setModalOpen(false)}
                     className="p-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-                    aria-label="إغلاق"
+                    aria-label={pickLang(lang, {
+                      ar: 'إغلاق',
+                      fr: 'Fermer',
+                      amz: 'ⵇⵇⵏ',
+                      en: 'Close',
+                      es: 'Cerrar',
+                      zh: '关闭',
+                      pt: 'Fechar',
+                      de: 'Schließen',
+                      hi: 'बंद करें',
+                    })}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -640,6 +710,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                         amz: `ⴰⵙⵙ (${openDailyItems.length})`,
                         en: `Open daily (${openDailyItems.length})`,
                         es: `Día abierto (${openDailyItems.length})`,
+                        zh: `今日未结 (${openDailyItems.length})`,
+                        pt: `Dia aberto (${openDailyItems.length})`,
+                        de: `Offener Tag (${openDailyItems.length})`,
+                        hi: `आज खुला (${openDailyItems.length})`,
                       })}
                     </button>
                     <button
@@ -660,6 +734,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                         amz: `ⵜⴰⵙⵓⵜⵍⵜ (${openCycleItems.length})`,
                         en: `Open cycle (${openCycleItems.length})`,
                         es: `Ciclo abierto (${openCycleItems.length})`,
+                        zh: `当前周期 (${openCycleItems.length})`,
+                        pt: `Ciclo aberto (${openCycleItems.length})`,
+                        de: `Offener Zyklus (${openCycleItems.length})`,
+                        hi: `खुला चक्र (${openCycleItems.length})`,
                       })}
                     </button>
                     <button
@@ -680,6 +758,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                         amz: `ⴰⴽⴽⵯ (${allOnlineItems.length})`,
                         en: `All time (${allOnlineItems.length})`,
                         es: `Todo (${allOnlineItems.length})`,
+                        zh: `全部记录 (${allOnlineItems.length})`,
+                        pt: `Todo histórico (${allOnlineItems.length})`,
+                        de: `Gesamt (${allOnlineItems.length})`,
+                        hi: `सभी (${allOnlineItems.length})`,
                       })}
                     </button>
                   </div>
@@ -693,6 +775,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                         amz: 'ⴰⵖⵔⵓⴷ :',
                         en: 'Total:',
                         es: 'Total:',
+                        zh: '合计：',
+                        pt: 'Total:',
+                        de: 'Gesamt:',
+                        hi: 'कुल:',
                       })}
                     </span>
                     <strong
@@ -727,6 +813,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                         amz: `ⴰⴽⴽⵯ (${scopeItems.length})`,
                         en: `All (${scopeItems.length})`,
                         es: `Todos (${scopeItems.length})`,
+                        zh: `全部 (${scopeItems.length})`,
+                        pt: `Todos (${scopeItems.length})`,
+                        de: `Alle (${scopeItems.length})`,
+                        hi: `सभी (${scopeItems.length})`,
                       })}
                     </button>
                     {byBarberBreakdown.map((bRow) => {
@@ -772,6 +862,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                       amz: 'ⵔⵣⵓ ⵙ ⵢⵉⵙⵎ, ⴰⵃⵍⵍⴰⵇ, ⴰⵎⵙⴰⵖ, ⴰⵎⵓⴹⴰⵏ ⵏⵖ ⴰⵙⴰⴽⵓⴷ...',
                       en: 'Search by staff member, barber, client, amount, note, or date...',
                       es: 'Buscar por responsable, barbero, cliente, monto o fecha...',
+                      zh: '按经手人、理发师、客户、金额、备注或日期搜索...',
+                      pt: 'Buscar por responsável, barbeiro, cliente, valor, nota ou data...',
+                      de: 'Nach Erfasser, Barbier, Kunde, Betrag, Notiz oder Datum suchen...',
+                      hi: 'कर्मचारी, नाई, ग्राहक, राशि, नोट या तारीख से खोजें...',
                     })}
                     className="w-full bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 rounded-xl ps-8 pe-8 py-2 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400"
                   />
@@ -797,6 +891,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                       amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵡⴹⵏ ⵉⵎⵙⴰⵙⴰⵏ ⴷⴰ.',
                       en: 'No matching bank transfers in this view.',
                       es: 'No hay transferencias coincidentes en esta vista.',
+                      zh: '当前筛选范围内无匹配的银行转账记录。',
+                      pt: 'Nenhuma transferência correspondente nesta visualização.',
+                      de: 'Keine passenden Überweisungen in dieser Ansicht.',
+                      hi: 'इस श्रेणी में कोई मिलान बैंक ट्रांसफ़र नहीं मिला।',
                     })}
                   </div>
                 ) : (
@@ -821,6 +919,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                                   amz: 'ⵙ :',
                                   en: 'By:',
                                   es: 'Por:',
+                                  zh: '经手人：',
+                                  pt: 'Por:',
+                                  de: 'Von:',
+                                  hi: 'द्वारा:',
                                 })}
                               </span>
                               <span>{item.recordedByName}</span>
@@ -887,6 +989,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                                   amz: 'ⴰⵙⵎⵢⵓⴷⴷⵓ...',
                                   en: 'Syncing...',
                                   es: 'Sincronizando...',
+                                  zh: '正在同步...',
+                                  pt: 'Sincronizando...',
+                                  de: 'Synchronisiere...',
+                                  hi: 'सिंक हो रहा है...',
                                 })}
                               </span>
                             ) : item.isServerConfirmed ? (
@@ -899,6 +1005,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                                     amz: 'ⵙⵉⵔⴼⵓⵔ ✓',
                                     en: 'Server verified ✓',
                                     es: 'Servidor verificado ✓',
+                                    zh: '服务器已验证 ✓',
+                                    pt: 'Verificado no servidor ✓',
+                                    de: 'Server-verifiziert ✓',
+                                    hi: 'सर्वर सत्यापित ✓',
                                   })}
                                 </span>
                               </span>
@@ -910,6 +1020,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                                   amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ',
                                   en: 'Recorded',
                                   es: 'Registrado',
+                                  zh: '已记录',
+                                  pt: 'Registrado',
+                                  de: 'Erfasst',
+                                  hi: 'दर्ज',
                                 })}
                               </span>
                             )}
@@ -929,6 +1043,10 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                                   amz: 'ⵕⵥⵎ',
                                   en: 'Open',
                                   es: 'Abrir',
+                                  zh: '打开',
+                                  pt: 'Abrir',
+                                  de: 'Öffnen',
+                                  hi: 'खोलें',
                                 })}
                               </button>
                             )}

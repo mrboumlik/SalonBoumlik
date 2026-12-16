@@ -1,4 +1,5 @@
 import { AppointmentBooking, CrmClientProfile, Language } from '../types';
+import { pickLang } from './i18n';
 
 export interface LoyaltyMilestoneTier {
   targetVisits: number;
@@ -123,34 +124,58 @@ export function getMilestoneRewardLabel(targetVisits: number, lang: Language = '
   const tierIndex = Math.max(1, Math.round(targetVisits / 5));
 
   if (tierIndex === 1) {
-    if (lang === 'ar') return 'غسل شعر مجاني';
-    if (lang === 'en') return 'Free Hair Wash';
-    if (lang === 'es') return 'Lavado de cabello gratis';
-    if (lang === 'amz') return 'ⴰⵙⵉⵔⴷ ⵏ ⵓⵣⵣⴰⵔ ⴼⴰⴱⵓⵔ';
-    return 'Shampoing Gratuit';
+    return pickLang(lang, {
+      ar: 'غسل شعر مجاني',
+      en: 'Free Hair Wash',
+      es: 'Lavado de cabello gratis',
+      amz: 'ⴰⵙⵉⵔⴷ ⵏ ⵓⵣⵣⴰⵔ ⴼⴰⴱⵓⵔ',
+      fr: 'Shampoing Gratuit',
+      zh: '免费洗发一次',
+      pt: 'Lavagem de Cabelo Grátis',
+      de: 'Gratis Haarwäsche',
+      hi: 'मुफ़्त हेयर वॉश',
+    });
   }
 
   if (tierIndex === 2) {
-    if (lang === 'ar') return 'ماسك للوجه مجاني';
-    if (lang === 'en') return 'Free Facial Mask';
-    if (lang === 'es') return 'Mascarilla facial gratis';
-    if (lang === 'amz') return 'ⴰⵎⴰⵙⴽ ⵏ ⵓⴷⵎ ⴼⴰⴱⵓⵔ';
-    return 'Masque Visage Gratuit';
+    return pickLang(lang, {
+      ar: 'ماسك للوجه مجاني',
+      en: 'Free Facial Mask',
+      es: 'Mascarilla facial gratis',
+      amz: 'ⴰⵎⴰⵙⴽ ⵏ ⵓⴷⵎ ⴼⴰⴱⵓⵔ',
+      fr: 'Masque Visage Gratuit',
+      zh: '免费面部护理面膜',
+      pt: 'Máscara Facial Grátis',
+      de: 'Gratis Gesichtsmaske',
+      hi: 'मुफ़्त फ़ेशियल मास्क',
+    });
   }
 
   if (tierIndex === 3) {
-    if (lang === 'ar') return 'تخفيض 5 دراهم';
-    if (lang === 'en') return '5 MAD Discount';
-    if (lang === 'es') return '5 MAD de descuento';
-    if (lang === 'amz') return 'ⴰⵙⵙⵏⵇⵙ 5 MAD';
-    return 'Remise 5 MAD';
+    return pickLang(lang, {
+      ar: 'تخفيض 5 دراهم',
+      en: '5 MAD Discount',
+      es: '5 MAD de descuento',
+      amz: 'ⴰⵙⵙⵏⵇⵙ 5 MAD',
+      fr: 'Remise 5 MAD',
+      zh: '立减 5 MAD 优惠',
+      pt: 'Desconto de 5 MAD',
+      de: '5 MAD Rabatt',
+      hi: '5 MAD छूट',
+    });
   }
 
-  if (lang === 'ar') return `تخفيض 10 دراهم VIP (${targetVisits} زيارة)`;
-  if (lang === 'en') return `10 MAD VIP Discount (${targetVisits} Visits)`;
-  if (lang === 'es') return `10 MAD dto. VIP (${targetVisits} visitas)`;
-  if (lang === 'amz') return `ⴰⵙⵙⵏⵇⵙ VIP 10 MAD (${targetVisits})`;
-  return `Remise VIP 10 MAD (${targetVisits} visites)`;
+  return pickLang(lang, {
+    ar: `تخفيض 10 دراهم VIP (${targetVisits} زيارة)`,
+    en: `10 MAD VIP Discount (${targetVisits} Visits)`,
+    es: `10 MAD dto. VIP (${targetVisits} visitas)`,
+    amz: `ⴰⵙⵙⵏⵇⵙ VIP 10 MAD (${targetVisits})`,
+    fr: `Remise VIP 10 MAD (${targetVisits} visites)`,
+    zh: `VIP 专享立减 10 MAD (${targetVisits} 次到店)`,
+    pt: `Desconto VIP 10 MAD (${targetVisits} visitas)`,
+    de: `10 MAD VIP-Rabatt (${targetVisits} Besuche)`,
+    hi: `10 MAD VIP छूट (${targetVisits} विज़िट)`,
+  });
 }
 
 /**
@@ -230,19 +255,17 @@ export interface LoyaltyPointRewardTier {
   pointsCost: number;
   discountMAD: number;
   rewardKind: LoyaltyPointRewardKind;
-  label: {
+  label: Partial<Record<Language, string>> & {
     ar: string;
     fr: string;
     en: string;
     es: string;
-    amz?: string;
   };
-  description: {
+  description: Partial<Record<Language, string>> & {
     ar: string;
     fr: string;
     en: string;
     es: string;
-    amz?: string;
   };
 }
 
@@ -266,6 +289,10 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
       en: 'Free Hair Wash',
       es: 'Lavado Gratis',
       amz: 'ⴰⵙⵉⵔⴷ ⵏ ⵓⵣⵣⴰⵔ ⴼⴰⴱⵓⵔ',
+      zh: '免费洗发',
+      pt: 'Lavagem Grátis',
+      de: 'Gratis Haarwäsche',
+      hi: 'मुफ़्त हेयर वॉश',
     },
     description: {
       ar: 'مكافأة بعد 5+ زيارات مؤكدة تقريباً',
@@ -273,6 +300,10 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
       en: 'Unlocked after ~5+ verified visits',
       es: 'Tras ~5+ visitas verificadas',
       amz: 'ⴷⴼⴼⵉⵔ 5+ ⵜⵉⵔⵣⵉⵡⵉⵏ',
+      zh: '累计约 5+ 次确认到店即可兑换',
+      pt: 'Desbloqueado após ~5+ visitas confirmadas',
+      de: 'Freigeschaltet nach ca. 5+ bestätigten Besuchen',
+      hi: 'लगभग 5+ सत्यापित विज़िट के बाद अनलॉक',
     },
   },
   {
@@ -286,6 +317,10 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
       en: 'Free Facial Mask',
       es: 'Mascarilla Gratis',
       amz: 'ⴰⵎⴰⵙⴽ ⵏ ⵓⴷⵎ ⴼⴰⴱⵓⵔ',
+      zh: '免费面部面膜',
+      pt: 'Máscara Facial Grátis',
+      de: 'Gratis Gesichtsmaske',
+      hi: 'मुफ़्त फ़ेशियल मास्क',
     },
     description: {
       ar: 'قناع عناية منعش مجاناً في زيارتك القادمة',
@@ -293,6 +328,10 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
       en: 'Complimentary refreshing facial mask',
       es: 'Mascarilla facial gratis en tu visita',
       amz: 'ⴰⵎⴰⵙⴽ ⴼⴰⴱⵓⵔ ⵉ ⵓⴷⵎ',
+      zh: '下次到店免费享受清爽面部护理面膜',
+      pt: 'Máscara facial refrescante grátis na visita',
+      de: 'Erfrischende Gesichtsmaske beim Besuch gratis',
+      hi: 'अगली विज़िट पर ताज़ा फ़ेशियल मास्क मुफ़्त',
     },
   },
   {
@@ -306,6 +345,10 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
       en: '5 MAD Discount',
       es: '5 MAD dto.',
       amz: 'ⴰⵙⵙⵏⵇⵙ 5 MAD',
+      zh: '立减 5 MAD',
+      pt: 'Desconto 5 MAD',
+      de: '5 MAD Rabatt',
+      hi: '5 MAD छूट',
     },
     description: {
       ar: 'يُخصم تلقائياً من مجموع حجزك القادم',
@@ -313,6 +356,10 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
       en: 'Auto-applied on your next booking total',
       es: 'Aplicado automáticamente en tu próxima cita',
       amz: 'ⵉⵜⵜⵓⵙⵎⵔⵙ ⴳ ⵓⵙⵉⵀⵍ ⵉⴷⴷⴰⵏ',
+      zh: '下次预约总额中自动抵扣',
+      pt: 'Aplicado automaticamente na próxima reserva',
+      de: 'Automatisch bei der nächsten Buchung abgezogen',
+      hi: 'आपकी अगली बुकिंग के कुल पर अपने आप लागू',
     },
   },
   {
@@ -326,6 +373,10 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
       en: '10 MAD VIP Discount',
       es: '10 MAD dto. VIP',
       amz: 'ⴰⵙⵙⵏⵇⵙ VIP 10 MAD',
+      zh: 'VIP 立减 10 MAD',
+      pt: 'Desconto VIP 10 MAD',
+      de: '10 MAD VIP-Rabatt',
+      hi: '10 MAD VIP छूट',
     },
     description: {
       ar: 'مكافأة الولاء المتقدمة للزبناء الدائمين',
@@ -333,6 +384,10 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
       en: 'Top-tier reward for loyal regular clients',
       es: 'Recompensa VIP para clientes habituales',
       amz: 'ⵜⴰⵙⵎⵖⵓⵔⵜ VIP ⵉ ⵉⵎⵙⴰⵖⵏ ⵉⵇⴱⵓⵔⵏ',
+      zh: '回馈老客户的尊享会员礼遇',
+      pt: 'Recompensa VIP para clientes fiéis',
+      de: 'Top-Prämie für treue Stammkunden',
+      hi: 'नियमित ग्राहकों के लिए शीर्ष VIP इनाम',
     },
   },
 ];

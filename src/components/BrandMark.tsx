@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { Language } from '../types';
+import { pickLang } from '../utils/i18n';
 import { OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS } from '../data/barbershopData';
 
 export interface SalonBoumlikCrestProps {
@@ -59,9 +60,17 @@ export interface BrandMarkProps {
 }
 
 function getSignatureLabel(lang: Language): string {
-  if (lang === 'ar') return 'صالون بومليك • تارودانت';
-  if (lang === 'amz') return 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ • ⵜⴰⵔⵓⴷⴰⵏⵜ';
-  return 'TAROUDANT • EST. 2016';
+  return pickLang(lang, {
+    ar: 'صالون بومليك • تارودانت',
+    amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ • ⵜⴰⵔⵓⴷⴰⵏⵜ',
+    fr: 'TAROUDANT • EST. 2016',
+    en: 'TAROUDANT • EST. 2016',
+    es: 'TAROUDANT • EST. 2016',
+    zh: '塔鲁丹特 • 创立于 2016',
+    pt: 'TAROUDANT • EST. 2016',
+    de: 'TAROUDANT • SEIT 2016',
+    hi: 'तारूदांत • स्था. 2016',
+  });
 }
 
 /**

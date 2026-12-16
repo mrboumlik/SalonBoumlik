@@ -136,6 +136,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⴰⵙⴰⵍⵓⵏ ⵏ ⵜⴽⵔⴹⴰ ⵉⵥⵍⵉ ⵉ ⵉⵔⴳⴰⵣⵏ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ.',
       en: 'Men-only barbershop & grooming lounge in Taroudant.',
       es: 'Barbería y cuidado masculino en Taroudant.',
+      zh: '塔鲁丹特男士专属理发与护理沙龙。',
+      pt: 'Barbearia e cuidados masculinos em Taroudant.',
+      de: 'Herren-Barbershop & Grooming-Lounge in Taroudant.',
+      hi: 'तारूदांत में पुरुषों के लिए विशेष बार्बरशॉप और ग्रूमिंग लाउंज।',
     }),
     quickActionsTitle: pickLang(lang, {
       ar: 'روابط سريعة',
@@ -143,6 +147,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵉⵣⴷⴰⵢⵏ',
       en: 'Quick Links',
       es: 'Enlaces',
+      zh: '快速导航',
+      pt: 'Links Rápidos',
+      de: 'Navigation',
+      hi: 'त्वरित लिंक',
     }),
     bookOnline: pickLang(lang, {
       ar: 'حجز موعد عبر الموقع',
@@ -150,6 +158,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⴰⵙⵔⵓⵙ ⴳ ⵓⵙⵉⵜ',
       en: 'Book Appointment',
       es: 'Reservar cita',
+      zh: '在线预约',
+      pt: 'Agendar Online',
+      de: 'Online buchen',
+      hi: 'ऑनलाइन बुक करें',
     }),
     servicesLink: pickLang(lang, {
       ar: 'الخدمات والأثمنة',
@@ -157,6 +169,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ',
       en: 'Services & Pricing',
       es: 'Servicios y tarifas',
+      zh: '服务与价格',
+      pt: 'Serviços e Preços',
+      de: 'Leistungen & Preise',
+      hi: 'सेवाएं और मूल्य',
     }),
     reviewsLink: pickLang(lang, {
       ar: 'تقييمات Google 5.0',
@@ -164,6 +180,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵉⵙⵓⵜⴰⴳ Google 5.0',
       en: 'Google Reviews 5.0',
       es: 'Reseñas Google 5.0',
+      zh: 'Google 评价 5.0',
+      pt: 'Avaliações Google 5.0',
+      de: 'Google-Bewertungen 5.0',
+      hi: 'Google समीक्षाएं 5.0',
     }),
     faqLink: pickLang(lang, {
       ar: 'الأسئلة الشائعة',
@@ -171,6 +191,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵉⵙⵇⵙⵉⵜⵏ',
       en: 'FAQ & Policies',
       es: 'Preguntas frecuentes',
+      zh: '常见问题与规则',
+      pt: 'FAQ e Regras',
+      de: 'FAQ & Regeln',
+      hi: 'सामान्य प्रश्न और नियम',
     }),
     contactLink: pickLang(lang, {
       ar: 'التواصل والباركود',
@@ -178,6 +202,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⴰⵎⵢⴰⵡⴰⴹ',
       en: 'Contact & QR',
       es: 'Contacto y QR',
+      zh: '联系与二维码',
+      pt: 'Contato e QR',
+      de: 'Kontakt & QR',
+      hi: 'संपर्क और QR',
     }),
     teamLink: pickLang(lang, {
       ar: 'فريق الحلاقين',
@@ -185,6 +213,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵜⴰⵔⴰⴱⴱⵓⵜ',
       en: 'Barbers Team',
       es: 'Equipo',
+      zh: '理发师团队',
+      pt: 'Equipe de Barbeiros',
+      de: 'Barbier-Team',
+      hi: 'नाई टीम',
     }),
     loyaltyLink: pickLang(lang, {
       ar: 'برنامج الولاء',
@@ -192,6 +224,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵜⴰⵖⵓⵏⵉ',
       en: 'Loyalty Program',
       es: 'Fidelidad',
+      zh: '会员积分计划',
+      pt: 'Programa Fidelidade',
+      de: 'Treueprogramm',
+      hi: 'लॉयल्टी प्रोग्राम',
     }),
     servicesHeading: pickLang(lang, {
       ar: 'خدمات الزبناء',
@@ -199,6 +235,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ',
       en: 'Client Services',
       es: 'Servicios Cliente',
+      zh: '客户服务',
+      pt: 'Serviços ao Cliente',
+      de: 'Kundenservice',
+      hi: 'ग्राहक सेवाएं',
     }),
     trackBtn: pickLang(lang, {
       ar: 'تتبع التذكرة',
@@ -206,6 +246,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⴹⴼⵕ ⵜⴰⵡⵔⵉⵇⵜ',
       en: 'Track Ticket',
       es: 'Seguir reserva',
+      zh: '追踪预约单',
+      pt: 'Rastrear Horário',
+      de: 'Termin verfolgen',
+      hi: 'टिकट ट्रैक करें',
     }),
     googleReviewBtn: pickLang(lang, {
       ar: 'تقييم 5★ على Google',
@@ -213,6 +257,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵜⴰⵏⵏⴰⵢⵜ 5★ Google',
       en: 'Leave 5★ Google Review',
       es: 'Reseña 5★ Google',
+      zh: '在 Google 上给 5★ 好评',
+      pt: 'Avaliar 5★ no Google',
+      de: '5★ auf Google bewerten',
+      hi: 'Google पर 5★ समीक्षा दें',
     }),
     directionsBtn: pickLang(lang, {
       ar: 'الاتجاهات (Maps)',
@@ -220,6 +268,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⴰⵖⴰⵔⴰⵙ Maps',
       en: 'Maps Directions',
       es: 'Cómo llegar',
+      zh: 'Google 地图导航',
+      pt: 'Rotas no Maps',
+      de: 'Google Maps Route',
+      hi: 'Maps दिशा-निर्देश',
     }),
     addressHeading: pickLang(lang, {
       ar: 'العنوان والتواصل',
@@ -227,6 +279,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⴰⴷⵖⴰⵔ ⴷ ⵓⵎⵢⴰⵡⴰⴹ',
       en: 'Location & Contact',
       es: 'Ubicación y Contacto',
+      zh: '地址与联系',
+      pt: 'Endereço e Contato',
+      de: 'Adresse & Kontakt',
+      hi: 'पता और संपर्क',
     }),
     rightsPrefix: pickLang(lang, {
       ar: 'صالون بومليك تارودانت —',
@@ -234,6 +290,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⵜⴰⵔⵓⴷⴰⵏⵜ —',
       en: 'Salon Boumlik Taroudant —',
       es: 'Salon Boumlik Taroudant —',
+      zh: 'Salon Boumlik 塔鲁丹特 —',
+      pt: 'Salon Boumlik Taroudant —',
+      de: 'Salon Boumlik Taroudant —',
+      hi: 'सैलून बूमलिक तारूदांत —',
     }),
     rightsReserved: pickLang(lang, {
       ar: 'جميع الحقوق محفوظة',
@@ -241,6 +301,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⴰⴽⴽⵯ ⵉⵣⵔⴼⴰⵏ ⵜⵜⵓⵃⴹⴰⵏ',
       en: 'All rights reserved',
       es: 'Todos los derechos reservados',
+      zh: '保留所有权利',
+      pt: 'Todos os direitos reservados',
+      de: 'Alle Rechte vorbehalten',
+      hi: 'सर्वाधिकार सुरक्षित',
     }),
     topAria: pickLang(lang, {
       ar: 'العودة إلى الأعلى',
@@ -248,6 +312,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⴰⴼⵍⵍⴰ ⵏ ⵜⵙⵏⴰ',
       en: 'Back to top',
       es: 'Subir',
+      zh: '回到顶部',
+      pt: 'Voltar ao topo',
+      de: 'Nach oben',
+      hi: 'ऊपर जाएं',
     }),
     aboutPageLink: pickLang(lang, {
       ar: 'من نحن',
@@ -255,6 +323,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵖⵉⴼⵏⵖ',
       en: 'About Us',
       es: 'Sobre nosotros',
+      zh: '关于我们',
+      pt: 'Sobre nós',
+      de: 'Über uns',
+      hi: 'हमारे बारे में',
     }),
     contactPageLink: pickLang(lang, {
       ar: 'اتصل بنا',
@@ -262,6 +334,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⴰⵎⵢⴰⵡⴰⴹ',
       en: 'Contact Us',
       es: 'Contacto',
+      zh: '联系我们',
+      pt: 'Contato',
+      de: 'Kontakt',
+      hi: 'संपर्क करें',
     }),
     privacyLink: pickLang(lang, {
       ar: 'سياسة الخصوصية',
@@ -269,6 +345,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵜⴰⵙⵔⵜⵉⵜ ⵏ ⵜⵓⵙⵍⵉⴳⵜ',
       en: 'Privacy Policy',
       es: 'Política de privacidad',
+      zh: '隐私政策',
+      pt: 'Política de Privacidade',
+      de: 'Datenschutzerklärung',
+      hi: 'गोपनीयता नीति',
     }),
     termsLink: pickLang(lang, {
       ar: 'شروط الاستخدام',
@@ -276,6 +356,10 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵜⵉⴼⴰⴷⵉⵡⵉⵏ ⵏ ⵓⵙⵎⵔⵙ',
       en: 'Terms of Use',
       es: 'Términos de uso',
+      zh: '使用条款',
+      pt: 'Termos de Uso',
+      de: 'Nutzungsbedingungen',
+      hi: 'उपयोग की शर्तें',
     }),
     googleRatingBadge: pickLang(lang, {
       ar: 'تقييم 5.0 ★ على Google — آراء الزبناء',
@@ -283,13 +367,21 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵜⴰⵏⵏⴰⵢⵜ 5.0 ★ Google — ⵉⵙⵓⵜⴰⴳ',
       en: '5.0 ★ Google Rating — Client Reviews',
       es: 'Valoración 5.0 ★ en Google — Reseñas',
+      zh: 'Google 5.0 ★ 评分 — 顾客评价',
+      pt: 'Nota 5.0 ★ no Google — Avaliações',
+      de: '5.0 ★ Google-Bewertung — Kundenmeinungen',
+      hi: 'Google पर 5.0 ★ रेटिंग — ग्राहक समीक्षाएं',
     }),
     locationBadge: pickLang(lang, {
       ar: 'موقع الصالون — شارع بئر أنزران، تارودانت',
       fr: 'Localisation — Rue Bir Anzarane, Taroudant',
       amz: 'ⴰⴷⵖⴰⵔ — ⴱⵉⵔ ⴰⵏⵣⴰⵔⴰⵏ, ⵜⴰⵔⵓⴷⴰⵏⵜ',
-      en: 'Salon Location — Rue Bir Anzarane, Taroudant',
-      es: 'Ubicación — Rue Bir Anzarane, Taroudant',
+      en: 'Salon Location — Rue Bir Anzarane (Bir Anzarane St.), Taroudant',
+      es: 'Ubicación — Calle Bir Anzarane, Taroudant',
+      zh: '门店位置 — 塔鲁丹特 比尔·安扎兰路 (Rue Bir Anzarane)',
+      pt: 'Localização — Rua Bir Anzarane, Taroudant',
+      de: 'Standort — Bir-Anzarane-Straße (Rue Bir Anzarane), Taroudant',
+      hi: 'सैलून का पता — बिर अनज़ारान रोड (Rue Bir Anzarane), तारूदांत',
     }),
     socialLabel: pickLang(lang, {
       ar: 'مواقع التواصل',
@@ -297,12 +389,16 @@ export const Footer: React.FC<FooterProps> = ({
       amz: 'ⵉⵥⴹⵡⴰⵏ ⵏ ⵓⵎⵢⴰⵡⴰⴹ',
       en: 'Social Media',
       es: 'Redes sociales',
+      zh: '社交媒体',
+      pt: 'Redes Sociais',
+      de: 'Soziale Medien',
+      hi: 'सोशल मीडिया',
     }),
   };
 
   return (
     <footer className="relative z-10 bg-stone-100 dark:bg-[#0B0C10] border-t border-stone-200 dark:border-zinc-800/80 text-stone-600 dark:text-zinc-400 text-xs transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 sm:pt-10 sm:pb-20">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 sm:pt-10 sm:pb-20">
         {/* ==================== MOBILE LAYOUT (< md) — UNTOUCHED ==================== */}
         <div className="md:hidden">
           {/* Main Responsive Footer Grid: Brand Identity + Quick Links + Client Services + Contact Card */}
@@ -388,6 +484,10 @@ export const Footer: React.FC<FooterProps> = ({
                           amz: 'Instagram',
                           en: 'Instagram',
                           es: 'Instagram',
+                          zh: 'Instagram',
+                          pt: 'Instagram',
+                          de: 'Instagram',
+                          hi: 'Instagram',
                         })}
                       </span>
                     </a>
@@ -410,6 +510,10 @@ export const Footer: React.FC<FooterProps> = ({
                           amz: 'Facebook',
                           en: 'Facebook',
                           es: 'Facebook',
+                          zh: 'Facebook',
+                          pt: 'Facebook',
+                          de: 'Facebook',
+                          hi: 'Facebook',
                         })}
                       </span>
                     </a>
@@ -434,6 +538,10 @@ export const Footer: React.FC<FooterProps> = ({
                           amz: 'WhatsApp',
                           en: 'WhatsApp',
                           es: 'WhatsApp',
+                          zh: 'WhatsApp',
+                          pt: 'WhatsApp',
+                          de: 'WhatsApp',
+                          hi: 'WhatsApp',
                         })}
                       </span>
                     </a>
@@ -494,6 +602,10 @@ export const Footer: React.FC<FooterProps> = ({
                       amz: 'ⵜⴰⵙⴽⴰⵍⴰ',
                       en: 'Gallery',
                       es: 'Galería',
+                      zh: '作品图库',
+                      pt: 'Galeria de Fotos',
+                      de: 'Fotogalerie',
+                      hi: 'फोटो गैलरी',
                     })}
                   </a>
                 </li>
@@ -670,6 +782,10 @@ export const Footer: React.FC<FooterProps> = ({
                 amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵓⵙⴰⵍⵓⵏ',
                 en: 'Salon information and policies',
                 es: 'Información y políticas',
+                zh: '门店信息与条款',
+                pt: 'Informações e políticas do salão',
+                de: 'Salon-Informationen & Richtlinien',
+                hi: 'सैलून जानकारी और नीतियां',
               })}
               className="mt-5 pt-4 border-t border-stone-200/80 dark:border-zinc-800/80 flex flex-wrap items-center justify-center gap-x-2 gap-y-2 text-xs"
             >
@@ -778,6 +894,10 @@ export const Footer: React.FC<FooterProps> = ({
                         amz: 'Instagram',
                         en: 'Instagram',
                         es: 'Instagram',
+                        zh: 'Instagram',
+                        pt: 'Instagram',
+                        de: 'Instagram',
+                        hi: 'Instagram',
                       })}
                     </span>
                   </a>
@@ -800,6 +920,10 @@ export const Footer: React.FC<FooterProps> = ({
                         amz: 'Facebook',
                         en: 'Facebook',
                         es: 'Facebook',
+                        zh: 'Facebook',
+                        pt: 'Facebook',
+                        de: 'Facebook',
+                        hi: 'Facebook',
                       })}
                     </span>
                   </a>
@@ -824,6 +948,10 @@ export const Footer: React.FC<FooterProps> = ({
                         amz: 'WhatsApp',
                         en: 'WhatsApp',
                         es: 'WhatsApp',
+                        zh: 'WhatsApp',
+                        pt: 'WhatsApp',
+                        de: 'WhatsApp',
+                        hi: 'WhatsApp',
                       })}
                     </span>
                   </a>
@@ -896,6 +1024,10 @@ export const Footer: React.FC<FooterProps> = ({
                         amz: 'ⵜⴰⵙⴽⴰⵍⴰ',
                         en: 'Gallery',
                         es: 'Galería',
+                        zh: '作品图库',
+                        pt: 'Galeria de Fotos',
+                        de: 'Fotogalerie',
+                        hi: 'फोटो गैलरी',
                       })}
                     </span>
                     <ChevronRight className="w-3 h-3 opacity-35 flex-shrink-0 rtl:rotate-180" />
@@ -1122,6 +1254,10 @@ export const Footer: React.FC<FooterProps> = ({
                   amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵓⵙⴰⵍⵓⵏ',
                   en: 'Salon information and policies',
                   es: 'Información y políticas',
+                  zh: '门店信息与条款',
+                  pt: 'Informações e políticas do salão',
+                  de: 'Salon-Informationen & Richtlinien',
+                  hi: 'सैलून जानकारी और नीतियां',
                 })}
                 className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-xs"
               >

@@ -26,9 +26,6 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
 }) => {
   const [ringMode, setRingMode] = useState<RingTargetMode>('free_service');
 
-  const langKey: 'ar' | 'fr' | 'en' | 'es' =
-    lang === 'ar' || lang === 'en' || lang === 'es' ? lang : 'fr';
-
   // Free Service / Visit Milestone Target math (5 confirmed visits per progressive bracket)
   const visitTierTarget = loyaltyProgress.tierSize; // 5 visits
   const visitsInCurrentCycle = loyaltyProgress.justUnlockedMilestone
@@ -68,8 +65,8 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
       : loyaltyProgress.nextRewardTitle
     : nextRewardTier
     ? nextRewardTier.discountMAD > 0
-      ? `${nextRewardTier.label[langKey]} (\u200E-${nextRewardTier.discountMAD} MAD\u200E)`
-      : nextRewardTier.label[langKey]
+      ? `${pickLang(lang, nextRewardTier.label)} (\u200E-${nextRewardTier.discountMAD} MAD\u200E)`
+      : pickLang(lang, nextRewardTier.label)
     : '';
 
   return (
@@ -86,6 +83,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                 amz: 'ⴰⵙⴰⵍⴰⵢ ⵏ ⵜⵏⴼⵍⵓⵙⵜ',
                 en: 'Loyalty Progress',
                 es: 'Progreso de Fidelidad',
+                zh: '积分与会员进度',
+                pt: 'Progresso de Fidelidade',
+                de: 'Treue-Fortschritt',
+                hi: 'लॉयल्टी प्रगति',
               })}
             </h4>
           </div>
@@ -98,6 +99,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
               amz: `ⵜⵉⵏⵇⵇⵉⴹⵉⵏ : ${pointsSummary.pointsBalance} pts`,
               en: `Current Balance: ${pointsSummary.pointsBalance} pts`,
               es: `Saldo actual: ${pointsSummary.pointsBalance} pts`,
+              zh: `当前积分余额：${pointsSummary.pointsBalance} 分`,
+              pt: `Saldo atual: ${pointsSummary.pointsBalance} pts`,
+              de: `Aktuelles Guthaben: ${pointsSummary.pointsBalance} Pkt.`,
+              hi: `वर्तमान बैलेंस: ${pointsSummary.pointsBalance} अंक`,
             })}
           </p>
         </div>
@@ -121,6 +126,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                 amz: 'ⵜⵉⵔⵣⵉⵡⵉⵏ',
                 en: 'Visit Milestones',
                 es: 'Premios Visitas',
+                zh: '到店里程碑',
+                pt: 'Marcos de Visitas',
+                de: 'Besuchs-Meilensteine',
+                hi: 'विज़िट माइलस्टोन',
               })}
             </span>
           </button>
@@ -142,6 +151,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                 amz: 'ⴰⵙⵉⴷⵔ ⵙ ⵜⵏⵇⵇⵉⴹⵉⵏ',
                 en: 'Points Rewards',
                 es: 'Premios Puntos',
+                zh: '积分奖励',
+                pt: 'Prémios de Pontos',
+                de: 'Punkte-Prämien',
+                hi: 'पॉइंट्स रिवॉर्ड',
               })}
             </span>
           </button>
@@ -214,6 +227,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                     amz: 'ⵜⵉⵔⵣⴰ',
                     en: 'visits',
                     es: 'visitas',
+                    zh: '次',
+                    pt: 'visitas',
+                    de: 'Besuche',
+                    hi: 'विज़िट',
                   })
                 : pickLang(lang, {
                     ar: 'نقطة',
@@ -221,6 +238,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                     amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ',
                     en: 'pts',
                     es: 'pts',
+                    zh: '分',
+                    pt: 'pts',
+                    de: 'Pkt.',
+                    hi: 'अंक',
                   })}
             </span>
           </div>
@@ -237,6 +258,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                     amz: `ⵜⴰⵙⵎⵖⵓⵔⵜ ⵉⴷⴷⴰⵏ (ⵜⵉⵔⵣⵉ ${loyaltyProgress.nextMilestone}) :`,
                     en: `Next Visit Milestone (#${loyaltyProgress.nextMilestone}):`,
                     es: `Próximo premio (Visita #${loyaltyProgress.nextMilestone}):`,
+                    zh: `下一个到店礼遇（第 ${loyaltyProgress.nextMilestone} 次）：`,
+                    pt: `Próximo marco (Visita #${loyaltyProgress.nextMilestone}):`,
+                    de: `Nächster Besuchs-Meilenstein (#${loyaltyProgress.nextMilestone}):`,
+                    hi: `अगला विज़िट माइलस्टोन (#${loyaltyProgress.nextMilestone}):`,
                   })
                 : pickLang(lang, {
                     ar: 'المكافأة القادمة لاستبدال النقاط:',
@@ -244,6 +269,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                     amz: 'ⵜⴰⵙⵎⵖⵓⵔⵜ ⵉⴷⴷⴰⵏ :',
                     en: 'Next Redeemable Reward Tier:',
                     es: 'Próxima recompensa canjeable:',
+                    zh: '下一个可兑换积分等级：',
+                    pt: 'Próxima recompensa resgatável:',
+                    de: 'Nächste einlösbare Prämienstufe:',
+                    hi: 'अगला रिडीम करने योग्य रिवॉर्ड स्तर:',
                   })}
             </span>
 
@@ -263,6 +292,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                       amz: 'ⵜⴰⵙⵎⵖⵓⵔⵜ ⵏⵏⴽ ⵜⵡⵊⴷ ⵖⵉⵍⴰⴷ!',
                       en: 'Congrats! Your milestone reward is unlocked and ready!',
                       es: '¡Felicidades! Tu premio está listo para reclamar.',
+                      zh: '恭喜！您的到店礼遇已解锁，可在店使用。',
+                      pt: 'Parabéns! A sua recompensa foi desbloqueada no salão.',
+                      de: 'Glückwunsch! Ihre Meilenstein-Prämie ist bereit.',
+                      hi: 'बधाई हो! आपका माइलस्टोन रिवॉर्ड तैयार है।',
                     })
                   : allDiscountTiersUnlocked
                   ? pickLang(lang, {
@@ -271,6 +304,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                       amz: 'ⵜⵉⵙⵎⵖⵓⵔⵉⵏ ⴰⴽⴽⵯ ⵕⵥⵎⵏⵜ (-10 MAD VIP)!',
                       en: 'All reward tiers unlocked! Redeem your -10 MAD VIP discount below.',
                       es: '¡Todos los premios desbloqueados! Canjea -10 MAD VIP abajo.',
+                      zh: '已解锁全部积分等级！可在下方兑换 -10 MAD VIP 折扣。',
+                      pt: 'Todos os níveis desbloqueados! Resgate o desconto VIP -10 MAD abaixo.',
+                      de: 'Alle Stufen freigeschaltet! -10 MAD VIP-Rabatt unten einlösen.',
+                      hi: 'सभी रिवॉर्ड स्तर अनलॉक! नीचे -10 MAD VIP छूट रिडीम करें।',
                     })
                   : pickLang(lang, {
                       ar: 'وصلت للهدف! يمكنك استبدال نقاطك الآن.',
@@ -278,6 +315,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                       amz: 'ⵜⵓⵡⴹⴷ ⴰⵡⵜⵜⴰⵙ! ⵜⵥⴹⴰⵕⴷ ⴰⴷ ⵜⵙⵏⴼⵍⴷ ⵖⵉⵍⴰⴷ.',
                       en: 'Goal reached! Ready to redeem.',
                       es: '¡Meta alcanzada! Listo para canjear.',
+                      zh: '已达成目标！立即兑换奖励。',
+                      pt: 'Objetivo atingido! Pronto para resgatar.',
+                      de: 'Ziel erreicht! Bereit zum Einlösen.',
+                      hi: 'लक्ष्य पूरा हुआ! रिडीम करने के लिए तैयार।',
                     })}
               </span>
             </div>
@@ -291,37 +332,26 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                       amz: `ⵉⵖⴰⵎⴰ ${remainingCount} ⵏ ⵜⵉⵔⵣⴰ ⵉ ⵜⵙⵎⵖⵓⵔⵜ`,
                       en: `${remainingCount} verified visit${remainingCount === 1 ? '' : 's'} left until reward`,
                       es: `Faltan ${remainingCount} visita${remainingCount === 1 ? '' : 's'} verificada${remainingCount === 1 ? '' : 's'}`,
+                      zh: `再确认到店 ${remainingCount} 次即可获得礼遇`,
+                      pt: `Falta(m) ${remainingCount} visita(s) confirmada(s) para o prémio`,
+                      de: `Noch ${remainingCount} bestätigte(r) Besuch(e) bis zur Prämie`,
+                      hi: `रिवॉर्ड के लिए ${remainingCount} सत्यापित विज़िट शेष`,
                     })
-                  : lang === 'ar' ? (
-                      <>
-                        متبقي{' '}
-                        <span className="text-amber-700 dark:text-amber-400 text-sm">{remainingCount} نقطة</span>{' '}
-                        للحصول على المكافأة
-                      </>
-                    ) : lang === 'amz' ? (
-                      <>
-                        ⵉⵖⴰⵎⴰ{' '}
-                        <span className="text-amber-700 dark:text-amber-400 text-sm">{remainingCount} pts</span>{' '}
-                        ⵉ ⵜⵙⵎⵖⵓⵔⵜ
-                      </>
-                    ) : lang === 'en' ? (
-                      <>
-                        <span className="text-amber-700 dark:text-amber-400 text-sm">{remainingCount} points</span>{' '}
-                        until your next reward
-                      </>
-                    ) : lang === 'es' ? (
-                      <>
-                        Faltan{' '}
-                        <span className="text-amber-700 dark:text-amber-400 text-sm">{remainingCount} puntos</span>{' '}
-                        para tu próxima recompensa
-                      </>
-                    ) : (
-                      <>
-                        Plus que{' '}
-                        <span className="text-amber-700 dark:text-amber-400 text-sm">{remainingCount} points</span>{' '}
-                        avant votre récompense
-                      </>
-                    )}
+                  : (
+                    <>
+                      {pickLang(lang, {
+                        ar: `متبقي ${remainingCount} نقطة للحصول على المكافأة`,
+                        amz: `ⵉⵖⴰⵎⴰ ${remainingCount} pts ⵉ ⵜⵙⵎⵖⵓⵔⵜ`,
+                        en: `${remainingCount} points until your next reward`,
+                        es: `Faltan ${remainingCount} puntos para tu próxima recompensa`,
+                        fr: `Plus que ${remainingCount} points avant votre récompense`,
+                        zh: `还差 ${remainingCount} 积分即可解锁下一奖励`,
+                        pt: `Faltam ${remainingCount} pontos para a próxima recompensa`,
+                        de: `Noch ${remainingCount} Punkte bis zur nächsten Prämie`,
+                        hi: `अगले रिवॉर्ड के लिए ${remainingCount} अंक शेष`,
+                      })}
+                    </>
+                  )}
               </div>
 
               <div className="text-[11px] text-stone-600 dark:text-zinc-400">
@@ -331,6 +361,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                   amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵙ ⵜⵡⵓⵔⵉ (+3–22 pts/ⵜⵉⵔⵣⵉ) ⴷⴼⴼⵉⵔ ⵓⵙⵏⵜⵎ.',
                   en: 'Points are earned per chosen service (+3 to +22 pts/visit) upon confirmed check-in.',
                   es: 'Los puntos se calculan según el servicio (+3 a +22 pts/visita) al confirmar asistencia.',
+                  zh: '确认到店后，将按所选项目发放积分（每次 +3 至 +22 分）。',
+                  pt: 'Os pontos são atribuídos por serviço (+3 a +22 pts/visita) após confirmar presença.',
+                  de: 'Punkte werden je Service (+3 bis +22 Pkt./Besuch) nach bestätigtem Besuch gutgeschrieben.',
+                  hi: 'उपस्थिति की पुष्टि होने पर चुनी गई सेवा के अनुसार (+3 से +22 अंक/विज़िट) अंक मिलते हैं।',
                 })}
               </div>
             </div>
@@ -345,6 +379,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                 amz: `ⴰⴽⴽⵯ : ${pointsSummary.pointsEarnedTotal} pts`,
                 en: `Earned: ${pointsSummary.pointsEarnedTotal} pts`,
                 es: `Ganado: ${pointsSummary.pointsEarnedTotal} pts`,
+                zh: `累计获得：${pointsSummary.pointsEarnedTotal} 分`,
+                pt: `Ganho: ${pointsSummary.pointsEarnedTotal} pts`,
+                de: `Gesammelt: ${pointsSummary.pointsEarnedTotal} Pkt.`,
+                hi: `कुल अर्जित: ${pointsSummary.pointsEarnedTotal} अंक`,
               })}
             </span>
             <span aria-hidden="true">·</span>
@@ -355,6 +393,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                 amz: `ⵜⵉⵔⵣⵉⵡⵉⵏ : ${loyaltyProgress.verifiedVisits}`,
                 en: `Verified visits: ${loyaltyProgress.verifiedVisits}`,
                 es: `Visitas verificadas: ${loyaltyProgress.verifiedVisits}`,
+                zh: `已确认到店：${loyaltyProgress.verifiedVisits} 次`,
+                pt: `Visitas confirmadas: ${loyaltyProgress.verifiedVisits}`,
+                de: `Bestätigte Besuche: ${loyaltyProgress.verifiedVisits}`,
+                hi: `सत्यापित विज़िट: ${loyaltyProgress.verifiedVisits}`,
               })}
             </span>
             {pointsSummary.activeDiscountMAD > 0 && (
@@ -368,6 +410,10 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                     amz: 'ⵉⵔⵎ',
                     en: 'Active',
                     es: 'Activo',
+                    zh: '已激活',
+                    pt: 'Ativo',
+                    de: 'Aktiv',
+                    hi: 'सक्रिय',
                   })}
                 </span>
               </>

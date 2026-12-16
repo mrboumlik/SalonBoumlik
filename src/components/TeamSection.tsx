@@ -10,10 +10,11 @@ import {
   Instagram,
   MessageCircle,
   ExternalLink,
+  ChevronDown,
 } from 'lucide-react';
 import { SALON_INFO } from '../data/barbershopData';
 import { useLanguage } from '../context/LanguageContext';
-import { pickLang } from '../utils/i18n';
+import { getLocalizedStreet, pickLang } from '../utils/i18n';
 import { getMergedBarbers, useBarberProfiles } from '../utils/barberProfileStore';
 import { useBarberRoster } from '../utils/barberRosterStore';
 import { getBarberIdentityTokens } from '../utils/barberIdentity';
@@ -25,7 +26,7 @@ interface TeamSectionProps {
 
 export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }) => {
   const { lang, t } = useLanguage();
-  const [expandedBioId, setExpandedBioId] = useState<string | null>('hassan');
+  const [expandedBioId, setExpandedBioId] = useState<string | null>(null);
   const barberRoster = useBarberRoster();
   const barberProfiles = useBarberProfiles();
   const mergedTeam = getMergedBarbers(barberProfiles, barberRoster);
@@ -35,7 +36,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
       id="team"
       className="py-10 sm:py-14 bg-[#FAF9F6] dark:bg-[#0B0C10] relative transition-colors"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-2.5 mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-xs font-bold text-amber-700 dark:text-amber-400">
@@ -50,6 +51,10 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
               en: 'SALON BOUMLIK TEAM',
               es: 'EQUIPO SALON BOUMLIK',
               fr: "L'ÉQUIPE SALON BOUMLIK",
+              zh: 'BOUMLIK 沙龙理发师团队',
+              pt: 'EQUIPA SALON BOUMLIK',
+              de: 'TEAM SALON BOUMLIK',
+              hi: 'सैलून बूमलिक टीम',
             })}
           </h2>
 
@@ -72,10 +77,14 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                   en: 'Official Salon Boumlik Instagram',
                   es: 'Instagram Oficial Salon Boumlik',
                   fr: 'Instagram Officiel Salon Boumlik',
+                  zh: 'Salon Boumlik 官方 Instagram',
+                  pt: 'Instagram Oficial Salon Boumlik',
+                  de: 'Offizielles Salon Boumlik Instagram',
+                  hi: 'आधिकारिक सैलून बूमलिक Instagram',
                 })}
               </span>
               <span className="text-[11px] text-stone-500 dark:text-zinc-400">
-                @SalonBoumlik • Rue Bir Anzarane, Taroudant
+                @SalonBoumlik • {getLocalizedStreet(lang)}, {SALON_INFO.city[lang] || SALON_INFO.city.fr}
               </span>
             </div>
           </div>
@@ -120,6 +129,10 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                           en: 'Founder & Owner',
                           es: 'Fundador',
                           fr: 'Fondateur',
+                          zh: '创始人兼主理人',
+                          pt: 'Fundador e Proprietário',
+                          de: 'Gründer & Inhaber',
+                          hi: 'संस्थापक और मालिक',
                         })}
                       </span>
                     </span>
@@ -171,63 +184,77 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                     </span>
                   </div>
 
-                  {/* Founder-Only Dedicated Description (Specialty & Bio) */}
-                  {isOwner && barber.specialty && (
-                    <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 text-xs text-slate-700 dark:text-zinc-300 mb-3">
-                      <div className="text-[10px] uppercase font-black tracking-wider mb-1 flex items-center gap-1 text-amber-700 dark:text-amber-400">
-                        <Sparkles className="w-3 h-3 flex-shrink-0" />
-                        <span>
-                          {pickLang(lang, {
-                            ar: 'الخبرة والتخصص',
-                            amz: 'ⵜⴰⵎⵙⴽⵉⵔⵜ',
-                            en: 'Expertise',
-                            es: 'Especialidad',
-                            fr: 'Expertise',
-                          })}
-                        </span>
-                      </div>
-                      <p className="leading-relaxed text-[11px] text-stone-700 dark:text-zinc-300">
-                        {barber.specialty[lang] || barber.specialty.fr}
-                      </p>
-                    </div>
-                  )}
-
-                  {isOwner && barber.bio && (
-                    <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 text-xs text-slate-700 dark:text-zinc-300 mb-3 space-y-1.5">
-                      <span className="text-[10px] text-amber-700 dark:text-amber-400 uppercase font-black tracking-wider flex items-center gap-1">
-                        <Award className="w-3 h-3" />
-                        <span>{t.barberBioLabel}</span>
-                      </span>
-
-                      <p
-                        className={`text-stone-700 dark:text-zinc-300 text-[11px] leading-relaxed ${
-                          isBioExpanded ? '' : 'line-clamp-3'
-                        }`}
-                      >
-                        {barber.bio[lang] || barber.bio.fr}
-                      </p>
-
+                  {/* Founder-Only Collapsible Expertise & Bio */}
+                  {isOwner && (barber.specialty || barber.bio) && (
+                    <div className="rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 mb-3 overflow-hidden">
                       <button
                         type="button"
+                        aria-expanded={isBioExpanded}
                         onClick={() => setExpandedBioId(isBioExpanded ? null : barber.id)}
-                        className="text-[10px] font-bold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
+                        className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-stone-100/70 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
                       >
-                        {isBioExpanded
-                          ? pickLang(lang, {
-                              ar: 'عرض أقل ▲',
-                              amz: 'ⵙⵉⴷⵔ ▲',
-                              en: 'Less ▲',
-                              es: 'Menos ▲',
-                              fr: 'Moins ▲',
-                            })
-                          : pickLang(lang, {
-                              ar: 'قراءة المزيد ▼',
-                              amz: 'ⵖⵔ ⵓⴳⴳⴰⵔ ▼',
-                              en: 'Read more ▼',
-                              es: 'Leer más ▼',
-                              fr: 'Lire la suite ▼',
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <Award className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span className="truncate">
+                            {pickLang(lang, {
+                              ar: 'التفاصيل والخبرة',
+                              amz: 'ⵉⴼⵔⵓⵔⵉⵜⵏ ⴷ ⵜⵎⵙⴽⵉⵔⵜ',
+                              en: 'Expertise & Bio Details',
+                              es: 'Detalles y trayectoria',
+                              fr: 'Détails & Parcours',
+                              zh: '专长与简介',
+                              pt: 'Experiência e Perfil',
+                              de: 'Expertise & Profil',
+                              hi: 'विशेषज्ञता और परिचय',
                             })}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${
+                            isBioExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
                       </button>
+
+                      {isBioExpanded && (
+                        <div className="px-3 pb-3 pt-2 border-t border-stone-200/80 dark:border-zinc-800 space-y-2.5 text-xs text-slate-700 dark:text-zinc-300">
+                          {barber.specialty && (
+                            <div className="space-y-1">
+                              <div className="text-[10px] uppercase font-black tracking-wider flex items-center gap-1 text-amber-700 dark:text-amber-400">
+                                <Sparkles className="w-3 h-3 flex-shrink-0" />
+                                <span>
+                                  {pickLang(lang, {
+                                    ar: 'الخبرة والتخصص',
+                                    amz: 'ⵜⴰⵎⵙⴽⵉⵔⵜ',
+                                    en: 'Expertise',
+                                    es: 'Especialidad',
+                                    fr: 'Expertise',
+                                    zh: '专业技能',
+                                    pt: 'Especialidade',
+                                    de: 'Fachgebiet',
+                                    hi: 'विशेषज्ञता',
+                                  })}
+                                </span>
+                              </div>
+                              <p className="leading-relaxed text-[11px] text-stone-700 dark:text-zinc-300">
+                                {barber.specialty[lang] || barber.specialty.fr}
+                              </p>
+                            </div>
+                          )}
+
+                          {barber.bio && (
+                            <div className="space-y-1">
+                              <div className="text-[10px] text-amber-700 dark:text-amber-400 uppercase font-black tracking-wider flex items-center gap-1">
+                                <Award className="w-3 h-3 flex-shrink-0" />
+                                <span>{t.barberBioLabel}</span>
+                              </div>
+                              <p className="text-stone-700 dark:text-zinc-300 text-[11px] leading-relaxed">
+                                {barber.bio[lang] || barber.bio.fr}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -291,6 +318,10 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                         en: `Book with ${firstName}`,
                         es: `Reservar con ${firstName}`,
                         fr: `Réserver avec ${firstName}`,
+                        zh: `预约 ${firstName}`,
+                        pt: `Reservar com ${firstName}`,
+                        de: `Mit ${firstName} buchen`,
+                        hi: `${firstName} के साथ बुक करें`,
                       })}
                     </span>
                   </button>

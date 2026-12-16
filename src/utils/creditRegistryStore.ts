@@ -17,6 +17,8 @@ import {
   CaisseBarberId,
   CaisseEntry,
   ClientCreditRecord,
+  ClientCreditTransaction,
+  ClientCreditTransactionType,
   CreditDisputeRecord,
   CreditDisputeStatus,
   CreditSettlementActionType,
@@ -31,11 +33,15 @@ import {
   coerceCaisseEntryDoc,
   getCaisseBarberMeta,
   getEffectiveCaisseCreditRemaining,
+  getManualCreditBarberBalances,
+  getManualCreditRemainingForBarber,
   getSalonBusinessDate,
   matchesCaisseBarber,
   recordCaisseCreditRepayment,
+  resolveCaisseBarberId,
   updateCaisseEntry,
 } from './caisseStore';
+export { getManualCreditBarberBalances, getManualCreditRemainingForBarber };
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   emitRealtimeSyncHint,
@@ -83,6 +89,60 @@ async function getCreditDocsFast(colName: string) {
   }
 }
 
+function coerceClientCreditBarberBalances(rawInput: unknown): Record<string, number> | undefined {
+  if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) return undefined;
+  const out: Record<string, number> = {};
+  Object.entries(rawInput as Record<string, unknown>).forEach(([rawKey, rawVal]) => {
+    const cleanKey = String(rawKey || '').trim().slice(0, 64);
+    const val = asFiniteNum(rawVal, 0);
+    if (cleanKey && val > 0) {
+      out[cleanKey] = Math.min(100000, Math.round(val * 100) / 100);
+    }
+  });
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function coerceClientCreditTransactions(rawInput: unknown): ClientCreditTransaction[] | undefined {
+  if (!Array.isArray(rawInput)) return undefined;
+  const list: ClientCreditTransaction[] = [];
+  rawInput.slice(0, 120).forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const raw = item as Record<string, unknown>;
+    const createdAt = asIsoString(raw.createdAt, '') || getTrustedNowIso();
+    const rawType = asStr(raw.type, 'add');
+    const type: ClientCreditTransactionType =
+      rawType === 'payment' || rawType === 'clear' || rawType === 'edit' ? rawType : 'add';
+    const barberId = asStr(raw.barberId, 'hassan') || 'hassan';
+    const amountMAD = asFiniteNum(raw.amountMAD, 0);
+    list.push({
+      id: asStr(raw.id, `tx_${idx}`) || `tx_${idx}`,
+      type,
+      amountMAD: Math.max(0, Math.min(100000, Math.round(amountMAD * 100) / 100)),
+      ...(raw.balanceAfterMAD !== undefined
+        ? { balanceAfterMAD: Math.max(0, Math.min(100000, asFiniteNum(raw.balanceAfterMAD, 0))) }
+        : {}),
+      barberId,
+      barberName: asStr(raw.barberName, ''),
+      date: asDateString(raw.date, createdAt.slice(0, 10)) || createdAt.slice(0, 10),
+      ...(raw.note !== undefined && asStr(raw.note, '').trim()
+        ? { note: asStr(raw.note, '').trim().slice(0, 240) }
+        : {}),
+      ...(raw.paymentMethod === 'online_bank' || raw.paymentMethod === 'cash'
+        ? { paymentMethod: raw.paymentMethod }
+        : {}),
+      ...(raw.source === 'manual' || raw.source === 'caisse' || raw.source === 'settlement_request'
+        ? { source: raw.source }
+        : {}),
+      ...(raw.sourceId !== undefined && asStr(raw.sourceId, '').trim()
+        ? { sourceId: asStr(raw.sourceId, '').trim().slice(0, 128) }
+        : {}),
+      createdAt,
+      createdBy: asStr(raw.createdBy, 'الإدارة').slice(0, 100),
+    });
+  });
+  return list.length > 0 ? list : undefined;
+}
+
 function coerceManualCreditDoc(rawInput: unknown, docId: string): ClientCreditRecord {
   const raw = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Record<string, unknown>;
   const id = asStr(raw.id, docId) || docId;
@@ -90,6 +150,8 @@ function coerceManualCreditDoc(rawInput: unknown, docId: string): ClientCreditRe
   const updatedAt = asIsoString(raw.updatedAt, createdAt);
   const additionalPhones = asStrArray(raw.additionalPhones);
   const normalizedAdditionalPhones = asStrArray(raw.normalizedAdditionalPhones);
+  const barberBalances = coerceClientCreditBarberBalances(raw.barberBalances);
+  const transactions = coerceClientCreditTransactions(raw.transactions);
   return {
     ...(raw as Partial<ClientCreditRecord>),
     id,
@@ -101,6 +163,8 @@ function coerceManualCreditDoc(rawInput: unknown, docId: string): ClientCreditRe
       normalizedAdditionalPhones.length > 0 ? normalizedAdditionalPhones : undefined,
     barberId: raw.barberId !== undefined ? asStr(raw.barberId, '') : undefined,
     barberName: raw.barberName !== undefined ? asStr(raw.barberName, '') : undefined,
+    ...(barberBalances ? { barberBalances } : {}),
+    ...(transactions ? { transactions } : {}),
     amountOwedMAD: asFiniteNum(raw.amountOwedMAD, 0),
     originalAmountMAD: asFiniteNum(raw.originalAmountMAD, asFiniteNum(raw.amountOwedMAD, 0)),
     status: (asStr(raw.status, 'open') || 'open') as ManualCreditStatus,
@@ -544,6 +608,299 @@ function cleanAdditionalPhonesList(phones?: string[]): {
   return { displays, normalized };
 }
 
+export function normalizeCreditPhoneKey(rawPhone?: string): string {
+  const clean = String(rawPhone || '').trim();
+  if (!clean) return '';
+  return (normalizeMoroccanPhoneDigits(clean) || clean.replace(/\D/g, '')).slice(0, 32);
+}
+
+export function doesManualCreditMatchPhone(
+  rec: ClientCreditRecord,
+  normPhone: string
+): boolean {
+  if (!normPhone || normPhone.length < 6) return false;
+  if (rec.normalizedPhone && rec.normalizedPhone === normPhone) return true;
+  if (rec.clientPhone && normalizeCreditPhoneKey(rec.clientPhone) === normPhone) return true;
+  if (
+    Array.isArray(rec.normalizedAdditionalPhones) &&
+    rec.normalizedAdditionalPhones.some((np) => np && np === normPhone)
+  ) {
+    return true;
+  }
+  if (
+    Array.isArray(rec.additionalPhones) &&
+    rec.additionalPhones.some((p) => p && normalizeCreditPhoneKey(p) === normPhone)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function findUnifiedManualCreditByPhone(
+  rawPhone: string,
+  records: ClientCreditRecord[] = creditsCache
+): ClientCreditRecord | undefined {
+  const norm = normalizeCreditPhoneKey(rawPhone);
+  if (!norm || norm.length < 6) return undefined;
+  const matches = records.filter((rec) => doesManualCreditMatchPhone(rec, norm));
+  if (matches.length === 0) return undefined;
+  // Prefer an open matching record first, otherwise the newest record for that phone
+  return matches.find((r) => getEffectiveManualCreditRemaining(r) > 0) || matches[0];
+}
+
+function serializeTransactionsForFirestore(
+  list: ClientCreditTransaction[]
+): Record<string, unknown>[] {
+  return list.slice(0, 100).map((tx) => {
+    const out: Record<string, unknown> = {
+      id: String(tx.id || `tx_${Date.now()}`).slice(0, 64),
+      type: tx.type,
+      amountMAD: clampCreditAmount(tx.amountMAD),
+      barberId: String(tx.barberId || 'hassan').slice(0, 64),
+      barberName: String(tx.barberName || '').slice(0, 100),
+      date: String(tx.date || '').slice(0, 20),
+      createdAt: String(tx.createdAt || getTrustedNowIso()).slice(0, 64),
+      createdBy: String(tx.createdBy || 'الإدارة').slice(0, 100),
+    };
+    if (tx.balanceAfterMAD !== undefined) {
+      out.balanceAfterMAD = clampCreditAmount(tx.balanceAfterMAD);
+    }
+    if (tx.note && tx.note.trim()) {
+      out.note = tx.note.trim().slice(0, 240);
+    }
+    if (tx.paymentMethod === 'cash' || tx.paymentMethod === 'online_bank') {
+      out.paymentMethod = tx.paymentMethod;
+    }
+    if (tx.source) {
+      out.source = tx.source;
+    }
+    if (tx.sourceId) {
+      out.sourceId = String(tx.sourceId).slice(0, 128);
+    }
+    return out;
+  });
+}
+
+function buildManualRecordBaselineTransactions(
+  rec: ClientCreditRecord,
+  rosterMembers?: RosterMemberAccount[]
+): ClientCreditTransaction[] {
+  if (Array.isArray(rec.transactions) && rec.transactions.length > 0) {
+    return [...rec.transactions];
+  }
+  const canonicalBarberId = resolveCaisseBarberId(
+    rec.barberId || 'hassan',
+    rec.barberName,
+    rosterMembers
+  );
+  const barberLabel =
+    rec.barberName || getCaisseBarberMeta(canonicalBarberId, rosterMembers).arName;
+  const baseDate =
+    asDateString(rec.creditDate, '') || asIsoString(rec.createdAt, '').slice(0, 10) || getSalonBusinessDate();
+  const list: ClientCreditTransaction[] = [];
+  const origAmt = clampCreditAmount(rec.originalAmountMAD || rec.amountOwedMAD);
+  const currRem = getEffectiveManualCreditRemaining(rec);
+  const paidDiff = Math.max(0, Math.round((origAmt - currRem) * 100) / 100);
+
+  if (paidDiff > 0 && rec.lastPaidAt) {
+    list.push({
+      id: `legacy_pay_${rec.id}`,
+      type: currRem <= 0 ? 'clear' : 'payment',
+      amountMAD: paidDiff,
+      balanceAfterMAD: currRem,
+      barberId: canonicalBarberId,
+      barberName: barberLabel,
+      date: asIsoString(rec.lastPaidAt, '').slice(0, 10) || baseDate,
+      ...(rec.lastPaymentMethod ? { paymentMethod: rec.lastPaymentMethod } : {}),
+      source: 'manual',
+      createdAt: rec.lastPaidAt,
+      createdBy: rec.lastPaidBy || rec.createdBy || 'Hassan ait boumlik',
+    });
+  }
+
+  if (origAmt > 0) {
+    list.push({
+      id: `legacy_init_${rec.id}`,
+      type: 'add',
+      amountMAD: origAmt,
+      balanceAfterMAD: origAmt,
+      barberId: canonicalBarberId,
+      barberName: barberLabel,
+      date: baseDate,
+      ...(rec.note?.trim() ? { note: rec.note.trim().slice(0, 240) } : {}),
+      source: 'manual',
+      createdAt: rec.createdAt || rec.updatedAt || getTrustedNowIso(),
+      createdBy: rec.createdBy || 'Hassan ait boumlik',
+    });
+  }
+
+  return list;
+}
+
+function cleanBarberBalancesMap(
+  rawMap: Record<string, number>,
+  rosterMembers?: RosterMemberAccount[]
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  Object.entries(rawMap).forEach(([k, v]) => {
+    const rounded = clampCreditAmount(v);
+    if (k && rounded > 0) {
+      const canonical = resolveCaisseBarberId(k, undefined, rosterMembers);
+      out[canonical] = clampCreditAmount((out[canonical] || 0) + rounded);
+    }
+  });
+  return out;
+}
+
+export async function appendTransactionToManualCredit(
+  targetRecord: ClientCreditRecord,
+  params: {
+    amountMAD: number;
+    barberId: CaisseBarberId;
+    barberName?: string;
+    creditDate?: string;
+    note?: string;
+    additionalPhones?: string[];
+    clientNameOverride?: string;
+    clientPhoneOverride?: string;
+    actorName: string;
+    rosterMembers?: RosterMemberAccount[];
+  }
+): Promise<ClientCreditRecord> {
+  const amount = clampCreditAmount(params.amountMAD);
+  if (amount <= 0) return targetRecord;
+  const nowIso = getTrustedNowIso().slice(0, 64);
+  const cleanBarberId = resolveCaisseBarberId(
+    params.barberId || targetRecord.barberId || 'hassan',
+    params.barberName,
+    params.rosterMembers
+  );
+  const cleanBarberName = (
+    params.barberName ||
+    getCaisseBarberMeta(cleanBarberId, params.rosterMembers).arName
+  )
+    .trim()
+    .slice(0, 100);
+  const cleanDate = String(params.creditDate || '').trim().slice(0, 20) || getSalonBusinessDate();
+  const cleanNote = String(params.note || '').trim().slice(0, 400);
+  const cleanActor = String(params.actorName || 'Hassan ait boumlik').trim().slice(0, 100);
+
+  const prevBalances = getManualCreditBarberBalances(targetRecord, params.rosterMembers);
+  const nextBalances = cleanBarberBalancesMap(
+    {
+      ...prevBalances,
+      [cleanBarberId]: (prevBalances[cleanBarberId] || 0) + amount,
+    },
+    params.rosterMembers
+  );
+  const prevOwed = getEffectiveManualCreditRemaining(targetRecord);
+  const nextOwed = clampCreditAmount(prevOwed + amount);
+  const nextOriginal = clampCreditAmount(
+    Math.max(Number(targetRecord.originalAmountMAD) || 0, prevOwed) + amount
+  );
+  const nextStatus: ManualCreditStatus = nextOwed <= 0 ? 'paid' : 'open';
+
+  const newTx: ClientCreditTransaction = {
+    id: sanitizeCreditId(`tx_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`),
+    type: 'add',
+    amountMAD: amount,
+    balanceAfterMAD: nextOwed,
+    barberId: cleanBarberId,
+    barberName: cleanBarberName,
+    date: cleanDate,
+    ...(cleanNote ? { note: cleanNote.slice(0, 240) } : {}),
+    source: 'manual',
+    createdAt: nowIso,
+    createdBy: cleanActor,
+  };
+  const nextTransactions = [
+    newTx,
+    ...buildManualRecordBaselineTransactions(targetRecord, params.rosterMembers),
+  ].slice(0, 100);
+
+  // Merge phones if a new phone was supplied
+  const mergedPhoneCandidates = [
+    targetRecord.clientPhone,
+    params.clientPhoneOverride || '',
+    ...(targetRecord.additionalPhones || []),
+    ...(params.additionalPhones || []),
+  ]
+    .map((p) => String(p || '').trim())
+    .filter(Boolean);
+  const primaryPhone = targetRecord.clientPhone || mergedPhoneCandidates[0] || '';
+  const primaryNorm = normalizeCreditPhoneKey(primaryPhone);
+  const extraClean = cleanAdditionalPhonesList(
+    mergedPhoneCandidates.filter((p) => {
+      if (!p) return false;
+      const np = normalizeCreditPhoneKey(p);
+      return primaryNorm ? np !== primaryNorm : p !== primaryPhone;
+    })
+  );
+
+  const resolvedName =
+    targetRecord.clientName && targetRecord.clientName !== 'زبون'
+      ? targetRecord.clientName
+      : String(params.clientNameOverride || targetRecord.clientName || 'زبون').trim().slice(0, 120) || 'زبون';
+
+  const payload: Record<string, unknown> = {
+    clientName: resolvedName,
+    clientPhone: primaryPhone,
+    normalizedPhone: primaryNorm,
+    additionalPhones: extraClean.displays.length > 0 ? extraClean.displays : deleteField(),
+    normalizedAdditionalPhones: extraClean.normalized.length > 0 ? extraClean.normalized : deleteField(),
+    barberId: cleanBarberId,
+    barberName: cleanBarberName,
+    barberBalances: nextBalances,
+    transactions: serializeTransactionsForFirestore(nextTransactions),
+    amountOwedMAD: nextOwed,
+    originalAmountMAD: nextOriginal,
+    status: nextStatus,
+    creditDate: cleanDate,
+    updatedAt: nowIso,
+  };
+  if (cleanNote) {
+    payload.note = cleanNote;
+  }
+
+  const updatedRec: ClientCreditRecord = {
+    ...targetRecord,
+    clientName: resolvedName,
+    clientPhone: primaryPhone,
+    normalizedPhone: primaryNorm,
+    ...(extraClean.displays.length > 0 ? { additionalPhones: extraClean.displays } : {}),
+    ...(extraClean.normalized.length > 0 ? { normalizedAdditionalPhones: extraClean.normalized } : {}),
+    barberId: cleanBarberId,
+    barberName: cleanBarberName,
+    barberBalances: nextBalances,
+    transactions: nextTransactions,
+    amountOwedMAD: nextOwed,
+    originalAmountMAD: nextOriginal,
+    status: nextStatus,
+    creditDate: cleanDate,
+    ...(cleanNote ? { note: cleanNote } : {}),
+    updatedAt: nowIso,
+  };
+  if (extraClean.displays.length === 0) delete updatedRec.additionalPhones;
+  if (extraClean.normalized.length === 0) delete updatedRec.normalizedAdditionalPhones;
+
+  try {
+    await updateDoc(doc(db, CLIENT_CREDITS_COLLECTION, targetRecord.id), payload);
+    creditsCache = sortByCreatedAtDesc(
+      creditsCache.map((r) => (r.id === targetRecord.id ? updatedRec : r))
+    );
+    hasCreditsHydrated = true;
+    notifyCreditsListeners();
+    emitRealtimeSyncHint('credits');
+    return updatedRec;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `${CLIENT_CREDITS_COLLECTION}/${targetRecord.id}`
+    );
+  }
+}
+
 export async function addManualClientCredit(input: {
   clientName: string;
   clientPhone?: string;
@@ -554,21 +911,81 @@ export async function addManualClientCredit(input: {
   creditDate?: string;
   note?: string;
   createdBy: string;
+  forceSeparateRecord?: boolean;
+  rosterMembers?: RosterMemberAccount[];
 }): Promise<ClientCreditRecord> {
-  const id = sanitizeCreditId(
-    `cred_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`
-  );
   const nowIso = getTrustedNowIso().slice(0, 64);
   const cleanName = String(input.clientName || '').trim().slice(0, 120) || 'زبون';
   const cleanPhone = String(input.clientPhone || '').trim().slice(0, 40);
-  const normalizedPhone = cleanPhone
-    ? (normalizeMoroccanPhoneDigits(cleanPhone) || cleanPhone.replace(/\D/g, '')).slice(0, 32)
-    : '';
+  const normalizedPhone = normalizeCreditPhoneKey(cleanPhone);
   const extra = cleanAdditionalPhonesList(input.additionalPhones);
   const amount = clampCreditAmount(input.amountOwedMAD);
-  const cleanDate = String(input.creditDate || '').trim().slice(0, 20);
-  const cleanBarberId = String(input.barberId || '').trim().slice(0, 64);
-  const cleanBarberName = String(input.barberName || '').trim().slice(0, 100);
+  const cleanDate = String(input.creditDate || '').trim().slice(0, 20) || getSalonBusinessDate();
+  const cleanBarberId = resolveCaisseBarberId(
+    input.barberId || 'hassan',
+    input.barberName,
+    input.rosterMembers
+  );
+  const cleanBarberName = (
+    String(input.barberName || '').trim() ||
+    getCaisseBarberMeta(cleanBarberId, input.rosterMembers).arName
+  ).slice(0, 100);
+  const cleanActor = String(input.createdBy || 'Hassan ait boumlik').trim().slice(0, 100);
+
+  // Consolidate automatically into existing unified account matching this phone number
+  if (!input.forceSeparateRecord && (normalizedPhone.length >= 6 || extra.normalized.some((p) => p.length >= 6))) {
+    let existingMatch =
+      findUnifiedManualCreditByPhone(cleanPhone) ||
+      extra.normalized
+        .map((np) => findUnifiedManualCreditByPhone(np))
+        .find(Boolean);
+
+    if (!existingMatch && !hasCreditsHydrated && normalizedPhone.length >= 6) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, CLIENT_CREDITS_COLLECTION), where('normalizedPhone', '==', normalizedPhone))
+        );
+        if (!snap.empty) {
+          existingMatch = coerceManualCreditDoc(snap.docs[0].data(), snap.docs[0].id);
+        }
+      } catch {
+        // Non-fatal fallback to create
+      }
+    }
+
+    if (existingMatch) {
+      return appendTransactionToManualCredit(existingMatch, {
+        amountMAD: amount,
+        barberId: cleanBarberId,
+        barberName: cleanBarberName,
+        creditDate: cleanDate,
+        note: input.note,
+        additionalPhones: input.additionalPhones,
+        clientNameOverride: cleanName,
+        clientPhoneOverride: cleanPhone,
+        actorName: cleanActor,
+        rosterMembers: input.rosterMembers,
+      });
+    }
+  }
+
+  const id = sanitizeCreditId(
+    `cred_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`
+  );
+  const initialTx: ClientCreditTransaction = {
+    id: sanitizeCreditId(`tx_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`),
+    type: 'add',
+    amountMAD: amount,
+    balanceAfterMAD: amount,
+    barberId: cleanBarberId,
+    barberName: cleanBarberName,
+    date: cleanDate,
+    ...(input.note?.trim() ? { note: input.note.trim().slice(0, 240) } : {}),
+    source: 'manual',
+    createdAt: nowIso,
+    createdBy: cleanActor,
+  };
+  const barberBalances = amount > 0 ? { [cleanBarberId]: amount } : {};
 
   const record: ClientCreditRecord = {
     id,
@@ -577,21 +994,24 @@ export async function addManualClientCredit(input: {
     normalizedPhone,
     ...(extra.displays.length > 0 ? { additionalPhones: extra.displays } : {}),
     ...(extra.normalized.length > 0 ? { normalizedAdditionalPhones: extra.normalized } : {}),
-    ...(cleanBarberId ? { barberId: cleanBarberId } : {}),
-    ...(cleanBarberName ? { barberName: cleanBarberName } : {}),
+    barberId: cleanBarberId,
+    barberName: cleanBarberName,
+    ...(Object.keys(barberBalances).length > 0 ? { barberBalances } : {}),
+    transactions: [initialTx],
     amountOwedMAD: amount,
     originalAmountMAD: amount,
     status: amount <= 0 ? 'paid' : 'open',
-    createdBy: String(input.createdBy || 'Hassan ait boumlik').trim().slice(0, 100),
+    createdBy: cleanActor,
     createdAt: nowIso,
     updatedAt: nowIso,
-    ...(cleanDate ? { creditDate: cleanDate } : {}),
+    creditDate: cleanDate,
     ...(input.note?.trim() ? { note: input.note.trim().slice(0, 400) } : {}),
   };
 
   try {
     await setDoc(doc(db, CLIENT_CREDITS_COLLECTION, id), {
       ...record,
+      transactions: serializeTransactionsForFirestore([initialTx]),
       firestoreServerCreatedAt: serverTimestamp(),
     });
     creditsCache = sortByCreatedAtDesc([record, ...creditsCache.filter((r) => r.id !== id)]);
@@ -627,9 +1047,7 @@ export async function updateManualClientCredit(
     patch.clientPhone !== undefined
       ? String(patch.clientPhone).trim().slice(0, 40)
       : current.clientPhone;
-  const nextNormalized = nextPhoneRaw
-    ? (normalizeMoroccanPhoneDigits(nextPhoneRaw) || nextPhoneRaw.replace(/\D/g, '')).slice(0, 32)
-    : '';
+  const nextNormalized = normalizeCreditPhoneKey(nextPhoneRaw);
 
   const nextOwed =
     patch.amountOwedMAD !== undefined
@@ -639,10 +1057,63 @@ export async function updateManualClientCredit(
   const nextStatus: ManualCreditStatus =
     nextOwed <= 0 ? 'paid' : nextOwed < nextOriginal ? 'partial' : 'open';
 
+  const resolvedBarberId = resolveCaisseBarberId(
+    patch.barberId !== undefined ? patch.barberId || 'hassan' : current.barberId || 'hassan',
+    patch.barberName !== undefined ? patch.barberName : current.barberName
+  );
+  const resolvedBarberName = (
+    (patch.barberName !== undefined ? patch.barberName : current.barberName) ||
+    getCaisseBarberMeta(resolvedBarberId).arName
+  )
+    .trim()
+    .slice(0, 100);
+
+  // Reconcile per-barber balances cleanly if amount or barber changed
+  const prevBalances = getManualCreditBarberBalances(current);
+  const balanceKeys = Object.keys(prevBalances);
+  let nextBalances: Record<string, number> = {};
+  if (nextOwed > 0) {
+    if (balanceKeys.length <= 1) {
+      nextBalances = { [resolvedBarberId]: nextOwed };
+    } else {
+      const prevSum = Object.values(prevBalances).reduce((s, v) => s + v, 0);
+      if (Math.abs(prevSum - nextOwed) <= 0.05) {
+        nextBalances = { ...prevBalances };
+      } else {
+        const diff = nextOwed - prevSum;
+        nextBalances = {
+          ...prevBalances,
+          [resolvedBarberId]: Math.max(0, clampCreditAmount((prevBalances[resolvedBarberId] || 0) + diff)),
+        };
+        nextBalances = cleanBarberBalancesMap(nextBalances);
+      }
+    }
+  }
+
+  let nextTransactions = buildManualRecordBaselineTransactions(current);
+  if (patch.amountOwedMAD !== undefined && Math.abs(nextOwed - current.amountOwedMAD) >= 0.01) {
+    const editTx: ClientCreditTransaction = {
+      id: sanitizeCreditId(`tx_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`),
+      type: 'edit',
+      amountMAD: Math.abs(Math.round((nextOwed - current.amountOwedMAD) * 100) / 100),
+      balanceAfterMAD: nextOwed,
+      barberId: resolvedBarberId,
+      barberName: resolvedBarberName,
+      date: patch.creditDate?.trim() || current.creditDate || getSalonBusinessDate(),
+      note: `تعديل الرصيد: ${current.amountOwedMAD} ← ${nextOwed} MAD`,
+      source: 'manual',
+      createdAt: nowIso,
+      createdBy: 'Hassan ait boumlik',
+    };
+    nextTransactions = [editTx, ...nextTransactions].slice(0, 100);
+  }
+
   const payload: Record<string, unknown> = {
     clientName: nextName,
     clientPhone: nextPhoneRaw,
     normalizedPhone: nextNormalized,
+    barberBalances: nextBalances,
+    transactions: serializeTransactionsForFirestore(nextTransactions),
     amountOwedMAD: nextOwed,
     originalAmountMAD: nextOriginal,
     status: nextStatus,
@@ -657,10 +1128,8 @@ export async function updateManualClientCredit(
   }
 
   if (patch.barberId !== undefined) {
-    const cleanBarber = String(patch.barberId || '').trim().slice(0, 64);
-    payload.barberId = cleanBarber ? cleanBarber : deleteField();
-    const cleanBarberName = String(patch.barberName || '').trim().slice(0, 100);
-    payload.barberName = cleanBarber && cleanBarberName ? cleanBarberName : deleteField();
+    payload.barberId = resolvedBarberId;
+    payload.barberName = resolvedBarberName;
   }
 
   if (patch.creditDate !== undefined) {
@@ -680,6 +1149,8 @@ export async function updateManualClientCredit(
       clientName: nextName,
       clientPhone: nextPhoneRaw,
       normalizedPhone: nextNormalized,
+      barberBalances: Object.keys(nextBalances).length > 0 ? nextBalances : undefined,
+      transactions: nextTransactions,
       amountOwedMAD: nextOwed,
       originalAmountMAD: nextOriginal,
       status: nextStatus,
@@ -692,12 +1163,8 @@ export async function updateManualClientCredit(
       else delete updatedRec.normalizedAdditionalPhones;
     }
     if (patch.barberId !== undefined) {
-      const cleanBarber = String(patch.barberId || '').trim().slice(0, 64);
-      const cleanBarberName = String(patch.barberName || '').trim().slice(0, 100);
-      if (cleanBarber) updatedRec.barberId = cleanBarber;
-      else delete updatedRec.barberId;
-      if (cleanBarber && cleanBarberName) updatedRec.barberName = cleanBarberName;
-      else delete updatedRec.barberName;
+      updatedRec.barberId = resolvedBarberId;
+      updatedRec.barberName = resolvedBarberName;
     }
     if (patch.creditDate !== undefined) {
       const trimmedDate = patch.creditDate.trim().slice(0, 20);
@@ -726,13 +1193,23 @@ export async function recordManualCreditPayment(
   options?: {
     paymentMethod?: PaymentMethod;
     actorName?: string;
+    barberId?: CaisseBarberId;
+    actionType?: 'pay' | 'clear';
+    note?: string;
+    source?: 'manual' | 'caisse' | 'settlement_request';
+    sourceId?: string;
+    rosterMembers?: RosterMemberAccount[];
   }
 ): Promise<void> {
   const cleanPay = clampCreditAmount(payAmountMAD);
   if (cleanPay <= 0) return;
+  const prevRemaining = getEffectiveManualCreditRemaining(record);
+  const appliedPay = Math.min(prevRemaining, cleanPay);
+  if (appliedPay <= 0) return;
+
   const nextRemaining = Math.max(
     0,
-    Math.round((record.amountOwedMAD - cleanPay) * 100) / 100
+    Math.round((prevRemaining - appliedPay) * 100) / 100
   );
   const nextStatus: ManualCreditStatus = nextRemaining <= 0 ? 'paid' : 'partial';
   const nowIso = getTrustedNowIso().slice(0, 64);
@@ -740,12 +1217,74 @@ export async function recordManualCreditPayment(
     options?.paymentMethod === 'online_bank' ? 'online_bank' : 'cash';
   const prevOnlinePaid = clampCreditAmount(Number(record.onlineBankPaidMAD) || 0);
   const nextOnlinePaid =
-    payMethod === 'online_bank' ? clampCreditAmount(prevOnlinePaid + cleanPay) : prevOnlinePaid;
+    options?.actionType !== 'clear' && payMethod === 'online_bank'
+      ? clampCreditAmount(prevOnlinePaid + appliedPay)
+      : prevOnlinePaid;
   const cleanActor = String(options?.actorName || '').trim().slice(0, 100);
+
+  // Deduct cleanly across per-barber balances (targeted barber first if provided)
+  const prevBalances = getManualCreditBarberBalances(record, options?.rosterMembers);
+  const nextBalances: Record<string, number> = { ...prevBalances };
+  let remToDeduct = appliedPay;
+
+  const targetCanonical = options?.barberId
+    ? resolveCaisseBarberId(options.barberId, undefined, options.rosterMembers)
+    : undefined;
+
+  if (targetCanonical && (nextBalances[targetCanonical] || 0) > 0) {
+    const take = Math.min(nextBalances[targetCanonical], remToDeduct);
+    nextBalances[targetCanonical] = clampCreditAmount(nextBalances[targetCanonical] - take);
+    remToDeduct = Math.max(0, Math.round((remToDeduct - take) * 100) / 100);
+  }
+
+  if (remToDeduct > 0) {
+    const orderedKeys = Object.keys(nextBalances).sort((a, b) => {
+      if (a === record.barberId) return -1;
+      if (b === record.barberId) return 1;
+      return (nextBalances[b] || 0) - (nextBalances[a] || 0);
+    });
+    for (const k of orderedKeys) {
+      if (remToDeduct <= 0) break;
+      const cur = nextBalances[k] || 0;
+      if (cur <= 0) continue;
+      const take = Math.min(cur, remToDeduct);
+      nextBalances[k] = clampCreditAmount(cur - take);
+      remToDeduct = Math.max(0, Math.round((remToDeduct - take) * 100) / 100);
+    }
+  }
+
+  const cleanedBalances = nextRemaining > 0 ? cleanBarberBalancesMap(nextBalances, options?.rosterMembers) : {};
+  const txBarberId =
+    targetCanonical ||
+    Object.keys(prevBalances)[0] ||
+    resolveCaisseBarberId(record.barberId || 'hassan', record.barberName, options?.rosterMembers);
+  const txBarberName = getCaisseBarberMeta(txBarberId, options?.rosterMembers).arName;
+
+  const newTx: ClientCreditTransaction = {
+    id: sanitizeCreditId(`tx_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`),
+    type: options?.actionType === 'clear' ? 'clear' : 'payment',
+    amountMAD: appliedPay,
+    balanceAfterMAD: nextRemaining,
+    barberId: txBarberId,
+    barberName: txBarberName,
+    date: getSalonBusinessDate(),
+    ...(options?.note?.trim() ? { note: options.note.trim().slice(0, 240) } : {}),
+    ...(options?.actionType === 'clear' ? {} : { paymentMethod: payMethod }),
+    source: options?.source || 'manual',
+    ...(options?.sourceId ? { sourceId: options.sourceId } : {}),
+    createdAt: nowIso,
+    createdBy: cleanActor || 'Hassan ait boumlik',
+  };
+  const nextTransactions = [
+    newTx,
+    ...buildManualRecordBaselineTransactions(record, options?.rosterMembers),
+  ].slice(0, 100);
 
   const payload: Record<string, unknown> = {
     amountOwedMAD: nextRemaining,
     status: nextStatus,
+    barberBalances: cleanedBalances,
+    transactions: serializeTransactionsForFirestore(nextTransactions),
     lastPaymentMethod: payMethod,
     lastPaidAt: nowIso,
     updatedAt: nowIso,
@@ -767,6 +1306,8 @@ export async function recordManualCreditPayment(
               ...r,
               amountOwedMAD: nextRemaining,
               status: nextStatus,
+              barberBalances: Object.keys(cleanedBalances).length > 0 ? cleanedBalances : undefined,
+              transactions: nextTransactions,
               lastPaymentMethod: payMethod,
               lastPaidAt: nowIso,
               ...(nextOnlinePaid > 0 ? { onlineBankPaidMAD: nextOnlinePaid } : {}),
@@ -1072,13 +1613,22 @@ export async function confirmCreditSettlementRequest(params: {
       }
     } else if (request.sourceType === 'manual' && request.sourceId) {
       const target = manualCredits.find((r) => r.id === request.sourceId);
-      const owed = target ? getEffectiveManualCreditRemaining(target) : 0;
+      const owed = target
+        ? request.barberId
+          ? getManualCreditRemainingForBarber(target, request.barberId) || getEffectiveManualCreditRemaining(target)
+          : getEffectiveManualCreditRemaining(target)
+        : 0;
       if (target && owed > 0) {
         const applyAmt = Math.min(owed, remainingToApply);
         if (applyAmt > 0) {
           await recordManualCreditPayment(target, applyAmt, {
             paymentMethod: request.actionType === 'pay' ? effectiveMethod : 'cash',
             actorName: cleanActor,
+            barberId: request.barberId,
+            actionType: request.actionType,
+            note: request.note,
+            source: 'settlement_request',
+            sourceId: request.id,
           });
           totalApplied += applyAmt;
           remainingToApply = Math.max(0, remainingToApply - applyAmt);
@@ -1108,28 +1658,27 @@ export async function confirmCreditSettlementRequest(params: {
           if (getEffectiveManualCreditRemaining(r) <= 0) return false;
           if (
             request.barberId &&
-            !matchesCaisseBarber(r.barberId || 'hassan', r.barberName, request.barberId)
+            getManualCreditRemainingForBarber(r, request.barberId) <= 0
           ) {
             return false;
           }
-          if (r.normalizedPhone === normPhone) return true;
-          if (r.clientPhone && normalizeMoroccanPhoneDigits(r.clientPhone) === normPhone) return true;
-          if (
-            Array.isArray(r.normalizedAdditionalPhones) &&
-            r.normalizedAdditionalPhones.some((np) => np === normPhone)
-          ) {
-            return true;
-          }
-          return false;
+          return doesManualCreditMatchPhone(r, normPhone);
         });
         for (const rec of matchingManual) {
           if (remainingToApply <= 0) break;
-          const recOwed = getEffectiveManualCreditRemaining(rec);
+          const recOwed = request.barberId
+            ? getManualCreditRemainingForBarber(rec, request.barberId)
+            : getEffectiveManualCreditRemaining(rec);
           const applyAmt = Math.min(recOwed, remainingToApply);
           if (applyAmt > 0) {
             await recordManualCreditPayment(rec, applyAmt, {
               paymentMethod: request.actionType === 'pay' ? effectiveMethod : 'cash',
               actorName: cleanActor,
+              barberId: request.barberId,
+              actionType: request.actionType,
+              note: request.note,
+              source: 'settlement_request',
+              sourceId: request.id,
             });
             totalApplied += applyAmt;
             remainingToApply = Math.max(0, remainingToApply - applyAmt);
@@ -1263,12 +1812,361 @@ export async function deleteCreditSettlementRequest(requestId: string): Promise<
   }
 }
 
+export interface UnifiedCreditBarberBreakdown {
+  barberId: string;
+  barberName: string;
+  arName: string;
+  manualMAD: number;
+  caisseMAD: number;
+  totalMAD: number;
+}
+
+export interface UnifiedClientCreditAccount {
+  accountKey: string;
+  clientName: string;
+  primaryPhone: string;
+  normalizedPhone: string;
+  allPhones: string[];
+  manualRecords: ClientCreditRecord[];
+  caisseEntries: CaisseEntry[];
+  openCaisseEntries: CaisseEntry[];
+  openManualMAD: number;
+  openCaisseMAD: number;
+  totalOwedMAD: number;
+  barberBreakdowns: UnifiedCreditBarberBreakdown[];
+  openBarberIds: string[];
+  involvedBarberIds: string[];
+  transactions: ClientCreditTransaction[];
+  latestDate: string;
+  latestActivityIso: string;
+  status: ManualCreditStatus;
+}
+
+export function buildUnifiedClientCreditAccounts(
+  manualCredits: ClientCreditRecord[],
+  caisseEntries: CaisseEntry[],
+  rosterMembers?: RosterMemberAccount[]
+): UnifiedClientCreditAccount[] {
+  interface MutableBucket {
+    accountKey: string;
+    names: string[];
+    phones: string[];
+    phoneSet: Set<string>;
+    normPhones: Set<string>;
+    manualRecords: ClientCreditRecord[];
+    caisseEntries: CaisseEntry[];
+    repaymentEntries: CaisseEntry[];
+  }
+
+  const buckets = new Map<string, MutableBucket>();
+  const normToBucketKey = new Map<string, string>();
+
+  const registerPhoneInBucket = (bucket: MutableBucket, rawPhone?: string) => {
+    const clean = String(rawPhone || '').trim();
+    if (!clean) return;
+    const norm = normalizeCreditPhoneKey(clean);
+    const dedup = norm || clean.toLowerCase();
+    if (!bucket.phoneSet.has(dedup)) {
+      bucket.phoneSet.add(dedup);
+      bucket.phones.push(clean);
+    }
+    if (norm.length >= 6) {
+      bucket.normPhones.add(norm);
+      if (!normToBucketKey.has(norm)) {
+        normToBucketKey.set(norm, bucket.accountKey);
+      }
+    }
+  };
+
+  const getOrCreateBucket = (
+    preferredKey: string,
+    candidatePhones: string[],
+    clientName?: string
+  ): MutableBucket => {
+    for (const ph of candidatePhones) {
+      const norm = normalizeCreditPhoneKey(ph);
+      if (norm.length >= 6 && normToBucketKey.has(norm)) {
+        const existingKey = normToBucketKey.get(norm)!;
+        const existing = buckets.get(existingKey);
+        if (existing) {
+          if (clientName && clientName.trim() && clientName.trim() !== 'زبون') {
+            existing.names.push(clientName.trim());
+          }
+          candidatePhones.forEach((p) => registerPhoneInBucket(existing, p));
+          return existing;
+        }
+      }
+    }
+
+    let bucket = buckets.get(preferredKey);
+    if (!bucket) {
+      bucket = {
+        accountKey: preferredKey,
+        names: [],
+        phones: [],
+        phoneSet: new Set(),
+        normPhones: new Set(),
+        manualRecords: [],
+        caisseEntries: [],
+        repaymentEntries: [],
+      };
+      buckets.set(preferredKey, bucket);
+    }
+    if (clientName && clientName.trim() && clientName.trim() !== 'زبون') {
+      bucket.names.push(clientName.trim());
+    }
+    candidatePhones.forEach((p) => registerPhoneInBucket(bucket!, p));
+    return bucket;
+  };
+
+  manualCredits.forEach((rec) => {
+    const phones = [
+      rec.clientPhone,
+      ...(Array.isArray(rec.additionalPhones) ? rec.additionalPhones : []),
+    ]
+      .map((p) => String(p || '').trim())
+      .filter(Boolean);
+    const primaryNorm =
+      (rec.normalizedPhone && rec.normalizedPhone.length >= 6 ? rec.normalizedPhone : '') ||
+      phones.map((p) => normalizeCreditPhoneKey(p)).find((n) => n.length >= 6) ||
+      '';
+    const key = primaryNorm ? `phone:${primaryNorm}` : `manual:${rec.id}`;
+    const bucket = getOrCreateBucket(key, phones, rec.clientName);
+    bucket.manualRecords.push(rec);
+  });
+
+  // Caisse entries that created debt
+  caisseEntries.forEach((ce) => {
+    const hasDebtHistory =
+      getEffectiveCaisseCreditRemaining(ce) > 0 || (Number(ce.creditAmountMAD) || 0) > 0;
+    if (!hasDebtHistory) return;
+    const phones = ce.clientPhone ? [ce.clientPhone] : [];
+    const norm = normalizeCreditPhoneKey(ce.clientPhone);
+    const key = norm.length >= 6 ? `phone:${norm}` : `caisse:${ce.id}`;
+    const bucket = getOrCreateBucket(key, phones, ce.clientName);
+    bucket.caisseEntries.push(ce);
+  });
+
+  // Attach credit_repayment Caisse entries matching existing client phones
+  caisseEntries.forEach((ce) => {
+    if (ce.type !== 'credit_repayment') return;
+    const norm = normalizeCreditPhoneKey(ce.clientPhone);
+    if (norm.length < 6) return;
+    const bKey = normToBucketKey.get(norm);
+    if (!bKey) return;
+    const bucket = buckets.get(bKey);
+    if (bucket) {
+      bucket.repaymentEntries.push(ce);
+    }
+  });
+
+  const accounts: UnifiedClientCreditAccount[] = [];
+
+  buckets.forEach((bucket) => {
+    const clientName = bucket.names[0] || 'زبون';
+    const primaryPhone = bucket.phones[0] || '';
+    const normalizedPhone =
+      Array.from(bucket.normPhones)[0] || normalizeCreditPhoneKey(primaryPhone);
+
+    const openCaisseEntries = bucket.caisseEntries.filter(
+      (ce) => getEffectiveCaisseCreditRemaining(ce) > 0
+    );
+
+    const openManualMAD =
+      Math.round(
+        bucket.manualRecords.reduce((s, r) => s + getEffectiveManualCreditRemaining(r), 0) * 100
+      ) / 100;
+    const openCaisseMAD =
+      Math.round(
+        openCaisseEntries.reduce((s, ce) => s + getEffectiveCaisseCreditRemaining(ce), 0) * 100
+      ) / 100;
+    const totalOwedMAD = Math.round((openManualMAD + openCaisseMAD) * 100) / 100;
+
+    // Per-barber open breakdowns
+    const barberMap = new Map<string, UnifiedCreditBarberBreakdown>();
+    const involvedBarbers = new Set<string>();
+
+    const ensureBarberRow = (rawBarberId: string, rawBarberName?: string) => {
+      const canonical = resolveCaisseBarberId(rawBarberId || 'hassan', rawBarberName, rosterMembers);
+      involvedBarbers.add(canonical);
+      let row = barberMap.get(canonical);
+      if (!row) {
+        const meta = getCaisseBarberMeta(canonical, rosterMembers);
+        row = {
+          barberId: canonical,
+          barberName: meta.name,
+          arName: meta.arName,
+          manualMAD: 0,
+          caisseMAD: 0,
+          totalMAD: 0,
+        };
+        barberMap.set(canonical, row);
+      }
+      return row;
+    };
+
+    bucket.manualRecords.forEach((rec) => {
+      const fallbackBarber = resolveCaisseBarberId(
+        rec.barberId || 'hassan',
+        rec.barberName,
+        rosterMembers
+      );
+      involvedBarbers.add(fallbackBarber);
+      const balances = getManualCreditBarberBalances(rec, rosterMembers);
+      Object.entries(balances).forEach(([bId, amt]) => {
+        if (amt <= 0) return;
+        const row = ensureBarberRow(bId);
+        row.manualMAD = Math.round((row.manualMAD + amt) * 100) / 100;
+        row.totalMAD = Math.round((row.manualMAD + row.caisseMAD) * 100) / 100;
+      });
+    });
+
+    bucket.caisseEntries.forEach((ce) => {
+      const canonical = resolveCaisseBarberId(ce.barberId, ce.barberName, rosterMembers);
+      involvedBarbers.add(canonical);
+      const rem = getEffectiveCaisseCreditRemaining(ce);
+      if (rem > 0) {
+        const row = ensureBarberRow(canonical, ce.barberName);
+        row.caisseMAD = Math.round((row.caisseMAD + rem) * 100) / 100;
+        row.totalMAD = Math.round((row.manualMAD + row.caisseMAD) * 100) / 100;
+      }
+    });
+
+    const barberBreakdowns = Array.from(barberMap.values())
+      .filter((b) => b.totalMAD > 0)
+      .sort((a, b) => b.totalMAD - a.totalMAD);
+    const openBarberIds = barberBreakdowns.map((b) => b.barberId);
+
+    // Unified chronological transaction timeline across manual + Caisse entries
+    const txList: ClientCreditTransaction[] = [];
+    const seenTxIds = new Set<string>();
+
+    bucket.manualRecords.forEach((rec) => {
+      buildManualRecordBaselineTransactions(rec, rosterMembers).forEach((tx) => {
+        const canonical = resolveCaisseBarberId(tx.barberId || 'hassan', tx.barberName, rosterMembers);
+        involvedBarbers.add(canonical);
+        if (seenTxIds.has(tx.id)) return;
+        seenTxIds.add(tx.id);
+        txList.push({
+          ...tx,
+          barberId: canonical,
+          barberName: tx.barberName || getCaisseBarberMeta(canonical, rosterMembers).arName,
+        });
+      });
+    });
+
+    bucket.caisseEntries.forEach((ce) => {
+      const canonical = resolveCaisseBarberId(ce.barberId, ce.barberName, rosterMembers);
+      const meta = getCaisseBarberMeta(canonical, rosterMembers);
+      const creditAmt = clampCreditAmount(ce.creditAmountMAD || ce.creditRemainingMAD);
+      if (creditAmt > 0) {
+        const txId = `caisse_add_${ce.id}`;
+        if (!seenTxIds.has(txId)) {
+          seenTxIds.add(txId);
+          txList.push({
+            id: txId,
+            type: 'add',
+            amountMAD: creditAmt,
+            balanceAfterMAD: getEffectiveCaisseCreditRemaining(ce),
+            barberId: canonical,
+            barberName: meta.arName,
+            date: ce.date || asIsoString(ce.createdAt, '').slice(0, 10),
+            note: ce.note || (ce.serviceNames?.length ? ce.serviceNames.join(' + ') : 'كريدي من لاكيس'),
+            source: 'caisse',
+            sourceId: ce.id,
+            createdAt: ce.createdAt || `${ce.date}T12:00:00.000Z`,
+            createdBy: ce.createdByName || meta.arName,
+          });
+        }
+      }
+    });
+
+    bucket.repaymentEntries.forEach((rep) => {
+      const canonical = resolveCaisseBarberId(rep.barberId, rep.barberName, rosterMembers);
+      const meta = getCaisseBarberMeta(canonical, rosterMembers);
+      const txId = `caisse_rep_${rep.id}`;
+      if (!seenTxIds.has(txId)) {
+        seenTxIds.add(txId);
+        txList.push({
+          id: txId,
+          type: 'payment',
+          amountMAD: clampCreditAmount(rep.amountPaidMAD),
+          barberId: canonical,
+          barberName: meta.arName,
+          date: rep.date || asIsoString(rep.createdAt, '').slice(0, 10),
+          note: rep.note || 'أداء كريدي في لاكيس',
+          paymentMethod: rep.paymentMethod || 'cash',
+          source: 'caisse',
+          sourceId: rep.id,
+          createdAt: rep.createdAt || `${rep.date}T12:00:00.000Z`,
+          createdBy: rep.createdByName || meta.arName,
+        });
+      }
+    });
+
+    txList.sort((a, b) => safeCompareDesc(a.createdAt, b.createdAt));
+
+    const allDates = [
+      ...bucket.manualRecords.map(
+        (r) => asDateString(r.creditDate, '') || asIsoString(r.createdAt, '').slice(0, 10)
+      ),
+      ...bucket.caisseEntries.map((c) => asDateString(c.date, '')),
+      ...txList.map((t) => asDateString(t.date, '')),
+    ]
+      .filter(Boolean)
+      .sort()
+      .reverse();
+
+    const latestActivityIso =
+      txList[0]?.createdAt ||
+      bucket.manualRecords[0]?.updatedAt ||
+      bucket.caisseEntries[0]?.updatedAt ||
+      '';
+
+    const status: ManualCreditStatus =
+      totalOwedMAD <= 0
+        ? 'paid'
+        : bucket.manualRecords.some((r) => r.status === 'partial') ||
+          openCaisseEntries.some((c) => c.creditStatus === 'partial')
+        ? 'partial'
+        : 'open';
+
+    accounts.push({
+      accountKey: bucket.accountKey,
+      clientName,
+      primaryPhone,
+      normalizedPhone,
+      allPhones: bucket.phones,
+      manualRecords: sortByCreatedAtDesc(bucket.manualRecords),
+      caisseEntries: sortByCreatedAtDesc(bucket.caisseEntries),
+      openCaisseEntries: sortByCreatedAtDesc(openCaisseEntries),
+      openManualMAD,
+      openCaisseMAD,
+      totalOwedMAD,
+      barberBreakdowns,
+      openBarberIds,
+      involvedBarberIds: Array.from(involvedBarbers),
+      transactions: txList,
+      latestDate: allDates[0] || getSalonBusinessDate(),
+      latestActivityIso,
+      status,
+    });
+  });
+
+  return accounts.sort((a, b) => {
+    const aOpen = a.totalOwedMAD > 0 ? 1 : 0;
+    const bOpen = b.totalOwedMAD > 0 ? 1 : 0;
+    if (aOpen !== bOpen) return bOpen - aOpen;
+    return safeCompareDesc(a.latestActivityIso, b.latestActivityIso);
+  });
+}
+
 export interface CreditorBreakdownItem {
   creditorKey: string;
   creditorLabel: string;
   barberId?: string;
   amountMAD: number;
-  source: 'caisse' | 'manual';
+  source: 'caisse' | 'manual' | 'combined';
 }
 
 export interface OutstandingPhoneCreditSummary {
@@ -1291,7 +2189,7 @@ export function computeOutstandingCreditsForPhone(
   manualCredits: ClientCreditRecord[],
   rosterMembers?: RosterMemberAccount[]
 ): OutstandingPhoneCreditSummary {
-  const norm = normalizeMoroccanPhoneDigits(rawPhone || '');
+  const norm = normalizeCreditPhoneKey(rawPhone || '');
   if (!norm || norm.length < 6) {
     return {
       hasCredit: false,
@@ -1310,27 +2208,12 @@ export function computeOutstandingCreditsForPhone(
   const caisseItems = caisseEntries.filter(
     (entry) =>
       getEffectiveCaisseCreditRemaining(entry) > 0 &&
-      normalizeMoroccanPhoneDigits(entry.clientPhone || '') === norm
+      normalizeCreditPhoneKey(entry.clientPhone || '') === norm
   );
 
-  const manualItems = manualCredits.filter((rec) => {
-    if (getEffectiveManualCreditRemaining(rec) <= 0) return false;
-    if (rec.normalizedPhone && rec.normalizedPhone === norm) return true;
-    if (rec.clientPhone && normalizeMoroccanPhoneDigits(rec.clientPhone) === norm) return true;
-    if (
-      Array.isArray(rec.normalizedAdditionalPhones) &&
-      rec.normalizedAdditionalPhones.some((np) => np && np === norm)
-    ) {
-      return true;
-    }
-    if (
-      Array.isArray(rec.additionalPhones) &&
-      rec.additionalPhones.some((p) => p && normalizeMoroccanPhoneDigits(p) === norm)
-    ) {
-      return true;
-    }
-    return false;
-  });
+  const manualItems = manualCredits.filter(
+    (rec) => getEffectiveManualCreditRemaining(rec) > 0 && doesManualCreditMatchPhone(rec, norm)
+  );
 
   const caisseCreditMAD =
     Math.round(
@@ -1361,55 +2244,64 @@ export function computeOutstandingCreditsForPhone(
 
   const creditDates = Array.from(datesSet).sort().reverse();
 
-  // Group creditors clearly so client sees WHO is owed (specific barber vs management)
+  // Merge creditors by canonical barber across BOTH Caisse and Manual registries
+  // so multi-barber breakdowns show each distinct barber and exact amount owed cleanly.
   const breakdownMap = new Map<string, CreditorBreakdownItem>();
 
-  caisseItems.forEach((entry) => {
-    const amt = getEffectiveCaisseCreditRemaining(entry);
+  const addCreditorAmount = (
+    rawBarberId: string,
+    rawBarberName: string | undefined,
+    amt: number,
+    src: 'caisse' | 'manual'
+  ) => {
     if (amt <= 0) return;
-    const meta = getCaisseBarberMeta(entry.barberId, rosterMembers);
-    const key = `caisse_${entry.barberId}`;
+    const canonical = resolveCaisseBarberId(rawBarberId || 'hassan', rawBarberName, rosterMembers);
+    const meta = getCaisseBarberMeta(canonical, rosterMembers);
     const label =
-      entry.barberId === 'hassan'
+      canonical === 'hassan'
         ? 'إدارة الصالون (حسن أيت بومليك)'
-        : meta.arName || entry.barberName || entry.barberId;
-    const prev = breakdownMap.get(key);
+        : meta.arName || rawBarberName || canonical;
+    const prev = breakdownMap.get(canonical);
     if (prev) {
       prev.amountMAD = Math.round((prev.amountMAD + amt) * 100) / 100;
+      if (prev.source !== src) {
+        prev.source = 'combined';
+      }
     } else {
-      breakdownMap.set(key, {
-        creditorKey: key,
+      breakdownMap.set(canonical, {
+        creditorKey: `barber_${canonical}`,
         creditorLabel: label,
-        barberId: entry.barberId,
-        amountMAD: amt,
-        source: 'caisse',
+        barberId: canonical,
+        amountMAD: Math.round(amt * 100) / 100,
+        source: src,
       });
     }
+  };
+
+  caisseItems.forEach((entry) => {
+    addCreditorAmount(
+      entry.barberId,
+      entry.barberName,
+      getEffectiveCaisseCreditRemaining(entry),
+      'caisse'
+    );
   });
 
   manualItems.forEach((rec) => {
-    const amt = getEffectiveManualCreditRemaining(rec);
-    if (amt <= 0) return;
-    const assignedBarberId = rec.barberId || 'hassan';
-    const meta = getCaisseBarberMeta(assignedBarberId, rosterMembers);
-    const key = `manual_${assignedBarberId}`;
-    const label =
-      assignedBarberId === 'hassan'
-        ? 'إدارة الصالون (حسن أيت بومليك)'
-        : meta.arName || rec.barberName || assignedBarberId;
-    const prev = breakdownMap.get(key);
-    if (prev) {
-      prev.amountMAD = Math.round((prev.amountMAD + amt) * 100) / 100;
-    } else {
-      breakdownMap.set(key, {
-        creditorKey: key,
-        creditorLabel: label,
-        barberId: assignedBarberId,
-        amountMAD: amt,
-        source: 'manual',
-      });
-    }
+    const balances = getManualCreditBarberBalances(rec, rosterMembers);
+    Object.entries(balances).forEach(([bId, amt]) => {
+      addCreditorAmount(
+        bId,
+        bId === rec.barberId ? rec.barberName : undefined,
+        amt,
+        'manual'
+      );
+    });
   });
+
+  const creditorBreakdowns = Array.from(breakdownMap.values()).sort(
+    (a, b) => b.amountMAD - a.amountMAD
+  );
 
   return {
     hasCredit: totalOwedMAD > 0,
@@ -1422,7 +2314,7 @@ export function computeOutstandingCreditsForPhone(
     matchedClientNames: Array.from(namesSet),
     creditDates,
     nearestCreditDate: creditDates[0],
-    creditorBreakdowns: Array.from(breakdownMap.values()),
+    creditorBreakdowns,
   };
 }
 

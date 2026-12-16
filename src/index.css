@@ -2,24 +2,32 @@
 @custom-variant dark (html.dark &);
 
 @theme {
-  --font-serif: 'Cinzel', serif;
-  --font-sans: 'Plus Jakarta Sans', sans-serif;
-  --font-arabic: 'Amiri', serif;
+  --font-serif: 'Cinzel', 'Cairo', 'Noto Sans Arabic', serif;
+  --font-sans: 'Plus Jakarta Sans', 'Cairo', 'Noto Sans Arabic', 'Tahoma', sans-serif;
+  --font-arabic: 'Cairo', 'Noto Sans Arabic', 'Tahoma', sans-serif;
   --font-tifinagh: 'Noto Sans Tifinagh', sans-serif;
 }
 
-/* Custom luxury barber styling */
+/* Custom luxury barber styling (Cinzel for Latin headings, seamless Cairo fallback for Arabic) */
 .font-display {
-  font-family: 'Cinzel', 'Times New Roman', serif;
+  font-family: 'Cinzel', 'Cairo', 'Noto Sans Arabic', 'Tahoma', 'Times New Roman', serif;
 }
 .font-body {
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Cairo', 'Noto Sans Arabic', 'Tahoma', -apple-system, BlinkMacSystemFont, sans-serif;
 }
-.font-arabic {
-  font-family: 'Amiri', 'Traditional Arabic', serif;
+.font-arabic,
+html[lang='ar'] body {
+  font-family: 'Cairo', 'Noto Sans Arabic', 'Tahoma', 'Arial', sans-serif;
+  text-rendering: optimizeLegibility;
 }
 .font-tifinagh {
   font-family: 'Noto Sans Tifinagh', serif;
+}
+
+/* Prevent Latin tracking-* utilities from cramping or breaking connected Arabic glyphs */
+.font-arabic [class*='tracking-']:not([dir='ltr']):not(.font-mono),
+html[lang='ar'] [class*='tracking-']:not([dir='ltr']):not(.font-mono) {
+  letter-spacing: 0;
 }
 
 /* Solid high-contrast modal scrim fallback (zero backdrop-filter or color-mix dependency) */
@@ -40,6 +48,37 @@ html.dark .sb-modal-backdrop {
 html.dark .sb-navbar-scrolled {
   background-color: #0B0C10;
   background-color: rgba(11, 12, 16, 0.84);
+}
+
+/* Lightly translucent frosted floating surface for مساعد بومليك (Win7/Supermium RGBA safe) */
+.sb-assistant-fab {
+  background-color: #FFFFFF;
+  background-color: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.sb-assistant-fab:hover {
+  background-color: #FFFFFF;
+  background-color: rgba(255, 255, 255, 0.92);
+}
+html.dark .sb-assistant-fab {
+  background-color: #13151B;
+  background-color: rgba(19, 21, 27, 0.78);
+}
+html.dark .sb-assistant-fab:hover {
+  background-color: #181B23;
+  background-color: rgba(24, 27, 35, 0.92);
+}
+
+.sb-assistant-window {
+  background-color: #FFFFFF;
+  background-color: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+html.dark .sb-assistant-window {
+  background-color: #13151B;
+  background-color: rgba(19, 21, 27, 0.88);
 }
 
 /* Gold gradient text & accents (WCAG AA contrast + solid fallback for older Chrome/Cast TVs) */

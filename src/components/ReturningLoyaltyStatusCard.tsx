@@ -65,58 +65,63 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
     verifiedVisits > 0 &&
     Math.floor(verifiedVisits / 5) > (crmProfile?.freeWashesRedeemed ?? 0);
 
-  const langKey: 'ar' | 'fr' | 'en' | 'es' =
-    lang === 'ar' || lang === 'en' || lang === 'es' ? lang : 'fr';
-
-  const pointsTierLabel = points.nextTier ? points.nextTier.label[langKey] : '';
+  const pointsTierLabel = points.nextTier ? pickLang(lang, points.nextTier.label) : '';
 
   const copy = {
-    welcome:
-      lang === 'ar'
-        ? `مرحباً بعودتك، ${clientName}!`
-        : lang === 'en'
-        ? `Welcome back, ${clientName}!`
-        : lang === 'es'
-        ? `¡Bienvenido de nuevo, ${clientName}!`
-        : lang === 'amz'
-        ? `ⴰⵏⵙⵓⴼ ⵢⵉⵙ ⴽ, ${clientName} !`
-        : `Bon retour, ${clientName} !`,
-    visitsLabel:
-      lang === 'ar'
-        ? 'زيارات مؤكدة'
-        : lang === 'en'
-        ? 'Verified Visits'
-        : lang === 'es'
-        ? 'Visitas'
-        : lang === 'amz'
-        ? 'ⵜⵉⵔⵣⵉⵡⵉⵏ'
-        : 'Visites vérifiées',
-    pointsLabel:
-      lang === 'ar'
-        ? 'نقطة ولاء'
-        : lang === 'en'
-        ? 'Loyalty Pts'
-        : lang === 'es'
-        ? 'Pts Fidelidad'
-        : lang === 'amz'
-        ? 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ'
-        : 'Pts Fidélité',
-    nextRewardTitle:
-      lang === 'ar'
-        ? 'المكافأة القادمة'
-        : lang === 'en'
-        ? 'Next Milestone Reward'
-        : lang === 'es'
-        ? 'Próximo premio'
-        : lang === 'amz'
-        ? 'ⵜⴰⵙⵎⵖⵓⵔⵜ ⵉⴷⴷⴰⵏ'
-        : 'Prochaine Récompense',
+    welcome: pickLang(lang, {
+      ar: `مرحباً بعودتك، ${clientName}!`,
+      en: `Welcome back, ${clientName}!`,
+      es: `¡Bienvenido de nuevo, ${clientName}!`,
+      amz: `ⴰⵏⵙⵓⴼ ⵢⵉⵙ ⴽ, ${clientName} !`,
+      fr: `Bon retour, ${clientName} !`,
+      zh: `欢迎回来，${clientName}！`,
+      pt: `Bem-vindo de volta, ${clientName}!`,
+      de: `Willkommen zurück, ${clientName}!`,
+      hi: `वापसी पर स्वागत है, ${clientName}!`,
+    }),
+    visitsLabel: pickLang(lang, {
+      ar: 'زيارات مؤكدة',
+      en: 'Verified Visits',
+      es: 'Visitas',
+      amz: 'ⵜⵉⵔⵣⵉⵡⵉⵏ',
+      fr: 'Visites vérifiées',
+      zh: '确认到店',
+      pt: 'Visitas confirmadas',
+      de: 'Bestätigte Besuche',
+      hi: 'सत्यापित विज़िट',
+    }),
+    pointsLabel: pickLang(lang, {
+      ar: 'نقطة ولاء',
+      en: 'Loyalty Pts',
+      es: 'Pts Fidelidad',
+      amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ',
+      fr: 'Pts Fidélité',
+      zh: '会员积分',
+      pt: 'Pts Fidelidade',
+      de: 'Treuepunkte',
+      hi: 'लॉयल्टी अंक',
+    }),
+    nextRewardTitle: pickLang(lang, {
+      ar: 'المكافأة القادمة',
+      en: 'Next Milestone Reward',
+      es: 'Próximo premio',
+      amz: 'ⵜⴰⵙⵎⵖⵓⵔⵜ ⵉⴷⴷⴰⵏ',
+      fr: 'Prochaine Récompense',
+      zh: '下一阶段礼遇',
+      pt: 'Próxima Recompensa',
+      de: 'Nächste Prämie',
+      hi: 'अगला पुरस्कार',
+    }),
     nextVisitsRemaining: pickLang(lang, {
       ar: `باقي ${progress.visitsRemaining} من ${progress.tierSize}`,
       en: `${progress.visitsRemaining} left (${progress.displayBracketCount}/5)`,
       amz: `ⵇⵇⵉⵎⵏ ${progress.visitsRemaining} / ${progress.tierSize}`,
       es: `Faltan ${progress.visitsRemaining}`,
       fr: `${progress.visitsRemaining} restante(s)`,
+      zh: `还差 ${progress.visitsRemaining} 次（${progress.displayBracketCount}/5）`,
+      pt: `Faltam ${progress.visitsRemaining} (${progress.displayBracketCount}/5)`,
+      de: `Noch ${progress.visitsRemaining} (${progress.displayBracketCount}/5)`,
+      hi: `${progress.visitsRemaining} शेष (${progress.displayBracketCount}/5)`,
     }),
     redeemTitle: pickLang(lang, {
       ar: 'استبدال نقاطك الآن:',
@@ -124,6 +129,10 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
       amz: 'ⵙⵏⴼⵍ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵏⵏⴽ:',
       es: 'Canjear puntos:',
       fr: 'Utiliser vos points :',
+      zh: '在本次预约中兑换积分：',
+      pt: 'Resgatar pontos nesta reserva:',
+      de: 'Punkte für diese Buchung einlösen:',
+      hi: 'इस बुकिंग में अंक रिडीम करें:',
     }),
   };
 
@@ -192,22 +201,33 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
                   en: 'Free Hair Wash Available',
                   es: 'Lavado Gratis Disponible',
                   fr: 'Shampoing Gratuit disponible',
+                  zh: '可享免费洗发服务',
+                  pt: 'Lavagem de Cabelo Grátis Disponível',
+                  de: 'Kostenlose Haarwäsche verfügbar',
+                  hi: 'मुफ़्त हेयर वॉश उपलब्ध',
                 })}
               </span>
             </span>
           )}
           {resolvedDiscount > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-200 text-[11px] font-black font-mono tabular-nums">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-200 text-[11px] font-black tabular-nums">
               <Sparkles className="w-3 h-3 text-amber-500" />
               <span>
                 {pickLang(lang, {
-                  ar: `خصم مفعل: -${resolvedDiscount} MAD`,
-                  amz: `ⴰⵙⵏⴼⵍ: -${resolvedDiscount} MAD`,
-                  en: `Active discount: -${resolvedDiscount} MAD`,
-                  es: `Descuento activo: -${resolvedDiscount} MAD`,
-                  fr: `Remise active : -${resolvedDiscount} MAD`,
+                  ar: 'خصم مفعل:',
+                  amz: 'ⴰⵙⵏⴼⵍ:',
+                  en: 'Active discount:',
+                  es: 'Descuento activo:',
+                  fr: 'Remise active :',
+                  zh: '已启用折扣：',
+                  pt: 'Desconto ativo:',
+                  de: 'Aktiver Rabatt:',
+                  hi: 'सक्रिय छूट:',
                 })}
               </span>
+              <bdi dir="ltr" className="inline-block font-mono tabular-nums">
+                -{resolvedDiscount} MAD
+              </bdi>
             </span>
           )}
         </div>
@@ -257,6 +277,10 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
                 en: `Goal: ${progress.nextMilestone} visits`,
                 es: `Meta: ${progress.nextMilestone} visitas`,
                 fr: `Objectif : ${progress.nextMilestone} visites`,
+                zh: `目标：${progress.nextMilestone} 次`,
+                pt: `Meta: ${progress.nextMilestone} visitas`,
+                de: `Ziel: ${progress.nextMilestone} Besuche`,
+                hi: `लक्ष्य: ${progress.nextMilestone} विज़िट`,
               })}
             </span>
           </div>
@@ -277,6 +301,10 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
                       en: 'Milestones',
                       es: 'Premios',
                       fr: 'Paliers Fidélité',
+                      zh: '会员里程碑',
+                      pt: 'Marcos',
+                      de: 'Meilensteine',
+                      hi: 'माइलस्टोन',
                     })}
                   </span>
                 </span>
@@ -327,6 +355,10 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
                         en: 'Ready to redeem now!',
                         es: '¡Listo para canjear!',
                         fr: 'Prêt à échanger dès maintenant !',
+                        zh: '立即即可兑换！',
+                        pt: 'Pronto para resgatar agora!',
+                        de: 'Jetzt einlösbar!',
+                        hi: 'अभी रिडीम करने के लिए तैयार!',
                       })
                     : pickLang(lang, {
                         ar: `متبقي ${points.pointsRemainingForNextTier} نقطة (+3–22 حسب الخدمة)`,
@@ -334,6 +366,10 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
                         en: `${points.pointsRemainingForNextTier} pts left (+3–22 per service)`,
                         es: `Faltan ${points.pointsRemainingForNextTier} pts (+3–22/servicio)`,
                         fr: `Encore ${points.pointsRemainingForNextTier} pts (+3–22/service)`,
+                        zh: `还差 ${points.pointsRemainingForNextTier} 分（每次服务 +3–22 分）`,
+                        pt: `Faltam ${points.pointsRemainingForNextTier} pts (+3–22/serviço)`,
+                        de: `Noch ${points.pointsRemainingForNextTier} Pkt. (+3–22 pro Service)`,
+                        hi: `${points.pointsRemainingForNextTier} अंक शेष (+3–22 प्रति सेवा)`,
                       })}
                 </p>
               </div>
@@ -364,11 +400,20 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
                 }
                 className="min-h-[36px] px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-[11px] font-mono tabular-nums cursor-pointer disabled:opacity-50 transition-colors"
               >
-                {redeemingTierId === tier.id
-                  ? '...'
-                  : tier.discountMAD > 0
-                  ? `${tier.pointsCost} pts → -${tier.discountMAD} MAD`
-                  : `${tier.pointsCost} pts → ${tier.label[langKey]}`}
+                {redeemingTierId === tier.id ? (
+                  '...'
+                ) : tier.discountMAD > 0 ? (
+                  <bdi dir="ltr" className="inline-block font-mono tabular-nums">
+                    {tier.pointsCost} pts → -{tier.discountMAD} MAD
+                  </bdi>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <bdi dir="ltr" className="inline-block font-mono tabular-nums">
+                      {tier.pointsCost} pts
+                    </bdi>
+                    <span>→ {pickLang(lang, tier.label)}</span>
+                  </span>
+                )}
               </button>
             )
           )}

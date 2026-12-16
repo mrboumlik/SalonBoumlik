@@ -287,12 +287,67 @@ function resolveServiceRecommendations(
   const findSrv = (hints: string[]) =>
     ctx.services.find((s) => hints.some((h) => normSimple(s.name).includes(normSimple(h))));
 
-  const haircutSrv = findSrv(['حسانه', 'حلاقه', 'coupe', 'haircut', 'corte', 'ⵜⴰⴽⵔⴹⴰ']);
-  const beardSrv = findSrv(['لحيه', 'طراساج', 'تراساج', 'barbe', 'beard', 'barba', 'ⵜⴰⵎⴰⵔⵜ']);
-  const maskSrv = findSrv(['ماسك', 'mask', 'masque', 'ⴰⵎⴰⵙⴽ']);
-  const scrubSrv = findSrv(['تقشير', 'بخار', 'gommage', 'scrub', 'تنظيف', 'ⴰⴱⵅⴰⵔ']);
-  const proteinSrv = findSrv(['بروتين', 'كيراتين', 'proteine', 'protein', 'keratin', 'ⴰⴱⵔⵓⵜⵉⵏ', 'ⵜⴰⵔⵟⵉⴱⴰ']);
-  const washSrv = findSrv(['غسل', 'غسيل', 'lavage', 'wash', 'ⴰⵙⵉⵔⵉⴷ']);
+  const haircutSrv = findSrv([
+    'حسانه',
+    'حلاقه',
+    'coupe',
+    'haircut',
+    'corte',
+    'ⵜⴰⴽⵔⴹⴰ',
+    '剪发',
+    'cabelo',
+    'haarschnitt',
+    'हेयरकट',
+  ]);
+  const beardSrv = findSrv([
+    'لحيه',
+    'طراساج',
+    'تراساج',
+    'barbe',
+    'beard',
+    'barba',
+    'ⵜⴰⵎⴰⵔⵜ',
+    '胡须',
+    'bart',
+    'दाढ़ी',
+  ]);
+  const maskSrv = findSrv(['ماسك', 'mask', 'masque', 'mascara', 'ⴰⵎⴰⵙⴽ', '面膜', 'मास्क']);
+  const scrubSrv = findSrv([
+    'تقشير',
+    'بخار',
+    'gommage',
+    'scrub',
+    'exfolia',
+    'تنظيف',
+    'ⴰⴱⵅⴰⵔ',
+    '磨砂',
+    'peeling',
+    'स्क्रब',
+  ]);
+  const proteinSrv = findSrv([
+    'بروتين',
+    'كيراتين',
+    'proteine',
+    'protein',
+    'keratin',
+    'queratina',
+    'ⴰⴱⵔⵓⵜⵉⵏ',
+    'ⵜⴰⵔⵟⵉⴱⴰ',
+    '蛋白',
+    'प्रोटीन',
+  ]);
+  const washSrv = findSrv([
+    'غسل',
+    'غسيل',
+    'lavage',
+    'wash',
+    'lavado',
+    'lavagem',
+    'haarwasche',
+    'ⴰⵙⵉⵔⵉⴷ',
+    '洗发',
+    'वॉश',
+  ]);
 
   const picked: StyleServiceInfo[] = [];
   if (haircutSrv) picked.push(haircutSrv);
@@ -319,8 +374,20 @@ function resolveServiceRecommendations(
       ? ctx.bundles.find((b) => {
           const bn = normSimple(b.label);
           return (
-            (bn.includes('حسان') || bn.includes('coupe') || bn.includes('hair')) &&
-            (bn.includes('لحي') || bn.includes('طراس') || bn.includes('barb') || bn.includes('beard'))
+            (bn.includes('حسان') ||
+              bn.includes('coupe') ||
+              bn.includes('hair') ||
+              bn.includes('corte') ||
+              bn.includes('schnitt') ||
+              bn.includes('剪') ||
+              bn.includes('हेयर')) &&
+            (bn.includes('لحي') ||
+              bn.includes('طراس') ||
+              bn.includes('barb') ||
+              bn.includes('beard') ||
+              bn.includes('bart') ||
+              bn.includes('须') ||
+              bn.includes('दाढ़'))
           );
         }) || ctx.bundles[0]
       : null;
@@ -356,6 +423,38 @@ function resolveServiceRecommendations(
     return [
       srvStr ? `💈 ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⵉⴼⵓⵍⴽⵉⵏ ⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ: ${srvStr}` : '',
       bundleStr ? `🎁 ⵜⴰⴳⵔⵓⵎⵎⴰ ⵜⴰⴼⵓⵍⴽⵉⵜ: ${bundleStr}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (lang === 'zh') {
+    return [
+      srvStr ? `💈 推荐搭配项目：${srvStr}` : '',
+      bundleStr ? `🎁 优惠套餐推荐：${bundleStr}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (lang === 'pt') {
+    return [
+      srvStr ? `💈 Serviços recomendados no salão: ${srvStr}` : '',
+      bundleStr ? `🎁 Pack económico sugerido: ${bundleStr}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (lang === 'de') {
+    return [
+      srvStr ? `💈 Empfohlene Salon-Leistungen: ${srvStr}` : '',
+      bundleStr ? `🎁 Vorteils-Paket: ${bundleStr}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (lang === 'hi') {
+    return [
+      srvStr ? `💈 सैलून की अनुशंसित सेवाएं: ${srvStr}` : '',
+      bundleStr ? `🎁 किफ़ायती कॉम्बो पैक: ${bundleStr}` : '',
     ]
       .filter(Boolean)
       .join('\n');
@@ -762,61 +861,303 @@ function buildInternationalStyleAdvice(
       .join('\n');
   }
 
-  // Spanish clean tailored plan
-  const esFaceMap: Record<StyleFaceShapeId, string> = {
-    oval: 'Rostro ovalado: proporciones naturalmente equilibradas; un Taper Fade limpio (bajo o medio) mantiene la armonía sin exagerar altura.',
-    round: 'Rostro redondo: laterales más recogidos (Mid/Drop Fade) y volumen ligero arriba para estilizar y alargar visualmente las facciones.',
-    square: 'Rostro cuadrado: contornos limpios en sienes con Side Part, Crew Fade o Buzz degradado para resaltar la mandíbula firme.',
-    oblong: 'Rostro alargado: evita degradados muy altos o exceso de volumen vertical; conserva algo de densidad lateral (#2–#3) y flequillo suave.',
-    heart: 'Frente ancha / triángulo: textura ligera hacia delante (French Crop) para suavizar la frente y equilibrar la zona inferior.',
-    unsure: 'Perfil versátil: un Taper Fade medio-bajo es la apuesta más segura; tu barbero ajusta la altura exacta frente al espejo en segundos.',
-  };
-  const esHairMap: Record<StyleHairTypeId, string> = {
-    straight: 'Cabello liso: texturizado a tijera (point-cut) arriba para dar movimiento natural sin efecto rígido.',
-    wavy: 'Cabello ondulado: conserva 4–6 cm en capas para aprovechar la onda natural con mínimo esfuerzo.',
-    curly: 'Cabello rizado: deja margen para el encogimiento en seco y limpia sienes con degradado progresivo (disponemos de tratamiento Proteína si deseas alisar).',
-    coarse: 'Cabello grueso: entresacado controlado con tijera o Crop estructurado para que mantenga la forma más de 2 semanas.',
-    fine: 'Cabello fino: evita geles húmedos; un French Crop corto con polvo texturizador o cera mate aporta máxima densidad visual.',
-    short_sides: 'Corto actualmente: limpieza nítida hoy más plan de crecimiento controlado de 3–4 semanas en la parte superior.',
-  };
-  const esBeardMap: Record<StyleBeardPrefId, string> = {
-    none: 'Barba: patillas fundidas limpiamente a media oreja sobre piel suave.',
-    light_stubble: 'Barba corta (2–4 mm): perfilado limpio en mejillas y línea de cuello 1–2 dedos por encima de la nuez.',
-    boxed_trimmed: 'Barba definida: mejillas algo más rebajadas (3–4 mm) y mentón estructurado (6–8 mm) unido al degradado.',
-    full_groomed: 'Barba completa cuidada: conexión progresiva en patillas y contorno inferior equilibrado con aceite hidratante.',
-  };
-  const esOpt1 =
-    sel.faceShape === 'oblong' || note.foreheadOrReceding
-      ? '1) Principal: Low Taper + French Crop texturizado (flequillo suave hacia delante) — ~2 min diarios.'
-      : sel.faceShape === 'round'
-      ? '1) Principal: Mid Drop Fade + Quiff ligero texturizado (elevación controlada) — ~3–4 min.'
-      : '1) Principal: Taper Fade limpio + Textura superior a tijera — ~2–3 min diarios.';
-  const esOpt2 =
-    note.softSidesNoZero || sel.lookGoal === 'classic_clean'
-      ? '2) Alternativa clásica: Corte a tijera / Low Taper #2 + Raya lateral natural — ~2 min.'
-      : '2) Alternativa moderna: Low/Mid Drop Fade + Crew Cut o Crop estructurado — ~1–2 min.';
-  const esOpt3 =
-    sel.lookGoal === 'vip_occasion'
-      ? '3) Opción evento especial: Corte de precisión + Barba perfilada + Exfoliación/Mascarilla Negra 24h antes.'
-      : '3) Opción práctica: Buzz o Crop corto degradado + Contorno nítido — ~1 min.';
+  if (lang === 'es') {
+    // Spanish clean tailored plan
+    const esFaceMap: Record<StyleFaceShapeId, string> = {
+      oval: 'Rostro ovalado: proporciones naturalmente equilibradas; un Taper Fade limpio (bajo o medio) mantiene la armonía sin exagerar altura.',
+      round: 'Rostro redondo: laterales más recogidos (Mid/Drop Fade) y volumen ligero arriba para estilizar y alargar visualmente las facciones.',
+      square: 'Rostro cuadrado: contornos limpios en sienes con Side Part, Crew Fade o Buzz degradado para resaltar la mandíbula firme.',
+      oblong: 'Rostro alargado: evita degradados muy altos o exceso de volumen vertical; conserva algo de densidad lateral (#2–#3) y flequillo suave.',
+      heart: 'Frente ancha / triángulo: textura ligera hacia delante (French Crop) para suavizar la frente y equilibrar la zona inferior.',
+      unsure: 'Perfil versátil: un Taper Fade medio-bajo es la apuesta más segura; tu barbero ajusta la altura exacta frente al espejo en segundos.',
+    };
+    const esHairMap: Record<StyleHairTypeId, string> = {
+      straight: 'Cabello liso: texturizado a tijera (point-cut) arriba para dar movimiento natural sin efecto rígido.',
+      wavy: 'Cabello ondulado: conserva 4–6 cm en capas para aprovechar la onda natural con mínimo esfuerzo.',
+      curly: 'Cabello rizado: deja margen para el encogimiento en seco y limpia sienes con degradado progresivo (disponemos de tratamiento Proteína si deseas alisar).',
+      coarse: 'Cabello grueso: entresacado controlado con tijera o Crop estructurado para que mantenga la forma más de 2 semanas.',
+      fine: 'Cabello fino: evita geles húmedos; un French Crop corto con polvo texturizador o cera mate aporta máxima densidad visual.',
+      short_sides: 'Corto actualmente: limpieza nítida hoy más plan de crecimiento controlado de 3–4 semanas en la parte superior.',
+    };
+    const esBeardMap: Record<StyleBeardPrefId, string> = {
+      none: 'Barba: patillas fundidas limpiamente a media oreja sobre piel suave.',
+      light_stubble: 'Barba corta (2–4 mm): perfilado limpio en mejillas y línea de cuello 1–2 dedos por encima de la nuez.',
+      boxed_trimmed: 'Barba definida: mejillas algo más rebajadas (3–4 mm) y mentón estructurado (6–8 mm) unido al degradado.',
+      full_groomed: 'Barba completa cuidada: conexión progresiva en patillas y contorno inferior equilibrado con aceite hidratante.',
+    };
+    const esOpt1 =
+      sel.faceShape === 'oblong' || note.foreheadOrReceding
+        ? '1) Principal: Low Taper + French Crop texturizado (flequillo suave hacia delante) — ~2 min diarios.'
+        : sel.faceShape === 'round'
+        ? '1) Principal: Mid Drop Fade + Quiff ligero texturizado (elevación controlada) — ~3–4 min.'
+        : '1) Principal: Taper Fade limpio + Textura superior a tijera — ~2–3 min diarios.';
+    const esOpt2 =
+      note.softSidesNoZero || sel.lookGoal === 'classic_clean'
+        ? '2) Alternativa clásica: Corte a tijera / Low Taper #2 + Raya lateral natural — ~2 min.'
+        : '2) Alternativa moderna: Low/Mid Drop Fade + Crew Cut o Crop estructurado — ~1–2 min.';
+    const esOpt3 =
+      sel.lookGoal === 'vip_occasion'
+        ? '3) Opción evento especial: Corte de precisión + Barba perfilada + Exfoliación/Mascarilla Negra 24h antes.'
+        : '3) Opción práctica: Buzz o Crop corto degradado + Contorno nítido — ~1 min.';
 
+    return [
+      '✂️ Asesoría personalizada de corte y barba — Salon Boumlik:',
+      '🎯 Equilibrio rostro y cabello:',
+      `• ${esFaceMap[sel.faceShape]}`,
+      `• ${esHairMap[sel.hairType]}`,
+      note.rawNote ? `• Nota aplicada ("${note.rawNote}"): ajustaremos el degradado y el largo superior según tu petición.` : '',
+      '',
+      '🏆 3 Opciones recomendadas:',
+      esOpt1,
+      esOpt2,
+      esOpt3,
+      '',
+      `🧔 ${esBeardMap[sel.beardPref]}`,
+      '🧴 Cuidado en casa: lava 2–3 veces por semana con agua tibia, aplica poca cera mate y repasa el degradado cada 10–14 días.',
+      note.sensitiveSkin ? '✨ Piel sensible: pide perfilado con máquina de detalle y toalla templada o loción calmante sin alcohol.' : '',
+      serviceBlock,
+      '📌 Nota: tu barbero confirma los milímetros finales en persona antes de cortar.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  if (lang === 'zh') {
+    const faceMap: Record<StyleFaceShapeId, string> = {
+      oval: '椭圆脸（均衡脸型）：整体比例协调，低/中 Taper Fade 搭配顶部层次修剪最为耐看。',
+      round: '圆脸：两侧建议收紧做 Mid/Drop Fade，顶部保留适度向上高度以拉长面部线条。',
+      square: '方脸：太阳穴线条干净利落，Side Part、Crew Fade 或寸头渐变能凸显硬朗下颌线。',
+      oblong: '长脸：避免顶部过高或剃得过高的渐变；两侧保留一定厚度（Low Taper #2–#3）并做轻薄前垂刘海平衡比例。',
+      heart: '宽额头 / 倒三角：推荐轻质感向前微垂（French Crop）柔和额头宽度，配合下颌胡须更协调。',
+      unsure: '百搭方案：中低位置 Taper Fade 最稳妥，理发师会在椅子上10秒内按颧骨和下颌现场微调。',
+    };
+    const hairMap: Record<StyleHairTypeId, string> = {
+      straight: '直发：顶部使用点剪打薄增加自然蓬松动感，避免两侧半短不服帖翘起。',
+      wavy: '微卷发：顶部保留 4–6 cm 分层长度，让自然弧度轻松成型。',
+      curly: '卷发：顶部预留干后回缩空间并清理鬓角渐变（如需顺滑延长效果也可搭配蛋白柔顺护理）。',
+      coarse: '粗硬发质：顶部适度剪刀去量或选择短质感 Crop，保持两周以上不炸毛。',
+      fine: '细软发质：避免过度打薄和湿感啫喱；短层次 Textured Crop + 哑光蓬松粉最显发量。',
+      short_sides: '目前偏短：今天先修整清晰轮廓线条，配合 3–4 周顶部蓄长计划。',
+    };
+    const opt1 =
+      sel.faceShape === 'oblong' || note.foreheadOrReceding
+        ? '1) 首选方案：Low Taper + 质感法式前刺短发（French Crop）— 每天约 2 分钟。'
+        : sel.faceShape === 'round'
+        ? '1) 首选方案：Mid Drop Fade + 轻盈质感 Quiff（适度顶高拉长脸型）— 约 3–4 分钟。'
+        : '1) 首选方案：利落 Taper Fade + 剪刀精修质感顶部 — 每天约 2–3 分钟。';
+    const opt2 =
+      note.softSidesNoZero || sel.lookGoal === 'classic_clean'
+        ? '2) 经典备选：全剪刀精修 / #2 柔和渐变 + 自然侧分 — 约 2 分钟。'
+        : '2) 利落备选：低/中 Drop Fade + 寸头或结构感短发 — 约 1–2 分钟。';
+    const opt3 =
+      sel.lookGoal === 'vip_occasion'
+        ? '3) 重要场合推荐：精修剪发 + 精致胡须 + 提前1天蒸汽去角质与黑面膜护理。'
+        : '3) 省心推荐：短寸/短 Crop 渐变 + 剃刀精准修边 — 约 1 分钟。';
+    return [
+      '✂️ Salon Boumlik 个性化男士发型与胡须方案：',
+      '🎯 脸型与发质分析：',
+      `• ${faceMap[sel.faceShape]}`,
+      `• ${hairMap[sel.hairType]}`,
+      note.rawNote ? `• 已结合您的备注（「${note.rawNote}」）调整渐变高度与顶部长度。` : '',
+      '',
+      '🏆 3 套推荐造型：',
+      opt1,
+      opt2,
+      opt3,
+      '',
+      `🧔 胡须衔接：${
+        sel.beardPref === 'none'
+          ? '耳中位置干净渐变过渡，光洁利落。'
+          : sel.beardPref === 'light_stubble'
+          ? '2–4 mm 精致短胡茬，面颊线清晰，颈线保持在喉结上方 1–2 指。'
+          : sel.beardPref === 'boxed_trimmed'
+          ? '方正下颌塑形（脸颊 3–4 mm、下巴 6–8 mm），鬓角自然融合渐变。'
+          : '丰满络腮胡精修去杂毛，鬓角无缝衔接并搭配滋养护须油。'
+      }`,
+      '🧴 日常打理建议：每周用温水洗发 2–3 次，毛巾轻压吸干，取豌豆大小哑光发泥造型；每 10–14 天回店修整轮廓。',
+      note.sensitiveSkin ? '✨ 敏感肌提示：建议颈部使用精修推剪配合热毛巾及无酒精舒缓乳。' : '',
+      serviceBlock,
+      '📌 温馨提示：到店后理发师会根据您的发流和头骨现场微调最终毫米数。',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  if (lang === 'pt') {
+    const faceMap: Record<StyleFaceShapeId, string> = {
+      oval: 'Rosto oval: proporções naturalmente equilibradas; um Taper Fade limpo (baixo ou médio) mantém a harmonia ideal.',
+      round: 'Rosto redondo: laterais mais baixas (Mid/Drop Fade) e volume controlado no topo para alongar visualmente o rosto.',
+      square: 'Rosto quadrado: contornos nítidos nas têmporas com Side Part, Crew Fade ou Buzz degradê valorizam o maxilar firme.',
+      oblong: 'Rosto alongado: evite topo muito alto ou degradê alto demais; mantenha volume lateral (#2–#3 Low Taper) e franja suave.',
+      heart: 'Testa larga / triângulo: textura para a frente (French Crop) suaviza a testa e equilibra a parte inferior.',
+      unsure: 'Perfil versátil: um Taper Fade médio-baixo é a escolha mais segura; o barbeiro ajusta o alinhamento na hora.',
+    };
+    const hairMap: Record<StyleHairTypeId, string> = {
+      straight: 'Cabelo liso: desfiado à tesoura (point-cut) no topo para dar movimento natural sem armar nas laterais.',
+      wavy: 'Cabelo ondulado: mantenha 4–6 cm em camadas para valorizar as ondas naturais.',
+      curly: 'Cabelo encaracolado: deixe margem para o encolhimento após secar e limpe as têmporas com degradê progressivo.',
+      coarse: 'Cabelo grosso: desbaste controlado ou Crop estruturado para manter a forma por mais de 2 semanas.',
+      fine: 'Cabelo fino: evite géis molhados; prefira um French Crop curto com pó texturizador ou cera mate.',
+      short_sides: 'Curto atualmente: contorno limpo hoje com plano de crescimento de 3–4 semanas no topo.',
+    };
+    const opt1 =
+      sel.faceShape === 'oblong' || note.foreheadOrReceding
+        ? '1) Principal: Low Taper + French Crop texturizado — ~2 min/dia.'
+        : sel.faceShape === 'round'
+        ? '1) Principal: Mid Drop Fade + Quiff leve texturizado — ~3–4 min.'
+        : '1) Principal: Taper Fade limpo + Topo texturizado à tesoura — ~2–3 min.';
+    const opt2 =
+      note.softSidesNoZero || sel.lookGoal === 'classic_clean'
+        ? '2) Clássica: Corte à tesoura / Low Taper #2 + Risca natural — ~2 min.'
+        : '2) Moderna: Low/Mid Drop Fade + Crew Cut ou Crop estruturado — ~1–2 min.';
+    const opt3 =
+      sel.lookGoal === 'vip_occasion'
+        ? '3) Ocasião Especial: Corte de precisão + Barba esculpida + Esfoliação a Vapor / Máscara Negra 24h antes.'
+        : '3) Prática: Buzz ou Crop curto com degradê + Contorno à navalha — ~1 min.';
+    return [
+      '✂️ Plano Personalizado de Corte e Barba — Salon Boumlik:',
+      '🎯 Equilíbrio do rosto e cabelo:',
+      `• ${faceMap[sel.faceShape]}`,
+      `• ${hairMap[sel.hairType]}`,
+      note.rawNote ? `• Nota aplicada ("${note.rawNote}"): adaptada diretamente à altura do degradê e comprimento superior.` : '',
+      '',
+      '🏆 3 Opções recomendadas:',
+      opt1,
+      opt2,
+      opt3,
+      '',
+      `🧔 Barba: ${
+        sel.beardPref === 'none'
+          ? 'Patilhas disfarçadas suavemente ao nível da orelha.'
+          : sel.beardPref === 'light_stubble'
+          ? 'Barba curta (2–4 mm) com linha da face nítida e pescoço 1–2 dedos acima da maçã-de-adão.'
+          : sel.beardPref === 'boxed_trimmed'
+          ? 'Barba definida (3–4 mm nas bochechas e 6–8 mm no queixo) ligada ao degradê.'
+          : 'Barba cheia aparada com ligação progressiva e óleo hidratante.'
+      }`,
+      '🧴 Cuidados em casa: lave 2–3× por semana com água morna, use pouca cera mate e renove o contorno a cada 10–14 dias.',
+      serviceBlock,
+      '📌 Nota: o seu barbeiro confirma os milímetros exatos na cadeira antes de cortar.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  if (lang === 'de') {
+    const faceMap: Record<StyleFaceShapeId, string> = {
+      oval: 'Ovales Gesicht: ausgewogene Proportionen — ein sauberer Low/Mid Taper Fade mit texturiertem Deckhaar passt perfekt.',
+      round: 'Rundes Gesicht: schmalere Seiten (Mid/Drop Fade) und etwas Höhe oben strecken die Kontur optisch.',
+      square: 'Markantes/eckiges Gesicht: klare Schläfenkonturen mit Side Part, Crew Fade oder Buzz Taper betonen die Kinnlinie.',
+      oblong: 'Längliches Gesicht: oben nicht zu hoch stylen; seitlich etwas Fülle belassen (#2–#3 Low Taper) plus leichter Pony.',
+      heart: 'Breite Stirn: nach vorne gestylte Textur (French Crop) gleicht die Stirnpartie harmonisch aus.',
+      unsure: 'Vielseitig: ein mittlerer bis tiefer Taper Fade ist die sicherste Wahl — Ihr Barbier stimmt die Details direkt vor Ort ab.',
+    };
+    const hairMap: Record<StyleHairTypeId, string> = {
+      straight: 'Glattes Haar: Point-Cut mit der Schere oben sorgt für natürliche Bewegung ohne steifes Abstehen.',
+      wavy: 'Welliges Haar: 4–6 cm gestufte Länge oben bringt natürliche Wellen mühelos zur Geltung.',
+      curly: 'Lockiges Haar: oben Längenreserve für das Trocknen lassen und Schläfen sauber faden (Protein-Glättung optional möglich).',
+      coarse: 'Kräftiges Haar: gezieltes Ausdünnen oder strukturierter Crop für über 2 Wochen Formhalt.',
+      fine: 'Feines Haar: auf feuchtes Gel verzichten; kurzer Textured Crop mit mattem Volumenpuder wirkt deutlich voller.',
+      short_sides: 'Aktuell kurz: heute scharfe Konturen + 3–4 Wochen Wachstumsplan für das Deckhaar.',
+    };
+    const opt1 =
+      sel.faceShape === 'oblong' || note.foreheadOrReceding
+        ? '1) Top-Empfehlung: Low Taper + Textured French Crop — ~2 Min. täglich.'
+        : sel.faceShape === 'round'
+        ? '1) Top-Empfehlung: Mid Drop Fade + leichter Textured Quiff — ~3–4 Min.'
+        : '1) Top-Empfehlung: Sauberer Taper Fade + Scherenschnitt oben — ~2–3 Min.';
+    const opt2 =
+      note.softSidesNoZero || sel.lookGoal === 'classic_clean'
+        ? '2) Klassiker: Scherenschnitt / Low Taper #2 + natürlicher Seitenscheitel — ~2 Min.'
+        : '2) Modern: Low/Mid Drop Fade + Crew Cut oder strukturierter Crop — ~1–2 Min.';
+    const opt3 =
+      sel.lookGoal === 'vip_occasion'
+        ? '3) Event-Paket: Präzisionsschnitt + Bartkontur + Dampf-Peeling / Schwarze Maske 1 Tag vorher.'
+        : '3) Pflegeleicht: Buzz oder kurzer Crop Fade + Rasiermesser-Kontur — ~1 Min.';
+    return [
+      '✂️ Persönlicher Schnitt- & Bart-Plan — Salon Boumlik:',
+      '🎯 Proportionen & Haarstruktur:',
+      `• ${faceMap[sel.faceShape]}`,
+      `• ${hairMap[sel.hairType]}`,
+      note.rawNote ? `• Ihr Hinweis („${note.rawNote}“) fließt direkt in Fade-Höhe und Deckhaarlänge ein.` : '',
+      '',
+      '🏆 3 Empfohlene Optionen:',
+      opt1,
+      opt2,
+      opt3,
+      '',
+      `🧔 Bart-Styling: ${
+        sel.beardPref === 'none'
+          ? 'Koteletten sauber auf halber Ohrhöhe ausgeblendet.'
+          : sel.beardPref === 'light_stubble'
+          ? '2–4 mm Kurz-Bart mit klarer Wangenlinie und Halslinie 1–2 Finger über dem Kehlkopf.'
+          : sel.beardPref === 'boxed_trimmed'
+          ? 'Markante Kontur (Wangen 3–4 mm, Kinn 6–8 mm) nahtlos in die Schläfen verblendet.'
+          : 'Gepflegter Vollbart mit sauberem Übergang und Bartöl.'
+      }`,
+      '🧴 Pflege zu Hause: 2–3× pro Woche lauwarm waschen, sparsam matte Paste verwenden und alle 10–14 Tage Konturen auffrischen.',
+      serviceBlock,
+      '📌 Hinweis: Ihr Barbier stimmt die genauen Aufsatzlängen direkt am Stuhl auf Ihre Wuchsrichtung ab.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  // Hindi (hi)
+  const faceMap: Record<StyleFaceShapeId, string> = {
+    oval: 'अंडाकार चेहरा: स्वाभाविक संतुलन — साफ Low/Mid Taper Fade और ऊपर टेक्सचर्ड कट सबसे बेहतरीन दिखता है।',
+    round: 'गोल चेहरा: साइड्स को टाइट (Mid/Drop Fade) रखें और ऊपर हल्का वॉल्यूम दें ताकि चेहरा लंबा और शार्प दिखे।',
+    square: 'चौकोर चेहरा: साइड पार्ट, क्रू फेड या बज़ टेपर के साथ शार्प टेम्पल लाइन आपकी मज़बूत जॉलाइन को उभारती है।',
+    oblong: 'लंबा चेहरा: ऊपर बहुत ऊंचा वॉल्यूम या बहुत हाई फेड से बचें; साइड में हल्की लंबाई (#2–#3 Low Taper) और आगे सॉफ्ट फ्रिंज रखें।',
+    heart: 'चौड़ा माथा: आगे की ओर टेक्सचर्ड फ्रेंच क्रॉप माथे को संतुलित करता है।',
+    unsure: 'संतुलित विकल्प: मीडियम-लो टेपर सबसे सुरक्षित स्टाइल है; आपका नाई कुर्सी पर कुछ सेकंड में सटीक फ़िट तय कर देगा।',
+  };
+  const hairMap: Record<StyleHairTypeId, string> = {
+    straight: 'सीधे बाल: ऊपर कैंची से पॉइंट-कट टेक्सचर प्राकृतिक मूवमेंट देता है।',
+    wavy: 'लहराते बाल: ऊपर 4–6 सेमी लेयर रखने से प्राकृतिक वेव आसानी से सेट रहती हैं।',
+    curly: 'घुंघराले बाल: सूखने के बाद सिकुड़न का मार्जिन छोड़कर साइड्स में साफ टेपर करें (स्मूदनेस के लिए प्रोटीन केयर भी उपलब्ध है)।',
+    coarse: 'घने/कड़े बाल: नियंत्रित थिनिंग या स्ट्रक्चर्ड क्रॉप 2+ हफ़्तों तक शेप बनाए रखता है।',
+    fine: 'पतले बाल: गीले जेल से बचें; छोटे लेयर्ड क्रॉप + मैट वॉल्यूम पाउडर से बाल घने दिखते हैं।',
+    short_sides: 'अभी छोटे बाल: आज शार्प पेरिमीटर क्लीन-अप और ऊपर 3–4 हफ़्तों का ग्रो-आउट प्लान।',
+  };
+  const opt1 =
+    sel.faceShape === 'oblong' || note.foreheadOrReceding
+      ? '1) बेस्ट मैच: Low Taper + Textured French Crop — रोज़ ~2 मिनट।'
+      : sel.faceShape === 'round'
+      ? '1) बेस्ट मैच: Mid Drop Fade + हल्का Textured Quiff — ~3–4 मिनट।'
+      : '1) बेस्ट मैच: क्लीन Taper Fade + कैंची टेक्सचर्ड टॉप — रोज़ ~2–3 मिनट।';
+  const opt2 =
+    note.softSidesNoZero || sel.lookGoal === 'classic_clean'
+      ? '2) क्लासिक विकल्प: सिज़र कट / #2 लो टेपर + नेचुरल साइड पार्ट — ~2 मिनट।'
+      : '2) मॉडर्न विकल्प: Low/Mid Drop Fade + Crew Cut या Crop — ~1–2 मिनट।';
+  const opt3 =
+    sel.lookGoal === 'vip_occasion'
+      ? '3) ख़ास अवसर पैकेज: प्रिसिजन कट + दाढ़ी शेपिंग + इवेंट से 1 दिन पहले स्टीम स्क्रब/ब्लैक मास्क।'
+      : '3) आसान विकल्प: शॉर्ट बज़/क्रॉप फेड + रेज़र लाइन-अप — ~1 मिनट।';
   return [
-    '✂️ Asesoría personalizada de corte y barba — Salon Boumlik:',
-    '🎯 Equilibrio rostro y cabello:',
-    `• ${esFaceMap[sel.faceShape]}`,
-    `• ${esHairMap[sel.hairType]}`,
-    note.rawNote ? `• Nota aplicada ("${note.rawNote}"): ajustaremos el degradado y el largo superior según tu petición.` : '',
+    '✂️ पर्सनलाइज़्ड हेयरकट और दाढ़ी प्लान — Salon Boumlik:',
+    '🎯 चेहरा और बाल संतुलन:',
+    `• ${faceMap[sel.faceShape]}`,
+    `• ${hairMap[sel.hairType]}`,
+    note.rawNote ? `• आपका नोट ("${note.rawNote}") फेड की ऊंचाई और ऊपर की लंबाई में शामिल कर लिया गया है।` : '',
     '',
-    '🏆 3 Opciones recomendadas:',
-    esOpt1,
-    esOpt2,
-    esOpt3,
+    '🏆 3 अनुशंसित विकल्प:',
+    opt1,
+    opt2,
+    opt3,
     '',
-    `🧔 ${esBeardMap[sel.beardPref]}`,
-    '🧴 Cuidado en casa: lava 2–3 veces por semana con agua tibia, aplica poca cera mate y repasa el degradado cada 10–14 días.',
-    note.sensitiveSkin ? '✨ Piel sensible: pide perfilado con máquina de detalle y toalla templada o loción calmante sin alcohol.' : '',
+    `🧔 दाढ़ी: ${
+      sel.beardPref === 'none'
+        ? 'कान के बीच तक साफ मर्ज साइडबर्न।'
+        : sel.beardPref === 'light_stubble'
+        ? '2–4 मिमी स्टबल, साफ गाल रेखा और गले की लाइन सही अनुपात में।'
+        : sel.beardPref === 'boxed_trimmed'
+        ? 'शार्प जॉलाइन शेप (गाल 3–4 मिमी, ठुड्डी 6–8 मिमी) साइड फेड से जुड़ी हुई।'
+        : 'पूरी सेट दाढ़ी, कंडीशनिंग ऑयल के साथ संतुलित ट्रिम।'
+    }`,
+    '🧴 घर पर देखभाल: सप्ताह में 2–3 बार गुनगुने पानी से धोएं, हल्का मैट वैक्स लगाएं और हर 10–14 दिन में किनारों को रीफ्रेश कराएं।',
     serviceBlock,
-    '📌 Nota: tu barbero confirma los milímetros finales en persona antes de cortar.',
+    '📌 नोट: आपका नाई कटिंग से पहले कुर्सी पर बालों की दिशा देखकर सटीक नंबर तय करेगा।',
   ]
     .filter(Boolean)
     .join('\n');
@@ -836,7 +1177,15 @@ export function buildStructuredBarberingAdvice(params: {
   const sel = styleSelection || inferred.selection;
   const note = analyzeBarberingNote(styleSelection?.extraNote ?? sel.extraNote ?? '');
 
-  if (lang === 'fr' || lang === 'en' || lang === 'es') {
+  if (
+    lang === 'fr' ||
+    lang === 'en' ||
+    lang === 'es' ||
+    lang === 'zh' ||
+    lang === 'pt' ||
+    lang === 'de' ||
+    lang === 'hi'
+  ) {
     return buildInternationalStyleAdvice(sel, note, ctx, lang, recentAssistantTexts, rawMessage);
   }
 

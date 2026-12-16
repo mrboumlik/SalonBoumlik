@@ -45,6 +45,8 @@ service cloud.firestore {
         'checkInToken', 'checkedInAt', 'caisseLoggedAt', 'caisseEntryId',
         'advancePaidMAD', 'advancePaidAt', 'advanceCaisseEntryId',
         'deviceFingerprint', 'clientIpHash', 'isAdminWalkIn',
+        'whatsappVerificationCode', 'whatsappConfirmedAt',
+        'otpVerifiedAt', 'accessVerificationMethod',
         'createdAt', 'firestoreServerCreatedAt'
       ])
       && isValidId(data.id)
@@ -55,7 +57,7 @@ service cloud.firestore {
       && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
       && data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 16
       && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
-      && data.clientPhone is string && data.clientPhone.size() <= 40 && (data.clientPhone.size() >= 6 || (('isAdminWalkIn' in data) && data.isAdminWalkIn == true))
+      && data.clientPhone is string && data.clientPhone.size() <= 40 && (data.clientPhone.size() >= 9 || (('isAdminWalkIn' in data) && data.isAdminWalkIn == true))
       && (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 120))
       && (!('clientNotes' in data) || (data.clientNotes is string && data.clientNotes.size() <= 400))
       && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
@@ -97,6 +99,10 @@ service cloud.firestore {
       && (!('deviceFingerprint' in data) || (data.deviceFingerprint is string && data.deviceFingerprint.size() <= 128))
       && (!('clientIpHash' in data) || (data.clientIpHash is string && data.clientIpHash.size() <= 128))
       && (!('isAdminWalkIn' in data) || data.isAdminWalkIn is bool)
+      && (!('whatsappVerificationCode' in data) || (data.whatsappVerificationCode is string && data.whatsappVerificationCode.size() <= 32))
+      && (!('whatsappConfirmedAt' in data) || (data.whatsappConfirmedAt is string && data.whatsappConfirmedAt.size() <= 64))
+      && (!('otpVerifiedAt' in data) || (data.otpVerifiedAt is string && data.otpVerifiedAt.size() <= 64))
+      && (!('accessVerificationMethod' in data) || data.accessVerificationMethod in ['ticket_phone', 'otp', 'whatsapp_code', 'staff'])
       && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
       && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64));
     }
@@ -105,7 +111,7 @@ service cloud.firestore {
       return data.keys().hasAll(['googleMapsUrl', 'googleReviewUrl', 'updatedAt'])
       && data.keys().hasOnly([
         'googleMapsUrl', 'googleReviewUrl', 'salonPhone', 'salonWhatsapp',
-        'additionalPhones', 'bookingHorizonDays', 'updatedAt'
+        'additionalPhones', 'bookingHorizonDays', 'whatsappBookingConfirmEnabled', 'updatedAt'
       ])
       && data.googleMapsUrl is string && data.googleMapsUrl.size() >= 10 && data.googleMapsUrl.size() <= 500
       && data.googleMapsUrl.matches('^https://.*$')
@@ -115,6 +121,7 @@ service cloud.firestore {
       && (!('salonWhatsapp' in data) || (data.salonWhatsapp is string && data.salonWhatsapp.size() <= 40))
       && (!('additionalPhones' in data) || (data.additionalPhones is list && data.additionalPhones.size() <= 10))
       && (!('bookingHorizonDays' in data) || (data.bookingHorizonDays is number && data.bookingHorizonDays >= 1 && data.bookingHorizonDays <= 60))
+      && (!('whatsappBookingConfirmEnabled' in data) || data.whatsappBookingConfirmEnabled is bool)
       && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
     }
 
@@ -613,7 +620,7 @@ service cloud.firestore {
       && data.keys().hasOnly([
         'id', 'clientName', 'clientPhone', 'normalizedPhone',
         'additionalPhones', 'normalizedAdditionalPhones',
-        'barberId', 'barberName',
+        'barberId', 'barberName', 'barberBalances', 'transactions',
         'amountOwedMAD', 'originalAmountMAD', 'status',
         'creditDate', 'lastPaymentMethod', 'onlineBankPaidMAD', 'lastPaidAt', 'lastPaidBy',
         'note', 'createdBy', 'createdAt', 'updatedAt', 'firestoreServerCreatedAt', 'firestoreServerPaidAt'
@@ -634,6 +641,17 @@ service cloud.firestore {
       ))
       && (!('barberId' in data) || (data.barberId is string && data.barberId.size() <= 64))
       && (!('barberName' in data) || (data.barberName is string && data.barberName.size() <= 100))
+      && (!('barberBalances' in data) || (data.barberBalances is map && data.barberBalances.size() <= 30))
+      && (!('transactions' in data) || (
+        data.transactions is list
+        && data.transactions.size() <= 120
+        && (data.transactions.size() == 0 || (
+          data.transactions[0] is map
+          && data.transactions[0].amountMAD is number
+          && data.transactions[0].createdAt is string
+          && data.transactions[0].createdAt.size() <= 64
+        ))
+      ))
       && data.amountOwedMAD is number && data.amountOwedMAD >= 0 && data.amountOwedMAD <= 100000
       && data.originalAmountMAD is number && data.originalAmountMAD >= 0 && data.originalAmountMAD <= 100000
       && data.status in ['open', 'partial', 'paid']
@@ -799,11 +817,11 @@ service cloud.firestore {
       allow get: if isValidId(bookingId) && request.time != null;
       allow list: if request.time != null;
 
-      // Clients can submit new bookings with initial pending or flexible_pending status
+      // Clients & staff can submit new auto-confirmed or pending bookings
       allow create: if isValidId(bookingId)
         && isValidBooking(incoming())
         && incoming().id == bookingId
-        && incoming().status in ['pending', 'pending_quote', 'flexible_pending'];
+        && incoming().status in ['pending', 'pending_quote', 'flexible_pending', 'confirmed'];
 
       // Status, reschedule proposals, dates/times, notes, receipts, and loyalty reward tags
       allow update: if isValidId(bookingId)
@@ -824,6 +842,14 @@ service cloud.firestore {
         && (!('checkInToken' in existing()) || incoming().checkInToken == existing().checkInToken)
         && (('clientLanguage' in existing()) == ('clientLanguage' in incoming()))
         && (!('clientLanguage' in existing()) || incoming().clientLanguage == existing().clientLanguage)
+        && (('whatsappVerificationCode' in existing()) == ('whatsappVerificationCode' in incoming()))
+        && (!('whatsappVerificationCode' in existing()) || incoming().whatsappVerificationCode == existing().whatsappVerificationCode)
+        && (('whatsappConfirmedAt' in existing()) == ('whatsappConfirmedAt' in incoming()))
+        && (!('whatsappConfirmedAt' in existing()) || incoming().whatsappConfirmedAt == existing().whatsappConfirmedAt)
+        && (('otpVerifiedAt' in existing()) == ('otpVerifiedAt' in incoming()))
+        && (!('otpVerifiedAt' in existing()) || incoming().otpVerifiedAt == existing().otpVerifiedAt)
+        && (('accessVerificationMethod' in existing()) == ('accessVerificationMethod' in incoming()))
+        && (!('accessVerificationMethod' in existing()) || incoming().accessVerificationMethod == existing().accessVerificationMethod)
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'adminNotes', 'rescheduledTo', 'date', 'timeSlot',
           'cihReceiptName', 'cihReceiptPreview', 'cihReceiptUploadedAt',
@@ -984,7 +1010,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'clientName', 'clientPhone', 'normalizedPhone',
           'additionalPhones', 'normalizedAdditionalPhones',
-          'barberId', 'barberName',
+          'barberId', 'barberName', 'barberBalances', 'transactions',
           'amountOwedMAD', 'originalAmountMAD', 'status',
           'creditDate', 'lastPaymentMethod', 'onlineBankPaidMAD', 'lastPaidAt', 'lastPaidBy',
           'note', 'updatedAt', 'firestoreServerPaidAt'

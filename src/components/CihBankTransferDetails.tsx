@@ -1,0 +1,295 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Copy, QrCode, X } from 'lucide-react';
+import { Language } from '../types';
+import { CIH_BANK_DETAILS, CIH_QR_IMAGE_SRC } from '../utils/cihReceipt';
+import { pickLang } from '../utils/i18n';
+import { safeCopyToClipboard } from '../utils/safeBrowser';
+import { CihBankLogo } from './CihBankLogo';
+import { ModalPortal } from './ModalPortal';
+
+interface CihBankTransferDetailsProps {
+  lang: Language;
+  compact?: boolean;
+}
+
+export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
+  lang,
+  compact = false,
+}) => {
+  const [copiedHolderName, setCopiedHolderName] = useState(false);
+  const [copiedAccountNumber, setCopiedAccountNumber] = useState(false);
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const holderTimerRef = useRef<number | null>(null);
+  const accountTimerRef = useRef<number | null>(null);
+  const isRtl = lang === 'ar';
+
+  useEffect(() => {
+    return () => {
+      if (holderTimerRef.current !== null) window.clearTimeout(holderTimerRef.current);
+      if (accountTimerRef.current !== null) window.clearTimeout(accountTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isQrModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsQrModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isQrModalOpen]);
+
+  const handleCopyHolderName = () => {
+    void safeCopyToClipboard(CIH_BANK_DETAILS.accountHolder);
+    setCopiedHolderName(true);
+    if (holderTimerRef.current !== null) window.clearTimeout(holderTimerRef.current);
+    holderTimerRef.current = window.setTimeout(() => setCopiedHolderName(false), 2200);
+  };
+
+  const handleCopyAccountNumber = () => {
+    void safeCopyToClipboard(CIH_BANK_DETAILS.accountNumber);
+    setCopiedAccountNumber(true);
+    if (accountTimerRef.current !== null) window.clearTimeout(accountTimerRef.current);
+    accountTimerRef.current = window.setTimeout(() => setCopiedAccountNumber(false), 2200);
+  };
+
+  const copyText = pickLang(lang, {
+    ar: 'نسخ',
+    fr: 'Copier',
+    amz: 'ⵏⵖⵍ',
+    en: 'Copy',
+    es: 'Copiar',
+    zh: '复制',
+    pt: 'Copiar',
+    de: 'Kopieren',
+    hi: 'कॉपी',
+  });
+
+  const copiedText = pickLang(lang, {
+    ar: 'تم النسخ ✓',
+    fr: 'Copié ✓',
+    amz: 'ⵉⵜⵜⵓⵏⵖⴰⵍ ✓',
+    en: 'Copied ✓',
+    es: 'Copiado ✓',
+    zh: '已复制 ✓',
+    pt: 'Copiado ✓',
+    de: 'Kopiert ✓',
+    hi: 'कॉपी हो गया ✓',
+  });
+
+  const holderLabel = pickLang(lang, {
+    ar: 'صاحب الحساب :',
+    fr: 'Titulaire :',
+    amz: 'ⴱⴰⴱ ⵏ ⵓⵎⵉⴹⴰⵏ :',
+    en: 'Account Holder :',
+    es: 'Titular :',
+    zh: '账户持有人：',
+    pt: 'Titular da conta :',
+    de: 'Kontoinhaber :',
+    hi: 'खाताधारक :',
+  });
+
+  const accountLabel = pickLang(lang, {
+    ar: 'رقم الحساب :',
+    fr: 'N° Compte :',
+    amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵓⵎⵉⴹⴰⵏ :',
+    en: 'Account Number :',
+    es: 'N° Cuenta :',
+    zh: '账号：',
+    pt: 'N.º da conta :',
+    de: 'Kontonummer :',
+    hi: 'खाता संख्या :',
+  });
+
+  const renderDetailRows = () => (
+    <div className="space-y-2 text-xs">
+      {/* Account Holder Name Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px]">
+          {holderLabel}
+        </span>
+        <div className="flex items-center gap-2 min-w-0 max-w-full">
+          <span
+            dir="ltr"
+            className="font-black text-zinc-900 dark:text-white font-mono text-xs select-all truncate"
+          >
+            {CIH_BANK_DETAILS.accountHolder}
+          </span>
+          <button
+            type="button"
+            onClick={handleCopyHolderName}
+            className={`min-h-[34px] px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 border ${
+              copiedHolderName
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : 'bg-stone-200 hover:bg-stone-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
+            }`}
+            aria-label="Copy CIH Account Holder Name"
+          >
+            {copiedHolderName ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedHolderName ? copiedText : copyText}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Account Number Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
+        <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px]">
+          {accountLabel}
+        </span>
+        <div className="flex items-center gap-2 min-w-0 max-w-full">
+          <span
+            dir="ltr"
+            className="font-mono font-black text-zinc-900 dark:text-amber-300 tracking-wider text-xs select-all"
+          >
+            {CIH_BANK_DETAILS.accountNumber}
+          </span>
+          <button
+            type="button"
+            onClick={handleCopyAccountNumber}
+            className={`min-h-[34px] px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 border ${
+              copiedAccountNumber
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : 'bg-stone-200 hover:bg-stone-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
+            }`}
+            aria-label="Copy CIH Account Number"
+          >
+            {copiedAccountNumber ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedAccountNumber ? copiedText : copyText}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <div
+        className={`${
+          compact ? 'p-2.5' : 'p-3'
+        } rounded-xl bg-stone-50 dark:bg-black/50 border border-stone-200 dark:border-zinc-800 space-y-2.5`}
+      >
+        {renderDetailRows()}
+
+        {/* On-Demand CIH QR Code Trigger ("Hide Until Tapped") */}
+        <div className="pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
+          <button
+            type="button"
+            onClick={() => setIsQrModalOpen(true)}
+            className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-300/80 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs"
+          >
+            <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              {pickLang(lang, {
+                ar: 'عرض رمز QR للتحويل (CIH Bank)',
+                fr: 'Afficher le QR Code CIH Bank',
+                amz: 'ⵙⴽⵏ QR Code CIH Bank',
+                en: 'Show CIH Bank QR Code',
+                es: 'Ver código QR CIH Bank',
+                zh: '显示 CIH 银行转账二维码',
+                pt: 'Mostrar QR Code CIH Bank',
+                de: 'CIH Bank QR-Code anzeigen',
+                hi: 'CIH बैंक QR कोड दिखाएं',
+              })}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Solid Non-Transparent CIH QR Modal */}
+      {isQrModalOpen && (
+        <ModalPortal>
+          <div
+            dir={isRtl ? 'rtl' : 'ltr'}
+            className="fixed inset-0 z-[115] flex items-center justify-center p-4 sb-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cih-qr-modal-title"
+            onClick={() => setIsQrModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl overflow-hidden text-xs"
+            >
+              <div className="p-4 border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CihBankLogo className="w-9 h-9" />
+                  <div className="min-w-0">
+                    <h3
+                      id="cih-qr-modal-title"
+                      className="text-sm font-black text-slate-900 dark:text-white truncate"
+                    >
+                      {pickLang(lang, {
+                        ar: 'رمز QR للتحويل البنكي — CIH Bank',
+                        fr: 'QR Code de virement — CIH Bank',
+                        amz: 'QR Code ⵏ CIH Bank',
+                        en: 'Bank Transfer QR — CIH Bank',
+                        es: 'Código QR — CIH Bank',
+                        zh: '银行转账二维码 — CIH Bank',
+                        pt: 'QR Code de transferência — CIH Bank',
+                        de: 'Überweisungs-QR — CIH Bank',
+                        hi: 'बैंक ट्रांसफर QR — CIH Bank',
+                      })}
+                    </h3>
+                    <p className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">
+                      {pickLang(lang, {
+                        ar: 'امسح الكود أو انسخ البيانات أدناه',
+                        fr: 'Scannez le QR ou copiez les infos ci-dessous',
+                        amz: 'ⵙⴽⴰⵏⵉ ⵏⵖ ⵏⵖⵍ ⵉⵙⴼⴽⴰ ⴷⴷⴰⵡ ⴰⴷ',
+                        en: 'Scan QR or copy details below',
+                        es: 'Escanea el QR o copia los datos',
+                        zh: '扫描二维码或复制下方账户信息',
+                        pt: 'Leia o QR ou copie os dados abaixo',
+                        de: 'QR-Code scannen oder Daten unten kopieren',
+                        hi: 'QR स्कैन करें या नीचे दिए गए विवरण कॉपी करें',
+                      })}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsQrModalOpen(false)}
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg text-stone-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-4">
+                <div className="mx-auto w-56 h-56 p-3 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center justify-center">
+                  <img
+                    src={CIH_QR_IMAGE_SRC}
+                    alt="CIH Bank QR Code - HASSAN AIT BOUMLIK"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+
+                <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800">
+                  {renderDetailRows()}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsQrModalOpen(false)}
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-white font-black text-xs cursor-pointer"
+                >
+                  {pickLang(lang, {
+                    ar: 'إغلاق',
+                    fr: 'Fermer',
+                    amz: 'ⵇⵇⵏ',
+                    en: 'Close',
+                    es: 'Cerrar',
+                    zh: '关闭',
+                    pt: 'Fechar',
+                    de: 'Schließen',
+                    hi: 'बंद करें',
+                  })}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+    </>
+  );
+};

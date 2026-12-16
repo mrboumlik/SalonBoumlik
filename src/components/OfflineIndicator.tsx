@@ -23,6 +23,10 @@ export const OfflineIndicator: React.FC = () => {
           amz: 'ⴰⵙⴽⴽⵉⵏ ⴱⵍⴰ ⴰⵏⵜⵉⵔⵏⵉⵜ — ⴰⵙⴽⵏ ⵏ ⵜⵡⵔⵉⵇⵉⵏ',
           en: 'Offline mode — cached view active',
           es: 'Modo sin conexión — vista en caché activa',
+          zh: '离线模式 — 已开启缓存查看',
+          pt: 'Modo offline — visualização em cache ativa',
+          de: 'Offline-Modus — zwischengespeicherte Ansicht aktiv',
+          hi: 'ऑफ़लाइन मोड — कैश्ड दृश्य सक्रिय',
         })}
       </span>
     </div>

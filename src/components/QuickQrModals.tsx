@@ -58,34 +58,50 @@ export const QuickQrModals: React.FC = () => {
   };
 
   const modalTitles = {
-    instagram: {
+    instagram: pickLang(lang, {
       ar: 'إنستغرام الصالون الرسمي',
       fr: 'Instagram Officiel',
       en: 'Official Instagram',
       amz: 'ⵉⵏⵙⵜⴰⴳⵔⴰⵎ ⴰⵎⴰⴷⴷⵓⴷ',
       es: 'Instagram Oficial',
-    },
-    wifi: {
+      zh: '官方 Instagram',
+      pt: 'Instagram Oficial',
+      de: 'Offizielles Instagram',
+      hi: 'आधिकारिक Instagram',
+    }),
+    wifi: pickLang(lang, {
       ar: 'واي فاي مجاني عالي السرعة (Wi-Fi)',
       fr: 'Wi-Fi Fibre Gratuit',
       en: 'Free High-Speed Wi-Fi',
       amz: 'ⵡⴰⵢ ⴼⴰⵢ ⴼⴰⴱⵓⵕ',
       es: 'Wi-Fi Gratuito de Alta Velocidad',
-    },
-    whatsapp: {
+      zh: '免费高速 Wi-Fi',
+      pt: 'Wi-Fi Gratuito de Alta Velocidade',
+      de: 'Kostenloses Highspeed-WLAN',
+      hi: 'मुफ़्त हाई-स्पीड Wi-Fi',
+    }),
+    whatsapp: pickLang(lang, {
       ar: 'واتساب الصالون المباشر',
       fr: 'WhatsApp Direct',
       en: 'Direct WhatsApp',
       amz: 'ⵡⴰⵜⵙⴰⴱ ⵓⵙⵔⵉⴷ',
       es: 'WhatsApp Directo',
-    },
-    reviews: {
+      zh: '沙龙直连 WhatsApp',
+      pt: 'WhatsApp Direto',
+      de: 'Direktes WhatsApp',
+      hi: 'सैलून का सीधा WhatsApp',
+    }),
+    reviews: pickLang(lang, {
       ar: 'تقييم 5 نجوم على Google',
       fr: 'Avis 5 Étoiles sur Google',
       en: '5-Star Google Review',
       amz: 'ⴰⵙⵓⵜⴳ 5 ⵉⵜⵔⴰⵏ ⴳ Google',
       es: 'Reseña de 5 Estrellas en Google',
-    },
+      zh: 'Google 五星好评',
+      pt: 'Avaliação 5 Estrelas no Google',
+      de: '5-Sterne-Bewertung auf Google',
+      hi: 'Google पर 5-स्टार समीक्षा',
+    }),
   };
 
   return (
@@ -109,6 +125,10 @@ export const QuickQrModals: React.FC = () => {
                 amz: 'ⵡⴰⵢ ⴼⴰⵢ',
                 en: 'Free Wi-Fi',
                 es: 'Wi-Fi Gratis',
+                zh: '免费 Wi-Fi',
+                pt: 'Wi-Fi Grátis',
+                de: 'Gratis WLAN',
+                hi: 'मुफ़्त Wi-Fi',
               })}
             </span>
             <span className="text-[10px] text-stone-500 dark:text-zinc-400 font-mono block">
@@ -134,6 +154,10 @@ export const QuickQrModals: React.FC = () => {
                 amz: 'ⵡⴰⵜⵙⴰⴱ',
                 en: 'WhatsApp',
                 es: 'WhatsApp',
+                zh: 'WhatsApp',
+                pt: 'WhatsApp',
+                de: 'WhatsApp',
+                hi: 'WhatsApp',
               })}
             </span>
             <span dir="ltr" className="text-[10px] text-stone-500 dark:text-zinc-400 font-mono block">
@@ -159,6 +183,10 @@ export const QuickQrModals: React.FC = () => {
                 amz: 'ⵉⵏⵙⵜⴰⴳⵔⴰⵎ',
                 en: 'Instagram',
                 es: 'Instagram',
+                zh: 'Instagram',
+                pt: 'Instagram',
+                de: 'Instagram',
+                hi: 'Instagram',
               })}
             </span>
             <span className="text-[10px] text-stone-500 dark:text-zinc-400 font-mono block truncate">
@@ -184,6 +212,10 @@ export const QuickQrModals: React.FC = () => {
                 amz: 'ⴰⵙⵓⵜⴳ Google',
                 en: 'Google Reviews',
                 es: 'Reseñas Google',
+                zh: 'Google 评价',
+                pt: 'Avaliações Google',
+                de: 'Google-Bewertungen',
+                hi: 'Google समीक्षाएँ',
               })}
             </span>
             <span className="text-[10px] text-stone-500 dark:text-zinc-400 font-mono block">
@@ -207,7 +239,7 @@ export const QuickQrModals: React.FC = () => {
             </button>
 
             <h3 className="text-base font-black text-slate-900 dark:text-white font-display pt-2">
-              {modalTitles[activeModal][lang] || modalTitles[activeModal].fr}
+              {modalTitles[activeModal]}
             </h3>
 
             {activeModal === 'instagram' && (
@@ -226,6 +258,10 @@ export const QuickQrModals: React.FC = () => {
                     amz: 'ⵙⴽⴰⵏⵉ ⵉ ⵓⴹⴼⴰⵕ ⵏ @salonboumlik',
                     en: 'Scan with your camera to follow @salonboumlik',
                     es: 'Escanea para seguir a @salonboumlik',
+                    zh: '使用手机相机扫描关注 @salonboumlik',
+                    pt: 'Digitalize com a câmara para seguir @salonboumlik',
+                    de: 'Mit der Kamera scannen, um @salonboumlik zu folgen',
+                    hi: '@salonboumlik को फ़ॉलो करने के लिए कैमरे से स्कैन करें',
                   })}
                 </p>
                 <a
@@ -269,6 +305,10 @@ export const QuickQrModals: React.FC = () => {
                               amz: 'ⵙⵉⵎⵥⵉ QR',
                               en: 'Normal Size',
                               es: 'Tamaño normal',
+                              zh: '正常大小',
+                              pt: 'Tamanho normal',
+                              de: 'Normale Größe',
+                              hi: 'सामान्य आकार',
                             })}
                           </span>
                         </>
@@ -282,6 +322,10 @@ export const QuickQrModals: React.FC = () => {
                               amz: 'ⵙⵉⵎⵖⵓⵔ QR',
                               en: 'Enlarge QR',
                               es: 'Ampliar QR',
+                              zh: '放大二维码',
+                              pt: 'Ampliar QR',
+                              de: 'QR vergrößern',
+                              hi: 'QR बड़ा करें',
                             })}
                           </span>
                         </>
@@ -315,6 +359,10 @@ export const QuickQrModals: React.FC = () => {
                         amz: 'ⵜⴰⵏⴼⵔⵓⵜ:',
                         en: 'Security:',
                         es: 'Seguridad:',
+                        zh: '安全类型：',
+                        pt: 'Segurança:',
+                        de: 'Sicherheit:',
+                        hi: 'सुरक्षा:',
                       })}
                     </span>
                     <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400" dir="ltr">
@@ -330,6 +378,10 @@ export const QuickQrModals: React.FC = () => {
                         amz: 'ⵜⴰⴳⵓⵔⵉ ⵏ ⵓⵣⵔⴰⵢ:',
                         en: 'Password:',
                         es: 'Contraseña:',
+                        zh: '密码：',
+                        pt: 'Palavra-passe:',
+                        de: 'Passwort:',
+                        hi: 'पासवर्ड:',
                       })}
                     </span>
                     <span className="font-mono font-bold text-amber-700 dark:text-amber-400" dir="ltr">
@@ -352,6 +404,10 @@ export const QuickQrModals: React.FC = () => {
                         amz: 'ⴰⵎⵢⴰⵡⴰⴹ Wi-Fi',
                         en: 'Quick Connect',
                         es: 'Conectar Wi-Fi',
+                        zh: '快速连接',
+                        pt: 'Ligação rápida',
+                        de: 'Schnell verbinden',
+                        hi: 'त्वरित कनेक्ट',
                       })}
                     </span>
                   </a>
@@ -369,6 +425,10 @@ export const QuickQrModals: React.FC = () => {
                             amz: 'ⵉⵜⵜⵓⵏⵖⵍ!',
                             en: 'Copied!',
                             es: '¡Copiado!',
+                            zh: '已复制！',
+                            pt: 'Copiado!',
+                            de: 'Kopiert!',
+                            hi: 'कॉपी हो गया!',
                           })
                         : pickLang(lang, {
                             ar: 'نسخ كلمة المرور',
@@ -376,6 +436,10 @@ export const QuickQrModals: React.FC = () => {
                             amz: 'ⵏⵖⵍ ⴰⵙⴰⵔⵓⵜ',
                             en: 'Copy Password',
                             es: 'Copiar clave',
+                            zh: '复制密码',
+                            pt: 'Copiar palavra-passe',
+                            de: 'Passwort kopieren',
+                            hi: 'पासवर्ड कॉपी करें',
                           })}
                     </span>
                   </button>
@@ -389,6 +453,10 @@ export const QuickQrModals: React.FC = () => {
                       amz: 'ⵉⵜⵜⵓⵏⵖⴰⵍ ⵓⵙⴰⵔⵓⵜ (@SalonBoumlik).',
                       en: 'Password copied (@SalonBoumlik) for quick Wi-Fi connect.',
                       es: 'Contraseña copiada (@SalonBoumlik).',
+                      zh: '已复制密码 (@SalonBoumlik)，可快速连接 Wi-Fi。',
+                      pt: 'Palavra-passe copiada (@SalonBoumlik) para ligação rápida.',
+                      de: 'Passwort kopiert (@SalonBoumlik) für schnelle WLAN-Verbindung.',
+                      hi: 'त्वरित Wi-Fi कनेक्ट के लिए पासवर्ड (@SalonBoumlik) कॉपी हो गया।',
                     })}
                   </p>
                 )}
@@ -427,6 +495,10 @@ export const QuickQrModals: React.FC = () => {
                       amz: 'ⵕⵥⵎ ⵡⴰⵜⵙⴰⴱ ⵖⵉⵍⴰⴷ',
                       en: 'Open WhatsApp Chat',
                       es: 'Abrir WhatsApp ahora',
+                      zh: '立即打开 WhatsApp 对话',
+                      pt: 'Abrir conversa WhatsApp agora',
+                      de: 'WhatsApp-Chat jetzt öffnen',
+                      hi: 'अभी WhatsApp चैट खोलें',
                     })}
                   </span>
                 </a>
@@ -449,6 +521,10 @@ export const QuickQrModals: React.FC = () => {
                     amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵏⵏⴽ ⵜⵙⵡⴰ! ⴼⴽ 5 ⵉⵜⵔⴰⵏ ⴳ Google',
                     en: 'We value your feedback! Leave a 5-star Google review',
                     es: '¡Tu opinión importa! Déjanos 5 estrellas en Google',
+                    zh: '您的反馈对我们非常重要！欢迎在 Google 地图留下 5 星好评',
+                    pt: 'A sua opinião é importante! Deixe uma avaliação de 5 estrelas no Google',
+                    de: 'Ihr Feedback zählt! Hinterlassen Sie eine 5-Sterne-Google-Bewertung',
+                    hi: 'आपकी राय महत्वपूर्ण है! Google पर 5-स्टार समीक्षा दें',
                   })}
                 </p>
                 <a
@@ -465,6 +541,10 @@ export const QuickQrModals: React.FC = () => {
                       amz: 'ⴰⵔⴰ ⵜⴰⵏⵏⴰⵢⵜ 5.0 ⵖⵉⵍⴰⴷ',
                       en: 'Write 5.0 Review Now',
                       es: 'Escribir reseña 5.0',
+                      zh: '立即撰写 5.0 好评',
+                      pt: 'Escrever avaliação 5.0 agora',
+                      de: 'Jetzt 5,0-Bewertung schreiben',
+                      hi: 'अभी 5.0 समीक्षा लिखें',
                     })}
                   </span>
                   <ExternalLink className="w-3.5 h-3.5" />

@@ -1,16 +1,62 @@
 import { AppointmentBooking, Language } from '../types';
 import { SALON_INFO } from '../data/barbershopData';
 import { buildWhatsAppInquiryMessage } from './whatsappAutomation';
+import { formatDurationMinutes, pickLang } from './i18n';
 
-export function getDrinkLabel(pref?: 'coffee' | 'tea' | 'none'): string {
+export function getDrinkLabel(
+  pref?: 'coffee' | 'tea' | 'none',
+  lang?: Language
+): string {
+  if (!lang) {
+    switch (pref) {
+      case 'coffee':
+        return 'Café / قهوة';
+      case 'tea':
+        return 'Thé / أتاي فقط';
+      case 'none':
+      default:
+        return 'Rien / والو';
+    }
+  }
+
   switch (pref) {
     case 'coffee':
-      return 'Café / قهوة';
+      return pickLang(lang, {
+        ar: 'قهوة',
+        fr: 'Café',
+        amz: 'ⵜⴰⴽⴰⴼⵉⵜ',
+        en: 'Coffee',
+        es: 'Café',
+        zh: '咖啡',
+        pt: 'Café',
+        de: 'Kaffee',
+        hi: 'कॉफ़ी',
+      });
     case 'tea':
-      return 'Thé / أتاي فقط';
+      return pickLang(lang, {
+        ar: 'أتاي',
+        fr: 'Thé marocain',
+        amz: 'ⴰⵜⴰⵢ',
+        en: 'Moroccan Tea',
+        es: 'Té marroquí',
+        zh: '摩洛哥薄荷茶',
+        pt: 'Chá marroquino',
+        de: 'Minztee',
+        hi: 'मोरक्कन चाय',
+      });
     case 'none':
     default:
-      return 'Rien / والو';
+      return pickLang(lang, {
+        ar: 'بدون مشروب',
+        fr: 'Aucun',
+        amz: 'ⵡⴰⵍⵓ',
+        en: 'None',
+        es: 'Ninguna',
+        zh: '不需要',
+        pt: 'Nenhuma',
+        de: 'Keins',
+        hi: 'कोई नहीं',
+      });
   }
 }
 
@@ -108,19 +154,36 @@ Consulter et répondre au client sur WhatsApp au 0635392503.`;
 }
 
 
-export function createGoogleCalendarUrl(appointment: AppointmentBooking): string {
-  const title = encodeURIComponent(`Salon Boumlik - ${appointment.services.map(s => s.name.fr).join(', ')}`);
-  const details = encodeURIComponent(
-    `Rendez-vous réservé au Salon Boumlik Taroudant\n` +
-    `Barbier: ${appointment.barberName}\n` +
-    `Prestations: ${appointment.services.map(s => s.name.fr).join(', ')}\n` +
-    `Boisson: ${getDrinkLabel(appointment.drinkPreference)}\n` +
-    `Durée estimée: ${appointment.totalDurationMinutes} min\n` +
-    `Lieu: 2ème étage, au-dessus boulangerie ITRI, Rue Bir Anzarane, Taroudant\n` +
-    `Réf: ${appointment.ticketNumber}\n` +
-    `Contact WhatsApp: ${SALON_INFO.phone}`
+export function createGoogleCalendarUrl(
+  appointment: AppointmentBooking,
+  langOverride?: Language
+): string {
+  const targetLang: Language = langOverride || appointment.clientLanguage || 'fr';
+  const serviceNames =
+    (appointment.cartItemsSummary || []).map((s) => s.name).join(', ') ||
+    (appointment.services || []).map((s) => s.name[targetLang] || s.name.fr).join(', ');
+  const localizedAddress = SALON_INFO.address[targetLang] || SALON_INFO.address.fr;
+  const localizedDur = formatDurationMinutes(
+    targetLang,
+    appointment.totalDurationMinutes || 45,
+    { compact: true }
   );
-  const location = encodeURIComponent('Salon Boumlik, 2ème étage au-dessus boulangerie ITRI, Rue Bir Anzarane, Taroudant, Maroc');
+  const salonDisplayName = SALON_INFO.name[targetLang] || SALON_INFO.name.fr;
+
+  const title = encodeURIComponent(`${salonDisplayName} - ${serviceNames}`);
+  const details = encodeURIComponent(
+    [
+      `${salonDisplayName} — ${SALON_INFO.city[targetLang] || SALON_INFO.city.fr}`,
+      `${pickLang(targetLang, { ar: 'الحلاق:', fr: 'Barbier:', amz: 'ⴰⵎⴽⵔⴰⴹ:', en: 'Barber:', es: 'Barbero:', zh: '理发师：', pt: 'Barbeiro:', de: 'Barber:', hi: 'नाई:' })} ${appointment.barberName}`,
+      `${pickLang(targetLang, { ar: 'الخدمات:', fr: 'Prestations:', amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ:', en: 'Services:', es: 'Servicios:', zh: '服务：', pt: 'Serviços:', de: 'Leistungen:', hi: 'सेवाएं:' })} ${serviceNames}`,
+      `${pickLang(targetLang, { ar: 'المشروب:', fr: 'Boisson:', amz: 'ⵜⵉⵙⵙⵉ:', en: 'Drink:', es: 'Bebida:', zh: '饮品：', pt: 'Bebida:', de: 'Getränk:', hi: 'पेय:' })} ${getDrinkLabel(appointment.drinkPreference, targetLang)}`,
+      `${pickLang(targetLang, { ar: 'المدة المقدرة:', fr: 'Durée estimée:', amz: 'ⵜⴰⵏⵣⴰⴳⵜ:', en: 'Est. duration:', es: 'Duración est.:', zh: '预计时长：', pt: 'Duração est.:', de: 'Geschätzte Dauer:', hi: 'अनुमानित समय:' })} ${localizedDur}`,
+      `${pickLang(targetLang, { ar: 'العنوان:', fr: 'Lieu:', amz: 'ⴰⴷⵖⴰⵔ:', en: 'Location:', es: 'Ubicación:', zh: '地址：', pt: 'Local:', de: 'Ort:', hi: 'पता:' })} ${localizedAddress}`,
+      `${pickLang(targetLang, { ar: 'رقم التذكرة:', fr: 'Réf:', amz: 'ⵜⵉⴽⵉ:', en: 'Ticket:', es: 'Ref.:', zh: '单号：', pt: 'Ref.:', de: 'Ticket:', hi: 'टिकट:' })} ${appointment.ticketNumber}`,
+      `WhatsApp: ${SALON_INFO.phone}`,
+    ].join('\n')
+  );
+  const location = encodeURIComponent(`${salonDisplayName}, ${localizedAddress}`);
 
   const [hours, minutes] = appointment.timeSlot.split(':').map(Number);
   const dateObj = new Date(appointment.date);
@@ -138,7 +201,14 @@ export function createGoogleCalendarUrl(appointment: AppointmentBooking): string
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${dates}&details=${details}&location=${location}`;
 }
 
-export function downloadIcsFile(appointment: AppointmentBooking) {
+export function downloadIcsFile(appointment: AppointmentBooking, langOverride?: Language) {
+  const targetLang: Language = langOverride || appointment.clientLanguage || 'fr';
+  const serviceNames =
+    (appointment.cartItemsSummary || []).map((s) => s.name).join(', ') ||
+    (appointment.services || []).map((s) => s.name[targetLang] || s.name.fr).join(', ');
+  const localizedAddress = (SALON_INFO.address[targetLang] || SALON_INFO.address.fr).replace(/,/g, '\\,');
+  const salonDisplayName = SALON_INFO.name[targetLang] || SALON_INFO.name.fr;
+
   const [hours, minutes] = appointment.timeSlot.split(':').map(Number);
   const start = new Date(appointment.date);
   start.setHours(hours, minutes, 0);
@@ -170,9 +240,9 @@ export function downloadIcsFile(appointment: AppointmentBooking) {
     `DTSTAMP:${formatICSDate(new Date())}`,
     `DTSTART:${formatICSDate(start)}`,
     `DTEND:${formatICSDate(end)}`,
-    `SUMMARY:Salon Boumlik - ${appointment.barberName}`,
-    `DESCRIPTION:Prestations: ${appointment.services.map(s => s.name.fr).join(', ')}\\nBarbier: ${appointment.barberName}\\nBoisson: ${getDrinkLabel(appointment.drinkPreference)}\\nTicket: ${appointment.ticketNumber}\\nTel: ${SALON_INFO.phone}`,
-    'LOCATION:2ème étage\\, au-dessus boulangerie ITRI\\, Rue Bir Anzarane\\, Taroudant',
+    `SUMMARY:${salonDisplayName} - ${appointment.barberName}`,
+    `DESCRIPTION:${serviceNames}\\n${appointment.barberName}\\n${getDrinkLabel(appointment.drinkPreference, targetLang)}\\n${appointment.ticketNumber}\\nTel: ${SALON_INFO.phone}`,
+    `LOCATION:${localizedAddress}`,
     'STATUS:CONFIRMED',
     'END:VEVENT',
     'END:VCALENDAR',

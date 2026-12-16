@@ -253,6 +253,10 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
           amz: 'ⵜⵜⵓⵔⴰⵔⵏ ⵡⴰⵜⵉⴳⵏ ⵉⵎⵣⵡⵓⵔⴰ ✓',
           en: 'Default salon service prices restored ✓',
           es: 'Precios predeterminados restaurados ✓',
+          zh: '已恢复沙龙所有服务的默认价格 ✓',
+          pt: 'Preços predefinidos do salão restaurados ✓',
+          de: 'Standardpreise des Salons wiederhergestellt ✓',
+          hi: 'सैलून की सभी सेवाओं की डिफ़ॉल्ट कीमतें बहाल हो गईं ✓',
         }),
         '',
         'success'
@@ -664,6 +668,10 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                     amz: 'ⴰⵜⵉⴳⵏ ⵏ ⵓⵙⴰⵍⵓⵏ & ⵓⵙⵙⴰⵏ ⵉⵥⵍⵉⵏ',
                     en: 'Master Shop Pricing & Special Day / Eid Overrides',
                     es: 'Precios Oficiales del Salón y Reglas de Días / Eid',
+                    zh: '沙龙官方价格及特殊日期 / 节日规则',
+                    pt: 'Preços Oficiais do Salão e Regras de Dias Especiais',
+                    de: 'Offizielle Salonpreise & Feiertagsregeln',
+                    hi: 'सैलून की आधिकारिक कीमतें और विशेष दिन नियम',
                   })}
                 </span>
               </h3>
@@ -680,6 +688,10 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                 amz: 'ⴰⵙⵡⵓⴷⴷⵓ ⵏ ⵓⵏⵎⵀⴰⵍ ⵉ ⵡⴰⵜⵉⴳⵏ ⵏ ⵓⵙⴰⵍⵓⵏ ⴷ ⵉⵙⵙⴰⵏ ⵏ ⵍⵄⵉⴷ.',
                 en: 'Master-Admin-only global service prices and weekday/Eid rules (stored separately from per-barber custom prices).',
                 es: 'Control exclusivo del Admin Maestro para precios globales y reglas de días/Eid.',
+                zh: '主管理员专属：统一管理沙龙基础服务价格与周末/节日调价规则（独立于理发师个人调价）。',
+                pt: 'Controlo exclusivo do Admin Geral sobre preços globais e regras de fim de semana/feriados.',
+                de: 'Exklusive Master-Admin-Steuerung für globale Preise und Wochenend-/Feiertagsregeln.',
+                hi: 'मास्टर एडमिन के लिए वैश्विक सेवा कीमतें और सप्ताहांत/त्योहार नियम (नाई के व्यक्तिगत मूल्य से अलग)।',
               })}
             </p>
           </div>
@@ -799,7 +811,7 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                               : 'text-zinc-900 dark:text-white'
                           }`}
                         >
-                          {srv.name[lang] || srv.name.ar}
+                          {pickLang(lang, srv.name)}
                         </span>
                         {isHidden ? (
                           <span className="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-[9px] font-black text-zinc-700 dark:text-zinc-300 shrink-0">
@@ -915,6 +927,10 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                       amz: 'ⵉⴽⵯⵍⴰⵏ ⴷ ⵡⴰⵜⵉⴳⵏ ⵏ ⵜⵚⵉⴱⴰⵖⵜ :',
                       en: 'Hair Coloring Options & Tier Prices:',
                       es: 'Opciones y tarifas de Coloración:',
+                      zh: '染发颜色与等级定价：',
+                      pt: 'Opções e níveis de preço de coloração:',
+                      de: 'Haarfärbe-Optionen & Preisstufen:',
+                      hi: 'हेयर कलरिंग विकल्प और मूल्य स्तर:',
                     })}
                   </span>
                 </div>
@@ -925,6 +941,10 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
                     amz: 'ⵙⵏⴼⵍ ⴰⵜⵉⴳ ⵏ ⴽⵓ ⴰⴽⵍⵓ.',
                     en: 'Adjust each color tier: Grey/White (150), Blue/Red/Blonde (100), Brown/Yellow (50).',
                     es: 'Ajusta cada tono: Gris/Blanco (150), Azul/Rojo/Rubio (100), Castaño/Amarillo (50).',
+                    zh: '调整各色系价格：灰白 (150)、蓝/红/浅金 (100)、棕/黄 (50)。',
+                    pt: 'Ajuste cada tom: Cinza/Branco (150), Azul/Vermelho/Loiro (100), Castanho/Amarelo (50).',
+                    de: 'Passe jede Farbstufe an: Grau/Weiß (150), Blau/Rot/Blond (100), Braun/Gelb (50).',
+                    hi: 'प्रत्येक रंग स्तर समायोजित करें: ग्रे/सफेद (150), नीला/लाल/सुनहरा (100), भूरा/पीला (50)।',
                   })}
                 </p>
               </div>

@@ -35,7 +35,7 @@ import {
   useSalonProfileSettings,
   normalizeSalonWhatsappDigits,
 } from '../utils/salonSettingsStore';
-import { pickLang } from '../utils/i18n';
+import { formatDurationMinutes, getCurrencyBadgeLabel, pickLang } from '../utils/i18n';
 import { buildWhatsAppInquiryMessage } from '../utils/whatsappAutomation';
 import {
   SALON_WIFI_CONFIG,
@@ -50,8 +50,9 @@ import {
   resolveEffectiveServicePrices,
   useShopPricingConfig,
 } from '../utils/shopPricingStore';
-import { BarberStaff, Language } from '../types';
+import { BarberStaff } from '../types';
 import { FlagIcon } from './LanguageFlags';
+import { PRIMARY_LANGUAGES, OTHER_LANGUAGES } from './LanguageSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BrandMark } from './BrandMark';
 import type { AppRouteKey } from '../utils/routes';
@@ -241,6 +242,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   const [serviceSearch, setServiceSearch] = useState('');
   const [activeServiceGroup, setActiveServiceGroup] = useState<ServiceFilterGroup>('all');
   const [wifiCopied, setWifiCopied] = useState(false);
+  const [showOtherDrawerLangs, setShowOtherDrawerLangs] = useState(false);
 
   // Close drawer on Escape key
   useEffect(() => {
@@ -267,16 +269,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       const searchableChunks = [
         srv.id,
         srv.category,
-        srv.name.ar,
-        srv.name.fr,
-        srv.name.en,
-        srv.name.amz,
-        srv.name.es,
-        srv.description.ar,
-        srv.description.fr,
-        srv.description.en,
-        srv.description.amz,
-        srv.description.es,
+        ...Object.values(srv.name).filter(Boolean),
+        ...Object.values(srv.description).filter(Boolean),
       ];
       return searchableChunks.some((txt) => txt.toLowerCase().includes(trimmedQuery));
     });
@@ -294,13 +288,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
     });
   }, [activeServiceGroup, visibleServices]);
 
-  const quickLangOptions: { code: Language; label: string }[] = [
-    { code: 'ar', label: 'عربي' },
-    { code: 'fr', label: 'FR' },
-    { code: 'en', label: 'EN' },
-    { code: 'amz', label: 'ⵜⵎⵣ' },
-    { code: 'es', label: 'ES' },
-  ];
+  const isOtherDrawerLangActive = OTHER_LANGUAGES.some((opt) => opt.code === lang);
 
   const toggleCategory = (category: DrawerCategoryKey) => {
     setExpandedCategories((prev) => ({
@@ -343,13 +331,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   };
 
   const formatDuration = (mins: number) =>
-    pickLang(lang, {
-      ar: `${mins} د`,
-      fr: `${mins} min`,
-      amz: `${mins} ⵜⵓⵙⴷⵉⴷⵜ`,
-      en: `${mins} min`,
-      es: `${mins} min`,
-    });
+    formatDurationMinutes(lang, mins, { compact: true });
 
   const handlePickService = (srv: ServiceDefinition) => {
     if (onSelectServiceForBooking) {
@@ -383,27 +365,27 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   const serviceFilterGroups: { id: ServiceFilterGroup; label: string }[] = [
     {
       id: 'all',
-      label: pickLang(lang, { ar: 'الكل', fr: 'Tout', amz: 'ⴰⴽⴽⵯ', en: 'All', es: 'Todo' }),
+      label: pickLang(lang, { ar: 'الكل', fr: 'Tout', amz: 'ⴰⴽⴽⵯ', en: 'All', es: 'Todo', zh: '全部', pt: 'Tudo', de: 'Alle', hi: 'सभी' }),
     },
     {
       id: 'hair',
-      label: pickLang(lang, { ar: 'الشعر', fr: 'Cheveux', amz: 'ⵓⵣⵣⴰⵔ', en: 'Hair', es: 'Pelo' }),
+      label: pickLang(lang, { ar: 'الشعر', fr: 'Cheveux', amz: 'ⵓⵣⵣⴰⵔ', en: 'Hair', es: 'Pelo', zh: '美发', pt: 'Cabelo', de: 'Haare', hi: 'बाल' }),
     },
     {
       id: 'beard',
-      label: pickLang(lang, { ar: 'اللحية', fr: 'Barbe', amz: 'ⵜⴰⵎⴰⵔⵜ', en: 'Beard', es: 'Barba' }),
+      label: pickLang(lang, { ar: 'اللحية', fr: 'Barbe', amz: 'ⵜⴰⵎⴰⵔⵜ', en: 'Beard', es: 'Barba', zh: '胡须', pt: 'Barba', de: 'Bart', hi: 'दाढ़ी' }),
     },
     {
       id: 'facial',
-      label: pickLang(lang, { ar: 'الوجه', fr: 'Visage', amz: 'ⵓⴷⵎ', en: 'Facial', es: 'Facial' }),
+      label: pickLang(lang, { ar: 'الوجه', fr: 'Visage', amz: 'ⵓⴷⵎ', en: 'Facial', es: 'Facial', zh: '面部', pt: 'Facial', de: 'Gesicht', hi: 'फेशियल' }),
     },
     {
       id: 'treatments',
-      label: pickLang(lang, { ar: 'بروتين', fr: 'Soins', amz: 'ⴰⵙⵓⵊⵊⵉ', en: 'Treatments', es: 'Tratamientos' }),
+      label: pickLang(lang, { ar: 'بروتين', fr: 'Soins', amz: 'ⴰⵙⵓⵊⵊⵉ', en: 'Treatments', es: 'Tratamientos', zh: '护理', pt: 'Tratamentos', de: 'Pflege', hi: 'ट्रीटमेंट' }),
     },
     {
       id: 'color',
-      label: pickLang(lang, { ar: 'صباغة', fr: 'Couleur', amz: 'ⴰⴽⵍⵓ', en: 'Color', es: 'Color' }),
+      label: pickLang(lang, { ar: 'صباغة', fr: 'Couleur', amz: 'ⴰⴽⵍⵓ', en: 'Color', es: 'Color', zh: '染发', pt: 'Cor', de: 'Farbe', hi: 'रंग' }),
     },
   ];
 
@@ -431,6 +413,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
         amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ',
         en: 'Services & Prices',
         es: 'Servicios y tarifas',
+        zh: '服务与价格',
+        pt: 'Serviços e Preços',
+        de: 'Leistungen & Preise',
+        hi: 'सेवाएं और मूल्य',
       }),
     },
     {
@@ -443,6 +429,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
         amz: 'ⵜⴰⵖⵓⵏⵉ',
         en: 'Loyalty Program',
         es: 'Fidelidad',
+        zh: '积分计划',
+        pt: 'Fidelidade',
+        de: 'Treueprogramm',
+        hi: 'लॉयल्टी प्रोग्राम',
       }),
     },
     {
@@ -455,6 +445,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
         amz: 'ⵜⴰⵔⴰⴱⴱⵓⵜ',
         en: 'Barbers Team',
         es: 'Nuestro Equipo',
+        zh: '理发师团队',
+        pt: 'Equipa',
+        de: 'Team',
+        hi: 'टीम',
       }),
     },
     {
@@ -466,6 +460,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
         amz: 'ⵜⴰⵙⴽⴰⵍⴰ',
         en: 'Work Gallery',
         es: 'Galería',
+        zh: '作品画廊',
+        pt: 'Galeria',
+        de: 'Galerie',
+        hi: 'गैलरी',
       }),
     },
     {
@@ -478,6 +476,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
         amz: 'ⵉⵙⵓⵜⴰⴳ',
         en: 'Client Reviews',
         es: 'Reseñas Google',
+        zh: '客户评价',
+        pt: 'Avaliações',
+        de: 'Bewertungen',
+        hi: 'समीक्षाएं',
       }),
     },
     {
@@ -490,6 +492,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
         amz: 'ⵉⵙⵇⵙⵉⵜⵏ',
         en: 'FAQ & Policies',
         es: 'Preguntas',
+        zh: '常见问题',
+        pt: 'FAQ e Regras',
+        de: 'FAQ & Regeln',
+        hi: 'सामान्य प्रश्न',
       }),
     },
     {
@@ -501,6 +507,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
         amz: 'ⵖⵉⴼⵏⵖ',
         en: 'About Us',
         es: 'Sobre nosotros',
+        zh: '关于我们',
+        pt: 'Sobre nós',
+        de: 'Über uns',
+        hi: 'हमारे बारे में',
       }),
     },
     {
@@ -513,6 +523,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
         amz: 'ⴰⵎⵢⴰⵡⴰⴹ',
         en: 'Contact & QR',
         es: 'Contacto y QR',
+        zh: '联系与扫码',
+        pt: 'Contacto e QR',
+        de: 'Kontakt & QR',
+        hi: 'संपर्क व QR',
       }),
     },
   ];
@@ -524,6 +538,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵇⵇⵏ ⵜⴰⵍⴳⴰⵎⵜ',
       en: 'Close menu',
       es: 'Cerrar menú',
+      zh: '关闭菜单',
+      pt: 'Fechar menu',
+      de: 'Menü schließen',
+      hi: 'मेनू बंद करें',
     }),
     searchPlaceholder: pickLang(lang, {
       ar: 'ابحث عن خدمة (حسانة، لحية، بروتين...)',
@@ -531,6 +549,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵔⵣⵓ ⵖⴼ ⵜⵡⵓⵔⵉ (ⵜⴰⴽⵔⴹⴰ, ⵜⴰⵎⴰⵔⵜ...)',
       en: 'Search services (haircut, beard, protein...)',
       es: 'Buscar servicio (corte, barba, proteína...)',
+      zh: '搜索服务（剪发、胡须、蛋白护理...）',
+      pt: 'Pesquisar serviço (corte, barba, proteína...)',
+      de: 'Service suchen (Schnitt, Bart, Protein...)',
+      hi: 'सेवा खोजें (हेयरकट, दाढ़ी, प्रोटीन...)',
     }),
     clearSearchAria: pickLang(lang, {
       ar: 'مسح البحث',
@@ -538,6 +560,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵙⴼⴰⴹ ⴰⵔⵣⵣⵓ',
       en: 'Clear search',
       es: 'Limpiar búsqueda',
+      zh: '清除搜索',
+      pt: 'Limpar pesquisa',
+      de: 'Suche löschen',
+      hi: 'खोज साफ़ करें',
     }),
     searchResultsHeader: pickLang(lang, {
       ar: 'نتائج البحث السريع',
@@ -545,6 +571,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵜⵉⵢⴰⴼⵓⵜⵉⵏ ⵏ ⵓⵔⵣⵣⵓ',
       en: 'Quick Search Results',
       es: 'Resultados rápidos',
+      zh: '快速搜索结果',
+      pt: 'Resultados rápidos',
+      de: 'Schnellsuche',
+      hi: 'त्वरित खोज परिणाम',
     }),
     noResults: pickLang(lang, {
       ar: 'لم يتم العثور على خدمة مطابقة لهذا البحث.',
@@ -552,6 +582,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵓⵔ ⵜⴻⵜⵜⵓⴼⴰ ⵜⵡⵓⵔⵉ ⵉ ⵓⵔⵣⵣⵓ ⴰⴷ.',
       en: 'No matching services found.',
       es: 'No se encontraron servicios.',
+      zh: '未找到匹配的服务。',
+      pt: 'Nenhum serviço encontrado.',
+      de: 'Keine passenden Leistungen gefunden.',
+      hi: 'कोई मिलान करने वाली सेवा नहीं मिली।',
     }),
     resetSearch: pickLang(lang, {
       ar: 'عرض كل الخدمات',
@@ -559,6 +593,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵥⵕ ⵎⴰⵕⵕⴰ ⵜⵉⵡⵓⵔⵉⵡⵉⵏ',
       en: 'Show all services',
       es: 'Ver todos los servicios',
+      zh: '查看全部服务',
+      pt: 'Ver todos os serviços',
+      de: 'Alle Leistungen anzeigen',
+      hi: 'सभी सेवाएं देखें',
     }),
     bookServiceBtn: pickLang(lang, {
       ar: 'احجز الآن',
@@ -566,6 +604,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵃⵊⵣ',
       en: 'Book',
       es: 'Reservar',
+      zh: '预约',
+      pt: 'Reservar',
+      de: 'Buchen',
+      hi: 'बुक करें',
     }),
     openFullCatalogBtn: pickLang(lang, {
       ar: 'عرض قائمة الخدمات الكاملة',
@@ -573,6 +615,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵥⵕ ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵡⴰⵜⵉⴳⵏ',
       en: 'Open full services menu',
       es: 'Ver catálogo completo',
+      zh: '查看完整价目表',
+      pt: 'Ver menu completo',
+      de: 'Alle Preise ansehen',
+      hi: 'पूरा सेवा मेनू देखें',
     }),
     staffFavBadge: pickLang(lang, {
       ar: 'مفضل',
@@ -580,6 +626,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⵙⵜⴰⵢ',
       en: 'Favorite',
       es: 'Favorito',
+      zh: '推荐',
+      pt: 'Favorito',
+      de: 'Favorit',
+      hi: 'पसंदीदा',
     }),
     bookNow: pickLang(lang, {
       ar: 'احجز موعدك الآن',
@@ -587,6 +637,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵃⵊⵣ ⴰⵙⵉⵀⵍ ⵏⵏⴽ',
       en: 'Book Appointment',
       es: 'Reservar cita',
+      zh: '立即预约',
+      pt: 'Agendar horário',
+      de: 'Termin buchen',
+      hi: 'अपॉइंटमेंट बुक करें',
     }),
     trackTicket: pickLang(lang, {
       ar: 'تتبع الموعد وتذكرتي',
@@ -594,6 +648,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴹⴼⵕ ⵜⴰⵡⵔⵉⵇⵜ ⵏⵏⴽ',
       en: 'Track Appointment',
       es: 'Seguir mi cita',
+      zh: '查询预约',
+      pt: 'Acompanhar reserva',
+      de: 'Termin verfolgen',
+      hi: 'बुकिंग ट्रैक करें',
     }),
     quickMenuTitle: pickLang(lang, {
       ar: 'أقسام الموقع السريعة',
@@ -601,6 +659,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵉⴳⵣⵎⴰⵏ ⵏ ⵓⵙⴰⵍⵓⵏ',
       en: 'Salon Sections',
       es: 'Secciones del salón',
+      zh: '网站快捷栏目',
+      pt: 'Secções do salão',
+      de: 'Salon-Bereiche',
+      hi: 'सैलून अनुभाग',
     }),
     quickMenuSub: pickLang(lang, {
       ar: 'الخدمات، الولاء، التقييمات والأسئلة',
@@ -608,6 +670,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ, ⵜⴰⵖⵓⵏⵉ ⴷ ⵜⵏⵏⴰⵢⵉⵏ',
       en: 'Services, loyalty, reviews & FAQ',
       es: 'Servicios, fidelidad y reseñas',
+      zh: '服务、积分、评价与问答',
+      pt: 'Serviços, fidelidade, avaliações e FAQ',
+      de: 'Leistungen, Treue, Bewertungen & FAQ',
+      hi: 'सेवाएं, लॉयल्टी, समीक्षाएं और FAQ',
     }),
     serviceCatalogTitle: pickLang(lang, {
       ar: 'تصفح الخدمات حسب التصنيف',
@@ -615,6 +681,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵙ ⵓⵙⵜⴰⵢ',
       en: 'Services by Category',
       es: 'Servicios por categoría',
+      zh: '按分类浏览服务',
+      pt: 'Serviços por categoria',
+      de: 'Leistungen nach Kategorie',
+      hi: 'श्रेणी के अनुसार सेवाएं',
     }),
     serviceCatalogSub: pickLang(lang, {
       ar: 'اختر خدمة للانتقال السريع إلى الحجز',
@@ -622,6 +692,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵙⵜⵢ ⵜⴰⵡⵓⵔⵉ ⵉ ⵓⵙⵔⵓⵙ ⵉⵣⵔⴱⵏ',
       en: 'Tap any service to jump into booking',
       es: 'Toca un servicio para reservar rápido',
+      zh: '点击服务快速开始预约',
+      pt: 'Toque num serviço para reservar rápido',
+      de: 'Dienst tippen für schnelle Buchung',
+      hi: 'त्वरित बुकिंग के लिए किसी सेवा पर टैप करें',
     }),
     utilitiesTitle: pickLang(lang, {
       ar: 'الأقسام والخدمات السريعة',
@@ -629,6 +703,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵉⵏⵖⵎⵉⵙⵏ',
       en: 'Categories & Salon Tools',
       es: 'Categorías y herramientas',
+      zh: '分类与沙龙工具',
+      pt: 'Categorias e ferramentas',
+      de: 'Kategorien & Tools',
+      hi: 'श्रेणियां और सैलून टूल्स',
     }),
     team: pickLang(lang, {
       ar: 'معلومات والتواصل مع الحلاقين',
@@ -636,6 +714,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵜⴰⵔⴰⴱⴱⵓⵜ ⵏⵏⵖ',
       en: 'Barbers & Direct Contact',
       es: 'Barberos y contacto',
+      zh: '理发师信息与直接联系',
+      pt: 'Barbeiros e contacto direto',
+      de: 'Barbiere & Direktkontakt',
+      hi: 'नाई और सीधा संपर्क',
     }),
     teamSub: pickLang(lang, {
       ar: '4 حلاقين محترفين بتارودانت',
@@ -643,6 +725,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: '4 ⵉⵎⴽⵔⴰⴹⵏ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ',
       en: '4 master barbers in Taroudant',
       es: '4 barberos en Taroudant',
+      zh: '塔鲁丹特 4 位专业理发师',
+      pt: '4 barbeiros profissionais em Taroudant',
+      de: '4 Meister-Barbiere in Taroudant',
+      hi: 'तारूदांत में 4 कुशल नाई',
     }),
     founderRole: pickLang(lang, {
       ar: 'المؤسس وخبير الحلاقة (منذ 2016)',
@@ -650,6 +736,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⵎⵙⴱⴷⴰⴷ ⴷ ⵓⵎⴽⵔⴰⴹ (2016)',
       en: 'Founder & Master Barber (since 2016)',
       es: 'Fundador y Maestro Barbero (2016)',
+      zh: '创始人兼首席理发师（2016年起）',
+      pt: 'Fundador e Mestre Barbeiro (desde 2016)',
+      de: 'Gründer & Meister-Barbier (seit 2016)',
+      hi: 'संस्थापक व मास्टर नाई (2016 से)',
     }),
     barberRole: pickLang(lang, {
       ar: 'حلاق محترف',
@@ -657,6 +747,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⵎⴽⵔⴰⴹ ⴰⵎⵙⵙⵏⵜⵓ',
       en: 'Professional Barber',
       es: 'Barbero Profesional',
+      zh: '专业理发师',
+      pt: 'Barbeiro Profissional',
+      de: 'Professioneller Barbier',
+      hi: 'पेशेवर नाई',
     }),
     chooseBarber: pickLang(lang, {
       ar: 'حجز',
@@ -664,6 +758,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴼⵔⵏ',
       en: 'Book',
       es: 'Elegir',
+      zh: '预约',
+      pt: 'Escolher',
+      de: 'Wählen',
+      hi: 'चुनें',
     }),
     gallery: pickLang(lang, {
       ar: 'معرض الصور وإنستغرام',
@@ -671,6 +769,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵜⴰⵙⵏⵜ ⵏ ⵜⵡⵍⴰⴼⵉⵏ',
       en: 'Gallery & Instagram',
       es: 'Galería e Instagram',
+      zh: '作品画廊与 Instagram',
+      pt: 'Galeria e Instagram',
+      de: 'Galerie & Instagram',
+      hi: 'गैलरी और Instagram',
     }),
     gallerySub: pickLang(lang, {
       ar: 'قصات التدريج واللحية',
@@ -678,6 +780,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵜⵉⵡⵍⴰⴼⵉⵏ ⵏ ⵓⵙⴰⵍⵓⵏ',
       en: 'Fades, styles & beard work',
       es: 'Fotos y degradados',
+      zh: '渐变剪发与胡须造型',
+      pt: 'Degradês, cortes e barba',
+      de: 'Fades, Schnitte & Bartpflege',
+      hi: 'फेड्स, स्टाइल और दाढ़ी कार्य',
     }),
     instaCta: pickLang(lang, {
       ar: 'تابعنا على إنستغرام لمشاهدة أحدث القصات اليومية',
@@ -685,6 +791,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴹⴼⵕ ⵜⵉⵡⵍⴰⴼⵉⵏ ⵏⵏⵖ ⴳ ⵉⵏⵙⵜⴰⴳⵔⴰⵎ',
       en: 'Follow our daily cuts on Instagram',
       es: 'Sigue nuestros cortes en Instagram',
+      zh: '关注我们的 Instagram 查看每日发型作品',
+      pt: 'Siga os nossos cortes diários no Instagram',
+      de: 'Folge uns auf Instagram für tägliche Schnitte',
+      hi: 'रोज़ाना नए कट्स के लिए Instagram पर फॉलो करें',
     }),
     instaBtn: pickLang(lang, {
       ar: 'متابعة @SalonBoumlik',
@@ -692,6 +802,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴹⴼⵕ @SalonBoumlik',
       en: 'Follow @SalonBoumlik',
       es: 'Seguir @SalonBoumlik',
+      zh: '关注 @SalonBoumlik',
+      pt: 'Seguir @SalonBoumlik',
+      de: 'Folgen @SalonBoumlik',
+      hi: '@SalonBoumlik फॉलो करें',
     }),
     wifi: pickLang(lang, {
       ar: 'الواي فاي وصالة الانتظار',
@@ -699,6 +813,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵡⴰⵢ ⴼⴰⵢ ⴷ ⵓⵙⴰⵢⵔⴰⵔ',
       en: 'Wi-Fi & Lounge',
       es: 'Wi-Fi y salón',
+      zh: '免费 Wi-Fi 与休息区',
+      pt: 'Wi-Fi e Lounge',
+      de: 'WLAN & Lounge',
+      hi: 'वाई-फ़ाई और लाउंज',
     }),
     wifiSub: pickLang(lang, {
       ar: 'واي فاي مجاني بالصالون',
@@ -706,6 +824,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵡⴰⵢ-ⴼⴰⵢ ⴼⴰⴱⵓⵕ',
       en: 'Free Wi-Fi access',
       es: 'Wi-Fi gratuito',
+      zh: '沙龙免费光纤网络',
+      pt: 'Acesso Wi-Fi gratuito',
+      de: 'Kostenloses WLAN',
+      hi: 'मुफ़्त वाई-फ़ाई सुविधा',
     }),
     ssidLabel: pickLang(lang, {
       ar: 'الشبكة:',
@@ -713,6 +835,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⵥⵟⵟⴰ:',
       en: 'Network:',
       es: 'Red:',
+      zh: '网络:',
+      pt: 'Rede:',
+      de: 'Netzwerk:',
+      hi: 'नेटवर्क:',
     }),
     passLabel: pickLang(lang, {
       ar: 'كلمة السر:',
@@ -720,6 +846,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⵙⴰⵔⵓⵜ:',
       en: 'Password:',
       es: 'Clave:',
+      zh: '密码:',
+      pt: 'Senha:',
+      de: 'Passwort:',
+      hi: 'पासवर्ड:',
     }),
     wifiNote: pickLang(lang, {
       ar: 'صالون مكيف مع ضيافة الشاي المغربي',
@@ -727,6 +857,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⵙⴰⵍⵓⵏ ⵉⵙⵎⵎⵉⴹⵏ ⴷ ⴰⵜⴰⵢ ⴰⵎⵖⵔⴰⴱⵉ.',
       en: 'Air-conditioned lounge with Moroccan tea.',
       es: 'Salón climatizado con té marroquí.',
+      zh: '空调理发厅，提供摩洛哥薄荷茶。',
+      pt: 'Salão climatizado com chá marroquino.',
+      de: 'Klimatisierter Salon mit marokkanischem Tee.',
+      hi: 'एयर-कंडीशन्ड लाउंज और मोरक्कन चाय।',
     }),
     location: pickLang(lang, {
       ar: 'الموقع الدقيق على الخريطة',
@@ -734,6 +868,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⴷⵖⴰⵔ ⴷ ⵓⵖⴰⵔⴰⵙ',
       en: 'Location & Google Maps',
       es: 'Ubicación y mapa',
+      zh: '精准地址与谷歌地图',
+      pt: 'Localização e Google Maps',
+      de: 'Standort & Google Maps',
+      hi: 'स्थान और Google मानचित्र',
     }),
     openMaps: pickLang(lang, {
       ar: 'فتح الاتجاهات في Google Maps',
@@ -741,6 +879,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵕⵥⵎ Google Maps',
       en: 'Open Google Maps',
       es: 'Abrir Google Maps',
+      zh: '在 Google 地图中打开',
+      pt: 'Abrir no Google Maps',
+      de: 'In Google Maps öffnen',
+      hi: 'Google Maps खोलें',
     }),
     appearanceLabel: pickLang(lang, {
       ar: 'مظهر الموقع:',
@@ -748,6 +890,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⵙⴽⴽⵉⵏ:',
       en: 'Theme:',
       es: 'Tema:',
+      zh: '主题外观:',
+      pt: 'Aparência:',
+      de: 'Design:',
+      hi: 'थीम:',
     }),
     lightMode: pickLang(lang, {
       ar: 'فاتح',
@@ -755,6 +901,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⵎⵍⵍⴰⵍ',
       en: 'Light',
       es: 'Claro',
+      zh: '浅色',
+      pt: 'Claro',
+      de: 'Hell',
+      hi: 'लाइट',
     }),
     darkMode: pickLang(lang, {
       ar: 'داكن',
@@ -762,6 +912,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⴰⴱⵕⴽⴰⵏ',
       en: 'Dark',
       es: 'Oscuro',
+      zh: '深色',
+      pt: 'Escuro',
+      de: 'Dunkel',
+      hi: 'डार्क',
     }),
     cityBadge: pickLang(lang, {
       ar: 'تارودانت',
@@ -769,6 +923,21 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
       amz: 'ⵜⴰⵔⵓⴷⴰⵏⵜ',
       en: 'Taroudant',
       es: 'Taroudant',
+      zh: '塔鲁丹特',
+      pt: 'Taroudant',
+      de: 'Taroudant',
+      hi: 'तारूदांत',
+    }),
+    otherLanguagesLabel: pickLang(lang, {
+      ar: 'لغات أخرى',
+      amz: 'ⵜⵓⵜⵍⴰⵢⵉⵏ ⵢⴰⴹⵏ',
+      en: 'Other languages',
+      fr: 'Autres langues',
+      es: 'Otros idiomas',
+      zh: '其他语言',
+      pt: 'Outros idiomas',
+      de: 'Weitere Sprachen',
+      hi: 'अन्य भाषाएँ',
     }),
   };
 
@@ -1046,7 +1215,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
               icon={<Scissors className="w-4 h-4" />}
               iconBoxClassName="bg-amber-50 dark:bg-amber-500/10 border-amber-200/70 dark:border-amber-500/20 text-amber-700 dark:text-amber-400"
               title={labels.serviceCatalogTitle}
-              subtitle={labels.serviceCatalogSub}
+              subtitle={`${labels.serviceCatalogSub} · ${getCurrencyBadgeLabel(lang)}`}
             >
               <div className="space-y-3">
                 {/* Category Filter Pills inside Drawer */}
@@ -1230,6 +1399,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                         amz: 'ⵉⵥⴹⵡⴰⵏ',
                         en: 'Social Media',
                         es: 'Redes sociales',
+                        zh: '社交媒体',
+                        pt: 'Redes sociais',
+                        de: 'Soziale Medien',
+                        hi: 'सोशल मीडिया',
                       })}
                     </span>
                   </div>
@@ -1249,6 +1422,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                           amz: 'Instagram',
                           en: 'Instagram',
                           es: 'Instagram',
+                          zh: 'Instagram',
+                          pt: 'Instagram',
+                          de: 'Instagram',
+                          hi: 'Instagram',
                         })}
                       </span>
                     </a>
@@ -1266,6 +1443,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                           amz: 'Facebook',
                           en: 'Facebook',
                           es: 'Facebook',
+                          zh: 'Facebook',
+                          pt: 'Facebook',
+                          de: 'Facebook',
+                          hi: 'Facebook',
                         })}
                       </span>
                     </a>
@@ -1289,6 +1470,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                           amz: 'WhatsApp',
                           en: 'WhatsApp',
                           es: 'WhatsApp',
+                          zh: 'WhatsApp',
+                          pt: 'WhatsApp',
+                          de: 'WhatsApp',
+                          hi: 'WhatsApp',
                         })}
                       </span>
                     </a>
@@ -1323,6 +1508,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                         amz: 'ⵕⵥⵎ ⵜⴰⵙⴽⴰⵍⴰ ⵉⵎⴷⴰⵏ',
                         en: 'Open Full Gallery Page',
                         es: 'Abrir galería completa',
+                        zh: '打开完整画廊页面',
+                        pt: 'Abrir galeria completa',
+                        de: 'Vollständige Galerie öffnen',
+                        hi: 'पूरी गैलरी खोलें',
                       })}
                     </span>
                   </button>
@@ -1354,6 +1543,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                         amz: 'ⵜⴰⵏⴼⵔⵓⵜ:',
                         en: 'Security:',
                         es: 'Seguridad:',
+                        zh: '安全协议:',
+                        pt: 'Segurança:',
+                        de: 'Sicherheit:',
+                        hi: 'सुरक्षा:',
                       })}
                     </span>
                     <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400" dir="ltr">
@@ -1393,6 +1586,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                         amz: 'ⴰⵎⵢⴰⵡⴰⴹ Wi-Fi',
                         en: 'Quick Connect',
                         es: 'Conectar Wi-Fi',
+                        zh: '一键连接',
+                        pt: 'Ligar Wi-Fi',
+                        de: 'WLAN verbinden',
+                        hi: 'तुरंत कनेक्ट करें',
                       })}
                     </span>
                   </a>
@@ -1410,6 +1607,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                             amz: 'ⵉⵜⵜⵓⵏⵖⴰⵍ!',
                             en: 'Copied!',
                             es: '¡Copiado!',
+                            zh: '已复制!',
+                            pt: 'Copiado!',
+                            de: 'Kopiert!',
+                            hi: 'कॉपी हो गया!',
                           })
                         : pickLang(lang, {
                             ar: 'نسخ كلمة المرور',
@@ -1417,6 +1618,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                             amz: 'ⵏⵖⵍ ⴰⵙⴰⵔⵓⵜ',
                             en: 'Copy Password',
                             es: 'Copiar clave',
+                            zh: '复制密码',
+                            pt: 'Copiar senha',
+                            de: 'Passwort kopieren',
+                            hi: 'पासवर्ड कॉपी करें',
                           })}
                     </span>
                   </button>
@@ -1430,6 +1635,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                       amz: 'ⵉⵜⵜⵓⵏⵖⴰⵍ ⵓⵙⴰⵔⵓⵜ (@SalonBoumlik).',
                       en: 'Password copied (@SalonBoumlik) for quick Wi-Fi connection.',
                       es: 'Contraseña copiada (@SalonBoumlik).',
+                      zh: '密码 (@SalonBoumlik) 已复制，方便快速连接沙龙 Wi-Fi。',
+                      pt: 'Senha copiada (@SalonBoumlik) para ligação rápida ao Wi-Fi.',
+                      de: 'Passwort (@SalonBoumlik) für schnelle WLAN-Verbindung kopiert.',
+                      hi: 'त्वरित वाई-फ़ाई कनेक्शन के लिए पासवर्ड (@SalonBoumlik) कॉपी हो गया।',
                     })}
                   </div>
                 )}
@@ -1474,30 +1683,77 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
           <PWAInstallButton variant="drawer" />
         </div>
 
-        {/* Quick Language Switcher Row */}
-        <div
-          dir="ltr"
-          className="px-3 py-2.5 bg-white dark:bg-[#111318] border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-1.5"
-        >
-          {quickLangOptions.map((opt) => {
-            const active = lang === opt.code;
-            return (
-              <button
-                key={`drawer-lang-${opt.code}`}
-                type="button"
-                onClick={() => setLang(opt.code)}
-                aria-pressed={active}
-                className={`flex-1 min-h-[34px] px-1.5 py-1 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-amber-600 text-white shadow-2xs'
-                    : 'bg-stone-100 dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border border-stone-200 dark:border-zinc-800 hover:bg-stone-200/80 dark:hover:bg-zinc-800'
-                } ${opt.code === 'amz' ? 'font-tifinagh' : opt.code === 'ar' ? 'font-arabic' : ''}`}
-              >
-                <FlagIcon lang={opt.code} className="w-3.5 h-2.5 rounded-[2px] flex-shrink-0" />
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
+        {/* Quick Language Switcher Row: Strictly 4 Primary + Expandable Other Languages */}
+        <div className="px-3 py-2.5 bg-white dark:bg-[#111318] border-t border-stone-200 dark:border-zinc-800 space-y-2">
+          <div dir={isRtl ? 'rtl' : 'ltr'} className="flex items-center gap-1.5">
+            {PRIMARY_LANGUAGES.map((opt) => {
+              const active = lang === opt.code;
+              return (
+                <button
+                  key={`drawer-lang-${opt.code}`}
+                  type="button"
+                  onClick={() => {
+                    setLang(opt.code);
+                    setShowOtherDrawerLangs(false);
+                  }}
+                  aria-pressed={active}
+                  className={`flex-1 min-h-[34px] px-1.5 py-1 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-amber-600 text-white shadow-2xs'
+                      : 'bg-stone-100 dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border border-stone-200 dark:border-zinc-800 hover:bg-stone-200/80 dark:hover:bg-zinc-800'
+                  } ${opt.code === 'amz' ? 'font-tifinagh' : opt.code === 'ar' ? 'font-arabic' : ''}`}
+                >
+                  <FlagIcon lang={opt.code} className="w-3.5 h-2.5 rounded-[2px] flex-shrink-0" />
+                  <span className="truncate">{opt.shortLabel}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setShowOtherDrawerLangs((prev) => !prev)}
+              aria-expanded={showOtherDrawerLangs}
+              className={`min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer shrink-0 ${
+                isOtherDrawerLangActive || showOtherDrawerLangs
+                  ? 'bg-amber-600 text-white shadow-2xs'
+                  : 'bg-stone-100 dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border border-stone-200 dark:border-zinc-800 hover:bg-stone-200/80 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <span>{labels.otherLanguagesLabel}</span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform duration-200 ${
+                  showOtherDrawerLangs ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          </div>
+
+          {showOtherDrawerLangs && (
+            <div className="grid grid-cols-5 gap-1 pt-1">
+              {OTHER_LANGUAGES.map((opt) => {
+                const active = lang === opt.code;
+                return (
+                  <button
+                    key={`drawer-other-lang-${opt.code}`}
+                    type="button"
+                    onClick={() => {
+                      setLang(opt.code);
+                      setShowOtherDrawerLangs(false);
+                    }}
+                    aria-pressed={active}
+                    title={opt.fullLabel}
+                    className={`min-h-[32px] px-1 py-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      active
+                        ? 'bg-amber-600 text-white shadow-2xs'
+                        : 'bg-stone-100 dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 border border-stone-200 dark:border-zinc-800 hover:bg-stone-200/80 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <FlagIcon lang={opt.code} className="w-3 h-2 rounded-[2px] flex-shrink-0" />
+                    <span className="truncate">{opt.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Theme Switcher */}

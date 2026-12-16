@@ -9,9 +9,16 @@ import { safeStorageGet, safeStorageRemove, safeStorageSet } from './safeBrowser
 
 const TRACKED_TICKETS_KEY = 'salon_boumlik_tracked_tickets_v1';
 const TRACKED_PHONES_KEY = 'salon_boumlik_tracked_phones_v1';
+const TRACKED_VERIFIED_PAIRS_KEY = 'salon_boumlik_verified_pairs_v1';
 const TRACKED_CLIENT_NAME_KEY = 'salon_boumlik_tracked_client_name_v1';
 const NOTIFIED_EVENTS_KEY = 'salon_boumlik_notified_events_v1';
 export const TRACKED_DEVICE_CHANGED_EVENT = 'sb:tracked-device-changed';
+
+export interface RememberedVerifiedPair {
+  ticket: string;
+  phone: string;
+  savedAt: string;
+}
 
 function notifyTrackedDeviceChanged(): void {
   if (typeof window === 'undefined') return;
@@ -42,9 +49,35 @@ function writeStringArray(key: string, items: string[], maxItems = 40): void {
   }
 }
 
+export function getRememberedVerifiedPairs(): RememberedVerifiedPair[] {
+  try {
+    const raw = safeStorageGet(TRACKED_VERIFIED_PAIRS_KEY, 'local');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is RememberedVerifiedPair =>
+        Boolean(item) &&
+        typeof item.ticket === 'string' &&
+        typeof item.phone === 'string' &&
+        item.ticket.trim().length >= 4 &&
+        item.phone.trim().length >= 9
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function hasVerifiedDevicePairForPhone(rawPhone?: string): boolean {
+  const norm = normalizeMoroccanPhoneDigits(rawPhone || '');
+  if (norm.length < 9) return false;
+  return getRememberedVerifiedPairs().some((p) => p.phone === norm);
+}
+
 export function clearDeviceRememberedData(): void {
   safeStorageRemove(TRACKED_TICKETS_KEY, 'local');
   safeStorageRemove(TRACKED_PHONES_KEY, 'local');
+  safeStorageRemove(TRACKED_VERIFIED_PAIRS_KEY, 'local');
   safeStorageRemove(TRACKED_CLIENT_NAME_KEY, 'local');
   safeStorageRemove(NOTIFIED_EVENTS_KEY, 'local');
   notifyTrackedDeviceChanged();
@@ -75,8 +108,28 @@ export function rememberTrackedTicket(
     const existing = readStringArray(TRACKED_TICKETS_KEY);
     writeStringArray(TRACKED_TICKETS_KEY, [...existing, cleanTicket], 25);
   }
+  const cleanPhone = clientPhone ? normalizeMoroccanPhoneDigits(clientPhone) : '';
   if (clientPhone) {
     rememberTrackedPhone(clientPhone);
+  }
+  if (cleanTicket.length >= 4 && cleanPhone.length >= 9) {
+    try {
+      const normalizedTicket = cleanTicket.replace(/^#+/, '');
+      const existingPairs = getRememberedVerifiedPairs().filter(
+        (p) => !(p.ticket === normalizedTicket && p.phone === cleanPhone)
+      );
+      const nextPairs: RememberedVerifiedPair[] = [
+        ...existingPairs,
+        {
+          ticket: normalizedTicket,
+          phone: cleanPhone,
+          savedAt: new Date().toISOString(),
+        },
+      ].slice(-25);
+      safeStorageSet(TRACKED_VERIFIED_PAIRS_KEY, JSON.stringify(nextPairs), 'local');
+    } catch {
+      // ignore storage errors
+    }
   }
   if (clientName) {
     rememberClientName(clientName);
@@ -113,15 +166,19 @@ function markEventNotified(eventKey: string): void {
 }
 
 function isBookingTrackedByDevice(booking: AppointmentBooking): boolean {
-  const tickets = readStringArray(TRACKED_TICKETS_KEY);
-  const phones = readStringArray(TRACKED_PHONES_KEY);
-  const bTicket = booking.ticketNumber.trim().toUpperCase();
+  const pairs = getRememberedVerifiedPairs();
+  const bTicket = booking.ticketNumber.trim().toUpperCase().replace(/^#+/, '');
   const bPhone = normalizeMoroccanPhoneDigits(booking.clientPhone);
 
-  if (tickets.some((t) => t === bTicket || t.replace('#', '') === bTicket.replace('#', ''))) {
-    return true;
+  if (pairs.length > 0 && bTicket && bPhone.length >= 9) {
+    if (pairs.some((p) => p.ticket === bTicket && p.phone === bPhone)) {
+      return true;
+    }
   }
-  if (bPhone.length >= 6 && phones.includes(bPhone)) {
+
+  // Fallback only if explicit ticket matches without bare phone-only wildcard
+  const tickets = readStringArray(TRACKED_TICKETS_KEY);
+  if (bTicket.length >= 4 && tickets.some((t) => t.replace(/^#+/, '') === bTicket)) {
     return true;
   }
   return false;
@@ -155,6 +212,10 @@ function notifyBookingStatusUpdate(booking: AppointmentBooking, lang: Language):
       amz: `ⵉⵜⵜⵓⵙⵙⵏⵜⵎ ⵓⵙⵉⵀⵍ ⵏⵏⴽ (${booking.ticketNumber}) ✓`,
       en: `Appointment Confirmed (${booking.ticketNumber}) ✓`,
       es: `Cita confirmada (${booking.ticketNumber}) ✓`,
+      zh: `预约已确认 (${booking.ticketNumber}) ✓`,
+      pt: `Agendamento confirmado (${booking.ticketNumber}) ✓`,
+      de: `Termin bestätigt (${booking.ticketNumber}) ✓`,
+      hi: `अपॉइंटमेंट की पुष्टि हुई (${booking.ticketNumber}) ✓`,
     });
     body = pickLang(lang, {
       ar: `كرسيك محجوز مع ${booking.barberName} بتاريخ ${booking.date} الساعة ${booking.timeSlot}.`,
@@ -162,6 +223,10 @@ function notifyBookingStatusUpdate(booking: AppointmentBooking, lang: Language):
       amz: `ⴰⵙⵉⵀⵍ ⵏⵏⴽ ⵉⵀⵢⵢⴰ ⴷ ${booking.barberName} ⴰⵙⵙ ⵏ ${booking.date} ⴳ ${booking.timeSlot}.`,
       en: `Your chair is reserved with ${booking.barberName} on ${booking.date} at ${booking.timeSlot}.`,
       es: `Tu turno está reservado con ${booking.barberName} el ${booking.date} a las ${booking.timeSlot}.`,
+      zh: `已为您预订 ${booking.barberName} 的理发席位：${booking.date} ${booking.timeSlot}。`,
+      pt: `Sua cadeira está reservada com ${booking.barberName} em ${booking.date} às ${booking.timeSlot}.`,
+      de: `Ihr Platz bei ${booking.barberName} ist am ${booking.date} um ${booking.timeSlot} reserviert.`,
+      hi: `${booking.barberName} के साथ ${booking.date} को ${booking.timeSlot} पर आपकी सीट आरक्षित है।`,
     });
   } else if (booking.status === 'rescheduled') {
     toastType = 'reschedule';
@@ -174,6 +239,10 @@ function notifyBookingStatusUpdate(booking: AppointmentBooking, lang: Language):
       amz: `ⴰⵙⴷⵖⵉ ⵏ ⵓⵙⵉⵀⵍ (${booking.ticketNumber})`,
       en: `Schedule Update (${booking.ticketNumber})`,
       es: `Actualización de cita (${booking.ticketNumber})`,
+      zh: `预约时间调整 (${booking.ticketNumber})`,
+      pt: `Atualização de horário (${booking.ticketNumber})`,
+      de: `Terminvorschlag (${booking.ticketNumber})`,
+      hi: `समय अपडेट (${booking.ticketNumber})`,
     });
     body = pickLang(lang, {
       ar: `اقترح ${booking.barberName} التوقيت الجديد: ${nextTime}. افتح التذكرة للقبول.`,
@@ -181,6 +250,10 @@ function notifyBookingStatusUpdate(booking: AppointmentBooking, lang: Language):
       amz: `ⵉⵙⵙⵓⵜⵔ ${booking.barberName} ⴰⴽⵓⴷ ⴰⵎⴰⵢⵏⵓ : ${nextTime}.`,
       en: `${booking.barberName} suggested a new time: ${nextTime}. Open ticket to confirm.`,
       es: `${booking.barberName} propuso nuevo horario: ${nextTime}. Abre el ticket.`,
+      zh: `${booking.barberName} 建议改期至：${nextTime}。请打开预约单确认。`,
+      pt: `${booking.barberName} sugeriu um novo horário: ${nextTime}. Abra o ticket para confirmar.`,
+      de: `${booking.barberName} schlägt eine neue Zeit vor: ${nextTime}. Ticket öffnen zum Bestätigen.`,
+      hi: `${booking.barberName} ने नया समय सुझाया है: ${nextTime}। पुष्टि के लिए टिकट खोलें।`,
     });
   } else if (booking.status === 'completed') {
     toastType = 'success';
@@ -190,6 +263,10 @@ function notifyBookingStatusUpdate(booking: AppointmentBooking, lang: Language):
       amz: `ⵜⵉⵔⵣⵉ ⵜⵜⵓⵙⵙⵏⵜⵎ +1 ⵏ ⵜⵖⵓⵏⵉ (${booking.ticketNumber}) 🏆`,
       en: `Visit Verified +1 Loyalty Point (${booking.ticketNumber}) 🏆`,
       es: `Visita verificada +1 punto fidelidad (${booking.ticketNumber}) 🏆`,
+      zh: `已确认到店 +1 积分奖励 (${booking.ticketNumber}) 🏆`,
+      pt: `Visita confirmada +1 ponto fidelidade (${booking.ticketNumber}) 🏆`,
+      de: `Besuch bestätigt +1 Treuepunkt (${booking.ticketNumber}) 🏆`,
+      hi: `विज़िट सत्यापित +1 लॉयल्टी अंक (${booking.ticketNumber}) 🏆`,
     });
     body = pickLang(lang, {
       ar: 'شكراً لزيارتك! تم تحديث رصيد نقاط الولاء وسجل الزيارات الخاص بك.',
@@ -197,6 +274,10 @@ function notifyBookingStatusUpdate(booking: AppointmentBooking, lang: Language):
       amz: 'ⵜⴰⵏⵎⵎⵉⵔⵜ ⵖⴼ ⵜⵉⵔⵣⵉ ⵏⵏⴽ! ⵉⵙⴷⵖⴰ ⵓⵙⵡⵉⵔ ⵏ ⵜⵖⵓⵏⵉ ⵏⵏⴽ.',
       en: 'Thank you for visiting! Your loyalty points balance and visit history are updated.',
       es: '¡Gracias por tu visita! Tus puntos e historial de fidelidad han sido actualizados.',
+      zh: '感谢光临！您的积分余额与到店记录已更新。',
+      pt: 'Obrigado pela visita! Seu saldo de pontos e histórico foram atualizados.',
+      de: 'Danke für Ihren Besuch! Ihr Punktestand und Verlauf wurden aktualisiert.',
+      hi: 'पधारने के लिए धन्यवाद! आपका लॉयल्टी अंक बैलेंस और इतिहास अपडेट हो गया है।',
     });
   } else if (booking.status === 'rejected' || booking.status === 'cancelled') {
     toastType = 'warning';
@@ -206,6 +287,10 @@ function notifyBookingStatusUpdate(booking: AppointmentBooking, lang: Language):
       amz: `ⴰⵏⵖⵎⵉⵙ ⵖⴼ ⵜⴼⵔⴽⵉⵜ (${booking.ticketNumber})`,
       en: `Ticket Update (${booking.ticketNumber})`,
       es: `Aviso sobre el ticket (${booking.ticketNumber})`,
+      zh: `预约单状态通知 (${booking.ticketNumber})`,
+      pt: `Atualização do ticket (${booking.ticketNumber})`,
+      de: `Ticket-Hinweis (${booking.ticketNumber})`,
+      hi: `टिकट अपडेट (${booking.ticketNumber})`,
     });
     body =
       booking.adminNotes ||
@@ -215,6 +300,10 @@ function notifyBookingStatusUpdate(booking: AppointmentBooking, lang: Language):
         amz: 'ⵉⵏⴼⵍ ⵡⴰⴷⴷⴰⴷ ⵏ ⵓⵙⵉⵀⵍ ⵏⵏⴽ.',
         en: 'Your booking status changed. Tap to view details.',
         es: 'El estado de tu reserva ha cambiado.',
+        zh: '您的预约状态已更新，点击查看详情。',
+        pt: 'O status da sua reserva mudou. Toque para ver detalhes.',
+        de: 'Der Status Ihrer Buchung hat sich geändert. Tippen für Details.',
+        hi: 'आपकी बुकिंग की स्थिति बदल गई है। विवरण देखने के लिए टैप करें।',
       });
   } else {
     return;
@@ -228,6 +317,10 @@ function notifyBookingStatusUpdate(booking: AppointmentBooking, lang: Language):
       url: `/#track=${encodeURIComponent(booking.ticketNumber)}`,
     },
   });
+}
+
+export function deliverBookingStatusAlertOnce(booking: AppointmentBooking, lang: Language): void {
+  notifyBookingStatusUpdate(booking, lang);
 }
 
 function checkUpcomingAppointmentReminders(bookings: AppointmentBooking[], lang: Language): void {
@@ -251,6 +344,10 @@ function checkUpcomingAppointmentReminders(bookings: AppointmentBooking[], lang:
         amz: `ⴰⵙⴽⵜⵉ ⵏ ⵓⵙⵉⵀⵍ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ (${b.ticketNumber}) ⏰`,
         en: `Salon Boumlik Reminder (${b.ticketNumber}) ⏰`,
         es: `Recordatorio Salon Boumlik (${b.ticketNumber}) ⏰`,
+        zh: `Salon Boumlik 预约提醒 (${b.ticketNumber}) ⏰`,
+        pt: `Lembrete Salon Boumlik (${b.ticketNumber}) ⏰`,
+        de: `Salon Boumlik Erinnerung (${b.ticketNumber}) ⏰`,
+        hi: `Salon Boumlik अनुस्मारक (${b.ticketNumber}) ⏰`,
       });
       const body = pickLang(lang, {
         ar: `موعدك مع ${b.barberName} اليوم بعد ${diffMinutes} دقيقة (${b.timeSlot}). مرحباً بك!`,
@@ -258,6 +355,10 @@ function checkUpcomingAppointmentReminders(bookings: AppointmentBooking[], lang:
         amz: `ⴰⵙⵉⵀⵍ ⵏⵏⴽ ⴷ ${b.barberName} ⵉⵍⵍⴰ ⴳ ${diffMinutes} ⵜⵓⵙⴷⵉⴷⵜ (${b.timeSlot}).`,
         en: `Your appointment with ${b.barberName} is in ${diffMinutes} min (${b.timeSlot}).`,
         es: `Tu cita con ${b.barberName} es en ${diffMinutes} min (${b.timeSlot}).`,
+        zh: `您与 ${b.barberName} 的预约将在 ${diffMinutes} 分钟后（${b.timeSlot}）开始，欢迎光临！`,
+        pt: `Seu horário com ${b.barberName} é em ${diffMinutes} min (${b.timeSlot}). Seja bem-vindo!`,
+        de: `Ihr Termin bei ${b.barberName} ist in ${diffMinutes} Min. (${b.timeSlot}). Willkommen!`,
+        hi: `${b.barberName} के साथ आपका अपॉइंटमेंट ${diffMinutes} मिनट में (${b.timeSlot}) है। स्वागत है!`,
       });
 
       sendDualAlert(title, {
@@ -373,6 +474,10 @@ export function useClientAppointmentReminders(lang: Language): void {
                   amz: '🪙 ⵉⵙⴷⵖⴰ ⵓⵎⵉⴹⴰⵏ ⵏ ⵜⵖⵓⵏⵉ!',
                   en: '🪙 Loyalty Points Updated!',
                   es: '🪙 ¡Puntos de fidelidad actualizados!',
+                  zh: '🪙 会员积分已更新！',
+                  pt: '🪙 Pontos de Fidelidade Atualizados!',
+                  de: '🪙 Treuepunkte aktualisiert!',
+                  hi: '🪙 लॉयल्टी अंक अपडेट हुए!',
                 }),
                 {
                   body: pickLang(lang, {
@@ -381,6 +486,10 @@ export function useClientAppointmentReminders(lang: Language): void {
                     amz: `${delta > 0 ? `+${delta}` : delta} pts — ⴰⵎⵉⴹⴰⵏ : ${currentPts} pts.`,
                     en: `${delta > 0 ? `+${delta}` : delta} pts — New balance: ${currentPts} pts.`,
                     es: `${delta > 0 ? `+${delta}` : delta} pts — Nuevo saldo: ${currentPts} pts.`,
+                    zh: `${delta > 0 ? `+${delta}` : delta} 积分 — 当前余额：${currentPts} 积分。`,
+                    pt: `${delta > 0 ? `+${delta}` : delta} pts — Novo saldo: ${currentPts} pts.`,
+                    de: `${delta > 0 ? `+${delta}` : delta} Pkt. — Neuer Stand: ${currentPts} Pkt.`,
+                    hi: `${delta > 0 ? `+${delta}` : delta} अंक — नया बैलेंस: ${currentPts} अंक।`,
                   }),
                   type: 'success',
                   tag: `sb-points-${profile.id}-${currentPts}`,

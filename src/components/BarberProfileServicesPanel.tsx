@@ -3,6 +3,9 @@ import {
   Camera,
   Check,
   Clock,
+  Copy,
+  Download,
+  ExternalLink,
   Eye,
   EyeOff,
   Fingerprint,
@@ -11,6 +14,7 @@ import {
   Package,
   Phone,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Save,
@@ -21,6 +25,7 @@ import {
   User,
 } from 'lucide-react';
 import { BarberBiometricSettingsCard } from './BarberBiometricSettingsCard';
+import { BarberQrCardModal } from './BarberQrCardModal';
 import {
   BarberCustomService,
   BarberCustomServiceOverride,
@@ -51,6 +56,14 @@ import {
 } from '../utils/shopPricingStore';
 import { changeOwnMemberPin, useBarberRoster } from '../utils/barberRosterStore';
 import { getBarberIdentityTokens } from '../utils/barberIdentity';
+import {
+  buildBarberBookingUrl,
+  buildBarberDisplayShortUrl,
+  downloadBarberChairQrCardPng,
+  generateBarberBookingQrDataUrl,
+  toBarberQrSubjectFromStaff,
+} from '../utils/barberQr';
+import { safeCopyToClipboard } from '../utils/safeBrowser';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
@@ -160,6 +173,26 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
   const [confirmPinInput, setConfirmPinInput] = useState('');
   const [pinChanging, setPinChanging] = useState(false);
 
+  // Per-barber QR Card & Link preview state
+  const [barberQrPreviewUrl, setBarberQrPreviewUrl] = useState('');
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [qrCopied, setQrCopied] = useState(false);
+  const [qrDownloading, setQrDownloading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void generateBarberBookingQrDataUrl(activeBarberId, 240)
+      .then((url) => {
+        if (active) setBarberQrPreviewUrl(url);
+      })
+      .catch(() => {
+        if (active) setBarberQrPreviewUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeBarberId]);
+
   const officialShopColorTiers = useMemo(
     () => resolveColorTierPricesMap(shopPricingConfig.colorTierPrices),
     [shopPricingConfig.colorTierPrices]
@@ -207,6 +240,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
           amz: 'ⵜⴰⵡⵍⴰⴼⵜ ⵜⴻⵎⵎⵓⵜⵜⵉ ✓',
           en: 'Photo ready ✓',
           es: 'Foto lista ✓',
+          zh: '照片已就绪 ✓',
+          pt: 'Foto pronta ✓',
+          de: 'Foto bereit ✓',
+          hi: 'फ़ोटो तैयार है ✓',
         }),
         pickLang(lang, {
           ar: 'اضغط على "حفظ التغييرات" لتثبيتها في الموقع.',
@@ -214,6 +251,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
           amz: 'ⴰⴷⵔ ⵖⴼ "ⵃⴹⵓ" ⵉ ⵓⴼⵙⴰⵔ.',
           en: 'Click "Save Changes" to publish your updated photo.',
           es: 'Pulsa "Guardar cambios" para publicarla.',
+          zh: '点击“保存更改”即可发布更新后的头像。',
+          pt: 'Clique em "Guardar alterações" para publicar a foto.',
+          de: 'Klicken Sie auf „Änderungen speichern“, um das Foto zu veröffentlichen.',
+          hi: 'अपडेट की गई फ़ोटो प्रकाशित करने के लिए "बदलाव सहेजें" पर क्लिक करें।',
         }),
         'success'
       );
@@ -226,6 +267,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⴽⵔ ⵜⴰⵡⵍⴰⴼⵜ',
           en: 'Could not process image',
           es: 'No se pudo procesar la imagen',
+          zh: '无法处理该图片',
+          pt: 'Não foi possível processar a imagem',
+          de: 'Bild konnte nicht verarbeitet werden',
+          hi: 'छवि प्रोसेस नहीं हो सकी',
         }),
         '',
         'warning'
@@ -443,7 +488,9 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
         customColorTierPrices: colorTierOverridesDraft,
         customHiddenServiceIds: hiddenServiceIdsDraft,
         customBundles: customBundlesDraft,
-        enableNoWaitOption: false,
+        ...(typeof liveOverride?.enableNoWaitOption === 'boolean'
+          ? { enableNoWaitOption: liveOverride.enableNoWaitOption }
+          : {}),
         updatedBy: staffName,
       });
 
@@ -456,6 +503,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
           amz: 'ⵉⵜⵜⵓⵃⴹⴰ ⵓⴼⴰⵢⵍⵓ ⴷ ⵜⵡⵓⵔⵉⵡⵉⵏ ✓',
           en: 'Profile & services saved ✓',
           es: 'Perfil y servicios guardados ✓',
+          zh: '个人资料与服务设置已保存 ✓',
+          pt: 'Perfil e serviços guardados ✓',
+          de: 'Profil & Leistungen gespeichert ✓',
+          hi: 'प्रोफ़ाइल और सेवाएं सहेजी गईं ✓',
         }),
         pickLang(lang, {
           ar: 'تُطبَّق أثمنتك المخصصة فقط عندما يختارك الزبون.',
@@ -463,6 +514,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
           amz: 'ⴰⵜⵉⴳⵏ ⵉⵥⵍⵉⵏ ⵜⵜⵓⵙⵎⵔⴰⵏ ⵎⴰⵔ ⵉⵙⵜⵉⴽ ⵓⵎⵙⵙⴰⵖ.',
           en: 'Custom prices apply only when clients select you.',
           es: 'Tus precios se aplican solo cuando el cliente te elija.',
+          zh: '仅当顾客选择您时才会应用您的自定义价格。',
+          pt: 'Os preços personalizados aplicam-se apenas quando o cliente o escolhe.',
+          de: 'Eigene Preise gelten nur, wenn Kunden Sie auswählen.',
+          hi: 'कस्टम मूल्य तभी लागू होते हैं जब ग्राहक आपको चुनते हैं।',
         }),
         'success'
       );
@@ -499,6 +554,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
           amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍ ⵓⵣⵎⵣ ⵏⵏⴽ ✓',
           en: 'Your password/PIN was updated ✓',
           es: 'Contraseña actualizada con éxito ✓',
+          zh: '您的密码/PIN 已成功更新 ✓',
+          pt: 'A sua palavra-passe/PIN foi atualizada ✓',
+          de: 'Ihr Passwort / Ihre PIN wurde aktualisiert ✓',
+          hi: 'आपका पासवर्ड/पिन सफलतापूर्वक अपडेट हो गया ✓',
         }),
         '',
         'success'
@@ -538,10 +597,14 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                     amz: 'ⴰⴼⴰⵢⵍⵓ ⵉⵏⵓ & ⵜⵉⵡⵓⵔⵉⵡⵉⵏ',
                     en: 'My Profile & Services',
                     es: 'Mi Perfil y Servicios',
+                    zh: '我的资料与服务',
+                    pt: 'O Meu Perfil e Serviços',
+                    de: 'Mein Profil & Leistungen',
+                    hi: 'मेरी प्रोफ़ाइल और सेवाएं',
                   })}
                 </h3>
                 <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold border ${tone.badgeClass}`}>
-                  {staticMember.name[lang] || staticMember.name.ar}
+                  {pickLang(lang, staticMember.name)}
                 </span>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -551,6 +614,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                   amz: 'ⵜⴰⵡⵍⴰⴼⵜ, +212, Instagram ⴷ ⵡⴰⵜⵉⴳⵏ ⵉⵥⵍⵉⵏ.',
                   en: 'Avatar, +212 phone/WhatsApp, @Instagram, and selective custom prices for your chosen services.',
                   es: 'Foto, +212, @Instagram y precios selectivos solo para los servicios marcados.',
+                  zh: '头像、+212 电话/WhatsApp、@Instagram，以及仅为您勾选服务设置的专属价格。',
+                  pt: 'Foto, telefone (+212), @Instagram e preços personalizados apenas para os serviços escolhidos.',
+                  de: 'Profilbild, +212 Telefon/WhatsApp, @Instagram und individuelle Preise nur für ausgewählte Leistungen.',
+                  hi: 'फ़ोटो, +212 फ़ोन/व्हाट्सएप, @Instagram और केवल चयनित सेवाओं के लिए कस्टम मूल्य।',
                 })}
               </p>
             </div>
@@ -576,6 +643,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                     amz: 'ⵉⵜⵜⵓⵃⴹⴰ ✓',
                     en: 'Saved ✓',
                     es: 'Guardado ✓',
+                    zh: '已保存 ✓',
+                    pt: 'Guardado ✓',
+                    de: 'Gespeichert ✓',
+                    hi: 'सहेजा गया ✓',
                   })
                 : pickLang(lang, {
                     ar: 'حفظ التغييرات',
@@ -583,6 +654,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                     amz: 'ⵃⴹⵓ ⵉⵙⵏⴼⵍⵏ',
                     en: 'Save Changes',
                     es: 'Guardar Cambios',
+                    zh: '保存更改',
+                    pt: 'Guardar Alterações',
+                    de: 'Änderungen speichern',
+                    hi: 'बदलाव सहेजें',
                   })}
             </span>
           </button>
@@ -597,6 +672,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                 amz: 'ⵙⵜⵉ ⴰⵎⴽⵕⴰⴹ :',
                 en: 'Select barber profile:',
                 es: 'Elegir barbero:',
+                zh: '选择理发师资料：',
+                pt: 'Selecionar perfil do barbeiro:',
+                de: 'Barbierprofil wählen:',
+                hi: 'नाई प्रोफ़ाइल चुनें:',
               })}
             </span>
             {mergedBarbers.map((b) => {
@@ -622,6 +701,116 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
         )}
       </div>
 
+      {/* Personal Chair QR Code & Direct Quick-Booking Card */}
+      {staticMember && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/85 border border-zinc-200 dark:border-zinc-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsQrModalOpen(true)}
+              className="w-16 h-16 p-1.5 rounded-xl bg-white border border-stone-200 shadow-2xs flex items-center justify-center shrink-0 cursor-pointer hover:border-amber-400 transition-colors"
+              title="معاينة بطاقة QR"
+            >
+              {barberQrPreviewUrl ? (
+                <img
+                  src={barberQrPreviewUrl}
+                  alt={`QR ${staticMember.name.fr}`}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <QrCode className="w-6 h-6 text-zinc-400" />
+              )}
+            </button>
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-1.5 font-black text-sm text-zinc-900 dark:text-white">
+                <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="truncate">
+                  {pickLang(lang, {
+                    ar: 'رمز QR الخاص بك للحجز أمام الكرسي',
+                    fr: 'Votre QR Code de réservation directe',
+                    amz: 'ⴰⴽⵓⴷ QR ⵏ ⵓⵙⵉⵀⵍ ⵓⵙⵔⵉⴷ',
+                    en: 'Your Direct Chair Booking QR Card',
+                    es: 'Tu tarjeta QR de reserva directa',
+                    zh: '您的专属座椅直接预约二维码卡片',
+                    pt: 'O seu cartão QR de reserva direta',
+                    de: 'Ihre direkte Stuhl-Buchungs-QR-Karte',
+                    hi: 'आपका डायरेक्ट चेयर बुकिंग QR कार्ड',
+                  })}
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                {pickLang(lang, {
+                  ar: 'يعرض الأوقات المفتوحة والمحجوزة ويحجز معك مباشرة بالاسم والهاتف فقط.',
+                  fr: 'Affiche vos créneaux libres/réservés et permet de réserver par nom et tél uniquement.',
+                  amz: 'ⵉⵙⵙⴽⴰⵏ ⵜⵉⵣⵉ ⵉⵕⵥⵎⵏ ⵉ ⵓⵙⵉⵀⵍ ⵉⵣⵔⴱⵏ.',
+                  en: 'Shows your open vs. booked slots and lets clients book in seconds.',
+                  es: 'Muestra tus turnos libres/ocupados y permite reservar en segundos.',
+                  zh: '显示您的空闲与已约时段，顾客仅需姓名和电话即可数秒完成预约。',
+                  pt: 'Mostra os horários livres e ocupados e permite reservar em segundos.',
+                  de: 'Zeigt freie und gebuchte Zeiten und ermöglicht sekundenschnelle Buchung.',
+                  hi: 'आपके उपलब्ध और बुक स्लॉट दिखाता है व सेकंडों में बुकिंग की सुविधा देता है।',
+                })}
+              </p>
+              <bdi
+                dir="ltr"
+                className="inline-block font-mono text-[10px] font-bold text-amber-700 dark:text-amber-400 truncate max-w-full"
+              >
+                {buildBarberDisplayShortUrl(staticMember.id)}
+              </bdi>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await safeCopyToClipboard(buildBarberBookingUrl(staticMember.id));
+                if (ok) {
+                  setQrCopied(true);
+                  setTimeout(() => setQrCopied(false), 1800);
+                  showToast('تم نسخ رابط الحجز المباشر ✓', '', 'success');
+                }
+              }}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold flex items-center gap-1.5 cursor-pointer hover:border-amber-400"
+            >
+              {qrCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-amber-600" />}
+              <span>{qrCopied ? 'تم النسخ' : 'نسخ الرابط'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsQrModalOpen(true)}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold flex items-center gap-1.5 cursor-pointer hover:border-amber-400"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-amber-600" />
+              <span>معاينة</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={qrDownloading}
+              onClick={async () => {
+                if (qrDownloading) return;
+                setQrDownloading(true);
+                try {
+                  await downloadBarberChairQrCardPng({
+                    barber: toBarberQrSubjectFromStaff(staticMember),
+                    lang,
+                  });
+                  showToast(`تم تحميل بطاقة QR (${staticMember.name.ar}) ✓`, '', 'success');
+                } finally {
+                  setQrDownloading(false);
+                }
+              }}
+              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-2xs"
+            >
+              {qrDownloading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>تحميل بطاقة QR (PNG)</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Avatar, +212 Phone/WhatsApp, @Instagram Handle (and Founder-Only Bio) */}
       <div
         className={`grid grid-cols-1 ${
@@ -638,6 +827,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                 amz: 'ⵜⴰⵡⵍⴰⴼⵜ, +212 & Instagram',
                 en: 'Avatar, +212 Phone & @Instagram',
                 es: 'Foto, Teléfono (+212) e Instagram (@)',
+                zh: '头像、电话 (+212) 与 Instagram (@)',
+                pt: 'Foto, Telefone (+212) e Instagram (@)',
+                de: 'Profilbild, Telefon (+212) & Instagram (@)',
+                hi: 'फ़ोटो, फ़ोन (+212) और Instagram (@)',
               })}
             </span>
           </div>
@@ -663,6 +856,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                       amz: 'ⵙⴽⵛⵎ ⵜⴰⵡⵍⴰⴼⵜ',
                       en: 'Upload Photo',
                       es: 'Subir foto',
+                      zh: '上传新头像',
+                      pt: 'Carregar Foto',
+                      de: 'Foto hochladen',
+                      hi: 'फ़ोटो अपलोड करें',
                     })}
                   </span>
                   <input
@@ -686,6 +883,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                       amz: 'ⴰⵔⴰⵔ',
                       en: 'Reset Photo',
                       es: 'Restablecer',
+                      zh: '重置头像',
+                      pt: 'Repor Foto',
+                      de: 'Zurücksetzen',
+                      hi: 'फ़ोटो रीसेट करें',
                     })}
                   </span>
                 </button>
@@ -716,6 +917,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                   amz: 'ⵜⵉⵍⵉⴼⵓⵏ',
                   en: 'Phone Number',
                   es: 'Teléfono',
+                  zh: '电话号码',
+                  pt: 'Telefone',
+                  de: 'Telefonnummer',
+                  hi: 'फ़ोन नंबर',
                 })}
               </label>
               <div
@@ -748,6 +953,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                   amz: 'WhatsApp',
                   en: 'WhatsApp',
                   es: 'WhatsApp',
+                  zh: 'WhatsApp',
+                  pt: 'WhatsApp',
+                  de: 'WhatsApp',
+                  hi: 'WhatsApp',
                 })}
               </label>
               <div
@@ -781,6 +990,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                   amz: 'Instagram',
                   en: 'Instagram Handle',
                   es: 'Instagram',
+                  zh: 'Instagram 账号',
+                  pt: 'Instagram',
+                  de: 'Instagram-Name',
+                  hi: 'Instagram हैंडल',
                 })}
               </label>
               <div
@@ -876,6 +1089,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                   amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵉⵏⵓ ⴷ ⵡⴰⵜⵉⴳⵏ ⵉⵥⵍⵉⵏ',
                   en: 'My Selective Service Prices (only for services I enable for myself)',
                   es: 'Mis precios selectivos (solo para servicios que habilite para mí)',
+                  zh: '我的自选服务价格（仅针对个人勾选的服务）',
+                  pt: 'Os meus preços seletivos (apenas para serviços ativos para mim)',
+                  de: 'Meine individuellen Servicepreise (nur für aktivierte Leistungen)',
+                  hi: 'मेरी चयनित सेवा कीमतें (केवल मेरे द्वारा चुनी गई सेवाओं हेतु)',
                 })}
               </span>
             </h4>
@@ -886,6 +1103,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                 amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵏⵏⵉⴹⵏ ⵜⵜⵖⵉⵎⴰⵏⵜ ⵙ ⵡⴰⵜⵉⴳ ⵏ ⵓⵙⴰⵍⵓⵏ.',
                 en: 'Check only the services you want to price differently when a client chooses you; others keep official salon rates.',
                 es: 'Marca solo los servicios que quieras personalizar cuando te elijan.',
+                zh: '仅勾选您希望在顾客选择您时定制价格的服务；其余服务自动保持门店官方价格。',
+                pt: 'Marque apenas os serviços que quer personalizar quando o cliente o escolhe; os restantes mantêm o preço oficial.',
+                de: 'Wählen Sie nur Leistungen mit eigenem Preis bei Auswahl; alle anderen behalten den offiziellen Salonpreis.',
+                hi: 'केवल उन्हीं सेवाओं को चुनें जिनकी कीमत आप कस्टम रखना चाहते हैं; बाकी आधिकारिक मूल्य पर रहेंगी।',
               })}
             </p>
           </div>
@@ -909,14 +1130,7 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
               Object.values(colorTierOverridesDraft).some((v) => typeof v === 'number');
             const isEnabled = Boolean(customOv?.enabled || hasColorTierOv);
             const isHiddenByMe = hiddenServiceIdsDraft.includes(srv.id);
-            const label =
-              lang === 'fr'
-                ? srv.name.fr
-                : lang === 'en'
-                ? srv.name.en
-                : lang === 'es'
-                ? srv.name.es
-                : srv.name.ar;
+            const label = pickLang(lang, srv.name);
 
             return (
               <div
@@ -1207,6 +1421,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                   amz: 'ⵙⵉⵜ ⵖⴰⵙ ⵉ ⵜⴱⴰⵇⵉⵏ ⵏⵏⴰ ⵜⵔⵉⴷ ⴰⴷ ⵜⵙⵏⴼⵍⴷ ⴰⵜⵉⴳ ⵏⵏⵙⵏⵜ.',
                   en: 'Check only the packs you want to customize for yourself; unchecked packs keep official salon rates and overrides only apply when you are selected.',
                   es: 'Marca solo los packs que quieras personalizar para ti; los demás mantienen el precio oficial del salón.',
+                  zh: '仅勾选您个人想修改价格的套餐；未勾选的套餐保持门店官方价格，仅当顾客选择您时生效。',
+                  pt: 'Marque apenas os pacotes que quer personalizar; os restantes mantêm o preço oficial do salão.',
+                  de: 'Wählen Sie nur Pakete mit eigenem Preis; nicht markierte behalten den Salonpreis.',
+                  hi: 'केवल उन पैकेज को चुनें जिनकी कीमत आप बदलना चाहते हैं; अन्य आधिकारिक दर पर रहेंगे।',
                 })}
               </p>
             </div>
@@ -1723,6 +1941,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
                 amz: 'ⵉⵙⵖⴰⵍⵏ ⵏ ⵜⴱⴰⵚⵎⵜ ⵏⵖ ⵓⴷⵎ',
                 en: 'Fingerprint & Face ID Lock Settings',
                 es: 'Ajustes de Huella y Reconocimiento facial',
+                zh: '指纹与人脸识别锁设置',
+                pt: 'Definições de Impressão Digital e Face ID',
+                de: 'Fingerabdruck- & Face-ID-Sperreinstellungen',
+                hi: 'फ़िंगरप्रिंट और फ़ेस आईडी लॉक सेटिंग्स',
               })}
             </span>
           </div>
@@ -1732,6 +1954,10 @@ export const BarberProfileServicesPanel: React.FC<BarberProfileServicesPanelProp
           />
         </div>
       )}
+      <BarberQrCardModal
+        barber={isQrModalOpen && staticMember ? toBarberQrSubjectFromStaff(staticMember) : null}
+        onClose={() => setIsQrModalOpen(false)}
+      />
     </form>
   );
 };

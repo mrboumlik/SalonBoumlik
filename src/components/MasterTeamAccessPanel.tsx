@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  QrCode,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -17,6 +18,8 @@ import {
 } from 'lucide-react';
 import { BarberColorKey, RosterMemberAccount } from '../types';
 import { COLOR_KEY_OPTIONS, getBarberIdentityTokens } from '../utils/barberIdentity';
+import { BarberQrCardSubject, toBarberQrSubjectFromRoster } from '../utils/barberQr';
+import { BarberQrCardModal } from './BarberQrCardModal';
 import {
   addRosterBarber,
   adminSetMemberPin,
@@ -103,6 +106,7 @@ export const MasterTeamAccessPanel: React.FC<MasterTeamAccessPanelProps> = ({
 
   const [confirmDeleteMember, setConfirmDeleteMember] = useState<RosterMemberAccount | null>(null);
   const [deleteMemberBusy, setDeleteMemberBusy] = useState(false);
+  const [qrModalBarber, setQrModalBarber] = useState<BarberQrCardSubject | null>(null);
 
   const openEditMemberModal = (member: RosterMemberAccount) => {
     setEditingMember(member);
@@ -188,6 +192,10 @@ export const MasterTeamAccessPanel: React.FC<MasterTeamAccessPanelProps> = ({
           amz: `ⵉⵜⵜⵓⵙⵎⴰⵢⵏⵓ ⵓⵣⵎⵣ ⵏ ${member.nameAr} ✓`,
           en: `Updated PIN for ${member.nameFr} ✓`,
           es: `PIN actualizado para ${member.nameFr} ✓`,
+          zh: `已更新 ${member.nameFr} 的密码 ✓`,
+          pt: `PIN atualizado para ${member.nameFr} ✓`,
+          de: `PIN für ${member.nameFr} aktualisiert ✓`,
+          hi: `${member.nameFr} का पिन अपडेट किया गया ✓`,
         }),
         '',
         'success'
@@ -222,6 +230,7 @@ export const MasterTeamAccessPanel: React.FC<MasterTeamAccessPanelProps> = ({
       setAddNameEn('');
       setAddPin('');
       setAddPhoneDigits('');
+      setQrModalBarber(toBarberQrSubjectFromRoster(created));
       showToast(
         pickLang(lang, {
           ar: `تمت إضافة الحلاق "${created.nameAr}" وتفعيله فوراً ✓`,
@@ -229,6 +238,10 @@ export const MasterTeamAccessPanel: React.FC<MasterTeamAccessPanelProps> = ({
           amz: `ⵉⵜⵜⵓⵔⵏⴰ "${created.nameAr}" ✓`,
           en: `Barber "${created.nameFr}" added and activated ✓`,
           es: `Barbero "${created.nameFr}" añadido y activado ✓`,
+          zh: `理发师“${created.nameFr}”已添加并启用 ✓`,
+          pt: `Barbeiro "${created.nameFr}" adicionado e ativado ✓`,
+          de: `Barbier „${created.nameFr}“ hinzugefügt und aktiviert ✓`,
+          hi: `नाई "${created.nameFr}" जोड़ा और सक्रिय किया गया ✓`,
         }),
         '',
         'success'
@@ -270,6 +283,7 @@ export const MasterTeamAccessPanel: React.FC<MasterTeamAccessPanelProps> = ({
       setRepPin('');
       setRepPhoneDigits('');
       setReplaceTargetId(created.id);
+      setQrModalBarber(toBarberQrSubjectFromRoster(created));
       showToast(
         pickLang(lang, {
           ar: `تم استبدال "${archived.nameAr}" بالحلاق "${created.nameAr}" ✓`,
@@ -277,6 +291,10 @@ export const MasterTeamAccessPanel: React.FC<MasterTeamAccessPanelProps> = ({
           amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ "${archived.nameAr}" ⵙ "${created.nameAr}" ✓`,
           en: `Replaced "${archived.nameFr}" with "${created.nameFr}" ✓`,
           es: `Reemplazado "${archived.nameFr}" por "${created.nameFr}" ✓`,
+          zh: `已将“${archived.nameFr}”替换为“${created.nameFr}” ✓`,
+          pt: `"${archived.nameFr}" substituído por "${created.nameFr}" ✓`,
+          de: `„${archived.nameFr}“ durch „${created.nameFr}“ ersetzt ✓`,
+          hi: `"${archived.nameFr}" को "${created.nameFr}" से बदला गया ✓`,
         }),
         'تم حفظ الأرشيف التاريخي والسجلات القديمة بالكامل.',
         'success'
@@ -424,6 +442,17 @@ export const MasterTeamAccessPanel: React.FC<MasterTeamAccessPanelProps> = ({
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    {!isCaisse && (
+                      <button
+                        type="button"
+                        onClick={() => setQrModalBarber(toBarberQrSubjectFromRoster(member))}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer hover:bg-emerald-100/80 dark:hover:bg-emerald-500/25"
+                        title="بطاقة ورابط QR المباشر"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>بطاقة QR</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => openEditMemberModal(member)}
@@ -778,6 +807,9 @@ export const MasterTeamAccessPanel: React.FC<MasterTeamAccessPanelProps> = ({
                       <div className="text-[11px] text-zinc-500">
                         تم استبداله بـ: <strong>{rep?.nameAr || arch.replacedById || '—'}</strong>
                       </div>
+                      <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-0.5">
+                        رابط ورمز QR الخاص به معطل تلقائياً
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5 pt-1">
                       <button
@@ -1006,6 +1038,10 @@ export const MasterTeamAccessPanel: React.FC<MasterTeamAccessPanelProps> = ({
           </div>
         </ModalPortal>
       )}
+      <BarberQrCardModal
+        barber={qrModalBarber}
+        onClose={() => setQrModalBarber(null)}
+      />
     </div>
   );
 };

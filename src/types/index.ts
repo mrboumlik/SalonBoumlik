@@ -1,4 +1,28 @@
-export type Language = 'fr' | 'ar' | 'en' | 'amz' | 'es';
+export type Language = 'fr' | 'ar' | 'en' | 'amz' | 'es' | 'zh' | 'pt' | 'de' | 'hi';
+
+export interface LocalizedTextMap {
+  fr: string;
+  ar: string;
+  en: string;
+  amz: string;
+  es?: string;
+  zh?: string;
+  pt?: string;
+  de?: string;
+  hi?: string;
+}
+
+export interface LocalizedListMap {
+  fr: string[];
+  ar: string[];
+  en: string[];
+  amz: string[];
+  es?: string[];
+  zh?: string[];
+  pt?: string[];
+  de?: string[];
+  hi?: string[];
+}
 
 export type AppTheme = 'luxury_gold' | 'charcoal' | 'minimal_light';
 
@@ -17,77 +41,23 @@ export type BookingStatus =
 
 export interface BarberService {
   id: string;
-  name: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es?: string;
-  };
+  name: LocalizedTextMap;
   category: 'haircut' | 'beard' | 'wash' | 'protein' | 'relaxing' | 'facial' | 'color';
   basePrice?: number;
-  description: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es?: string;
-  };
+  description: LocalizedTextMap;
   durationMinutes: number;
   popular?: boolean;
-  includes?: {
-    fr: string[];
-    ar: string[];
-    en: string[];
-    amz: string[];
-    es?: string[];
-  };
-  badge?: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es?: string;
-  };
+  includes?: LocalizedListMap;
+  badge?: LocalizedTextMap;
 }
 
 export interface BarberStaff {
   id: string;
-  name: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es?: string;
-  };
-  role?: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es?: string;
-  };
-  experience?: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es?: string;
-  };
-  specialty?: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es?: string;
-  };
-  bio?: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es?: string;
-  };
+  name: LocalizedTextMap;
+  role?: LocalizedTextMap;
+  experience?: LocalizedTextMap;
+  specialty?: LocalizedTextMap;
+  bio?: LocalizedTextMap;
   phone?: string;
   whatsappNumber?: string;
   instagram?: string;
@@ -101,13 +71,7 @@ export interface BarberStaff {
 
 export interface GalleryItem {
   id: string;
-  title: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es?: string;
-  };
+  title: LocalizedTextMap;
   category: 'fades' | 'beards' | 'skincare' | 'vip';
   barberName: string;
   imageUrl: string;
@@ -118,37 +82,12 @@ export interface GalleryItem {
 export interface CustomerReview {
   id: string;
   author: string;
-  city: string | {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-  };
-  serviceName: string | {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-  };
+  city: string | LocalizedTextMap;
+  serviceName: string | LocalizedTextMap;
   rating: number; // 1 to 5
-  date: string | {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-  };
-  comment: string | {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-  };
-  tags?: string[] | {
-    fr: string[];
-    ar: string[];
-    en: string[];
-    amz: string[];
-  };
+  date: string | LocalizedTextMap;
+  comment: string | LocalizedTextMap;
+  tags?: string[] | LocalizedListMap;
   barberId?: string;
   barberName?: string;
   barberIds?: string[];
@@ -247,8 +186,22 @@ export interface AppointmentBooking {
   deviceFingerprint?: string;
   clientIpHash?: string;
   isAdminWalkIn?: boolean;
+  whatsappVerificationCode?: string;
+  whatsappConfirmedAt?: string;
+  otpVerifiedAt?: string;
+  accessVerificationMethod?: 'ticket_phone' | 'otp' | 'whatsapp_code' | 'staff';
   createdAt: string;
   firestoreServerCreatedAt?: string;
+  /** Client-only UI flag indicating Firestore snapshot still has pending serverTimestamp estimation (never stored in Firestore) */
+  serverTimestampPending?: boolean;
+}
+
+export interface BookingAccessProof {
+  phone?: string;
+  ticketCode?: string;
+  checkInToken?: string;
+  otpVerifiedPhone?: string;
+  bypassForStaff?: boolean;
 }
 
 export type CaisseBarberId = string;
@@ -431,6 +384,7 @@ export interface SalonProfileSettings {
   salonWhatsapp?: string;
   additionalPhones?: string[];
   bookingHorizonDays?: number; // Default 5 days ahead
+  whatsappBookingConfirmEnabled?: boolean; // Master Admin toggle for client 3-step WhatsApp confirmation
   updatedAt: string;
 }
 
@@ -531,6 +485,12 @@ export interface ServiceBundleRule {
   labelAr: string;
   labelFr?: string;
   labelEn?: string;
+  labelAmz?: string;
+  labelEs?: string;
+  labelZh?: string;
+  labelPt?: string;
+  labelDe?: string;
+  labelHi?: string;
   serviceIds: string[];
   bundlePriceMAD: number;
   active: boolean;
@@ -687,6 +647,24 @@ export interface CaisseDailyArchive {
 
 export type ManualCreditStatus = 'open' | 'partial' | 'paid';
 
+export type ClientCreditTransactionType = 'add' | 'payment' | 'clear' | 'edit';
+
+export interface ClientCreditTransaction {
+  id: string;
+  type: ClientCreditTransactionType;
+  amountMAD: number;
+  balanceAfterMAD?: number;
+  barberId: CaisseBarberId;
+  barberName: string;
+  date: string;
+  note?: string;
+  paymentMethod?: PaymentMethod;
+  source?: 'manual' | 'caisse' | 'settlement_request';
+  sourceId?: string;
+  createdAt: string;
+  createdBy: string;
+}
+
 export interface ClientCreditRecord {
   id: string;
   clientName: string;
@@ -696,6 +674,8 @@ export interface ClientCreditRecord {
   normalizedAdditionalPhones?: string[];
   barberId?: CaisseBarberId;
   barberName?: string;
+  barberBalances?: Record<string, number>;
+  transactions?: ClientCreditTransaction[];
   amountOwedMAD: number;
   originalAmountMAD: number;
   status: ManualCreditStatus;

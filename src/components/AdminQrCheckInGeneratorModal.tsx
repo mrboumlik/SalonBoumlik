@@ -136,6 +136,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
     amz: 'ⴰⵎⵙⴰⵖ ⵓⵙⵔⵉⴷ (Walk-In)',
     en: 'Walk-In Client',
     es: 'Cliente Directo (Walk-In)',
+    zh: '到店散客 (Walk-In)',
+    pt: 'Cliente Sem Marcação',
+    de: 'Laufkunde (Walk-In)',
+    hi: 'वॉक-इन ग्राहक',
   });
 
   const activeClientContext = useMemo(() => {
@@ -270,6 +274,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⴰⵙⵏⵓⵍⴼⵓ ⵏ QR Check-In ⴷ ⵜⵏⵇⵇⵉⴹⵉⵏ',
       en: 'QR Check-In & Loyalty Generator',
       es: 'Generador QR Check-In y Puntos',
+      zh: '快速签到二维码与积分生成器',
+      pt: 'Gerador QR Check-In e Pontos',
+      de: 'QR Check-In & Punkte-Generator',
+      hi: 'QR चेक-इन और लॉयल्टी जनरेटर',
     }),
     subtitle: pickLang(lang, {
       ar: 'توليد رمز QR فريد عند وصول الزبون ومنح نقاط الولاء في ثوانٍ',
@@ -277,6 +285,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵙⵏⵓⵍⴼⵓ ⴰⴽⵓⴷ QR ⵉ ⵓⵎⵙⴰⵖ ⴷ ⵓⵜⵜⵉⵍ ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ',
       en: 'Generate a unique arrival QR code and award loyalty points in seconds',
       es: 'Genera un QR único a la llegada del cliente y asigna puntos',
+      zh: '顾客到店时生成专属签到二维码，几秒内完成积分发放',
+      pt: 'Gere um QR único na chegada do cliente e atribua pontos em segundos',
+      de: 'Einzigartigen Ankunfts-QR-Code erstellen und Punkte in Sekunden vergeben',
+      hi: 'ग्राहक के आने पर अनोखा QR कोड बनाएं और सेकंडों में लॉयल्टी अंक दें',
     }),
     closeAria: pickLang(lang, {
       ar: 'إغلاق',
@@ -284,6 +296,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵇⵇⵏ',
       en: 'Close',
       es: 'Cerrar',
+      zh: '关闭',
+      pt: 'Fechar',
+      de: 'Schließen',
+      hi: 'बंद करें',
     }),
     modeBooking: pickLang(lang, {
       ar: 'من حجز حالي',
@@ -291,6 +307,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵙⴳ ⵓⵙⵉⵀⵍ',
       en: 'From Booking',
       es: 'Desde una Cita',
+      zh: '从现有预约',
+      pt: 'De uma Marcação',
+      de: 'Aus Buchung',
+      hi: 'बुकिंग से',
     }),
     modeWalkin: pickLang(lang, {
       ar: 'زبون مباشر (Walk-In)',
@@ -298,6 +318,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⴰⵎⵙⴰⵖ ⵓⵙⵔⵉⴷ',
       en: 'Walk-In Client',
       es: 'Cliente Directo',
+      zh: '到店散客',
+      pt: 'Cliente Sem Marcação',
+      de: 'Laufkunde',
+      hi: 'वॉक-इन ग्राहक',
     }),
     searchPlaceholder: pickLang(lang, {
       ar: 'ابحث بالاسم، الهاتف، أو #SB-1234...',
@@ -305,6 +329,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵔⵣⵓ ⵙ ⵉⵙⵎ, ⵜⵉⵍⵉⴼⵓⵏ ⵏⵖ #SB-1234...',
       en: 'Search by name, phone, or #SB-1234...',
       es: 'Buscar por nombre, teléfono o #SB-1234...',
+      zh: '按姓名、手机号或 #SB-1234 搜索...',
+      pt: 'Pesquisar por nome, telemóvel ou #SB-1234...',
+      de: 'Nach Name, Telefon oder #SB-1234 suchen...',
+      hi: 'नाम, फ़ोन या #SB-1234 से खोजें...',
     }),
     emptyBookings: pickLang(lang, {
       ar: 'لا توجد مواعيد مطابقة حالياً. يمكنك استخدام تبويب «زبون مباشر».',
@@ -312,6 +340,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵍⵏ. ⵙⵙⵎⵔⵙ « ⴰⵎⵙⴰⵖ ⵓⵙⵔⵉⴷ ».',
       en: 'No matching bookings found. Switch to Walk-In Client.',
       es: 'No hay citas coincidentes. Usa la pestaña Cliente Directo.',
+      zh: '未找到匹配的预约。请切换至「到店散客」选项卡。',
+      pt: 'Sem marcações encontradas. Mude para Cliente Sem Marcação.',
+      de: 'Keine passenden Buchungen. Wechseln Sie zu Laufkunde.',
+      hi: 'कोई मिलान बुकिंग नहीं मिली। वॉक-इन ग्राहक पर स्विच करें।',
     }),
     completedBadge: pickLang(lang, {
       ar: 'مكتمل ✓',
@@ -319,6 +351,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵉⵎⴷⴰ ✓',
       en: 'Completed ✓',
       es: 'Completado ✓',
+      zh: '已完成 ✓',
+      pt: 'Concluído ✓',
+      de: 'Abgeschlossen ✓',
+      hi: 'पूर्ण ✓',
     }),
     expectedBadge: pickLang(lang, {
       ar: 'وصول منتظر',
@@ -326,6 +362,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵉⵜⵜⵓⵔⴰⵊⵓ',
       en: 'Expected',
       es: 'Esperado',
+      zh: '待到店',
+      pt: 'Esperado',
+      de: 'Erwartet',
+      hi: 'अपेक्षित',
     }),
     walkinNameLabel: pickLang(lang, {
       ar: 'اسم الزبون:',
@@ -333,6 +373,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵉⵙⵎ ⵏ ⵓⵎⵙⴰⵖ:',
       en: 'Client Name:',
       es: 'Nombre del cliente:',
+      zh: '顾客姓名：',
+      pt: 'Nome do cliente:',
+      de: 'Kundenname:',
+      hi: 'ग्राहक का नाम:',
     }),
     walkinNamePlaceholder: pickLang(lang, {
       ar: 'مثال: سعيد أمين',
@@ -340,6 +384,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⴰⵎⴷⵢⴰ: Saïd',
       en: 'Ex: Said Amine',
       es: 'Ej: Said Amine',
+      zh: '例如：Said Amine',
+      pt: 'Ex: Said Amine',
+      de: 'Bsp.: Said Amine',
+      hi: 'उदा.: सईद अमीन',
     }),
     walkinPhoneLabel: pickLang(lang, {
       ar: 'رقم الهاتف (لربط نقاط الولاء):',
@@ -347,6 +395,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ (ⵉ ⵜⵏⵇⵇⵉⴹⵉⵏ):',
       en: 'Phone Number (to link loyalty points):',
       es: 'Teléfono (para vincular puntos):',
+      zh: '手机号（用于关联会员积分）：',
+      pt: 'Telemóvel (para associar pontos):',
+      de: 'Telefonnummer (für Treuepunkte):',
+      hi: 'फ़ोन नंबर (लॉयल्टी अंक जोड़ने के लिए):',
     }),
     barberLabel: pickLang(lang, {
       ar: 'الحلاق المسؤول:',
@@ -354,6 +406,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⴰⵎⴽⵔⴰⴹ:',
       en: 'Assigned Barber:',
       es: 'Barbero asignado:',
+      zh: '负责理发师：',
+      pt: 'Barbeiro atribuído:',
+      de: 'Zugewiesener Friseur:',
+      hi: 'नियुक्त बार्बर:',
     }),
     regenerateBtn: pickLang(lang, {
       ar: 'توليد رمز وصول فريد جديد',
@@ -361,6 +417,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵙⵏⵓⵍⴼⵓ ⴰⴽⵓⴷ ⴰⵎⴰⵢⵏⵓ',
       en: 'Generate New Unique Token',
       es: 'Generar nuevo código único',
+      zh: '重新生成唯一签到码',
+      pt: 'Gerar novo código único',
+      de: 'Neuen eindeutigen Code generieren',
+      hi: 'नया अद्वितीय टोकन बनाएं',
     }),
     pointsUnit: pickLang(lang, {
       ar: 'نقطة',
@@ -368,6 +428,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ',
       en: 'pts',
       es: 'pts',
+      zh: '分',
+      pt: 'pts',
+      de: 'Pkt.',
+      hi: 'अंक',
     }),
     visitsUnit: pickLang(lang, {
       ar: 'زيارة',
@@ -375,6 +439,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵜⵉⵔⵣⵉⵡⵉⵏ',
       en: 'visits',
       es: 'visitas',
+      zh: '次',
+      pt: 'visitas',
+      de: 'Besuche',
+      hi: 'विज़िट',
     }),
     awarding: pickLang(lang, {
       ar: 'جاري تسجيل النقاط...',
@@ -382,6 +450,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⴰⵣⵎⵎⴻⵎ...',
       en: 'Recording points...',
       es: 'Registrando puntos...',
+      zh: '正在发放积分...',
+      pt: 'A registar pontos...',
+      de: 'Punkte werden gutgeschrieben...',
+      hi: 'अंक दर्ज किए जा रहे हैं...',
     }),
     confirmAndAward: pickLang(lang, {
       ar: `تأكيد الوصول ومنح +${expectedBookingPoints} نقاط ولاء`,
@@ -389,6 +461,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: `ⵙⵙⴷⵓ ⴰⵡⵡⴰⴹ ⴷ ⵜⵉⴽⴽⵉ +${expectedBookingPoints} pts`,
       en: `Check-In & Award +${expectedBookingPoints} Points`,
       es: `Confirmar llegada y dar +${expectedBookingPoints} pts`,
+      zh: `确认签到并赠送 +${expectedBookingPoints} 积分`,
+      pt: `Confirmar chegada e atribuir +${expectedBookingPoints} pts`,
+      de: `Check-In & +${expectedBookingPoints} Punkte vergeben`,
+      hi: `चेक-इन करें और +${expectedBookingPoints} अंक दें`,
     }),
     awardArrivalOnly: pickLang(lang, {
       ar: `منح +${expectedBookingPoints} نقاط ولاء وصول`,
@@ -396,6 +472,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: `ⴰⴽⴽⴰ +${expectedBookingPoints} ⵜⵏⵇⵇⵉⴹⵉⵏ`,
       en: `Award +${expectedBookingPoints} Loyalty Points`,
       es: `Otorgar +${expectedBookingPoints} puntos`,
+      zh: `赠送 +${expectedBookingPoints} 积分`,
+      pt: `Atribuir +${expectedBookingPoints} Pontos`,
+      de: `+${expectedBookingPoints} Treuepunkte vergeben`,
+      hi: `+${expectedBookingPoints} लॉयल्टी अंक दें`,
     }),
     copied: pickLang(lang, {
       ar: 'نُسخ',
@@ -403,6 +483,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵉⵜⵜⵓⵏⵖⵍ',
       en: 'Copied',
       es: 'Copiado',
+      zh: '已复制',
+      pt: 'Copiado',
+      de: 'Kopiert',
+      hi: 'कॉपी हुआ',
     }),
     copy: pickLang(lang, {
       ar: 'نسخ',
@@ -410,6 +494,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵏⵖⵍ',
       en: 'Copy',
       es: 'Copiar',
+      zh: '复制',
+      pt: 'Copiar',
+      de: 'Kopieren',
+      hi: 'कॉपी',
     }),
     whatsapp: pickLang(lang, {
       ar: 'واتساب',
@@ -417,6 +505,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
       amz: 'ⵡⴰⵜⵙⴰⴱ',
       en: 'WhatsApp',
       es: 'WhatsApp',
+      zh: 'WhatsApp',
+      pt: 'WhatsApp',
+      de: 'WhatsApp',
+      hi: 'WhatsApp',
     }),
   };
 
@@ -458,6 +550,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
               amz: `✓ ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵡⵡⴰⴹ ⵏ ${selectedBooking.clientName} (+${expectedBookingPoints} pts) !`,
               en: `✓ Checked in ${selectedBooking.clientName} and awarded +${expectedBookingPoints} points!`,
               es: `✓ Asistencia de ${selectedBooking.clientName} confirmada (+${expectedBookingPoints} pts)!`,
+              zh: `✓ 已为 ${selectedBooking.clientName} 签到并成功发放 +${expectedBookingPoints} 积分！`,
+              pt: `✓ Presença de ${selectedBooking.clientName} validada (+${expectedBookingPoints} pts)!`,
+              de: `✓ ${selectedBooking.clientName} eingecheckt (+${expectedBookingPoints} Pkt. gutgeschrieben)!`,
+              hi: `✓ ${selectedBooking.clientName} का चेक-इन पूरा और +${expectedBookingPoints} अंक जोड़े गए!`,
             })
           );
         } finally {
@@ -477,6 +573,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
           amz: 'ⵉⵅⵚⵚⴰ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ',
           en: 'Phone number required',
           es: 'Teléfono obligatorio',
+          zh: '请填写手机号',
+          pt: 'Telemóvel obrigatório',
+          de: 'Telefonnummer erforderlich',
+          hi: 'फ़ोन नंबर आवश्यक है',
         }),
         pickLang(lang, {
           ar: 'يرجى إدخال رقم هاتف صحيح للزبون لربط نقاط الولاء بملفه في Firestore.',
@@ -484,6 +584,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
           amz: 'ⵙⵙⴽⵛⵎ ⵓⵟⵟⵓⵏ ⵉⵥⵉⵍⵏ ⵉ ⵓⵣⵎⵎⴻⵎ ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ.',
           en: 'Please enter a valid client phone number to link points.',
           es: 'Introduce un teléfono válido para asignar puntos.',
+          zh: '请输入有效的顾客手机号以将积分关联至其档案。',
+          pt: 'Introduza um número de telemóvel válido para associar os pontos.',
+          de: 'Bitte eine gültige Telefonnummer eingeben, um Punkte zu verknüpfen.',
+          hi: 'अंक लिंक करने के लिए कृपया एक मान्य ग्राहक फ़ोन नंबर दर्ज करें।',
         }),
         'warning'
       );
@@ -506,6 +610,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
         amz: `✓ +${pointsToAdd} pts ⵉ ${updated.clientName} (${updated.loyaltyPoints} pts)`,
         en: `✓ +${pointsToAdd} pts awarded to ${updated.clientName} (Balance: ${updated.loyaltyPoints} pts)`,
         es: `✓ +${pointsToAdd} pts añadidos a ${updated.clientName} (Saldo: ${updated.loyaltyPoints} pts)`,
+        zh: `✓ 已为 ${updated.clientName} 发放 +${pointsToAdd} 积分（当前余额：${updated.loyaltyPoints} 分）`,
+        pt: `✓ +${pointsToAdd} pts atribuídos a ${updated.clientName} (Saldo: ${updated.loyaltyPoints} pts)`,
+        de: `✓ +${pointsToAdd} Pkt. an ${updated.clientName} vergeben (Stand: ${updated.loyaltyPoints} Pkt.)`,
+        hi: `✓ ${updated.clientName} को +${pointsToAdd} अंक मिले (बैलेंस: ${updated.loyaltyPoints} अंक)`,
       });
       setLastAttributedMsg(msg);
       sendDualAlert(`+${pointsToAdd} pts ✓`, {
@@ -521,6 +629,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
           amz: 'ⵓⵔ ⵉⵜⵜⵓⵣⵎⵎⴻⵎ',
           en: 'Could not award points',
           es: 'Error al asignar puntos',
+          zh: '积分发放失败',
+          pt: 'Não foi possível atribuir pontos',
+          de: 'Punktevergabe fehlgeschlagen',
+          hi: 'अंक नहीं जोड़े जा सके',
         }),
         err?.message || 'Error',
         'warning'
@@ -537,6 +649,10 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
     amz: `Azul ${activeClientContext.clientName}, ⵀⴰⵜ ⴰⴽⵓⴷ Check-In QR ⵏⵏⴽ ⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ :\n${activeClientContext.token}\n${activeClientContext.qrPayload}`,
     en: `Hello ${activeClientContext.clientName}, here is your Salon Boumlik Check-In QR code:\nToken: ${activeClientContext.token}\n${activeClientContext.qrPayload}`,
     es: `Hola ${activeClientContext.clientName}, aquí tienes tu código QR Check-In de Salon Boumlik:\nCódigo: ${activeClientContext.token}\n${activeClientContext.qrPayload}`,
+    zh: `您好 ${activeClientContext.clientName}，这是您在 Salon Boumlik 的快速签到二维码：\n验证码：${activeClientContext.token}\n${activeClientContext.qrPayload}`,
+    pt: `Olá ${activeClientContext.clientName}, aqui está o seu código QR Check-In do Salon Boumlik:\nCódigo: ${activeClientContext.token}\n${activeClientContext.qrPayload}`,
+    de: `Hallo ${activeClientContext.clientName}, hier ist Ihr Salon Boumlik Check-In-QR-Code:\nCode: ${activeClientContext.token}\n${activeClientContext.qrPayload}`,
+    hi: `नमस्ते ${activeClientContext.clientName}, यह आपका सैलून बौमलिक चेक-इन QR कोड है:\nटोकन: ${activeClientContext.token}\n${activeClientContext.qrPayload}`,
   });
 
   return (

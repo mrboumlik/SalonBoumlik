@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { SALON_INFO } from '../data/barbershopData';
 import { useLanguage } from '../context/LanguageContext';
+import { getLocalizedStreet, pickLang, pickSalonHourDay, pickSalonHourNote } from '../utils/i18n';
 import {
   useSalonProfileSettings,
   formatSalonDisplayPhone,
@@ -47,7 +48,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
 
   return (
     <section id="location" className="py-16 md:py-24 bg-[#050609] relative border-t border-zinc-800/80">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-3 mb-12">
@@ -57,25 +58,31 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
           </div>
 
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white font-display tracking-tight">
-            {lang === 'ar' ? (
-              <span>الموقع و <span className="text-gold-gradient">خرائط جوجل</span></span>
-            ) : lang === 'amz' ? (
-              <span>ⴰⴷⵖⴰⵔ ⴷ <span className="text-gold-gradient">ⴳⵓⴳⵍ ⵎⴰⴱⵙ</span></span>
-            ) : lang === 'en' ? (
-              <span>LOCATION & <span className="text-gold-gradient">GOOGLE MAPS</span></span>
-            ) : (
-              <span>ACCÈS & <span className="text-gold-gradient">GOOGLE MAPS</span></span>
-            )}
+            {pickLang(lang, {
+              ar: 'الموقع وخرائط جوجل',
+              amz: 'ⴰⴷⵖⴰⵔ ⴷ ⴳⵓⴳⵍ ⵎⴰⴱⵙ',
+              en: 'LOCATION & GOOGLE MAPS',
+              fr: 'ACCÈS & GOOGLE MAPS',
+              es: 'UBICACIÓN Y GOOGLE MAPS',
+              zh: '门店位置与谷歌地图',
+              pt: 'LOCALIZAÇÃO & GOOGLE MAPS',
+              de: 'STANDORT & GOOGLE MAPS',
+              hi: 'लोकेशन और गूगल मैप्स',
+            })}
           </h2>
 
           <p className="text-sm sm:text-base text-zinc-300 font-body">
-            {lang === 'ar'
-              ? 'يرحب بكم صالون بومليك في الطابق الثاني بشارع بئر أنزران بتارودانت.'
-              : lang === 'amz'
-              ? 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⵉⵍⵍⴰ ⴳ ⵓⵙⵡⵉⵔ 2 ⴳ ⵓⵖⴰⵔⴰⵙ ⵏ ⴱⵉⵔ ⴰⵏⵣⴰⵔⴰⵏ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ.'
-              : lang === 'en'
-              ? 'Salon Boumlik welcomes you on the 2nd floor on Rue Bir Anzarane in Taroudant.'
-              : 'Salon Boumlik vous accueille au 2ème étage sur la Rue Bir Anzarane à Taroudant.'}
+            {pickLang(lang, {
+              ar: 'يرحب بكم صالون بومليك في الطابق الثاني بشارع بئر أنزران بتارودانت.',
+              amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⵉⵍⵍⴰ ⴳ ⵓⵙⵡⵉⵔ 2 ⴳ ⵓⵖⴰⵔⴰⵙ ⵏ ⴱⵉⵔ ⴰⵏⵣⴰⵔⴰⵏ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ.',
+              en: 'Salon Boumlik welcomes you on the 2nd floor on Rue Bir Anzarane (Bir Anzarane St.) in Taroudant.',
+              fr: 'Salon Boumlik vous accueille au 2ème étage sur la Rue Bir Anzarane à Taroudant.',
+              es: 'Salon Boumlik te da la bienvenida en el 2º piso de Calle Bir Anzarane en Taroudant.',
+              zh: 'Salon Boumlik 欢迎您光临塔鲁丹特比尔·安扎兰路 (Rue Bir Anzarane) 二楼。',
+              pt: 'O Salon Boumlik dá-lhe as boas-vindas no 2.º andar da Rua Bir Anzarane em Taroudant.',
+              de: 'Salon Boumlik empfängt Sie im 2. Stock in der Bir-Anzarane-Straße (Rue Bir Anzarane) in Taroudant.',
+              hi: 'सैलून बूमलिक तारूदांत में बिर अनज़ारान रोड (Rue Bir Anzarane) की दूसरी मंज़िल पर आपका स्वागत करता है।',
+            })}
           </p>
         </div>
 
@@ -95,7 +102,17 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-white">
-                      {lang === 'ar' ? 'العنوان بالتفصيل' : lang === 'amz' ? 'ⴰⴷⵖⴰⵔ ⵉⵎⴷⴰⵏ' : lang === 'en' ? 'Exact Address' : 'Adresse Précise'}
+                      {pickLang(lang, {
+                        ar: 'العنوان بالتفصيل',
+                        amz: 'ⴰⴷⵖⴰⵔ ⵉⵎⴷⴰⵏ',
+                        en: 'Exact Address',
+                        fr: 'Adresse Précise',
+                        es: 'Dirección exacta',
+                        zh: '详细地址',
+                        pt: 'Morada exata',
+                        de: 'Genaue Adresse',
+                        hi: 'सटीक पता',
+                      })}
                     </h3>
                     <p className="text-xs text-amber-400 font-serif italic">
                       {SALON_INFO.shortAddress[lang] || SALON_INFO.shortAddress.fr}
@@ -111,14 +128,34 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                     <>
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
                       <span className="text-emerald-400">
-                        {lang === 'ar' ? 'تم النسخ !' : lang === 'amz' ? 'ⵉⵜⵜⵓⵏⵖⵍ !' : 'Copié !'}
+                        {pickLang(lang, {
+                          ar: 'تم النسخ !',
+                          amz: 'ⵉⵜⵜⵓⵏⵖⵍ !',
+                          fr: 'Copié !',
+                          en: 'Copied!',
+                          es: '¡Copiado!',
+                          zh: '已复制！',
+                          pt: 'Copiado!',
+                          de: 'Kopiert!',
+                          hi: 'कॉपी हो गया!',
+                        })}
                       </span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
                       <span>
-                        {lang === 'ar' ? 'نسخ' : lang === 'amz' ? 'ⵏⵖⵍ' : 'Copier'}
+                        {pickLang(lang, {
+                          ar: 'نسخ',
+                          amz: 'ⵏⵖⵍ',
+                          fr: 'Copier',
+                          en: 'Copy',
+                          es: 'Copiar',
+                          zh: '复制',
+                          pt: 'Copiar',
+                          de: 'Kopieren',
+                          hi: 'कॉपी',
+                        })}
                       </span>
                     </>
                   )}
@@ -138,40 +175,88 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-amber-400" />
                     <span className="font-semibold text-white">
-                      {lang === 'ar' ? 'العلامة 1 :' : lang === 'amz' ? 'ⵜⴰⵎⴰⵜⴰⵔⵜ 1 :' : 'Repère 1 :'}
+                      {pickLang(lang, {
+                        ar: 'العلامة 1 :',
+                        amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ 1 :',
+                        fr: 'Repère 1 :',
+                        en: 'Landmark 1:',
+                        es: 'Referencia 1:',
+                        zh: '地标 1：',
+                        pt: 'Referência 1:',
+                        de: 'Orientierung 1:',
+                        hi: 'पहचान 1:',
+                      })}
                     </span>
                     <span>
-                      {lang === 'ar' 
-                        ? 'فوق صانع الأسنان' 
-                        : lang === 'amz' 
-                        ? 'ⵖⵉⴳⴼ ⵏ ⵓⵎⵙⴽⴰⵔ ⵏ ⵓⵅⵙⴰⵏ' 
-                        : 'Au-dessus du Technicien Dentaire'}
+                      {pickLang(lang, {
+                        ar: 'فوق صانع الأسنان',
+                        amz: 'ⵖⵉⴳⴼ ⵏ ⵓⵎⵙⴽⴰⵔ ⵏ ⵓⵅⵙⴰⵏ',
+                        fr: 'Au-dessus du Technicien Dentaire',
+                        en: 'Above the Dental Technician',
+                        es: 'Encima del Técnico Dental',
+                        zh: '牙科诊所楼上',
+                        pt: 'Por cima do Técnico Dentário',
+                        de: 'Über dem Zahntechniker',
+                        hi: 'डेंटल टेक्नीशियन के ऊपर',
+                      })}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-amber-400" />
                     <span className="font-semibold text-white">
-                      {lang === 'ar' ? 'العلامة 2 :' : lang === 'amz' ? 'ⵜⴰⵎⴰⵜⴰⵔⵜ 2 :' : 'Repère 2 :'}
+                      {pickLang(lang, {
+                        ar: 'العلامة 2 :',
+                        amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ 2 :',
+                        fr: 'Repère 2 :',
+                        en: 'Landmark 2:',
+                        es: 'Referencia 2:',
+                        zh: '地标 2：',
+                        pt: 'Referência 2:',
+                        de: 'Orientierung 2:',
+                        hi: 'पहचान 2:',
+                      })}
                     </span>
                     <span>
-                      {lang === 'ar' 
-                        ? 'فوق مخبزة إتري (ITRI)' 
-                        : lang === 'amz' 
-                        ? 'ⵖⵉⴳⴼ ⵏ ⵜⴼⵔⵏⵓⵜ ⵏ ⵉⵜⵔⵉ' 
-                        : 'Au-dessus de la Boulangerie ITRI'}
+                      {pickLang(lang, {
+                        ar: 'فوق مخبزة إتري (ITRI)',
+                        amz: 'ⵖⵉⴳⴼ ⵏ ⵜⴼⵔⵏⵓⵜ ⵏ ⵉⵜⵔⵉ',
+                        fr: 'Au-dessus de la Boulangerie ITRI',
+                        en: 'Above ITRI Bakery',
+                        es: 'Encima de la Panadería ITRI',
+                        zh: 'ITRI 面包店楼上',
+                        pt: 'Por cima da Padaria ITRI',
+                        de: 'Über der Bäckerei ITRI',
+                        hi: 'ITRI बेकरी के ऊपर',
+                      })}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-amber-400" />
                     <span className="font-semibold text-white">
-                      {lang === 'ar' ? 'الطابق :' : lang === 'amz' ? 'ⴰⵙⵡⵉⵔ :' : 'Niveau :'}
+                      {pickLang(lang, {
+                        ar: 'الطابق :',
+                        amz: 'ⴰⵙⵡⵉⵔ :',
+                        fr: 'Niveau :',
+                        en: 'Floor:',
+                        es: 'Planta:',
+                        zh: '楼层：',
+                        pt: 'Piso:',
+                        de: 'Etage:',
+                        hi: 'मंज़िल:',
+                      })}
                     </span>
                     <span>
-                      {lang === 'ar' 
-                        ? 'الطابق الثاني' 
-                        : lang === 'amz' 
-                        ? 'ⴰⵙⵡⵉⵔ ⵡⵉⵙⵙ 2' 
-                        : '2ème Étage'}
+                      {pickLang(lang, {
+                        ar: 'الطابق الثاني',
+                        amz: 'ⴰⵙⵡⵉⵔ ⵡⵉⵙⵙ 2',
+                        fr: '2ème Étage',
+                        en: '2nd Floor',
+                        es: '2.ª Planta',
+                        zh: '2 楼',
+                        pt: '2.º Andar',
+                        de: '2. Etage',
+                        hi: 'दूसरी मंज़िल',
+                      })}
                     </span>
                   </div>
                 </div>
@@ -219,25 +304,33 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                 <div className="flex items-center gap-2">
                   <Car className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                   <span>
-                    {lang === 'ar' 
-                      ? 'مواقف سيارات متوفرة بشارع بئر أنزران.' 
-                      : lang === 'amz' 
-                      ? 'ⴰⵙⵔⵓⵙ ⵏ ⵜⴽⵕⵕⵓⵙⵉⵏ ⵉⵍⵍⴰ ⴳ ⵓⵖⴰⵔⴰⵙ.' 
-                      : lang === 'en' 
-                      ? 'Easy parking available on Rue Bir Anzarane.' 
-                      : 'Stationnement accessible sur la Rue Bir Anzarane.'}
+                    {pickLang(lang, {
+                      ar: 'مواقف سيارات متوفرة بشارع بئر أنزران.',
+                      amz: 'ⴰⵙⵔⵓⵙ ⵏ ⵜⴽⵕⵕⵓⵙⵉⵏ ⵉⵍⵍⴰ ⴳ ⵓⵖⴰⵔⴰⵙ.',
+                      en: 'Easy parking available on Rue Bir Anzarane (Bir Anzarane St.).',
+                      fr: 'Stationnement accessible sur la Rue Bir Anzarane.',
+                      es: 'Fácil aparcamiento en Calle Bir Anzarane.',
+                      zh: '比尔·安扎兰路 (Rue Bir Anzarane) 街边停车方便。',
+                      pt: 'Estacionamento fácil na Rua Bir Anzarane.',
+                      de: 'Parkmöglichkeiten direkt in der Bir-Anzarane-Straße.',
+                      hi: 'बिर अनज़ारान रोड (Rue Bir Anzarane) पर आसान पार्किंग उपलब्ध है।',
+                    })}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                   <span>
-                    {lang === 'ar' 
-                      ? 'فضاء مكيف وهادئ في الطابق الثاني.' 
-                      : lang === 'amz' 
-                      ? 'ⴰⴷⵖⴰⵔ ⵉⵙⵎⵎⴰⴹⵏ ⴳ ⵓⵙⵡⵉⵔ 2.' 
-                      : lang === 'en' 
-                      ? 'Air-conditioned and peaceful space on 2nd floor.' 
-                      : 'Espace climatisé, insonorisé et calme au 2ème étage.'}
+                    {pickLang(lang, {
+                      ar: 'فضاء مكيف وهادئ في الطابق الثاني.',
+                      amz: 'ⴰⴷⵖⴰⵔ ⵉⵙⵎⵎⴰⴹⵏ ⴳ ⵓⵙⵡⵉⵔ 2.',
+                      en: 'Air-conditioned and peaceful space on 2nd floor.',
+                      fr: 'Espace climatisé, insonorisé et calme au 2ème étage.',
+                      es: 'Espacio climatizado y tranquilo en el 2º piso.',
+                      zh: '二楼空间安静舒适、全天空调。',
+                      pt: 'Espaço climatizado e calmo no 2.º andar.',
+                      de: 'Klimatisierter, ruhiger Raum im 2. Stock.',
+                      hi: 'दूसरी मंज़िल पर शांत और वातानुकूलित स्थान।',
+                    })}
                   </span>
                 </div>
               </div>
@@ -253,16 +346,46 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-white">
-                      {lang === 'ar' ? 'أوقات العمل' : lang === 'amz' ? 'ⵉⵎⵉⵔⵏ ⵏ ⵓⵕⵥⵥⵓⵎ' : lang === 'en' ? 'Working Hours' : "Horaires d'Ouverture"}
+                      {pickLang(lang, {
+                        ar: 'أوقات العمل',
+                        amz: 'ⵉⵎⵉⵔⵏ ⵏ ⵓⵕⵥⵥⵓⵎ',
+                        en: 'Working Hours',
+                        fr: "Horaires d'Ouverture",
+                        es: 'Horario',
+                        zh: '营业时间',
+                        pt: 'Horário de Funcionamento',
+                        de: 'Öffnungszeiten',
+                        hi: 'खुलने का समय',
+                      })}
                     </h3>
                     <p className="text-[11px] text-zinc-400">
-                      {lang === 'ar' ? 'الإثنين عطلة أسبوعية' : lang === 'amz' ? '6 ⵏ ⵡⵓⵙⵙⴰⵏ (ⴰⵢⵏⴰⵙ ⵉⵇⵇⵏ)' : 'Lundi fermé • Mardi - Dimanche'}
+                      {pickLang(lang, {
+                        ar: 'الإثنين عطلة أسبوعية',
+                        amz: '6 ⵏ ⵡⵓⵙⵙⴰⵏ (ⴰⵢⵏⴰⵙ ⵉⵇⵇⵏ)',
+                        fr: 'Lundi fermé • Mardi - Dimanche',
+                        en: 'Closed Monday • Tue - Sun',
+                        es: 'Cerrado lunes • Mar - Dom',
+                        zh: '周一休息 • 周二至周日营业',
+                        pt: 'Encerrado segunda • Ter - Dom',
+                        de: 'Montag geschlossen • Di - So',
+                        hi: 'सोमवार बंद • मंगल - रवि खुला',
+                      })}
                     </p>
                   </div>
                 </div>
 
                 <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                  {lang === 'ar' ? 'مفتوح 6/7' : lang === 'amz' ? 'ⵉⵕⵥⵎ 6/7' : lang === 'en' ? 'Open 6/7' : 'Ouvert 6j/7'}
+                  {pickLang(lang, {
+                    ar: 'مفتوح 6/7',
+                    amz: 'ⵉⵕⵥⵎ 6/7',
+                    en: 'Open 6/7',
+                    fr: 'Ouvert 6j/7',
+                    es: 'Abierto 6/7',
+                    zh: '每周营业6天',
+                    pt: 'Aberto 6/7',
+                    de: '6 Tage offen',
+                    hi: 'सप्ताह में 6 दिन खुला',
+                  })}
                 </span>
               </div>
 
@@ -277,15 +400,25 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <span>{lang === 'ar' ? item.dayAr : lang === 'amz' ? item.dayAmz : lang === 'en' ? item.dayEn : item.dayFr}</span>
+                        <span>{pickSalonHourDay(lang, item)}</span>
                         {isToday && (
                           <span className="text-[10px] bg-amber-400 text-zinc-950 px-1.5 py-0.2 rounded font-extrabold uppercase">
-                            {lang === 'ar' ? 'اليوم' : lang === 'amz' ? 'ⴰⵙⵙ-ⴰ' : lang === 'en' ? 'Today' : "Aujourd'hui"}
+                            {pickLang(lang, {
+                              ar: 'اليوم',
+                              amz: 'ⴰⵙⵙ-ⴰ',
+                              en: 'Today',
+                              fr: "Aujourd'hui",
+                              es: 'Hoy',
+                              zh: '今天',
+                              pt: 'Hoje',
+                              de: 'Heute',
+                              hi: 'आज',
+                            })}
                           </span>
                         )}
                         {item.noteFr && (
                           <span className="text-[10px] text-zinc-400 italic">
-                            ({lang === 'ar' ? item.noteAr : lang === 'amz' ? item.noteAmz : lang === 'en' ? item.noteEn : item.noteFr})
+                            ({pickSalonHourNote(lang, item)})
                           </span>
                         )}
                       </div>
@@ -309,7 +442,17 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                 <div className="flex items-center gap-2 text-xs">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span className="font-bold text-white">
-                    {lang === 'ar' ? 'الخريطة: شارع بئر أنزران، تارودانت' : lang === 'amz' ? 'ⵜⴰⴽⴰⵕⴹⴰ: ⴱⵉⵔ ⴰⵏⵣⴰⵔⴰⵏ, ⵜⴰⵔⵓⴷⴰⵏⵜ' : 'Carte : Rue Bir Anzarane, Taroudant'}
+                    {pickLang(lang, {
+                      ar: 'الخريطة: شارع بئر أنزران، تارودانت',
+                      amz: 'ⵜⴰⴽⴰⵕⴹⴰ: ⴱⵉⵔ ⴰⵏⵣⴰⵔⴰⵏ, ⵜⴰⵔⵓⴷⴰⵏⵜ',
+                      fr: 'Carte : Rue Bir Anzarane, Taroudant',
+                      en: 'Map: Rue Bir Anzarane (Bir Anzarane St.), Taroudant',
+                      es: 'Mapa: Calle Bir Anzarane, Taroudant',
+                      zh: '地图：塔鲁丹特 比尔·安扎兰路 (Rue Bir Anzarane)',
+                      pt: 'Mapa: Rua Bir Anzarane, Taroudant',
+                      de: 'Karte: Bir-Anzarane-Straße (Rue Bir Anzarane), Taroudant',
+                      hi: 'मैप: बिर अनज़ारान रोड (Rue Bir Anzarane), तारूदांत',
+                    })}
                   </span>
                 </div>
 
@@ -321,7 +464,17 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                         mapType === 'standard' ? 'bg-amber-400 text-zinc-950 font-bold' : 'text-zinc-400 hover:text-white'
                       }`}
                     >
-                      {lang === 'ar' ? 'عادي' : lang === 'amz' ? 'ⴰⵏⵎⴰⵍⴰⵢ' : 'Plan'}
+                      {pickLang(lang, {
+                        ar: 'عادي',
+                        amz: 'ⴰⵏⵎⴰⵍⴰⵢ',
+                        fr: 'Plan',
+                        en: 'Map',
+                        es: 'Mapa',
+                        zh: '标准',
+                        pt: 'Mapa',
+                        de: 'Karte',
+                        hi: 'मानचित्र',
+                      })}
                     </button>
                     <button
                       onClick={() => setMapType('satellite')}
@@ -329,7 +482,17 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                         mapType === 'satellite' ? 'bg-amber-400 text-zinc-950 font-bold' : 'text-zinc-400 hover:text-white'
                       }`}
                     >
-                      {lang === 'ar' ? 'أقمار صناعية' : lang === 'amz' ? 'ⴰⵙⴰⵜⵉⵍⵉⵜ' : 'Satellite'}
+                      {pickLang(lang, {
+                        ar: 'أقمار صناعية',
+                        amz: 'ⴰⵙⴰⵜⵉⵍⵉⵜ',
+                        fr: 'Satellite',
+                        en: 'Satellite',
+                        es: 'Satélite',
+                        zh: '卫星',
+                        pt: 'Satélite',
+                        de: 'Satellit',
+                        hi: 'सैटेलाइट',
+                      })}
                     </button>
                   </div>
 
@@ -341,7 +504,19 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                     title="Google Maps"
                   >
                     <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{lang === 'ar' ? 'فتح في خرائط جوجل' : lang === 'amz' ? 'ⴳⵓⴳⵍ ⵎⴰⴱⵙ' : 'Google Maps'}</span>
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'فتح في خرائط جوجل',
+                        amz: 'ⴳⵓⴳⵍ ⵎⴰⴱⵙ',
+                        fr: 'Google Maps',
+                        en: 'Open in Google Maps',
+                        es: 'Abrir en Google Maps',
+                        zh: '在谷歌地图中打开',
+                        pt: 'Abrir no Google Maps',
+                        de: 'In Google Maps öffnen',
+                        hi: 'Google Maps में खोलें',
+                      })}
+                    </span>
                   </a>
                 </div>
               </div>
@@ -374,7 +549,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
               <div className="p-4 bg-zinc-950 text-xs text-zinc-400 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-3">
                 <span className="flex items-center gap-1.5">
                   <Compass className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{SALON_INFO.city[lang] || SALON_INFO.city.fr} • Rue Bir Anzarane</span>
+                  <span>{SALON_INFO.city[lang] || SALON_INFO.city.fr} • {getLocalizedStreet(lang)}</span>
                 </span>
                 <span className="text-zinc-500 font-mono">
                   GPS: 30.4705° N, 8.8770° W

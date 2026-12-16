@@ -226,6 +226,17 @@
           "type": "boolean",
           "description": "True when created directly by Master Admin for walk-in clients bypassing client cap"
         },
+        "whatsappVerificationCode": {
+          "type": "string",
+          "description": "Short booking verification code shown on WhatsApp and digital ticket (e.g., #SB-XXXX)",
+          "maxLength": 32
+        },
+        "whatsappConfirmedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp when booking confirmation step was completed",
+          "maxLength": 64
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -506,6 +517,10 @@
         "bookingHorizonDays": {
           "type": "number",
           "description": "Global salon booking advance limit in days (default 5, range 1..60)"
+        },
+        "whatsappBookingConfirmEnabled": {
+          "type": "boolean",
+          "description": "Admin toggle controlling whether external client bookings use the WhatsApp confirmation step"
         },
         "updatedAt": {
           "type": "string",
@@ -1626,6 +1641,14 @@
         "barberName": {
           "type": "string",
           "maxLength": 100
+        },
+        "barberBalances": {
+          "type": "object",
+          "description": "Per-barber remaining credit amounts under this unified client phone account"
+        },
+        "transactions": {
+          "type": "array",
+          "description": "Bounded chronological credit and payment transaction history for this client"
         },
         "amountOwedMAD": {
           "type": "number"

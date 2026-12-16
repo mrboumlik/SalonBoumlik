@@ -1,4 +1,5 @@
 import { Language } from '../types';
+import { pickLang } from '../utils/i18n';
 import {
   ARABIZI_DIGIT_PHONETIC_MAP,
   DARIJA_AFFIRMATION_REACTION_TERMS,
@@ -900,70 +901,102 @@ function buildCrowdPublicSummaryReply(
   const targetRows = todayRows.length > 0 ? todayRows : rows.slice(0, publicContext.barbers.length || 4);
 
   if (targetRows.length === 0) {
-    return lang === 'fr'
-      ? `💈 État public du salon : consultez le calendrier « Réserver maintenant » pour voir en direct les créneaux libres et occupés.\n🕒 Horaires : ${publicContext.shop.hoursSummary}`
-      : lang === 'en'
-      ? `💈 Public salon status: open "Book Now" to check live free vs. busy barber slots.\n🕒 Hours: ${publicContext.shop.hoursSummary}`
-      : `💈 وضعية الحلاقين فالمحل كتبان مباشرة من الأوقات الخاوية مقابل المحجوزة. اضغط على «احجز موعد الآن» باش تشوف الساعات المتوفرة دابا.`;
+    return pickLang(lang, {
+      fr: `💈 État public du salon : consultez le calendrier « Réserver maintenant » pour voir en direct les créneaux libres et occupés.\n🕒 Horaires : ${publicContext.shop.hoursSummary}`,
+      en: `💈 Public salon status: open "Book Now" to check live free vs. busy barber slots.\n🕒 Hours: ${publicContext.shop.hoursSummary}`,
+      es: `💈 Estado del salón: abre «Reservar ahora» para ver turnos libres y ocupados en vivo.\n🕒 Horario: ${publicContext.shop.hoursSummary}`,
+      amz: `💈 ⴰⴷⴷⴰⴷ ⵏ ⵙⴰⵍⵓⵏ: ⵏⵏⵓⵔⵣⵎ «ⵃⵊⵣ ⴷⵖⵉ» ⴰⴷ ⵜⵥⵕⴹ ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ.\n🕒 ⵉⵎⵉⵔⵏ: ${publicContext.shop.hoursSummary}`,
+      zh: `💈 门店实时状态：点击“立即预约”查看各理发师的实时空闲与已约时段。\n🕒 营业时间：${publicContext.shop.hoursSummary}`,
+      pt: `💈 Estado público do salão: abra «Reservar agora» para ver os horários livres e ocupados.\n🕒 Horário: ${publicContext.shop.hoursSummary}`,
+      de: `💈 Salon-Status: Öffnen Sie „Jetzt buchen“, um freie und belegte Zeiten live zu sehen.\n🕒 Zeiten: ${publicContext.shop.hoursSummary}`,
+      hi: `💈 सैलून स्थिति: लाइव खाली और बुक किए गए स्लॉट देखने के लिए "अभी बुक करें" खोलें।\n🕒 समय: ${publicContext.shop.hoursSummary}`,
+      ar: `💈 وضعية الحلاقين فالمحل كتبان مباشرة من الأوقات الخاوية مقابل المحجوزة. اضغط على «احجز موعد الآن» باش تشوف الساعات المتوفرة دابا.`,
+    });
   }
 
   const allClosed = targetRows.every((r) => r.status === 'closed_day');
   if (allClosed) {
-    return lang === 'fr'
-      ? `📅 Le salon est fermé sur ce jour selon le planning.\n🕒 Horaires : ${publicContext.shop.hoursSummary}`
-      : lang === 'en'
-      ? `📅 Salon Boumlik is closed on this day per the active schedule.\n🕒 Hours: ${publicContext.shop.hoursSummary}`
-      : `📅 الصالون مسدود فهاد النهار حسب جدول العمل.\n🕒 التوقيت: ${publicContext.shop.hoursSummary}`;
+    return pickLang(lang, {
+      fr: `📅 Le salon est fermé sur ce jour selon le planning.\n🕒 Horaires : ${publicContext.shop.hoursSummary}`,
+      en: `📅 Salon Boumlik is closed on this day per the active schedule.\n🕒 Hours: ${publicContext.shop.hoursSummary}`,
+      es: `📅 El salón está cerrado este día según el horario activo.\n🕒 Horario: ${publicContext.shop.hoursSummary}`,
+      amz: `📅 ⵙⴰⵍⵓⵏ ⵉⵇⵇⵏ ⴰⵙⵙ-ⴰ ⵙ ⵓⵎⵙⴰⵙⴰ ⵏ ⵉⵎⵉⵔⵏ.\n🕒 ⵉⵎⵉⵔⵏ: ${publicContext.shop.hoursSummary}`,
+      zh: `📅 根据当前排班，门店当天休息。\n🕒 营业时间：${publicContext.shop.hoursSummary}`,
+      pt: `📅 O Salon Boumlik está fechado neste dia conforme o horário atual.\n🕒 Horário: ${publicContext.shop.hoursSummary}`,
+      de: `📅 Der Salon Boumlik ist an diesem Tag laut aktuellem Plan geschlossen.\n🕒 Zeiten: ${publicContext.shop.hoursSummary}`,
+      hi: `💈 सक्रिय शेड्यूल के अनुसार आज Salon Boumlik बंद है।\n🕒 समय: ${publicContext.shop.hoursSummary}`,
+      ar: `📅 الصالون مسدود فهاد النهار حسب جدول العمل.\n🕒 التوقيت: ${publicContext.shop.hoursSummary}`,
+    });
   }
 
   const lines = targetRows.map((row) => {
     if (row.status === 'barber_off') {
-      return lang === 'fr'
-        ? `• ${row.barberName} : en repos`
-        : lang === 'en'
-        ? `• ${row.barberName}: off today`
-        : `• ${row.barberName}: ففترة راحة اليوم`;
+      return pickLang(lang, {
+        fr: `• ${row.barberName} : en repos`,
+        en: `• ${row.barberName}: off today`,
+        es: `• ${row.barberName}: libre hoy`,
+        amz: `• ${row.barberName}: ⴷⵉ ⵜⵙⴳⵓⵏⴼⵓⵜ`,
+        zh: `• ${row.barberName}：今日休息`,
+        pt: `• ${row.barberName}: de folga hoje`,
+        de: `• ${row.barberName}: heute frei`,
+        hi: `• ${row.barberName}: आज अवकाश पर`,
+        ar: `• ${row.barberName}: ففترة راحة اليوم`,
+      });
     }
     const freeSample = row.openSlots.slice(0, 4).join(' • ');
-    if (lang === 'fr') {
-      return row.openSlots.length > 0
-        ? `• ${row.barberName} : ${row.openSlots.length} créneaux libres (${freeSample}) | ${row.bookedSlots.length} réservés`
-        : `• ${row.barberName} : complet sur ce créneau`;
+    if (row.openSlots.length > 0) {
+      return pickLang(lang, {
+        fr: `• ${row.barberName} : ${row.openSlots.length} créneaux libres (${freeSample}) | ${row.bookedSlots.length} réservés`,
+        en: `• ${row.barberName}: ${row.openSlots.length} open slots (${freeSample}) | ${row.bookedSlots.length} booked`,
+        es: `• ${row.barberName}: ${row.openSlots.length} turnos libres (${freeSample}) | ${row.bookedSlots.length} ocupados`,
+        amz: `• ${row.barberName}: ${row.openSlots.length} ⵢⴰⵔⴰⵏ (${freeSample}) | ${row.bookedSlots.length} ⵜⵜⵡⴰⵃⵊⵣⵏ`,
+        zh: `• ${row.barberName}：${row.openSlots.length} 个空位 (${freeSample}) | ${row.bookedSlots.length} 个已约`,
+        pt: `• ${row.barberName}: ${row.openSlots.length} horários livres (${freeSample}) | ${row.bookedSlots.length} ocupados`,
+        de: `• ${row.barberName}: ${row.openSlots.length} freie Termine (${freeSample}) | ${row.bookedSlots.length} gebucht`,
+        hi: `• ${row.barberName}: ${row.openSlots.length} खाली स्लॉट (${freeSample}) | ${row.bookedSlots.length} बुक`,
+        ar: `• ${row.barberName}: عندو ${row.openSlots.length} أوقات خاوية (${freeSample}) | ${row.bookedSlots.length} محجوزة`,
+      });
     }
-    if (lang === 'en') {
-      return row.openSlots.length > 0
-        ? `• ${row.barberName}: ${row.openSlots.length} open slots (${freeSample}) | ${row.bookedSlots.length} booked`
-        : `• ${row.barberName}: currently full`;
-    }
-    return row.openSlots.length > 0
-      ? `• ${row.barberName}: عندو ${row.openSlots.length} أوقات خاوية (${freeSample}) | ${row.bookedSlots.length} محجوزة`
-      : `• ${row.barberName}: عامر حالياً`;
+    return pickLang(lang, {
+      fr: `• ${row.barberName} : complet sur ce créneau`,
+      en: `• ${row.barberName}: currently full`,
+      es: `• ${row.barberName}: completo por ahora`,
+      amz: `• ${row.barberName}: ⵉⵛⵛⵓⵕ ⴷⵖⵉ`,
+      zh: `• ${row.barberName}：当前已满`,
+      pt: `• ${row.barberName}: lotado no momento`,
+      de: `• ${row.barberName}: aktuell ausgebucht`,
+      hi: `• ${row.barberName}: अभी फुल है`,
+      ar: `• ${row.barberName}: عامر حالياً`,
+    });
   });
 
-  const header =
-    lang === 'fr'
-      ? '💈 Disponibilité publique des barbiers au salon :'
-      : lang === 'en'
-      ? '💈 Public barber availability at the salon:'
-      : '💈 وضعية الحلاقين فالمحل دابا (الأوقات الخاوية مقابل المحجوزة):';
+  const header = pickLang(lang, {
+    fr: '💈 Disponibilité publique des barbiers au salon :',
+    en: '💈 Public barber availability at the salon:',
+    es: '💈 Disponibilidad pública de barberos en el salón:',
+    amz: '💈 ⵉⵣⵎⴰⵣ ⵏ ⵉⵎⴽⵔⴰⴹⵏ ⴷⵉ ⵙⴰⵍⵓⵏ :',
+    zh: '💈 门店理发师公开可约时段：',
+    pt: '💈 Disponibilidade pública dos barbeiros no salão:',
+    de: '💈 Öffentliche Barber-Verfügbarkeit im Salon:',
+    hi: '💈 सैलून में नाई की सार्वजनिक उपलब्धता:',
+    ar: '💈 وضعية الحلاقين فالمحل دابا (الأوقات الخاوية مقابل المحجوزة):',
+  });
 
   return `${header}\n${lines.join('\n')}`;
 }
 
 function buildHumanSupportPublicReply(lang: Language): string {
-  if (lang === 'fr') {
-    return 'Bien sûr, je vous écoute avec plaisir ! 😊\nPosez votre question ici (horaires, tarifs, créneaux libres, adresse), ou cliquez sur le bouton « WhatsApp » ci-dessous pour contacter directement l’accueil du salon.';
-  }
-  if (lang === 'en') {
-    return 'Of course, happy to help! 😊\nAsk me anything here (opening hours, prices, open slots, directions), or tap the "WhatsApp" button below to reach Salon Boumlik reception directly.';
-  }
-  if (lang === 'es') {
-    return '¡Claro, con mucho gusto te ayudo! 😊\nPuedes preguntarme aquí sobre horarios, precios, turnos libres o ubicación, o usar el botón «WhatsApp» abajo para hablar con recepción.';
-  }
-  if (lang === 'amz') {
-    return 'ⴰⵡⴰⵀ, ⵙ ⵜⵓⵎⵔⵜ! 😊\nⵙⵙⵓⵍ ⴷⴰ ⵖⴼ ⵉⵎⵉⵔⵏ, ⵉⵜⵉⴳⵏ, ⵏⵖ ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ, ⵏⵖ ⴰⴷⵔ ⵖⴼ «WhatsApp» ⴷⴷⴰⵡ-ⴰⵙ ⵉ ⵓⵎⵢⴰⵡⴰⴹ ⵙⵔⵉⴷ ⴷ ⵙⴰⵍⵓⵏ.';
-  }
-  return 'مرحباً بك خويا، سمح لينا على التأخير وتفضل سولني على راحتك! 😊\nتقدر تسولني هنا على الأوقات الخاوية، الأثمنة، العنوان، أو الحجز، وإلا بغيتي تهضر مباشرة مع استقبال الصالون ضغط على زر «WhatsApp» التحت.';
+  return pickLang(lang, {
+    fr: 'Bien sûr, je vous écoute avec plaisir ! 😊\nPosez votre question ici (horaires, tarifs, créneaux libres, adresse), ou cliquez sur le bouton « WhatsApp » ci-dessous pour contacter directement l’accueil du salon.',
+    en: 'Of course, happy to help! 😊\nAsk me anything here (opening hours, prices, open slots, directions), or tap the "WhatsApp" button below to reach Salon Boumlik reception directly.',
+    es: '¡Claro, con mucho gusto te ayudo! 😊\nPuedes preguntarme aquí sobre horarios, precios, turnos libres o ubicación, o usar el botón «WhatsApp» abajo para hablar con recepción.',
+    amz: 'ⴰⵡⴰⵀ, ⵙ ⵜⵓⵎⵔⵜ! 😊\nⵙⵙⵓⵍ ⴷⴰ ⵖⴼ ⵉⵎⵉⵔⵏ, ⵉⵜⵉⴳⵏ, ⵏⵖ ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ, ⵏⵖ ⴰⴷⵔ ⵖⴼ «WhatsApp» ⴷⴷⴰⵡ-ⴰⵙ ⵉ ⵓⵎⵢⴰⵡⴰⴹ ⵙⵔⵉⴷ ⴷ ⵙⴰⵍⵓⵏ.',
+    zh: '当然可以，很乐意为您服务！😊\n您可以直接在这里询问营业时间、价格、空余时段或地址，或点击下方的“WhatsApp”按钮直接联系门店前台。',
+    pt: 'Claro, com todo o gosto! 😊\nPergunte aqui sobre horários, preços, vagas ou localização, ou toque no botão «WhatsApp» abaixo para falar diretamente com a receção.',
+    de: 'Natürlich, sehr gerne! 😊\nStellen Sie hier Ihre Frage (Öffnungszeiten, Preise, freie Termine, Adresse) oder tippen Sie unten auf „WhatsApp“, um den Salon direkt zu kontaktieren.',
+    hi: 'बिल्कुल, मदद करके खुशी होगी! 😊\nआप यहाँ समय, कीमतें, खाली स्लॉट या पते के बारे में कुछ भी पूछ सकते हैं, या रिसेप्शन से सीधे बात करने के लिए नीचे "WhatsApp" बटन दबाएं।',
+    ar: 'مرحباً بك خويا، سمح لينا على التأخير وتفضل سولني على راحتك! 😊\nتقدر تسولني هنا على الأوقات الخاوية، الأثمنة، العنوان، أو الحجز، وإلا بغيتي تهضر مباشرة مع استقبال الصالون ضغط على زر «WhatsApp» التحت.',
+  });
 }
 
 /**

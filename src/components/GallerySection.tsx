@@ -78,6 +78,11 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
         ar: newTitle.trim() || 'إبداع صالون بومليك',
         en: newTitle.trim() || 'Salon Boumlik Craft',
         amz: newTitle.trim() || 'ⵜⴰⵡⵓⵔⵉ ⵏ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
+        es: newTitle.trim() || 'Estilo Salon Boumlik',
+        zh: newTitle.trim() || 'Salon Boumlik 作品',
+        pt: newTitle.trim() || 'Estilo Salon Boumlik',
+        de: newTitle.trim() || 'Salon Boumlik Stil',
+        hi: newTitle.trim() || 'सैलून बौमलिक स्टाइल',
       },
       category: newCategory,
       barberName: newBarber,
@@ -117,6 +122,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
         amz: 'ⵜⴰⴽⵔⴹⴰ',
         en: 'Haircut & Fade',
         es: 'Corte y Degradado',
+        zh: '剪发与渐变',
+        pt: 'Corte & Degradê',
+        de: 'Haarschnitt & Fade',
+        hi: 'हेयरकट और फेड',
       });
     }
     if (cat === 'beards') {
@@ -126,6 +135,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
         amz: 'ⵜⴰⵎⴰⵔⵜ',
         en: 'Beard Sculpting',
         es: 'Barba',
+        zh: '胡须造型',
+        pt: 'Barba & Navalha',
+        de: 'Bartpflege & Rasur',
+        hi: 'दाढ़ी सेटिंग',
       });
     }
     if (cat === 'skincare') {
@@ -135,6 +148,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
         amz: 'ⵓⴷⵎ',
         en: 'Facial Care',
         es: 'Cuidado Facial',
+        zh: '面部护理',
+        pt: 'Cuidados Faciais',
+        de: 'Gesichtspflege',
+        hi: 'फेशियल केयर',
       });
     }
     return 'VIP';
@@ -145,7 +162,7 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
       id="gallery"
       className="py-8 sm:py-12 bg-[#FAF9F6] dark:bg-[#0B0C10] relative transition-colors"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-6 sm:space-y-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-6 sm:space-y-8">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2.5 max-w-2xl text-center md:text-start">
@@ -161,6 +178,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                 amz: 'ⵜⴰⵙⴽⴰⵍⴰ ⵏ ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵏⵏⵖ',
                 en: 'Our Work & Grooming Gallery',
                 es: 'Galería de Trabajos y Cortes',
+                zh: '作品与造型画廊',
+                pt: 'Galeria de Trabalhos',
+                de: 'Galerie & Schnitte',
+                hi: 'हमारे कार्य और गैलरी',
               })}
             </h1>
 
@@ -193,6 +214,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                     amz: 'ⵃⵊⵣ ⴰⵙⵉⵀⵍ',
                     en: 'Book Appointment',
                     es: 'Reservar ahora',
+                    zh: '立即预约',
+                    pt: 'Reservar agora',
+                    de: 'Jetzt buchen',
+                    hi: 'अभी बुक करें',
                   })}
                 </span>
               </button>
@@ -321,6 +346,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                   amz: 'ⵇⵇⵏ',
                   en: 'Close',
                   es: 'Cerrar',
+                  zh: '关闭',
+                  pt: 'Fechar',
+                  de: 'Schließen',
+                  hi: 'बंद करें',
                 })}
                 className="absolute top-3.5 end-3.5 z-10 p-2 text-stone-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white rounded-xl bg-white/95 dark:bg-zinc-900/95 border border-stone-200 dark:border-zinc-800 cursor-pointer shadow-sm"
               >
@@ -379,6 +408,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                   amz: 'ⵇⵇⵏ',
                   en: 'Close',
                   es: 'Cerrar',
+                  zh: '关闭',
+                  pt: 'Fechar',
+                  de: 'Schließen',
+                  hi: 'बंद करें',
                 })}
                 className="absolute top-4 end-4 p-2 text-stone-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white rounded-xl bg-stone-100 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 cursor-pointer"
               >
@@ -399,6 +432,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                     amz: 'ⵔⵏⵓ ⵜⴰⵡⵍⴰⴼⵜ ⵜⴰⵎⴰⵢⵏⵓⵜ ⵖⵔ ⵜⵙⴽⴰⵍⴰ',
                     en: 'Add a new haircut photo to the salon showcase',
                     es: 'Añade una nueva foto a la galería',
+                    zh: '向沙龙展示画廊添加新发型照片',
+                    pt: 'Adicione uma nova foto de corte à galeria',
+                    de: 'Neues Haarschnitt-Foto zur Galerie hinzufügen',
+                    hi: 'सैलून गैलरी में नई हेयरकट फ़ोटो जोड़ें',
                   })}
                 </p>
               </div>
@@ -413,6 +450,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                       amz: 'ⵜⵜⵓⵔⵏⴰ ⵜⵡⵍⴰⴼⵜ !',
                       en: 'Photo added successfully!',
                       es: '¡Foto añadida con éxito!',
+                      zh: '照片添加成功！',
+                      pt: 'Foto adicionada com sucesso!',
+                      de: 'Foto erfolgreich hinzugefügt!',
+                      hi: 'फ़ोटो सफलतापूर्वक जोड़ी गई!',
                     })}
                   </h4>
                 </div>
@@ -426,6 +467,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                         amz: 'ⴰⵣⵡⵍ ⵏ ⵜⵡⵓⵔⵉ',
                         en: 'Style Title or Description',
                         es: 'Título del corte',
+                        zh: '造型标题或描述',
+                        pt: 'Título ou descrição do estilo',
+                        de: 'Titel oder Beschreibung des Styles',
+                        hi: 'स्टाइल शीर्षक या विवरण',
                       })}
                     </label>
                     <input
@@ -447,6 +492,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                           amz: 'ⴰⵏⴰⵡ',
                           en: 'Category',
                           es: 'Categoría',
+                          zh: '分类',
+                          pt: 'Categoria',
+                          de: 'Kategorie',
+                          hi: 'श्रेणी',
                         })}
                       </label>
                       <select
@@ -469,6 +518,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                           amz: 'ⴰⵎⴽⵔⴰⴹ',
                           en: 'Barber',
                           es: 'Barbero',
+                          zh: '理发师',
+                          pt: 'Barbeiro',
+                          de: 'Barbier',
+                          hi: 'नाई',
                         })}
                       </label>
                       <select
@@ -493,6 +546,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                         amz: 'ⴰⵣⴷⴰⵢ ⵏ ⵜⵡⵍⴰⴼⵜ',
                         en: 'Photo URL',
                         es: 'URL de la imagen',
+                        zh: '照片链接 (URL)',
+                        pt: 'URL da foto',
+                        de: 'Foto-URL',
+                        hi: 'फ़ोटो URL',
                       })}
                     </label>
                     <input
@@ -515,6 +572,10 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ onOpenBooking })
                       amz: 'ⵙⵉⴼⵖ ⴳ ⵜⵙⴽⴰⵍⴰ',
                       en: 'Publish to Gallery',
                       es: 'Publicar en la galería',
+                      zh: '发布到画廊',
+                      pt: 'Publicar na galeria',
+                      de: 'In Galerie veröffentlichen',
+                      hi: 'गैलरी में प्रकाशित करें',
                     })}
                   </button>
                 </form>

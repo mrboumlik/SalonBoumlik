@@ -120,6 +120,7 @@ export const DEFAULT_ROSTER_ACCOUNTS: RosterMemberAccount[] = [
 let cachedRoster: RosterMemberAccount[] = [...DEFAULT_ROSTER_ACCOUNTS];
 let hasHydratedRoster = false;
 const rosterListeners = new Set<(members: RosterMemberAccount[]) => void>();
+const rosterHydrationListeners = new Set<(hydrated: boolean) => void>();
 let rosterUnsubscribe: (() => void) | null = null;
 let rosterRefreshUnsub: (() => void) | null = null;
 
@@ -163,9 +164,23 @@ function mergeWithDefaults(remoteDocs: RosterMemberAccount[]): RosterMemberAccou
   return sorted;
 }
 
+function notifyRosterHydration(hydrated: boolean): void {
+  rosterHydrationListeners.forEach((cb) => {
+    try {
+      cb(hydrated);
+    } catch {
+      // Ignore listener errors
+    }
+  });
+}
+
 function commitRosterCache(members: RosterMemberAccount[], broadcastHint = false): void {
   cachedRoster = members;
+  const wasHydrated = hasHydratedRoster;
   hasHydratedRoster = true;
+  if (!wasHydrated) {
+    notifyRosterHydration(true);
+  }
   rosterListeners.forEach((cb) => {
     try {
       cb(cachedRoster);
@@ -273,6 +288,7 @@ export function subscribeToBarberRoster(
         rosterRefreshUnsub = null;
       }
       hasHydratedRoster = false;
+      notifyRosterHydration(false);
     }
   };
 }
@@ -281,6 +297,44 @@ export function useBarberRoster(): RosterMemberAccount[] {
   const [roster, setRoster] = useState<RosterMemberAccount[]>(cachedRoster);
   useEffect(() => subscribeToBarberRoster(setRoster), []);
   return roster;
+}
+
+export function isBarberRosterHydrated(): boolean {
+  return hasHydratedRoster;
+}
+
+export function useBarberRosterHydrated(): boolean {
+  const [hydrated, setHydrated] = useState<boolean>(hasHydratedRoster);
+  useEffect(() => {
+    setHydrated(hasHydratedRoster);
+    const cb = (next: boolean) => setHydrated(next);
+    rosterHydrationListeners.add(cb);
+    return () => {
+      rosterHydrationListeners.delete(cb);
+    };
+  }, []);
+  return hydrated;
+}
+
+export function findActiveRosterBarberById(
+  barberId: string,
+  roster: RosterMemberAccount[] = cachedRoster
+): RosterMemberAccount | undefined {
+  const needle = String(barberId || '').trim().toLowerCase();
+  if (!needle) return undefined;
+  return roster.find(
+    (m) =>
+      m.status !== 'archived' &&
+      m.role !== 'caisse' &&
+      m.id.toLowerCase() === needle
+  );
+}
+
+export function isBarberActiveInRoster(
+  barberId: string,
+  roster: RosterMemberAccount[] = cachedRoster
+): boolean {
+  return Boolean(findActiveRosterBarberById(barberId, roster));
 }
 
 export function getActiveRosterBarbers(

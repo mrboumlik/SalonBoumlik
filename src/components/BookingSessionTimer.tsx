@@ -28,6 +28,10 @@ export const BookingSessionTimer: React.FC<BookingSessionTimerProps> = ({
     amz: `ⴰⴽⵓⴷ ⵉⵇⵇⵉⵎⵏ ⴷⴰⵜ ⵓⵙⵎⴰⵢⵏⵓ ⴰⵡⵓⵔⵎⴰⵏ (${formattedTime}) — ⴰⴷⵔ ⵉ ⵓⵙⵎⴰⵢⵏⵓ`,
     en: `Time remaining before session auto-refresh (${formattedTime}) — tap to extend`,
     es: `Tiempo restante antes de la actualización automática (${formattedTime}) — pulsa para renovar`,
+    zh: `距预约会话自动刷新剩余时间 (${formattedTime}) — 点击延长`,
+    pt: `Tempo restante antes da atualização automática (${formattedTime}) — toque para prolongar`,
+    de: `Verbleibende Zeit bis zur automatischen Aktualisierung (${formattedTime}) — zum Verlängern tippen`,
+    hi: `सत्र ऑटो-रीफ़्रेश होने में शेष समय (${formattedTime}) — बढ़ाने के लिए टैप करें`,
   });
 
   const shortLabel = pickLang(lang, {
@@ -36,6 +40,10 @@ export const BookingSessionTimer: React.FC<BookingSessionTimerProps> = ({
     amz: 'ⴰⴽⵓⴷ',
     en: 'Session',
     es: 'Sesión',
+    zh: '会话',
+    pt: 'Sessão',
+    de: 'Sitzung',
+    hi: 'सत्र',
   });
 
   return (

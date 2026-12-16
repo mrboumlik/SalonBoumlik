@@ -284,10 +284,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
 
   const periodLabel =
     period === '7d'
-      ? pickLang(lang, { ar: 'آخر 7 أيام', fr: '7 derniers jours', amz: '7 ⵡⵓⵙⵙⴰⵏ', en: 'Last 7 Days', es: 'Últimos 7 días' })
+      ? pickLang(lang, { ar: 'آخر 7 أيام', fr: '7 derniers jours', amz: '7 ⵡⵓⵙⵙⴰⵏ', en: 'Last 7 Days', es: 'Últimos 7 días', zh: '最近 7 天', pt: 'Últimos 7 dias', de: 'Letzte 7 Tage', hi: 'पिछले 7 दिन' })
       : period === '30d'
-      ? pickLang(lang, { ar: 'آخر 30 يوماً', fr: '30 derniers jours', amz: '30 ⵡⵓⵙⵙⴰⵏ', en: 'Last 30 Days', es: 'Últimos 30 días' })
-      : pickLang(lang, { ar: 'كامل السجل', fr: 'Tout l’historique', amz: 'ⴰⴽⴽʷ ⵓⵎⵣⵔⵓⵢ', en: 'All Time', es: 'Todo el historial' });
+      ? pickLang(lang, { ar: 'آخر 30 يوماً', fr: '30 derniers jours', amz: '30 ⵡⵓⵙⵙⴰⵏ', en: 'Last 30 Days', es: 'Últimos 30 días', zh: '最近 30 天', pt: 'Últimos 30 dias', de: 'Letzte 30 Tage', hi: 'पिछले 30 दिन' })
+      : pickLang(lang, { ar: 'كامل السجل', fr: 'Tout l’historique', amz: 'ⴰⴽⴽʷ ⵓⵎⵣⵔⵓⵢ', en: 'All Time', es: 'Todo el historial', zh: '全部记录', pt: 'Todo o histórico', de: 'Gesamter Zeitraum', hi: 'संपूर्ण इतिहास' });
 
   const isRtl = lang === 'ar';
   const dirAttr = isRtl ? 'rtl' : 'ltr';
@@ -306,6 +306,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                 amz: 'ⴰⵙⴳⵣⵍ ⴷ ⵓⵖⴰⵡⴰⵙ ⵏ ⵜⵡⵓⵔⵉ',
                 en: 'Resource Planning Summary',
                 es: 'Resumen de Planificación de Recursos',
+                zh: '资源规划与汇总分析',
+                pt: 'Resumo e Planeamento de Recursos',
+                de: 'Ressourcenplanung & Übersicht',
+                hi: 'संसाधन योजना सारांश',
               })}
             </span>
           </h3>
@@ -316,6 +320,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
               amz: `ⴰⵙⴼⵙⵉ ⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵏ ⵓⵎⵓⴷⴷⵓ ⴷ ⵜⵡⵓⵔⵉ ⵏ ⵉⵎⵣⵣⴰⴳⵏ (${periodLabel})`,
               en: `Peak hour demand analysis and barber performance comparison (${periodLabel})`,
               es: `Análisis de horas pico y rendimiento de barberos (${periodLabel})`,
+              zh: `高峰时段需求分析与理发师绩效对比，优化排班（${periodLabel}）`,
+              pt: `Análise de horas de ponta e desempenho dos barbeiros (${periodLabel})`,
+              de: `Stoßzeitenanalyse und Barbier-Leistungsvergleich (${periodLabel})`,
+              hi: `पीक आवर मांग विश्लेषण और नाई प्रदर्शन तुलना (${periodLabel})`,
             })}
           </p>
         </div>
@@ -325,9 +333,9 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
           <div className="inline-flex rounded-xl bg-stone-100 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 p-0.5 text-[11px] font-bold">
             {(
               [
-                { id: '7d', label: pickLang(lang, { ar: '7 أيام', fr: '7 jours', amz: '7 ⵡⵓⵙⵙⴰⵏ', en: '7 Days', es: '7 días' }) },
-                { id: '30d', label: pickLang(lang, { ar: '30 يوماً', fr: '30 jours', amz: '30 ⵡⵓⵙⵙⴰⵏ', en: '30 Days', es: '30 días' }) },
-                { id: 'all', label: pickLang(lang, { ar: 'الكل', fr: 'Tout', amz: 'ⴰⴽⴽʷ', en: 'All', es: 'Todo' }) },
+                { id: '7d', label: pickLang(lang, { ar: '7 أيام', fr: '7 jours', amz: '7 ⵡⵓⵙⵙⴰⵏ', en: '7 Days', es: '7 días', zh: '7天', pt: '7 dias', de: '7 Tage', hi: '7 दिन' }) },
+                { id: '30d', label: pickLang(lang, { ar: '30 يوماً', fr: '30 jours', amz: '30 ⵡⵓⵙⵙⴰⵏ', en: '30 Days', es: '30 días', zh: '30天', pt: '30 dias', de: '30 Tage', hi: '30 दिन' }) },
+                { id: 'all', label: pickLang(lang, { ar: 'الكل', fr: 'Tout', amz: 'ⴰⴽⴽʷ', en: 'All', es: 'Todo', zh: '全部', pt: 'Tudo', de: 'Alle', hi: 'सभी' }) },
               ] as const
             ).map((opt) => (
               <button
@@ -356,6 +364,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                 amz: 'ⵙⵜⵉ ⵜⵉⵙⵔⴰⴳⵉⵏ ⵙ ⵓⵎⵣⵣⴰⴳ',
                 en: 'Filter peak hours by barber',
                 es: 'Filtrar horas pico por barbero',
+                zh: '按理发师筛选高峰时段',
+                pt: 'Filtrar horas de ponta por barbeiro',
+                de: 'Stoßzeiten nach Barbier filtern',
+                hi: 'नाई के अनुसार पीक घंटे फ़िल्टर करें',
               })}
               className="bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-800 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
             >
@@ -366,6 +378,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   amz: 'ⴰⴽⴽʷ ⵉⵎⵣⵣⴰⴳⵏ',
                   en: 'All Barbers (Salon)',
                   es: 'Todos los barberos',
+                  zh: '全部理发师（门店）',
+                  pt: 'Todos os barbeiros (Salão)',
+                  de: 'Alle Barbiere (Salon)',
+                  hi: 'सभी नाई (सैलून)',
                 })}
               </option>
               {mergedBarbers.map((m) => (
@@ -388,6 +404,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
               amz: 'ⵜⴰⵙⵔⴰⴳⵜ ⵜⴰⵎⵇⵔⴰⵏⵜ',
               en: 'Peak Demand Hour',
               es: 'Hora pico',
+              zh: '最高峰需求时段',
+              pt: 'Hora de maior procura',
+              de: 'Stärkste Stoßzeit',
+              hi: 'अधिकतम मांग का समय',
             })}
           </span>
           <div className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono tabular-nums" dir="ltr">
@@ -401,8 +421,12 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   amz: `${summaryStats.peakHourRow.activeDemand} ⵉⵎⵓⵄⵉⴷⵏ (${summaryStats.peakHourRow.sharePct}%)`,
                   en: `${summaryStats.peakHourRow.activeDemand} bookings (${summaryStats.peakHourRow.sharePct}% share)`,
                   es: `${summaryStats.peakHourRow.activeDemand} citas (${summaryStats.peakHourRow.sharePct}%)`,
+                  zh: `${summaryStats.peakHourRow.activeDemand} 次预约（占 ${summaryStats.peakHourRow.sharePct}%）`,
+                  pt: `${summaryStats.peakHourRow.activeDemand} marcações (${summaryStats.peakHourRow.sharePct}%)`,
+                  de: `${summaryStats.peakHourRow.activeDemand} Buchungen (${summaryStats.peakHourRow.sharePct}%)`,
+                  hi: `${summaryStats.peakHourRow.activeDemand} बुकिंग (${summaryStats.peakHourRow.sharePct}% हिस्सा)`,
                 })
-              : pickLang(lang, { ar: 'لا توجد بيانات كافية', fr: 'Données insuffisantes', amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⴼⴽⴰ', en: 'Not enough data', es: 'Sin datos suficientes' })}
+              : pickLang(lang, { ar: 'لا توجد بيانات كافية', fr: 'Données insuffisantes', amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⴼⴽⴰ', en: 'Not enough data', es: 'Sin datos suficientes', zh: '数据不足', pt: 'Dados insuficientes', de: 'Nicht genügend Daten', hi: 'पर्याप्त डेटा नहीं' })}
           </span>
         </div>
 
@@ -414,14 +438,18 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
               amz: `ⴰⵎⴰⵜⴰⵢ ⵏ ⵉⵎⵓⵄⵉⴷⵏ (${periodLabel})`,
               en: `Active Demand (${periodLabel})`,
               es: `Demanda activa (${periodLabel})`,
+              zh: `有效总需求（${periodLabel}）`,
+              pt: `Procura ativa (${periodLabel})`,
+              de: `Aktive Nachfrage (${periodLabel})`,
+              hi: `सक्रिय मांग (${periodLabel})`,
             })}
           </span>
           <div className="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums">
             {summaryStats.activeTotal}
           </div>
           <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono tabular-nums block">
-            {summaryStats.completedTotal} {pickLang(lang, { ar: 'مكتمل', fr: 'terminés', amz: 'ⵉⵎⴷⵏ', en: 'completed', es: 'completadas' })} ({summaryStats.completionRatePct}%)
-            {summaryStats.flexibleCount > 0 ? ` · ${summaryStats.flexibleCount} ${pickLang(lang, { ar: 'مرن', fr: 'flexibles', amz: 'ⵉⵏⵓⵥⵓⵕⵏ', en: 'flexible', es: 'flexibles' })}` : ''}
+            {summaryStats.completedTotal} {pickLang(lang, { ar: 'مكتمل', fr: 'terminés', amz: 'ⵉⵎⴷⵏ', en: 'completed', es: 'completadas', zh: '已完成', pt: 'concluídos', de: 'abgeschlossen', hi: 'पूर्ण' })} ({summaryStats.completionRatePct}%)
+            {summaryStats.flexibleCount > 0 ? ` · ${summaryStats.flexibleCount} ${pickLang(lang, { ar: 'مرن', fr: 'flexibles', amz: 'ⵉⵏⵓⵥⵓⵕⵏ', en: 'flexible', es: 'flexibles', zh: '灵活', pt: 'flexíveis', de: 'flexibel', hi: 'लचीला' })}` : ''}
           </span>
         </div>
 
@@ -433,6 +461,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
               amz: 'ⵉⴷⵔⵉⵎⵏ ⵉⵜⵜⵓⵙⴽⵔⵏ',
               en: 'Realized Revenue (Completed)',
               es: 'Ingresos realizados',
+              zh: '已实现营收（已完成）',
+              pt: 'Receita realizada (Concluídos)',
+              de: 'Erzielter Umsatz (Abgeschlossen)',
+              hi: 'प्राप्त राजस्व (पूर्ण)',
             })}
           </span>
           <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
@@ -440,7 +472,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
             <span className="text-xs font-bold">MAD</span>
           </div>
           <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono tabular-nums block">
-            {pickLang(lang, { ar: 'متوسط التذكرة:', fr: 'Ticket moyen :', amz: 'ⴰⵏⴰⵎⵎⴰⵙ:', en: 'Avg ticket:', es: 'Ticket medio:' })}{' '}
+            {pickLang(lang, { ar: 'متوسط التذكرة:', fr: 'Ticket moyen :', amz: 'ⴰⵏⴰⵎⵎⴰⵙ:', en: 'Avg ticket:', es: 'Ticket medio:', zh: '客单价：', pt: 'Ticket médio:', de: 'Ø-Bon:', hi: 'औसत टिकट:' })}{' '}
             {summaryStats.completedTotal > 0
               ? Math.round(summaryStats.revenueTotal / summaryStats.completedTotal)
               : 0}{' '}
@@ -456,6 +488,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
               amz: 'ⴰⵎⵣⵣⴰⴳ ⴰⵎⵓⴼⴰⵢ',
               en: 'Top Performing Barber',
               es: 'Mejor barbero del período',
+              zh: '本期最佳理发师',
+              pt: 'Melhor barbeiro do período',
+              de: 'Bester Barbier im Zeitraum',
+              hi: 'अवधि का सर्वश्रेष्ठ नाई',
             })}
           </span>
           <div className="text-xl font-black text-slate-900 dark:text-white truncate">
@@ -465,8 +501,8 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
           </div>
           <span className="text-[11px] text-amber-700 dark:text-amber-300 font-mono tabular-nums block">
             {summaryStats.topBarber && summaryStats.topBarber.totalHandled > 0
-              ? `${summaryStats.topBarber.completedCount} ${pickLang(lang, { ar: 'مكتمل', fr: 'terminés', amz: 'ⵉⵎⴷⵏ', en: 'completed', es: 'completadas' })} · ${summaryStats.topBarber.revenueMAD.toLocaleString('en-US')} MAD`
-              : pickLang(lang, { ar: 'بانتظار حجوزات', fr: 'En attente de RDV', amz: 'ⴰⵔ ⵉⵜⵜⵕⴰⵊⵓ', en: 'Awaiting bookings', es: 'Esperando citas' })}
+              ? `${summaryStats.topBarber.completedCount} ${pickLang(lang, { ar: 'مكتمل', fr: 'terminés', amz: 'ⵉⵎⴷⵏ', en: 'completed', es: 'completadas', zh: '已完成', pt: 'concluídos', de: 'abgeschlossen', hi: 'पूर्ण' })} · ${summaryStats.topBarber.revenueMAD.toLocaleString('en-US')} MAD`
+              : pickLang(lang, { ar: 'بانتظار حجوزات', fr: 'En attente de RDV', amz: 'ⴰⵔ ⵉⵜⵜⵕⴰⵊⵓ', en: 'Awaiting bookings', es: 'Esperando citas', zh: '等待预约数据', pt: 'A aguardar marcações', de: 'Wartet auf Buchungen', hi: 'बुकिंग की प्रतीक्षा' })}
           </span>
         </div>
       </div>
@@ -486,6 +522,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                     amz: 'ⴰⴱⴹⴰⵢ ⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵏ ⵓⵎⵓⴷⴷⵓ',
                     en: 'Peak Booking Hours',
                     es: 'Distribución de horas pico',
+                    zh: '高峰预约时段分布',
+                    pt: 'Distribuição de horas de ponta',
+                    de: 'Verteilung der Stoßzeiten',
+                    hi: 'पीक बुकिंग घंटे वितरण',
                   })}
                 </span>
               </h4>
@@ -496,12 +536,16 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   amz: 'ⵜⵉⵥⵥⵉⵜ ⵏ ⵉⵎⵓⵄⵉⴷⵏ ⵙ ⵜⵙⵔⴰⴳⵜ',
                   en: 'Hourly booking density to schedule breaks and manage peak traffic',
                   es: 'Densidad horaria para planificar descansos y horas pico',
+                  zh: '按小时统计预约密度，合理安排休息与高峰应对',
+                  pt: 'Densidade horária de marcações para planear pausas e picos',
+                  de: 'Stündliche Buchungsdichte für Pausen- und Stoßzeitenplanung',
+                  hi: 'ब्रेक और पीक समय प्रबंधित करने के लिए प्रति घंटा बुकिंग घनत्व',
                 })}
               </p>
             </div>
             {summaryStats.peakHourRow && (
               <span className="text-[11px] font-mono font-bold text-red-600 dark:text-red-400 tabular-nums">
-                {pickLang(lang, { ar: 'الذروة:', fr: 'Pointe :', amz: 'ⴰⴼⵍⵍⴰ:', en: 'Peak:', es: 'Pico:' })} {summaryStats.peakHourRow.hour} ({summaryStats.peakHourRow.activeDemand})
+                {pickLang(lang, { ar: 'الذروة:', fr: 'Pointe :', amz: 'ⴰⴼⵍⵍⴰ:', en: 'Peak:', es: 'Pico:', zh: '高峰：', pt: 'Pico:', de: 'Spitze:', hi: 'पीक:' })} {summaryStats.peakHourRow.hour} ({summaryStats.peakHourRow.activeDemand})
               </span>
             )}
           </div>
@@ -516,6 +560,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵎⵓⵄⵉⴷⵏ ⵉⵔⵎⵉⴷⵏ ⴳ ⵓⵣⵎⵣ ⴰⴷ.',
                   en: 'No active bookings in this period to display peak hours.',
                   es: 'No hay reservas activas en este período.',
+                  zh: '所选时段内暂无有效预约可展示高峰图表。',
+                  pt: 'Sem marcações ativas neste período para exibir horas de ponta.',
+                  de: 'Keine aktiven Buchungen in diesem Zeitraum für Stoßzeiten.',
+                  hi: 'पीक घंटे दिखाने के लिए इस अवधि में कोई सक्रिय बुकिंग नहीं है।',
                 })}
               </p>
             </div>
@@ -553,15 +601,15 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                       return (
                         <div className="p-3 rounded-xl bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 shadow-xl text-xs space-y-1 text-start" dir={dirAttr}>
                           <div className="font-mono font-black text-amber-600 dark:text-amber-400 flex items-center justify-between gap-4">
-                            <span>{pickLang(lang, { ar: `الساعة ${d.hour}`, fr: `Heure ${d.hour}`, amz: `ⵜⴰⵙⵔⴰⴳⵜ ${d.hour}`, en: `Hour ${d.hour}`, es: `Hora ${d.hour}` })}</span>
+                            <span>{pickLang(lang, { ar: `الساعة ${d.hour}`, fr: `Heure ${d.hour}`, amz: `ⵜⴰⵙⵔⴰⴳⵜ ${d.hour}`, en: `Hour ${d.hour}`, es: `Hora ${d.hour}`, zh: `时段 ${d.hour}`, pt: `Hora ${d.hour}`, de: `Uhrzeit ${d.hour}`, hi: `समय ${d.hour}` })}</span>
                             {d.isPeak && (
                               <span className="text-red-600 dark:text-red-400 text-[10px]">
-                                {pickLang(lang, { ar: 'وقت الذروة', fr: 'Heure de pointe', amz: 'ⴰⴼⵍⵍⴰ', en: 'Peak', es: 'Pico' })}
+                                {pickLang(lang, { ar: 'وقت الذروة', fr: 'Heure de pointe', amz: 'ⴰⴼⵍⵍⴰ', en: 'Peak', es: 'Pico', zh: '高峰', pt: 'Pico', de: 'Spitze', hi: 'पीक' })}
                               </span>
                             )}
                           </div>
                           <div className="text-slate-800 dark:text-zinc-200 font-mono tabular-nums">
-                            {pickLang(lang, { ar: 'إجمالي الطلب النشط:', fr: 'Demande active :', amz: 'ⴰⵎⴰⵜⴰⵢ:', en: 'Active demand:', es: 'Demanda activa:' })} <strong>{d.activeDemand}</strong> ({d.sharePct}%)
+                            {pickLang(lang, { ar: 'إجمالي الطلب النشط:', fr: 'Demande active :', amz: 'ⴰⵎⴰⵜⴰⵢ:', en: 'Active demand:', es: 'Demanda activa:', zh: '有效总需求：', pt: 'Procura ativa:', de: 'Aktive Nachfrage:', hi: 'सक्रिय मांग:' })} <strong>{d.activeDemand}</strong> ({d.sharePct}%)
                           </div>
                           <div className="text-emerald-700 dark:text-emerald-400 font-mono tabular-nums text-[11px]">
                             {pickLang(lang, {
@@ -570,10 +618,14 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                               amz: `ⵉⵎⴷⵏ: ${d.completed} · ⵉⵙⵏⵜⵎⵏ: ${d.confirmed} · ⵓⵔ ⵜⴰ: ${d.pending}`,
                               en: `Done: ${d.completed} · Confirmed: ${d.confirmed} · Pending: ${d.pending}`,
                               es: `Hechas: ${d.completed} · Confirmadas: ${d.confirmed} · Pend.: ${d.pending}`,
+                              zh: `完成：${d.completed} · 已确认：${d.confirmed} · 待定：${d.pending}`,
+                              pt: `Concl.: ${d.completed} · Conf.: ${d.confirmed} · Pend.: ${d.pending}`,
+                              de: `Erledigt: ${d.completed} · Bestät.: ${d.confirmed} · Offen: ${d.pending}`,
+                              hi: `पूर्ण: ${d.completed} · पुष्ट: ${d.confirmed} · लंबित: ${d.pending}`,
                             })}
                           </div>
                           <div className="text-slate-500 dark:text-zinc-400 font-mono tabular-nums text-[11px]">
-                            {pickLang(lang, { ar: 'إيرادات هذه الساعة:', fr: 'Revenus :', amz: 'ⵉⴷⵔⵉⵎⵏ:', en: 'Hour revenue:', es: 'Ingresos:' })} {d.revenueMAD.toLocaleString('en-US')} MAD
+                            {pickLang(lang, { ar: 'إيرادات هذه الساعة:', fr: 'Revenus :', amz: 'ⵉⴷⵔⵉⵎⵏ:', en: 'Hour revenue:', es: 'Ingresos:', zh: '该时段营收：', pt: 'Receita da hora:', de: 'Stundenumsatz:', hi: 'इस घंटे का राजस्व:' })} {d.revenueMAD.toLocaleString('en-US')} MAD
                           </div>
                         </div>
                       );
@@ -581,7 +633,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   />
                   <Bar
                     dataKey="activeDemand"
-                    name={pickLang(lang, { ar: 'عدد الحجوزات', fr: 'Réservations', amz: 'ⵉⵎⵓⵄⵉⴷⵏ', en: 'Bookings', es: 'Reservas' })}
+                    name={pickLang(lang, { ar: 'عدد الحجوزات', fr: 'Réservations', amz: 'ⵉⵎⵓⵄⵉⴷⵏ', en: 'Bookings', es: 'Reservas', zh: '预约数', pt: 'Marcações', de: 'Buchungen', hi: 'बुकिंग' })}
                     radius={[6, 6, 0, 0]}
                     maxBarSize={34}
                   >
@@ -607,7 +659,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
           {summaryStats.peakHourRow && (
             <div className="pt-2 border-t border-stone-200 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-zinc-400">
               <span>
-                {pickLang(lang, { ar: 'أكثر ساعة ازدحاماً:', fr: 'Heure la plus chargée :', amz: 'ⵜⴰⵙⵔⴰⴳⵜ ⵉⵛⵛⵓⵕⵏ:', en: 'Busiest hour:', es: 'Hora más ocupada:' })}{' '}
+                {pickLang(lang, { ar: 'أكثر ساعة ازدحاماً:', fr: 'Heure la plus chargée :', amz: 'ⵜⴰⵙⵔⴰⴳⵜ ⵉⵛⵛⵓⵕⵏ:', en: 'Busiest hour:', es: 'Hora más ocupada:', zh: '最繁忙时段：', pt: 'Hora mais movimentada:', de: 'Vollste Stunde:', hi: 'सबसे व्यस्त समय:' })}{' '}
                 <strong className="font-mono text-red-600 dark:text-red-400" dir="ltr">
                   {summaryStats.peakHourRow.hour}
                 </strong>{' '}
@@ -617,12 +669,16 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   amz: '(ⵉⵅⵚⵚⴰ ⴰⴽⴽʷ ⵉⵎⵣⵣⴰⴳⵏ ⴰⴷ ⵉⵍⵉⵏ)',
                   en: '(full team recommended without breaks)',
                   es: '(equipo completo recomendado sin descansos)',
+                  zh: '（建议全员在岗，不安排休息）',
+                  pt: '(equipa completa recomendada sem pausas)',
+                  de: '(volles Team ohne Pausen empfohlen)',
+                  hi: '(ब्रेक के बिना पूरी टीम की उपस्थिति अनुशंसित)',
                 })}
               </span>
               {summaryStats.quietestOpenRow &&
                 summaryStats.quietestOpenRow.hour !== summaryStats.peakHourRow.hour && (
                   <span>
-                    {pickLang(lang, { ar: 'الوقت الأهدأ للاستراحة:', fr: 'Créneau calme pour pause :', amz: 'ⴰⴽⵓⴷ ⵉⵔⵙⴰⵏ:', en: 'Quietest break slot:', es: 'Hora tranquila:' })}{' '}
+                    {pickLang(lang, { ar: 'الوقت الأهدأ للاستراحة:', fr: 'Créneau calme pour pause :', amz: 'ⴰⴽⵓⴷ ⵉⵔⵙⴰⵏ:', en: 'Quietest break slot:', es: 'Hora tranquila:', zh: '最清闲休息时段：', pt: 'Horário calmo para pausa:', de: 'Ruhigstes Pausenfenster:', hi: 'ब्रेक के लिए सबसे शांत समय:' })}{' '}
                     <strong className="font-mono text-emerald-600 dark:text-emerald-400" dir="ltr">
                       {summaryStats.quietestOpenRow.hour}
                     </strong>
@@ -645,6 +701,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                     amz: 'ⵜⴰⵡⵓⵔⵉ ⵏ ⵉⵎⵣⵣⴰⴳⵏ',
                     en: 'Barber Performance',
                     es: 'Rendimiento de Barberos',
+                    zh: '理发师绩效表现',
+                    pt: 'Desempenho dos Barbeiros',
+                    de: 'Barbier-Leistung',
+                    hi: 'नाई प्रदर्शन',
                   })}
                 </span>
               </h4>
@@ -655,6 +715,10 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   amz: 'ⴰⵙⵎⵣⴰⵣⴰⵍ ⵏ ⵉⵎⵓⵄⵉⴷⵏ ⴷ ⵉⴷⵔⵉⵎⵏ ⵉ ⴽⵓ ⴰⵎⵣⵣⴰⴳ',
                   en: 'Compare completed visits, upcoming volume, revenue, and reliability',
                   es: 'Comparación de citas, ingresos y puntualidad por barbero',
+                  zh: '对比每位理发师已完成、待赴约数量、营收与守约率',
+                  pt: 'Compare visitas concluídas, futuras, receita e fiabilidade',
+                  de: 'Vergleich abgeschlossener und kommender Termine, Umsatz & Zuverlässigkeit',
+                  hi: 'प्रत्येक नाई के पूर्ण, आगामी अपॉइंटमेंट, राजस्व और विश्वसनीयता की तुलना',
                 })}
               </p>
             </div>
@@ -669,7 +733,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {pickLang(lang, { ar: 'المواعيد والدخل', fr: 'Visites & Revenus', amz: 'ⵉⵎⵓⵄⵉⴷⵏ ⴷ ⵉⴷⵔⵉⵎⵏ', en: 'Volume & Revenue', es: 'Citas e Ingresos' })}
+                {pickLang(lang, { ar: 'المواعيد والدخل', fr: 'Visites & Revenus', amz: 'ⵉⵎⵓⵄⵉⴷⵏ ⴷ ⵉⴷⵔⵉⵎⵏ', en: 'Volume & Revenue', es: 'Citas e Ingresos', zh: '单量与营收', pt: 'Visitas & Receita', de: 'Termine & Umsatz', hi: 'संख्या व राजस्व' })}
               </button>
               <button
                 type="button"
@@ -680,7 +744,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {pickLang(lang, { ar: 'الالتزام والتقييم', fr: 'Assiduité & Note', amz: 'ⴰⵙⵏⵜⵎ ⴷ ⵓⵙⵜⴰⵍ', en: 'Reliability & Rating', es: 'Puntualidad y Nota' })}
+                {pickLang(lang, { ar: 'الالتزام والتقييم', fr: 'Assiduité & Note', amz: 'ⴰⵙⵏⵜⵎ ⴷ ⵓⵙⵜⴰⵍ', en: 'Reliability & Rating', es: 'Puntualidad y Nota', zh: '守约与评分', pt: 'Fiabilidade & Nota', de: 'Zuverlässigkeit & Note', hi: 'विश्वसनीयता व रेटिंग' })}
               </button>
             </div>
           </div>
@@ -735,16 +799,16 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                             <span>{d.fullName}</span>
                           </div>
                           <div className="text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
-                            {pickLang(lang, { ar: 'المكتملة:', fr: 'Terminés :', amz: 'ⵉⵎⴷⵏ:', en: 'Completed:', es: 'Completadas:' })} <strong>{d.completedCount}</strong>
+                            {pickLang(lang, { ar: 'المكتملة:', fr: 'Terminés :', amz: 'ⵉⵎⴷⵏ:', en: 'Completed:', es: 'Completadas:', zh: '已完成：', pt: 'Concluídos:', de: 'Abgeschlossen:', hi: 'पूर्ण:' })} <strong>{d.completedCount}</strong>
                           </div>
                           <div className="text-blue-700 dark:text-blue-400 font-mono tabular-nums">
-                            {pickLang(lang, { ar: 'القادمة / قيد المراجعة:', fr: 'À venir / en attente :', amz: 'ⴷ-ⵉⴷⴷⴰⵏ:', en: 'Upcoming / pending:', es: 'Próximas / pend.:' })} <strong>{d.upcomingCount}</strong>
+                            {pickLang(lang, { ar: 'القادمة / قيد المراجعة:', fr: 'À venir / en attente :', amz: 'ⴷ-ⵉⴷⴷⴰⵏ:', en: 'Upcoming / pending:', es: 'Próximas / pend.:', zh: '即将到来 / 待审：', pt: 'Próximos / pend.:', de: 'Kommend / offen:', hi: 'आगामी / लंबित:' })} <strong>{d.upcomingCount}</strong>
                           </div>
                           <div className="text-amber-700 dark:text-amber-300 font-mono tabular-nums">
-                            {pickLang(lang, { ar: 'الأرباح:', fr: 'Revenus :', amz: 'ⵉⴷⵔⵉⵎⵏ:', en: 'Revenue:', es: 'Ingresos:' })} <strong>{d.revenueMAD.toLocaleString('en-US')} MAD</strong>
+                            {pickLang(lang, { ar: 'الأرباح:', fr: 'Revenus :', amz: 'ⵉⴷⵔⵉⵎⵏ:', en: 'Revenue:', es: 'Ingresos:', zh: '营收：', pt: 'Receita:', de: 'Umsatz:', hi: 'राजस्व:' })} <strong>{d.revenueMAD.toLocaleString('en-US')} MAD</strong>
                           </div>
                           <div className="text-slate-500 dark:text-zinc-400 font-mono tabular-nums text-[11px]">
-                            {pickLang(lang, { ar: 'متوسط التذكرة:', fr: 'Ticket moyen :', amz: 'ⴰⵏⴰⵎⵎⴰⵙ:', en: 'Avg ticket:', es: 'Media:' })} {d.avgTicketMAD} MAD · {d.avgRating}★
+                            {pickLang(lang, { ar: 'متوسط التذكرة:', fr: 'Ticket moyen :', amz: 'ⴰⵏⴰⵎⵎⴰⵙ:', en: 'Avg ticket:', es: 'Media:', zh: '客单价：', pt: 'Ticket médio:', de: 'Ø-Bon:', hi: 'औसत टिकट:' })} {d.avgTicketMAD} MAD · {d.avgRating}★
                           </div>
                         </div>
                       );
@@ -759,7 +823,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   <Bar
                     yAxisId="left"
                     dataKey="completedCount"
-                    name={pickLang(lang, { ar: 'زيارات مكتملة', fr: 'Terminés', amz: 'ⵉⵎⴷⵏ', en: 'Completed', es: 'Completadas' })}
+                    name={pickLang(lang, { ar: 'زيارات مكتملة', fr: 'Terminés', amz: 'ⵉⵎⴷⵏ', en: 'Completed', es: 'Completadas', zh: '已完成预约', pt: 'Concluídos', de: 'Abgeschlossen', hi: 'पूर्ण विज़िट' })}
                     fill="#10B981"
                     radius={[5, 5, 0, 0]}
                     maxBarSize={26}
@@ -767,7 +831,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   <Bar
                     yAxisId="left"
                     dataKey="upcomingCount"
-                    name={pickLang(lang, { ar: 'قادمة / معلقة', fr: 'À venir / Attente', amz: 'ⴷ-ⵉⴷⴷⴰⵏ', en: 'Upcoming', es: 'Próximas' })}
+                    name={pickLang(lang, { ar: 'قادمة / معلقة', fr: 'À venir / Attente', amz: 'ⴷ-ⵉⴷⴷⴰⵏ', en: 'Upcoming', es: 'Próximas', zh: '即将到来', pt: 'Próximos', de: 'Kommend', hi: 'आगामी' })}
                     fill="#3B82F6"
                     radius={[5, 5, 0, 0]}
                     maxBarSize={26}
@@ -776,7 +840,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                     yAxisId="right"
                     type="monotone"
                     dataKey="revenueMAD"
-                    name={pickLang(lang, { ar: 'الإيرادات (MAD)', fr: 'Revenus (MAD)', amz: 'ⵉⴷⵔⵉⵎⵏ (MAD)', en: 'Revenue (MAD)', es: 'Ingresos (MAD)' })}
+                    name={pickLang(lang, { ar: 'الإيرادات (MAD)', fr: 'Revenus (MAD)', amz: 'ⵉⴷⵔⵉⵎⵏ (MAD)', en: 'Revenue (MAD)', es: 'Ingresos (MAD)', zh: '营收 (MAD)', pt: 'Receita (MAD)', de: 'Umsatz (MAD)', hi: 'राजस्व (MAD)' })}
                     stroke="#F59E0B"
                     strokeWidth={2.5}
                     dot={{ r: 4, fill: '#F59E0B', strokeWidth: 2, stroke: dotStroke }}
@@ -826,13 +890,13 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                         <div className="p-3 rounded-xl bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 shadow-xl text-xs space-y-1 text-start" dir={dirAttr}>
                           <div className="font-black text-slate-900 dark:text-white">{d.fullName}</div>
                           <div className="text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
-                            {pickLang(lang, { ar: 'نسبة الالتزام بالحضور:', fr: 'Taux de présence :', amz: 'ⴰⵜⵉⴳ ⵏ ⵜⵉⵍⵉⵜ:', en: 'Attendance reliability:', es: 'Asistencia:' })} <strong>{d.reliabilityPct}%</strong>
+                            {pickLang(lang, { ar: 'نسبة الالتزام بالحضور:', fr: 'Taux de présence :', amz: 'ⴰⵜⵉⴳ ⵏ ⵜⵉⵍⵉⵜ:', en: 'Attendance reliability:', es: 'Asistencia:', zh: '到店守约率：', pt: 'Taxa de comparência:', de: 'Anwesenheitsquote:', hi: 'उपस्थिति दर:' })} <strong>{d.reliabilityPct}%</strong>
                           </div>
                           <div className="text-amber-700 dark:text-amber-300 font-mono tabular-nums">
-                            {pickLang(lang, { ar: 'تقييم الزبناء:', fr: 'Note clients :', amz: 'ⴰⵙⵜⴰⵍ:', en: 'Client rating:', es: 'Valoración:' })} <strong>{d.avgRating} / 5.0 ★</strong>
+                            {pickLang(lang, { ar: 'تقييم الزبناء:', fr: 'Note clients :', amz: 'ⴰⵙⵜⴰⵍ:', en: 'Client rating:', es: 'Valoración:', zh: '顾客评分：', pt: 'Avaliação:', de: 'Bewertung:', hi: 'ग्राहक रेटिंग:' })} <strong>{d.avgRating} / 5.0 ★</strong>
                           </div>
                           <div className="text-slate-500 dark:text-zinc-400 font-mono tabular-nums text-[11px]">
-                            {pickLang(lang, { ar: 'إجمالي المواعيد:', fr: 'Total RDV :', amz: 'ⴰⵎⴰⵜⴰⵢ:', en: 'Total bookings:', es: 'Total citas:' })} {d.totalHandled}
+                            {pickLang(lang, { ar: 'إجمالي المواعيد:', fr: 'Total RDV :', amz: 'ⴰⵎⴰⵜⴰⵢ:', en: 'Total bookings:', es: 'Total citas:', zh: '总预约数：', pt: 'Total marcações:', de: 'Buchungen gesamt:', hi: 'कुल बुकिंग:' })} {d.totalHandled}
                           </div>
                         </div>
                       );
@@ -847,7 +911,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                   <Bar
                     yAxisId="left"
                     dataKey="reliabilityPct"
-                    name={pickLang(lang, { ar: 'نسبة الالتزام (%)', fr: 'Assiduité (%)', amz: 'ⴰⵙⵏⵜⵎ (%)', en: 'Reliability (%)', es: 'Puntualidad (%)' })}
+                    name={pickLang(lang, { ar: 'نسبة الالتزام (%)', fr: 'Assiduité (%)', amz: 'ⴰⵙⵏⵜⵎ (%)', en: 'Reliability (%)', es: 'Puntualidad (%)', zh: '守约率 (%)', pt: 'Fiabilidade (%)', de: 'Zuverlässigkeit (%)', hi: 'विश्वसनीयता (%)' })}
                     radius={[5, 5, 0, 0]}
                     maxBarSize={34}
                   >
@@ -859,7 +923,7 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                     yAxisId="right"
                     type="monotone"
                     dataKey="avgRating"
-                    name={pickLang(lang, { ar: 'تقييم الزبناء (من 5)', fr: 'Note clients (/5)', amz: 'ⴰⵙⵜⴰⵍ (/5)', en: 'Client Rating (/5)', es: 'Nota (/5)' })}
+                    name={pickLang(lang, { ar: 'تقييم الزبناء (من 5)', fr: 'Note clients (/5)', amz: 'ⴰⵙⵜⴰⵍ (/5)', en: 'Client Rating (/5)', es: 'Nota (/5)', zh: '顾客评分 (/5)', pt: 'Avaliação (/5)', de: 'Bewertung (/5)', hi: 'ग्राहक रेटिंग (/5)' })}
                     stroke="#FBBF24"
                     strokeWidth={2.5}
                     dot={{ r: 4, fill: '#FBBF24', stroke: dotStroke, strokeWidth: 2 }}
@@ -901,11 +965,15 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
                 amz: `ⵜⴰⴼⵍⵡⵉⵜ ⵏ ⵓⵙⵎⵣⴰⵣⴰⵍ ⵏ ⵜⵔⴰⴱⴱⵓⵜ (${periodLabel})`,
                 en: `Team Comparison Table (${periodLabel})`,
                 es: `Tabla comparativa del equipo (${periodLabel})`,
+                zh: `团队资源分配对比表（${periodLabel}）`,
+                pt: `Tabela comparativa da equipa (${periodLabel})`,
+                de: `Team-Vergleichstabelle (${periodLabel})`,
+                hi: `टीम तुलना तालिका (${periodLabel})`,
               })}
             </span>
           </h4>
           <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 tabular-nums">
-            {barberPerformanceData.length} {pickLang(lang, { ar: 'حلاقين', fr: 'barbiers', amz: 'ⵉⵎⵣⵣⴰⴳⵏ', en: 'barbers', es: 'barberos' })}
+            {barberPerformanceData.length} {pickLang(lang, { ar: 'حلاقين', fr: 'barbiers', amz: 'ⵉⵎⵣⵣⴰⴳⵏ', en: 'barbers', es: 'barberos', zh: '位理发师', pt: 'barbeiros', de: 'Barbiere', hi: 'नाई' })}
           </span>
         </div>
 
@@ -913,12 +981,12 @@ export const ResourcePlanningSummaryCharts: React.FC<ResourcePlanningSummaryChar
           <table className="w-full text-xs text-start border-collapse">
             <thead>
               <tr className="border-b border-stone-200 dark:border-zinc-800 text-[11px] text-slate-500 dark:text-zinc-400">
-                <th className="py-2 px-2 font-bold">{pickLang(lang, { ar: 'الحلاق', fr: 'Barbier', amz: 'ⴰⵎⵣⵣⴰⴳ', en: 'Barber', es: 'Barbero' })}</th>
-                <th className="py-2 px-2 font-bold text-center">{pickLang(lang, { ar: 'مكتملة', fr: 'Terminés', amz: 'ⵉⵎⴷⵏ', en: 'Done', es: 'Hechas' })}</th>
-                <th className="py-2 px-2 font-bold text-center">{pickLang(lang, { ar: 'قادمة / معلقة', fr: 'À venir', amz: 'ⴷ-ⵉⴷⴷⴰⵏ', en: 'Upcoming', es: 'Próximas' })}</th>
-                <th className="py-2 px-2 font-bold text-center">{pickLang(lang, { ar: 'الالتزام', fr: 'Assiduité', amz: 'ⴰⵙⵏⵜⵎ', en: 'Reliability', es: 'Puntualidad' })}</th>
-                <th className="py-2 px-2 font-bold text-center">{pickLang(lang, { ar: 'التقييم', fr: 'Note', amz: 'ⴰⵙⵜⴰⵍ', en: 'Rating', es: 'Nota' })}</th>
-                <th className="py-2 px-2 font-bold text-end">{pickLang(lang, { ar: 'الأرباح (MAD)', fr: 'Revenus (MAD)', amz: 'ⵉⴷⵔⵉⵎⵏ (MAD)', en: 'Revenue (MAD)', es: 'Ingresos (MAD)' })}</th>
+                <th className="py-2 px-2 font-bold">{pickLang(lang, { ar: 'الحلاق', fr: 'Barbier', amz: 'ⴰⵎⵣⵣⴰⴳ', en: 'Barber', es: 'Barbero', zh: '理发师', pt: 'Barbeiro', de: 'Barbier', hi: 'नाई' })}</th>
+                <th className="py-2 px-2 font-bold text-center">{pickLang(lang, { ar: 'مكتملة', fr: 'Terminés', amz: 'ⵉⵎⴷⵏ', en: 'Done', es: 'Hechas', zh: '已完成', pt: 'Concluídos', de: 'Erledigt', hi: 'पूर्ण' })}</th>
+                <th className="py-2 px-2 font-bold text-center">{pickLang(lang, { ar: 'قادمة / معلقة', fr: 'À venir', amz: 'ⴷ-ⵉⴷⴷⴰⵏ', en: 'Upcoming', es: 'Próximas', zh: '待赴约', pt: 'Próximos', de: 'Kommend', hi: 'आगामी' })}</th>
+                <th className="py-2 px-2 font-bold text-center">{pickLang(lang, { ar: 'الالتزام', fr: 'Assiduité', amz: 'ⴰⵙⵏⵜⵎ', en: 'Reliability', es: 'Puntualidad', zh: '守约率', pt: 'Fiabilidade', de: 'Zuverlässigkeit', hi: 'विश्वसनीयता' })}</th>
+                <th className="py-2 px-2 font-bold text-center">{pickLang(lang, { ar: 'التقييم', fr: 'Note', amz: 'ⴰⵙⵜⴰⵍ', en: 'Rating', es: 'Nota', zh: '评分', pt: 'Nota', de: 'Bewertung', hi: 'रेटिंग' })}</th>
+                <th className="py-2 px-2 font-bold text-end">{pickLang(lang, { ar: 'الأرباح (MAD)', fr: 'Revenus (MAD)', amz: 'ⵉⴷⵔⵉⵎⵏ (MAD)', en: 'Revenue (MAD)', es: 'Ingresos (MAD)', zh: '营收 (MAD)', pt: 'Receita (MAD)', de: 'Umsatz (MAD)', hi: 'राजस्व (MAD)' })}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-200 dark:divide-zinc-800/70 font-mono tabular-nums">

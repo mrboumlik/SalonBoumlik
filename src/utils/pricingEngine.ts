@@ -1,4 +1,6 @@
 import {
+  Language,
+  LocalizedTextMap,
   SelectedCartItem,
   PricingEngineResult,
   HairColorConfig,
@@ -11,23 +13,11 @@ import { pickLang } from './i18n';
 
 export interface ServiceDefinition {
   id: string;
-  name: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es: string;
-  };
+  name: LocalizedTextMap;
   category: 'haircut' | 'beard' | 'wash' | 'protein' | 'relaxing' | 'facial' | 'color';
   basePrice: number;
   durationMinutes: number;
-  description: {
-    fr: string;
-    ar: string;
-    en: string;
-    amz: string;
-    es: string;
-  };
+  description: LocalizedTextMap;
   popular?: boolean;
   staffFavorite?: boolean;
 }
@@ -41,6 +31,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Precision Haircut',
       amz: 'ⵜⴰⴽⵔⴹⴰ',
       es: 'Corte de pelo',
+      zh: '精致男士剪发',
+      pt: 'Corte de Cabelo',
+      de: 'Präzisions-Haarschnitt',
+      hi: 'प्रिसिजन हेयरकट',
     },
     category: 'haircut',
     basePrice: 25,
@@ -53,6 +47,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Master fade, scissor detailing, taper and crisp razor line-up.',
       amz: 'ⵜⴰⴽⵔⴹⴰ ⵜⴰⵎⴰⵜⵜⴰⵢⵜ ⵙ ⵓⵣⵣⴰⵔ ⴷ ⵜⵎⴰⴽⵉⵏⵜ.',
       es: 'Degradado profesional, tijeras, difuminado y acabado con navaja.',
+      zh: '美式渐变、精细剪刀修剪、流畅过渡及剃刀修边。',
+      pt: 'Degradê profissional, trabalho à tesoura, taper e acabamento à navalha.',
+      de: 'Meister-Fade, Scherenarbeit, sauberer Übergang und Rasiermesser-Konturen.',
+      hi: 'मास्टर फेड, कैंची डिटेलिंग, टेपर और शार्प रेज़र लाइन-अप।',
     },
   },
   {
@@ -63,6 +61,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Beard Line-up & Styling',
       amz: 'ⴰⵙⵖⵍⵉ ⵏ ⵜⵎⴰⵔⵜ',
       es: 'Arreglo de barba',
+      zh: '胡须修剪与轮廓造型',
+      pt: 'Barba e Contorno',
+      de: 'Bartschnitt & Konturen',
+      hi: 'दाढ़ी ट्रिम और स्टाइलिंग',
     },
     category: 'beard',
     basePrice: 15,
@@ -75,6 +77,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Razor precision geometry, hot towel ritual and conditioning beard oil.',
       amz: 'ⴰⵙⵎⵙⴰⵙ ⵏ ⵜⵎⴰⵔⵜ ⵙ ⵓⵣⵣⴰⵔ ⴷ ⵣⵣⵉⵜ.',
       es: 'Perfilado con navaja tradicional, toalla caliente y aceite nutritivo.',
+      zh: '直剃刀精细修型、热毛巾敷面与滋养护须油护理。',
+      pt: 'Escultura à navalha tradicional, toalha quente e óleo hidratante.',
+      de: 'Präzise Rasiermesser-Kontur, heißes Handtuch und pflegendes Bartöl.',
+      hi: 'रेज़र से सटीक शेपिंग, गर्म तौलिया और पोषक बियर्ड ऑयल।',
     },
   },
   {
@@ -85,6 +91,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Hair Wash & Scalp Care',
       amz: 'ⴰⵙⵉⵔⵉⴷ ⵏ ⵓⵣⵣⴰⵔ',
       es: 'Lavado de pelo',
+      zh: '洗发与头皮护理',
+      pt: 'Lavagem e Champô',
+      de: 'Haarwäsche & Kopfmassage',
+      hi: 'हेयर वॉश और स्कैल्प केयर',
     },
     category: 'wash',
     basePrice: 10,
@@ -95,6 +105,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Invigorating scalp shampoo massage and refreshing hair wash.',
       amz: 'ⴰⵙⵉⵔⵉⴷ ⵏ ⵓⵣⵣⴰⵔ ⵙ ⵓⵎⴰⵙⴰⵊ.',
       es: 'Lavado purificante con masaje estimulante del cuero cabelludo.',
+      zh: '深层净化洗发配合舒缓头皮按摩，焕活清爽。',
+      pt: 'Champô purificante com massagem revigorante no couro cabeludo.',
+      de: 'Reinigendes Shampoo mit belebender Kopfhautmassage.',
+      hi: 'रिफ्रेशिंग शैम्पू और आरामदायक स्कैल्प मसाज।',
     },
   },
   {
@@ -105,6 +119,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Blowout & Styling',
       amz: 'ⴰⵙⴼⵍⵙ',
       es: 'Peinado',
+      zh: '吹风定型与造型',
+      pt: 'Brushing e Styling',
+      de: 'Föhnen & Styling',
+      hi: 'ब्लोआउट और स्टाइलिंग',
     },
     category: 'haircut',
     basePrice: 10,
@@ -115,6 +133,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Professional blow-dry finish, volume sculpt and premium matte paste.',
       amz: 'ⴰⵙⴼⵍⵙ ⵏ ⵓⵣⵣⴰⵔ ⵙ ⵜⵎⴰⴽⵉⵏⵜ.',
       es: 'Secado profesional con volumen y fijación con cera mate.',
+      zh: '专业吹风塑形，配合哑光质感发泥打造自然立体造型。',
+      pt: 'Secagem profissional, volume modelado e cera mate texturizante.',
+      de: 'Professionelles Föhnen, Volumenaufbau und matte Styling-Paste.',
+      hi: 'प्रोफेशनल ब्लो-ड्राई, वॉल्यूम और प्रीमियम मैट वैक्स स्टाइलिंग।',
     },
   },
   {
@@ -125,6 +147,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Nose & Ear Waxing',
       amz: 'ⵜⴰⴷⴷⴰⴳⵜ',
       es: 'Depilación con cera',
+      zh: '热蜡洁净护理（鼻/耳）',
+      pt: 'Depilação a Cera',
+      de: 'Warmwachs-Pflege',
+      hi: 'नाक और कान वैक्सिंग',
     },
     category: 'facial',
     basePrice: 15,
@@ -135,6 +161,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Precise warm wax hygiene for nose, ear and cheek hair removal.',
       amz: 'ⵜⴰⴷⴷⴰⴳⵜ ⵏ ⵡⴰⵏⵣⴰⵔ ⴷ ⵉⵎⵣⴳⴰⵏ.',
       es: 'Eliminación higiénica del vello de nariz, orejas y pómulos.',
+      zh: '使用温和热蜡安全洁净清理鼻腔、耳部及颧骨多余毛发。',
+      pt: 'Remoção higiénica de pelos do nariz, orelhas e maçãs do rosto com cera morna.',
+      de: 'Hygienische Warmwachs-Entfernung für Nase, Ohren und Wangen.',
+      hi: 'नाक, कान और गालों के अनचाहे बालों की सुरक्षित गर्म वैक्स सफ़ाई।',
     },
   },
   {
@@ -145,6 +175,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Hair Straightening',
       amz: 'ⴰⵙⵎⵙⴰⵙ',
       es: 'Alisado',
+      zh: '柔顺直发护理',
+      pt: 'Alisamento Suave',
+      de: 'Haarglättung',
+      hi: 'हेयर स्ट्रेटनिंग',
     },
     category: 'relaxing',
     basePrice: 50,
@@ -155,6 +189,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Gentle relaxing treatment to soften unruly curl patterns.',
       amz: 'ⴰⵙⵎⵙⴰⵙ ⵏ ⵓⵣⵣⴰⵔ ⵉⵇⵇⵓⵔⵏ.',
       es: 'Tratamiento alisador suave para cabello rebelde y rizado.',
+      zh: '温和柔顺配方，抚平毛躁自然卷，让头发更易打理。',
+      pt: 'Tratamento suavizante para disciplinar cabelos rebeldes e encaracolados.',
+      de: 'Sanfte Glättungspflege für widerspenstiges und lockiges Haar.',
+      hi: 'घुंघराले और रूखे बालों को मुलायम और सीधा बनाने का सुरक्षित ट्रीटमेंट।',
     },
   },
   {
@@ -165,6 +203,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Protein or Keratin Treatment',
       amz: 'ⴰⴱⵔⵓⵜⵉⵏ ⵏⵖ ⴽⵉⵔⴰⵜⵉⵏ',
       es: 'Proteína o Queratina',
+      zh: '蛋白或角蛋白修护',
+      pt: 'Proteína ou Queratina',
+      de: 'Protein- oder Keratin-Kur',
+      hi: 'प्रोटीन या केराटिन ट्रीटमेंट',
     },
     category: 'protein',
     basePrice: 200,
@@ -177,6 +219,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Formaldehyde-free premium Brazilian keratin protein rebuilding infusion.',
       amz: 'ⴰⴱⵔⵓⵜⵉⵏ ⵏ ⵓⵣⵣⴰⵔ ⵉ ⵓⵙⵓⵊⵊⵉ ⴷ ⵓⵙⵎⵙⴰⵙ.',
       es: 'Infusión reparadora de queratina y proteínas sin formol.',
+      zh: '无甲醛巴西天然角蛋白与蛋白质深层修护，赋予秀发持久柔顺光泽。',
+      pt: 'Infusão reparadora de queratina brasileira e proteínas sem formol.',
+      de: 'Formaldehydfreie brasilianische Keratin- und Protein-Aufbaukur.',
+      hi: 'फॉर्मलडिहाइड-मुक्त प्रीमियम ब्राज़ीलियाई केराटिन और प्रोटीन रिपेयर थेरेपी।',
     },
   },
   {
@@ -187,6 +233,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Black Beard / Hair Dye',
       amz: 'ⴰⵚⴱⴱⴰⵖ ⴰⴱⵔⴽⴰⵏ',
       es: 'Tinte negro',
+      zh: '自然黑染发/染须',
+      pt: 'Pintura Preta',
+      de: 'Schwarze Haar-/Bartfärbung',
+      hi: 'ब्लैक हेयर / बियर्ड डाई',
     },
     category: 'color',
     basePrice: 25,
@@ -197,6 +247,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Instant natural grey coverage for hair or beard with rich tone.',
       amz: 'ⴰⵚⴱⴱⴰⵖ ⵏ ⵛⵛⵉⴱ ⵙ ⵓⴱⵔⴽⴰⵏ.',
       es: 'Cobertura natural inmediata de canas para cabello o barba.',
+      zh: '快速自然遮盖白发或白须，呈现饱满黑亮色泽。',
+      pt: 'Cobertura natural imediata de cabelos ou barba brancos.',
+      de: 'Sofortige natürliche Grauabdeckung für Haar oder Bart.',
+      hi: 'सिर या दाढ़ी के सफेद बालों की तुरंत प्राकृतिक कवरेज।',
     },
   },
   {
@@ -207,6 +261,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Classic Facial Mask',
       amz: 'ⴰⵎⴰⵙⴽ ⵏ ⵓⴷⵎ',
       es: 'Mascarilla facial',
+      zh: '经典滋润面膜',
+      pt: 'Máscara Facial Clássica',
+      de: 'Klassische Gesichtsmaske',
+      hi: 'क्लासिक फ़ेशियल मास्क',
     },
     category: 'facial',
     basePrice: 15,
@@ -217,6 +275,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Nourishing hydrating natural mask to revive and smooth facial skin.',
       amz: 'ⴰⵎⴰⵙⴽ ⴰⵎⵏⵖⵓⴷ ⵉ ⵓⴷⵎ.',
       es: 'Mascarilla hidratante y calmante con extractos naturales.',
+      zh: '天然植物精华保湿舒缓面膜，快速唤醒肌肤活力。',
+      pt: 'Máscara nutritiva e hidratante com extratos naturais para revitalizar a pele.',
+      de: 'Beruhigende Feuchtigkeitsmaske mit natürlichen Extrakten.',
+      hi: 'त्वचा को ताज़गी और नमी देने वाला प्राकृतिक पोषक मास्क।',
     },
   },
   {
@@ -227,6 +289,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Black Peel-off Mask',
       amz: 'ⴰⵎⴰⵙⴽ ⴰⴱⵔⴽⴰⵏ',
       es: 'Mascarilla negra',
+      zh: '竹炭撕拉黑面膜',
+      pt: 'Máscara Negra Purificante',
+      de: 'Schwarze Peel-Off-Maske',
+      hi: 'ब्लैक पील-ऑफ मास्क',
     },
     category: 'facial',
     basePrice: 10,
@@ -237,6 +303,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Activated charcoal peel-off mask to extract blackheads and toxins.',
       amz: 'ⴰⵎⴰⵙⴽ ⴰⴱⵔⴽⴰⵏ ⵉ ⵜⵉⴽⴽⵙⵜ ⵏ ⵜⵎⴰⵜⴰⵔⵉⵏ.',
       es: 'Mascarilla peel-off de carbón activo para puntos negros e impurezas.',
+      zh: '活性炭黑面膜深层吸附黑头与毛孔油脂杂质。',
+      pt: 'Máscara peel-off de carvão ativado para remover pontos negros e impurezas.',
+      de: 'Aktivkohle-Peel-Off-Maske zur Tiefenreinigung gegen Mitesser.',
+      hi: 'ब्लैकहेड्स और गंदगी निकालने वाला एक्टिवेटेड चारकोल पील-ऑफ मास्क।',
     },
   },
   {
@@ -247,6 +317,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Face Scrub & Peeling',
       amz: 'ⴰⵙⵉⵔⵉⴷ ⵏ ⵓⴷⵎ',
       es: 'Exfoliación facial',
+      zh: '蒸汽面部磨砂去角质',
+      pt: 'Esfoliação Facial a Vapor',
+      de: 'Gesichtspeeling & Dampf',
+      hi: 'फ़ेस स्क्रब और पीलिंग',
     },
     category: 'facial',
     basePrice: 40,
@@ -259,6 +333,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Deep steam exfoliation, scrub and warm aromatic towel refreshment.',
       amz: 'ⴰⵙⵉⵔⵉⴷ ⵏ ⵓⴷⵎ ⵙ ⵓⴱⵅⴰⵔ ⴷ ⵓⵙⵎⵙⴰⵙ.',
       es: 'Exfoliación profunda con vapor caliente y toalla aromática.',
+      zh: '温热蒸汽深层去角质磨砂护理，配合香氛热毛巾焕新肌肤。',
+      pt: 'Esfoliação profunda com vapor quente e toalha aromática.',
+      de: 'Tiefenreinigendes Dampfpeeling mit wohltuendem warmem Handtuch.',
+      hi: 'गर्म भाप के साथ गहरा फ़ेस स्क्रब और खुशबूदार तौलिया रिफ्रेशमेंट।',
     },
   },
   {
@@ -269,6 +347,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Color Dyeing',
       amz: 'ⴰⴽⵍⵓ ⵙ ⵉⴽⵯⵍⴰⵏ',
       es: 'Coloración y Tintes',
+      zh: '潮流染发 / 挑染',
+      pt: 'Coloração / Pintura',
+      de: 'Haarfärbung & Strähnen',
+      hi: 'हेयर कलर डाइंग',
     },
     category: 'color',
     basePrice: 150, // default tone grey/white
@@ -279,6 +361,10 @@ export const BASE_SERVICES: ServiceDefinition[] = [
       en: 'Grey/White (150 DH), Blue/Red/Blonde (100 DH), Brown/Yellow (50 DH) - Full hair or highlights.',
       amz: 'ⴰⴽⵍⵓ ⵏ ⵓⵣⵣⴰⵔ: ⴰⵎⵍⵍⴰⵍ (150 DH), ⴰⵥⵕⵡⴰⵍ/ⴰⵣⴳⴳⵯⴰⵖ/ⴰⵛⵇⵇⴰⵔ (100 DH), ⴰⵎⴰⵔⵓ/ⴰⵡⵔⴰⵖ (50 DH).',
       es: 'Gris/Blanco (150 DH), Azul/Rojo/Rubio (100 DH), Castaño/Amarillo (50 DH) - Cabello completo o mechas.',
+      zh: '灰/白 (150 DH)、蓝/红/金 (100 DH)、棕/黄 (50 DH) — 全染或挑染可选。',
+      pt: 'Cinza/Branco (150 DH), Azul/Vermelho/Loiro (100 DH), Castanho/Amarelo (50 DH) — Completo ou madeixas.',
+      de: 'Grau/Weiß (150 DH), Blau/Rot/Blond (100 DH), Braun/Gelb (50 DH) — Komplett oder Strähnen.',
+      hi: 'ग्रे/व्हाइट (150 DH), ब्लू/रेड/ब्लॉन्ड (100 DH), ब्राउन/येलो (50 DH) — पूरा या हाइलाइट्स।',
     },
   },
 ];
@@ -289,13 +375,17 @@ export const COLOR_PRICES: Record<HairColorConfig['tone'], number> = {
   brown_blonde: 50,
 };
 
-export const COLOR_LABELS = {
+export const COLOR_LABELS: Record<HairColorConfig['tone'], LocalizedTextMap> = {
   grey_white: {
     fr: 'Gris / Blanc',
     ar: 'رمادي / أبيض',
     en: 'Grey / White',
     amz: 'ⴰⵎⵍⵍⴰⵍ / ⴰⵎⵖⴷⴰⴷ',
     es: 'Gris / Blanco',
+    zh: '高级灰 / 银白',
+    pt: 'Cinza / Branco',
+    de: 'Grau / Weiß',
+    hi: 'ग्रे / सफेद',
   },
   blue_red: {
     fr: 'Bleu / Rouge / Blond',
@@ -303,6 +393,10 @@ export const COLOR_LABELS = {
     en: 'Blue / Red / Blonde',
     amz: 'ⴰⵥⵕⵡⴰⵍ / ⴰⵣⴳⴳⵯⴰⵖ / ⴰⵛⵇⵇⴰⵔ',
     es: 'Azul / Rojo / Rubio',
+    zh: '潮蓝 / 酒红 / 金色',
+    pt: 'Azul / Vermelho / Loiro',
+    de: 'Blau / Rot / Blond',
+    hi: 'ब्लू / रेड / ब्लॉन्ड',
   },
   brown_blonde: {
     fr: 'Marron / Jaune',
@@ -310,16 +404,24 @@ export const COLOR_LABELS = {
     en: 'Brown / Yellow',
     amz: 'ⴰⵎⴰⵔⵓ / ⴰⵡⵔⴰⵖ',
     es: 'Castaño / Amarillo',
+    zh: '自然棕 / 浅黄',
+    pt: 'Castanho / Amarelo',
+    de: 'Braun / Gelb',
+    hi: 'ब्राउन / येलो',
   },
 };
 
-export const COVERAGE_LABELS = {
+export const COVERAGE_LABELS: Record<HairColorConfig['coverage'], LocalizedTextMap> = {
   full: {
     fr: 'Cheveux complets',
     ar: 'شعر كامل',
     en: 'Full Hair',
     amz: 'ⵓⵣⵣⴰⵔ ⵉⵎⴷⴰⵏ',
     es: 'Cabello completo',
+    zh: '全头染色',
+    pt: 'Cabelo completo',
+    de: 'Komplettes Haar',
+    hi: 'पूरे बाल',
   },
   highlights: {
     fr: 'Mèches',
@@ -327,6 +429,10 @@ export const COVERAGE_LABELS = {
     en: 'Highlights',
     amz: 'ⵜⵉⵎⵉⵛⵉⵏ',
     es: 'Mechas',
+    zh: '局部挑染',
+    pt: 'Madeixas',
+    de: 'Strähnen',
+    hi: 'हाइलाइट्स',
   },
 };
 
@@ -398,7 +504,7 @@ export interface PricingInput {
   selectedIds: string[];
   colorConfig?: HairColorConfig;
   proteinPrice?: number;
-  lang?: 'fr' | 'ar' | 'en' | 'amz' | 'es';
+  lang?: Language;
   effectiveServicePrices?: Record<string, number>;
   colorTierPrices?: Partial<Record<HairColorConfig['tone'], number>>;
   hairColorLockedBySpecialRule?: boolean;
@@ -490,7 +596,7 @@ export function calculateCartPricing({
     const serviceDef = BASE_SERVICES.find((s) => s.id === id);
     if (!serviceDef) continue;
 
-    const localizedName = serviceDef.name[lang] || serviceDef.name.fr;
+    const localizedName = pickLang(lang, serviceDef.name);
     const orig = resolveDisplayServicePrice(
       id,
       effectiveServicePrices,
@@ -502,8 +608,8 @@ export function calculateCartPricing({
     let discountStr: string | undefined = undefined;
 
     if (id === 'hair-color') {
-      const toneLabel = COLOR_LABELS[colorConfig.tone][lang] || COLOR_LABELS[colorConfig.tone].fr;
-      const covLabel = COVERAGE_LABELS[colorConfig.coverage][lang] || COVERAGE_LABELS[colorConfig.coverage].fr;
+      const toneLabel = pickLang(lang, COLOR_LABELS[colorConfig.tone]);
+      const covLabel = pickLang(lang, COVERAGE_LABELS[colorConfig.coverage]);
       discountStr = `${toneLabel} (${covLabel})`;
     }
 
@@ -544,6 +650,10 @@ export function calculateCartPricing({
         amz: '🎁 ⴼⴰⴱⵓⵔ ⵙ ⵓⴱⵔⵓⵜⵉⵏ',
         en: '🎁 Free with Protein',
         es: '🎁 Gratis con Proteína',
+        zh: '🎁 做蛋白护理免费赠送',
+        pt: '🎁 Oferta com Proteína',
+        de: '🎁 Gratis zur Protein-Kur',
+        hi: '🎁 प्रोटीन के साथ मुफ़्त',
       });
       overridesApplied.push(giftItem.discountApplied);
       discountsBreakdown.push({
@@ -553,6 +663,10 @@ export function calculateCartPricing({
           amz: `ⴰⵙⵙⵏⵇⵙ — ${giftItem.name} ⴼⴰⴱⵓⵔ`,
           en: `Automatic discount — Free ${giftItem.name}`,
           es: `Descuento automático — ${giftItem.name} gratis`,
+          zh: `自动优惠 — ${giftItem.name}随蛋白护理免费`,
+          pt: `Desconto automático — ${giftItem.name} grátis`,
+          de: `Automatischer Rabatt — ${giftItem.name} gratis`,
+          hi: `ऑटो छूट — ${giftItem.name} प्रोटीन के साथ मुफ़्त`,
         }),
         savedMAD: saved,
       });
@@ -702,12 +816,17 @@ export function calculateCartPricing({
           if (bundle.id === 'bundle-haircut-protein' && haircutItem.finalPrice === 0) {
             haircutItem.isComplimentaryGift = true;
           }
-          const lbl =
-            lang === 'ar'
-              ? bundle.labelAr
-              : lang === 'en'
-              ? bundle.labelEn || bundle.labelFr || bundle.labelAr
-              : bundle.labelFr || bundle.labelAr;
+          const lbl = pickLang(lang, {
+            ar: bundle.labelAr,
+            fr: bundle.labelFr || bundle.labelAr,
+            en: bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            amz: bundle.labelAmz || bundle.labelAr,
+            es: bundle.labelEs || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            zh: bundle.labelZh || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            pt: bundle.labelPt || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            de: bundle.labelDe || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            hi: bundle.labelHi || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          });
           haircutItem.discountApplied =
             bundle.id === 'bundle-haircut-protein' && haircutItem.finalPrice === 0
               ? pickLang(lang, {
@@ -716,6 +835,10 @@ export function calculateCartPricing({
                   amz: '🎁 ⵜⴰⴽⵔⴹⴰ ⴼⴰⴱⵓⵔ ⵙ ⵓⴱⵔⵓⵜⵉⵏ',
                   en: '🎁 Free Haircut with Protein',
                   es: '🎁 Corte gratis con Proteína',
+                  zh: '🎁 蛋白护理免费赠剪发',
+                  pt: '🎁 Corte grátis com Proteína',
+                  de: '🎁 Haarschnitt gratis zu Protein',
+                  hi: '🎁 प्रोटीन के साथ मुफ़्त हेयरकट',
                 })
               : `${lbl} (${targetBundlePrice} MAD)`;
         }
@@ -730,12 +853,17 @@ export function calculateCartPricing({
           const deduct = Math.min(targetItem.finalPrice, savingLeft);
           targetItem.finalPrice -= deduct;
           savingLeft -= deduct;
-          const lbl =
-            lang === 'ar'
-              ? bundle.labelAr
-              : lang === 'en'
-              ? bundle.labelEn || bundle.labelFr || bundle.labelAr
-              : bundle.labelFr || bundle.labelAr;
+          const lbl = pickLang(lang, {
+            ar: bundle.labelAr,
+            fr: bundle.labelFr || bundle.labelAr,
+            en: bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            amz: bundle.labelAmz || bundle.labelAr,
+            es: bundle.labelEs || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            zh: bundle.labelZh || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            pt: bundle.labelPt || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            de: bundle.labelDe || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+            hi: bundle.labelHi || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          });
           if (!targetItem.discountApplied) {
             targetItem.discountApplied = `${lbl} (\u200E-${deduct} MAD\u200E)`;
           }
@@ -748,12 +876,17 @@ export function calculateCartPricing({
         haircutItem.finalPrice -= deduct;
         savingLeft -= deduct;
         haircutDiscountedByPrimaryBundle = true;
-        const lbl =
-          lang === 'ar'
-            ? bundle.labelAr
-            : lang === 'en'
-            ? bundle.labelEn || bundle.labelFr || bundle.labelAr
-            : bundle.labelFr || bundle.labelAr;
+        const lbl = pickLang(lang, {
+          ar: bundle.labelAr,
+          fr: bundle.labelFr || bundle.labelAr,
+          en: bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          amz: bundle.labelAmz || bundle.labelAr,
+          es: bundle.labelEs || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          zh: bundle.labelZh || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          pt: bundle.labelPt || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          de: bundle.labelDe || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          hi: bundle.labelHi || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+        });
         if (!haircutItem.discountApplied) {
           haircutItem.discountApplied = `${lbl} (\u200E-${deduct} MAD\u200E)`;
         }
@@ -766,12 +899,17 @@ export function calculateCartPricing({
           bundle.serviceIds.forEach((sid) => consumedServiceIds.add(sid));
         }
 
-        const bundleDisplay =
-          lang === 'ar'
-            ? bundle.labelAr
-            : lang === 'en'
-            ? bundle.labelEn || bundle.labelFr || bundle.labelAr
-            : bundle.labelFr || bundle.labelAr;
+        const bundleDisplay = pickLang(lang, {
+          ar: bundle.labelAr,
+          fr: bundle.labelFr || bundle.labelAr,
+          en: bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          amz: bundle.labelAmz || bundle.labelAr,
+          es: bundle.labelEs || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          zh: bundle.labelZh || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          pt: bundle.labelPt || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          de: bundle.labelDe || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+          hi: bundle.labelHi || bundle.labelEn || bundle.labelFr || bundle.labelAr,
+        });
 
         if (!comboApplied) {
           comboApplied = `${bundleDisplay} (${targetBundlePrice} MAD)`;
@@ -784,6 +922,10 @@ export function calculateCartPricing({
             amz: `ⴰⵙⵙⵏⵇⵙ — ${bundleDisplay}`,
             en: `Automatic discount — ${bundleDisplay}`,
             es: `Descuento automático — ${bundleDisplay}`,
+            zh: `自动优惠 — ${bundleDisplay}`,
+            pt: `Desconto automático — ${bundleDisplay}`,
+            de: `Automatischer Rabatt — ${bundleDisplay}`,
+            hi: `ऑटो छूट — ${bundleDisplay}`,
           }),
           savedMAD: actualSaved,
         });
@@ -808,6 +950,10 @@ export function calculateCartPricing({
         amz: 'ⴰⵙⵙⵏⵇⵙ ⵙ ⵓⴽⵍⵓ ⵓⵎⵍⵉⵍ (15 MAD)',
         en: 'Discount with Grey/White Color (15 MAD)',
         es: 'Descuento con Color Gris/Blanco (15 MAD)',
+        zh: '灰/白染发套餐剪发特惠 (15 MAD)',
+        pt: 'Desconto com Coloração Cinza/Branco (15 MAD)',
+        de: 'Rabatt bei Grau/Weiß-Färbung (15 MAD)',
+        hi: 'ग्रे/व्हाइट कलर के साथ छूट (15 MAD)',
       });
       overridesApplied.push('Grey/White Color Override: Haircut 15 MAD');
       discountsBreakdown.push({
@@ -817,6 +963,10 @@ export function calculateCartPricing({
           amz: `ⴰⵙⵙⵏⵇⵙ ⵏ ⵜⴽⵔⴹⴰ ⵙ ⵓⴽⵍⵓ`,
           en: `Automatic discount — Haircut with Grey Color`,
           es: `Descuento automático — Corte con Tinte Gris`,
+          zh: `自动优惠 — 灰白染发套餐剪发`,
+          pt: `Desconto automático — Corte com Coloração Cinza`,
+          de: `Automatischer Rabatt — Haarschnitt mit Graufärbung`,
+          hi: `ऑटो छूट — ग्रे कलर के साथ हेयरकट`,
         }),
         savedMAD: saved,
       });
@@ -876,6 +1026,10 @@ export function calculateCartPricing({
             amz: `ⴰⵙⵙⵏⵇⵙ (-${autoDiscountMAD} MAD)`,
             en: `Automatic discount (-${autoDiscountMAD} MAD)`,
             es: `Descuento automático (-${autoDiscountMAD} MAD)`,
+            zh: `自动优惠 (-${autoDiscountMAD} MAD)`,
+            pt: `Desconto automático (-${autoDiscountMAD} MAD)`,
+            de: `Automatischer Rabatt (-${autoDiscountMAD} MAD)`,
+            hi: `ऑटो छूट (-${autoDiscountMAD} MAD)`,
           });
           discountsBreakdown.push({
             title: pickLang(lang, {
@@ -884,6 +1038,10 @@ export function calculateCartPricing({
               amz: `ⴰⵙⵙⵏⵇⵙ (${singleItem.name})`,
               en: `Automatic discount (${singleItem.name} priority)`,
               es: `Descuento automático (${singleItem.name})`,
+              zh: `自动优惠 (${singleItem.name} 优先预约)`,
+              pt: `Desconto automático (${singleItem.name} sem espera)`,
+              de: `Automatischer Rabatt (${singleItem.name} Priorität)`,
+              hi: `ऑटो छूट (${singleItem.name} प्राथमिकता)`,
             }),
             savedMAD: autoDiscountMAD,
           });
@@ -901,6 +1059,10 @@ export function calculateCartPricing({
             amz: 'ⴰⵙⵉⵀⵍ ⴱⵍⴰ ⴰⵇⵇⵍ',
             en: feeNameEn,
             es: isLocked ? 'Cita Sin Espera (Obligatoria)' : 'Cita Sin Espera',
+            zh: isLocked ? '免等待优先预约（必选）' : '免等待优先预约',
+            pt: isLocked ? 'Atendimento Sem Espera (Obrigatório)' : 'Atendimento Sem Espera',
+            de: isLocked ? 'Priorität ohne Wartezeit (Pflicht)' : 'Priorität ohne Wartezeit',
+            hi: isLocked ? 'बिना प्रतीक्षा प्राथमिकता (अनिवार्य)' : 'बिना प्रतीक्षा प्राथमिकता',
           }),
           category: 'priority',
           originalPrice: feeMAD,
@@ -913,6 +1075,10 @@ export function calculateCartPricing({
                 amz: 'ⵉⵜⵜⵓⵙⴽⵔ ⵉ ⵜⵡⵓⵔⵉ ⵜⴰⵢⵉⵡⵏⵜ',
                 en: 'Auto-enabled & locked for single service',
                 es: 'Activado y bloqueado para servicio único',
+                zh: '单项服务已自动启用并锁定',
+                pt: 'Ativado e bloqueado para serviço único',
+                de: 'Für Einzelleistung automatisch aktiviert',
+                hi: 'एकल सेवा के लिए स्वचालित रूप से सक्रिय',
               })
             : undefined,
         });
@@ -963,21 +1129,23 @@ export function calculateCartPricing({
   };
 }
 
-export function getGiftLabel(
-  lang: 'fr' | 'ar' | 'en' | 'amz' | 'es' = 'ar'
-): string {
+export function getGiftLabel(lang: Language = 'ar'): string {
   return pickLang(lang, {
     ar: 'هدية',
     fr: 'Offert',
     en: 'Gift',
     amz: 'ⵜⵉⴽⴽⵉ',
     es: 'Regalo',
+    zh: '赠送',
+    pt: 'Oferta',
+    de: 'Gratis',
+    hi: 'उपहार',
   });
 }
 
 export function formatServicePriceLabel(
   priceMAD: number,
-  lang: 'fr' | 'ar' | 'en' | 'amz' | 'es' = 'ar',
+  lang: Language = 'ar',
   unit = 'DH'
 ): string {
   const clean = Math.round(Number(priceMAD) || 0);
@@ -986,4 +1154,5 @@ export function formatServicePriceLabel(
   }
   return `${clean} ${unit}`;
 }
+
 

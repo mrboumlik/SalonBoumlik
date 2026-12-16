@@ -56,13 +56,13 @@ interface AdminShiftPlannerPanelProps {
 }
 
 const WEEKDAY_LABELS: Record<number, Record<Language, string>> = {
-  0: { ar: 'الأحد', fr: 'Dim', amz: 'ⴰⵙⴰⵎⴰⵙ', en: 'Sun', es: 'Dom' },
-  1: { ar: 'الإثنين', fr: 'Lun', amz: 'ⴰⵢⵏⴰⵙ', en: 'Mon', es: 'Lun' },
-  2: { ar: 'الثلاثاء', fr: 'Mar', amz: 'ⴰⵙⵉⵏⴰⵙ', en: 'Tue', es: 'Mar' },
-  3: { ar: 'الأربعاء', fr: 'Mer', amz: 'ⴰⴽⵕⴰⵙ', en: 'Wed', es: 'Mié' },
-  4: { ar: 'الخميس', fr: 'Jeu', amz: 'ⴰⴽⵡⴰⵙ', en: 'Thu', es: 'Jue' },
-  5: { ar: 'الجمعة', fr: 'Ven', amz: 'ⴰⵙⵉⵎⵡⴰⵙ', en: 'Fri', es: 'Vie' },
-  6: { ar: 'السبت', fr: 'Sam', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Sat', es: 'Sáb' },
+  0: { ar: 'الأحد', fr: 'Dim', amz: 'ⴰⵙⴰⵎⴰⵙ', en: 'Sun', es: 'Dom', zh: '周日', pt: 'Dom', de: 'So', hi: 'रवि' },
+  1: { ar: 'الإثنين', fr: 'Lun', amz: 'ⴰⵢⵏⴰⵙ', en: 'Mon', es: 'Lun', zh: '周一', pt: 'Seg', de: 'Mo', hi: 'सोम' },
+  2: { ar: 'الثلاثاء', fr: 'Mar', amz: 'ⴰⵙⵉⵏⴰⵙ', en: 'Tue', es: 'Mar', zh: '周二', pt: 'Ter', de: 'Di', hi: 'मंगल' },
+  3: { ar: 'الأربعاء', fr: 'Mer', amz: 'ⴰⴽⵕⴰⵙ', en: 'Wed', es: 'Mié', zh: '周三', pt: 'Qua', de: 'Mi', hi: 'बुध' },
+  4: { ar: 'الخميس', fr: 'Jeu', amz: 'ⴰⴽⵡⴰⵙ', en: 'Thu', es: 'Jue', zh: '周四', pt: 'Qui', de: 'Do', hi: 'गुरु' },
+  5: { ar: 'الجمعة', fr: 'Ven', amz: 'ⴰⵙⵉⵎⵡⴰⵙ', en: 'Fri', es: 'Vie', zh: '周五', pt: 'Sex', de: 'Fr', hi: 'शुक्र' },
+  6: { ar: 'السبت', fr: 'Sam', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Sat', es: 'Sáb', zh: '周六', pt: 'Sáb', de: 'Sa', hi: 'शनि' },
 };
 
 function getCalendarWeekDays(
@@ -99,6 +99,10 @@ function getRequestTypeMeta(type: ShiftRequestType, lang: Language): {
           amz: 'ⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ',
           en: 'Full Day Off (Block)',
           es: 'Día libre (bloquear)',
+          zh: '全天休假（锁定）',
+          pt: 'Dia de folga completo (bloquear)',
+          de: 'Ganzer Tag frei (sperren)',
+          hi: 'पूरा दिन अवकाश (ब्लॉक)',
         }),
         tone: 'text-red-700 dark:text-red-300',
       };
@@ -110,6 +114,10 @@ function getRequestTypeMeta(type: ShiftRequestType, lang: Language): {
           amz: 'ⵕⵥⵎ ⴰⵙⵙ ⵏ ⵜⵡⵓⵔⵉ',
           en: 'Open Work Day',
           es: 'Abrir día laboral',
+          zh: '开放工作日',
+          pt: 'Abrir dia de trabalho',
+          de: 'Arbeitstag öffnen',
+          hi: 'कार्य दिवस खोलें',
         }),
         tone: 'text-emerald-700 dark:text-emerald-300',
       };
@@ -121,6 +129,10 @@ function getRequestTypeMeta(type: ShiftRequestType, lang: Language): {
           amz: 'ⵇⵇⵏ ⵜⵉⵙⵔⴰⴳⵉⵏ',
           en: 'Block Specific Hours',
           es: 'Bloquear horas',
+          zh: '锁定指定时段',
+          pt: 'Bloquear horários específicos',
+          de: 'Bestimmte Zeiten sperren',
+          hi: 'विशिष्ट घंटे ब्लॉक करें',
         }),
         tone: 'text-amber-700 dark:text-amber-300',
       };
@@ -132,6 +144,10 @@ function getRequestTypeMeta(type: ShiftRequestType, lang: Language): {
           amz: 'ⵕⵥⵎ ⵜⵉⵙⵔⴰⴳⵉⵏ',
           en: 'Reopen Hours',
           es: 'Reabrir horas',
+          zh: '重新开放时段',
+          pt: 'Reabrir horários',
+          de: 'Zeiten wieder öffnen',
+          hi: 'घंटे फिर से खोलें',
         }),
         tone: 'text-emerald-700 dark:text-emerald-300',
       };
@@ -143,6 +159,10 @@ function getRequestTypeMeta(type: ShiftRequestType, lang: Language): {
           amz: 'ⴰⵙⵏⴼⵍ ⵏ ⵜⵡⵓⵔⵉ ⴷ ⵓⵎⴷⴷⴰⴽⴽʷⵍ',
           en: 'Shift Swap with Colleague',
           es: 'Cambio de turno con colega',
+          zh: '与同事换班',
+          pt: 'Troca de turno com colega',
+          de: 'Schichttausch mit Kollege',
+          hi: 'सहकर्मी के साथ शिफ्ट बदलें',
         }),
         tone: 'text-blue-700 dark:text-blue-300',
       };
@@ -345,6 +365,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
           amz: 'ⵙⵜⵉ ⴰⵙⴰⴽⵓⴷ ⴳ ⵓⵙⵎⵍⵓⵙⵙⴰⵏ',
           en: 'Please select a date on the calendar',
           es: 'Por favor selecciona una fecha en el calendario',
+          zh: '请在日历中选择日期',
+          pt: 'Por favor selecione uma data no calendário',
+          de: 'Bitte ein Datum im Kalender wählen',
+          hi: 'कृपया कैलेंडर में एक तारीख चुनें',
         }),
         { type: 'warning', skipSound: true }
       );
@@ -359,6 +383,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵜⵙⵜⵉⴷ ⴰⵙⴰⴽⵓⴷ ⵉⵣⵔⵉⵏ',
           en: 'Cannot select a past date',
           es: 'No puedes elegir una fecha pasada',
+          zh: '不能选择过去的日期',
+          pt: 'Não é possível escolher uma data passada',
+          de: 'Vergangenes Datum nicht wählbar',
+          hi: 'बीती हुई तारीख नहीं चुनी जा सकती',
         }),
         { type: 'warning', skipSound: true }
       );
@@ -376,6 +404,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
           amz: 'ⵙⵜⵉ ⵜⴰⵙⵔⴰⴳⵜ ⵢⴰⵜ ⵖⵓⵔ ⵓⴷⵔⵓⵙ',
           en: 'Select at least one time slot',
           es: 'Selecciona al menos una hora',
+          zh: '请至少选择一个时段',
+          pt: 'Selecione pelo menos um horário',
+          de: 'Mindestens ein Zeitfenster wählen',
+          hi: 'कम से कम एक समय स्लॉट चुनें',
         }),
         {
           body: pickLang(lang, {
@@ -384,6 +416,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             amz: 'ⴰⴷⵔ ⵖⴼ ⵜⵙⵔⴰⴳⵉⵏ ⴰⴼⵍⵍⴰ ⵏⵖ ⵉⵣⴷⴰⵔ.',
             en: 'Click directly on the hours in the calendar above or pick below.',
             es: 'Haz clic en las horas del calendario superior o inferior.',
+            zh: '请直接点击上方日历中的时间或从下方选择。',
+            pt: 'Clique diretamente nos horários do calendário acima ou escolha abaixo.',
+            de: 'Klicken Sie direkt auf die Zeiten im Kalender oben oder wählen Sie unten.',
+            hi: 'ऊपर कैलेंडर में सीधे समय पर क्लिक करें या नीचे चुनें।',
           }),
           type: 'warning',
           skipSound: true,
@@ -403,6 +439,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
           amz: 'ⵙⵜⵉ ⴰⵎⵣⵣⴰⴳ ⵉ ⵓⵙⵏⴼⵍ',
           en: 'Select a colleague for the shift swap',
           es: 'Elige el barbero para el intercambio',
+          zh: '请选择要换班的同事',
+          pt: 'Selecione um colega para a troca de turno',
+          de: 'Kollegen für den Schichttausch wählen',
+          hi: 'शिफ्ट बदलने के लिए एक सहकर्मी चुनें',
         }),
         { type: 'warning', skipSound: true }
       );
@@ -440,6 +480,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
           amz: 'ⵉⵜⵜⵓⵢⴰⵣⵏ ⵓⵙⵓⵜⵔ ✓',
           en: 'Availability request submitted ✓',
           es: 'Solicitud de disponibilidad enviada ✓',
+          zh: '排班调整申请已提交 ✓',
+          pt: 'Pedido de disponibilidade enviado ✓',
+          de: 'Verfügbarkeitsanfrage gesendet ✓',
+          hi: 'उपलब्धता अनुरोध भेजा गया ✓',
         }),
         {
           body:
@@ -450,6 +494,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                   amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵓⵜⵔ.',
                   en: 'Recorded in the review queue for approval.',
                   es: 'Registrada en la cola de aprobación.',
+                  zh: '已记录到待审批队列。',
+                  pt: 'Registado na fila de aprovação.',
+                  de: 'In der Genehmigungsliste eingetragen.',
+                  hi: 'अनुमोदन के लिए समीक्षा कतार में दर्ज किया गया।',
                 })
               : pickLang(lang, {
                   ar: 'سيراجع المشرف العام الطلب ويتم تحديث التوفر في صفحة الحجز فور الموافقة.',
@@ -457,6 +505,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                   amz: 'ⴰⴷ ⵜ ⵉⵥⵕ ⵓⵏⵎⵀⴰⵍ ⵉⵙⵎⴰⵢⵏⵓ ⴰⵙⵎⵍⵓⵙⵙⴰⵏ.',
                   en: 'Management will review it and booking availability will sync upon approval.',
                   es: 'La dirección la revisará y se sincronizará al aprobarse.',
+                  zh: '管理员审核批准后，预约页面可预约时间将立即同步更新。',
+                  pt: 'A gerência irá rever e a disponibilidade será sincronizada após aprovação.',
+                  de: 'Die Leitung prüft den Antrag; nach Freigabe wird die Buchbarkeit synchronisiert.',
+                  hi: 'प्रबंधन इसकी समीक्षा करेगा और मंजूरी मिलते ही बुकिंग उपलब्धता सिंक हो जाएगी।',
                 }),
           type: 'success',
         }
@@ -469,6 +521,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵜⵜⵓⵢⴰⵣⵏ',
           en: 'Failed to submit request',
           es: 'No se pudo enviar la solicitud',
+          zh: '提交申请失败',
+          pt: 'Falha ao enviar pedido',
+          de: 'Anfrage konnte nicht gesendet werden',
+          hi: 'अनुरोध भेजने में विफल',
         }),
         {
           body: pickLang(lang, {
@@ -477,6 +533,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             amz: 'ⵙⵙⴼⵇⴷ ⴰⵣⴷⴰⵢ ⵏⵏⴽ.',
             en: 'Check your connection and try again.',
             es: 'Comprueba tu conexión e inténtalo de nuevo.',
+            zh: '请检查网络连接并重试。',
+            pt: 'Verifique a ligação e tente novamente.',
+            de: 'Verbindung prüfen und erneut versuchen.',
+            hi: 'अपना कनेक्शन जांचें और पुनः प्रयास करें।',
           }),
           type: 'warning',
           skipSound: true,
@@ -504,6 +564,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
           amz: 'ⵉⵜⵜⵓⵇⴱⵍ ⵉⵜⵜⵓⵙⵎⴰⵢⵏⵓ ✓',
           en: 'Approved and synced with booking availability ✓',
           es: 'Aprobado y sincronizado ✓',
+          zh: '已批准并同步更新预约时段 ✓',
+          pt: 'Aprovado e sincronizado com as reservas ✓',
+          de: 'Genehmigt und mit Buchungszeiten synchronisiert ✓',
+          hi: 'स्वीकृत और बुकिंग उपलब्धता के साथ सिंक किया गया ✓',
         }),
         {
           body: pickLang(lang, {
@@ -512,13 +576,17 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             amz: `ⵉⵜⵜⵓⵙⵎⴰⵢⵏⵓ ⵓⵙⵎⵍⵓⵙⵙⴰⵏ ⵏ ${req.barberName}.`,
             en: `Updated ${req.barberName}${req.swapWithBarberName ? ` & ${req.swapWithBarberName}` : ''} schedule live.`,
             es: `Horario de ${req.barberName} actualizado en vivo.`,
+            zh: `已实时更新 ${req.barberName}${req.swapWithBarberName ? ` 与 ${req.swapWithBarberName}` : ''} 的排班。`,
+            pt: `Horário de ${req.barberName}${req.swapWithBarberName ? ` e ${req.swapWithBarberName}` : ''} atualizado em direto.`,
+            de: `Dienstplan von ${req.barberName}${req.swapWithBarberName ? ` & ${req.swapWithBarberName}` : ''} live aktualisiert.`,
+            hi: `${req.barberName}${req.swapWithBarberName ? ` और ${req.swapWithBarberName}` : ''} का शेड्यूल लाइव अपडेट किया गया।`,
           }),
           type: 'success',
         }
       );
     } catch {
       sendDualAlert(
-        pickLang(lang, { ar: 'تعذر اعتماد الطلب', fr: 'Échec de l’approbation', amz: 'ⴰⵣⴳⴰⵍ', en: 'Failed to approve request', es: 'Error al aprobar' }),
+        pickLang(lang, { ar: 'تعذر اعتماد الطلب', fr: 'Échec de l’approbation', amz: 'ⴰⵣⴳⴰⵍ', en: 'Failed to approve request', es: 'Error al aprobar', zh: '批准失败', pt: 'Falha ao aprovar', de: 'Genehmigung fehlgeschlagen', hi: 'मंजूरी विफल' }),
         {
           body: pickLang(lang, {
             ar: 'حدث خطأ أثناء تحديث التوفر في قاعدة البيانات.',
@@ -526,6 +594,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             amz: 'ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵓⵙⵎⴰⵢⵏⵓ.',
             en: 'Database error while updating availability.',
             es: 'Error al actualizar la disponibilidad.',
+            zh: '更新数据库排班时发生错误。',
+            pt: 'Erro na base de dados ao atualizar disponibilidade.',
+            de: 'Datenbankfehler beim Aktualisieren der Verfügbarkeit.',
+            hi: 'उपलब्धता अपडेट करते समय डेटाबेस त्रुटि।',
           }),
           type: 'warning',
           skipSound: true,
@@ -542,7 +614,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
     try {
       await rejectShiftRequest(req.id, reviewerName, reviewNotes[req.id]);
       sendDualAlert(
-        pickLang(lang, { ar: 'تم رفض الطلب', fr: 'Demande refusée', amz: 'ⵉⵜⵜⵓⵢⴰⴳⵉ ⵓⵙⵓⵜⵔ', en: 'Request rejected', es: 'Solicitud rechazada' }),
+        pickLang(lang, { ar: 'تم رفض الطلب', fr: 'Demande refusée', amz: 'ⵉⵜⵜⵓⵢⴰⴳⵉ ⵓⵙⵓⵜⵔ', en: 'Request rejected', es: 'Solicitud rechazada', zh: '已拒绝申请', pt: 'Pedido recusado', de: 'Anfrage abgelehnt', hi: 'अनुरोध अस्वीकार किया गया' }),
         {
           body: pickLang(lang, {
             ar: `لم يتغير جدول ${req.barberName}.`,
@@ -550,6 +622,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             amz: `ⵓⵔ ⵉⵏⴼⵍ ⵓⵙⵎⵍⵓⵙⵙⴰⵏ ⵏ ${req.barberName}.`,
             en: `${req.barberName} schedule unchanged.`,
             es: `El horario de ${req.barberName} no ha cambiado.`,
+            zh: `${req.barberName} 的排班保持不变。`,
+            pt: `O horário de ${req.barberName} permanece inalterado.`,
+            de: `Dienstplan von ${req.barberName} unverändert.`,
+            hi: `${req.barberName} का शेड्यूल अपरिवर्तित है।`,
           }),
           type: 'warning',
           skipSound: true,
@@ -565,7 +641,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
     try {
       await deleteShiftRequest(req.id);
       sendDualAlert(
-        pickLang(lang, { ar: 'تم حذف الطلب', fr: 'Demande supprimée', amz: 'ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵓⵜⵔ', en: 'Request deleted', es: 'Solicitud eliminada' }),
+        pickLang(lang, { ar: 'تم حذف الطلب', fr: 'Demande supprimée', amz: 'ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵓⵜⵔ', en: 'Request deleted', es: 'Solicitud eliminada', zh: '申请已删除', pt: 'Pedido eliminado', de: 'Anfrage gelöscht', hi: 'अनुरोध हटाया गया' }),
         { type: 'success', skipSound: true }
       );
     } finally {
@@ -605,6 +681,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                 amz: 'ⴰⵖⴰⵡⴰⵙ ⵏ ⵜⵡⵓⵔⵉ ⴷ ⵓⵜⵓⴼⵔ',
                 en: 'Admin Shift & Availability Planner',
                 es: 'Planificador de Turnos y Disponibilidad',
+                zh: '管理员排班与可用时段规划',
+                pt: 'Planeador de Turnos e Disponibilidade',
+                de: 'Schicht- & Verfügbarkeitsplaner',
+                hi: 'शिफ्ट और उपलब्धता योजनाकार',
               })}
             </span>
           </h3>
@@ -616,6 +696,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                   amz: 'ⴰⵙⵎⵍⵓⵙⵙⴰⵏ ⵉ ⵓⵙⵎⴰⵢⵏⵓ ⵏ ⵓⵜⵓⴼⵔ ⴷ ⵜⵓⵔⴰⴳⵜ ⵏ ⵉⵙⵓⵜⴰⵔ.',
                   en: 'Interactive calendar to submit, approve, or deny availability changes with real-time booking sync.',
                   es: 'Calendario interactivo para gestionar y aprobar cambios de disponibilidad en tiempo real.',
+                  zh: '交互式日历：提交、批准或拒绝时段调整，并与预约系统实时同步。',
+                  pt: 'Calendário interativo para submeter, aprovar ou recusar alterações de disponibilidade em tempo real.',
+                  de: 'Interaktiver Kalender zum Einreichen, Genehmigen oder Ablehnen von Verfügbarkeiten mit Echtzeit-Synchronisation.',
+                  hi: 'रीयल-टाइम बुकिंग सिंक के साथ उपलब्धता बदलाव सबमिट, स्वीकृत या अस्वीकार करने के लिए इंटरैक्टिव कैलेंडर।',
                 })
               : pickLang(lang, {
                   ar: 'اضغط على أي يوم أو ساعة في التقويم لتقديم طلب تعديل توفرك أو إجازتك للمشرف العام.',
@@ -623,16 +707,20 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                   amz: 'ⴰⴷⵔ ⵖⴼ ⵡⴰⵙⵙ ⵏⵖ ⵜⴰⵙⵔⴰⴳⵜ ⵉ ⵓⵙⵓⵜⵔ ⵏ ⵓⵙⵓⵏⴼⵓ.',
                   en: 'Click any day or hour in the calendar to submit an availability or leave request.',
                   es: 'Haz clic en cualquier día u hora para solicitar un cambio o día libre.',
+                  zh: '点击日历中的任意日期或时段，即可向管理员提交调班或休假申请。',
+                  pt: 'Clique em qualquer dia ou hora do calendário para enviar um pedido de disponibilidade ou folga.',
+                  de: 'Klicken Sie auf einen Tag oder eine Stunde im Kalender, um eine Änderung oder einen Urlaubsantrag zu senden.',
+                  hi: 'उपलब्धता या छुट्टी का अनुरोध भेजने के लिए कैलेंडर में किसी भी दिन या समय पर क्लिक करें।',
                 })}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 font-mono tabular-nums text-[11px] flex-shrink-0">
           <span className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 font-bold">
-            {pickLang(lang, { ar: 'معلق:', fr: 'En attente :', amz: 'ⵓⵔ ⵜⴰ:', en: 'Pending:', es: 'Pendiente:' })} {pendingCount}
+            {pickLang(lang, { ar: 'معلق:', fr: 'En attente :', amz: 'ⵓⵔ ⵜⴰ:', en: 'Pending:', es: 'Pendiente:', zh: '待处理:', pt: 'Pendente:', de: 'Ausstehend:', hi: 'लंबित:' })} {pendingCount}
           </span>
           <span className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300 font-bold">
-            {pickLang(lang, { ar: 'معتمد:', fr: 'Approuvé :', amz: 'ⵉⵜⵜⵓⵇⴱⵍ:', en: 'Approved:', es: 'Aprobado:' })} {approvedCount}
+            {pickLang(lang, { ar: 'معتمد:', fr: 'Approuvé :', amz: 'ⵉⵜⵜⵓⵇⴱⵍ:', en: 'Approved:', es: 'Aprobado:', zh: '已批准:', pt: 'Aprovado:', de: 'Genehmigt:', hi: 'स्वीकृत:' })} {approvedCount}
           </span>
         </div>
       </div>
@@ -650,6 +738,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                   amz: '1. ⵙⵜⵉ ⵓⵙⵙⴰⵏ ⵏⵖ ⵜⵉⵙⵔⴰⴳⵉⵏ ⵙⴳ ⵓⵙⵎⵍⵓⵙⵙⴰⵏ:',
                   en: '1. Select days or hours from the calendar:',
                   es: '1. Selecciona días u horas del calendario:',
+                  zh: '1. 从日历中选择日期或时段：',
+                  pt: '1. Selecione dias ou horas no calendário:',
+                  de: '1. Tage oder Stunden im Kalender auswählen:',
+                  hi: '1. कैलेंडर से दिन या घंटे चुनें:',
                 })}
               </span>
               {role === 'barber' && (
@@ -706,7 +798,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                 className="px-2.5 py-1.5 rounded-lg bg-stone-50 dark:bg-zinc-950 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 font-bold flex items-center gap-1 cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
-                <span>{pickLang(lang, { ar: 'السابق', fr: 'Précédent', amz: 'ⵉⵣⵔⵉⵏ', en: 'Prev', es: 'Anterior' })}</span>
+                <span>{pickLang(lang, { ar: 'السابق', fr: 'Précédent', amz: 'ⵉⵣⵔⵉⵏ', en: 'Prev', es: 'Anterior', zh: '上一周', pt: 'Anterior', de: 'Zurück', hi: 'पिछला' })}</span>
               </button>
               <button
                 type="button"
@@ -717,14 +809,14 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                     : 'bg-stone-50 dark:bg-zinc-950 hover:bg-stone-100 dark:hover:bg-zinc-800 border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200'
                 }`}
               >
-                {pickLang(lang, { ar: 'الأسبوع الحالي', fr: 'Semaine actuelle', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴰⴷ', en: 'Current Week', es: 'Semana actual' })}
+                {pickLang(lang, { ar: 'الأسبوع الحالي', fr: 'Semaine actuelle', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴰⴷ', en: 'Current Week', es: 'Semana actual', zh: '本周', pt: 'Semana atual', de: 'Aktuelle Woche', hi: 'वर्तमान सप्ताह' })}
               </button>
               <button
                 type="button"
                 onClick={() => setWeekOffset((w) => w + 1)}
                 className="px-2.5 py-1.5 rounded-lg bg-stone-50 dark:bg-zinc-950 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 font-bold flex items-center gap-1 cursor-pointer"
               >
-                <span>{pickLang(lang, { ar: 'التالي', fr: 'Suivant', amz: 'ⴷ-ⵉⴷⴷⴰⵏ', en: 'Next', es: 'Siguiente' })}</span>
+                <span>{pickLang(lang, { ar: 'التالي', fr: 'Suivant', amz: 'ⴷ-ⵉⴷⴷⴰⵏ', en: 'Next', es: 'Siguiente', zh: '下一周', pt: 'Seguinte', de: 'Weiter', hi: 'अगला' })}</span>
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -732,15 +824,15 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             <div className="flex flex-wrap items-center gap-3 text-[10px]">
               <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
                 <span className="w-2.5 h-2.5 rounded bg-emerald-100 dark:bg-emerald-600/40 border border-emerald-400 dark:border-emerald-500/60 inline-block" />
-                {pickLang(lang, { ar: 'متاح (اضغط لطلب حجب)', fr: 'Disponible (cliquer pour bloquer)', amz: 'ⵉⵍⵍⴰ (ⴰⴷⵔ ⵉ ⵓⵇⵇⵏ)', en: 'Available (click to block)', es: 'Disponible (clic para bloquear)' })}
+                {pickLang(lang, { ar: 'متاح (اضغط لطلب حجب)', fr: 'Disponible (cliquer pour bloquer)', amz: 'ⵉⵍⵍⴰ (ⴰⴷⵔ ⵉ ⵓⵇⵇⵏ)', en: 'Available (click to block)', es: 'Disponible (clic para bloquear)', zh: '可用（点击申请屏蔽）', pt: 'Disponível (clique para bloquear)', de: 'Verfügbar (klicken zum Sperren)', hi: 'उपलब्ध (ब्लॉक करने हेतु क्लिक करें)' })}
               </span>
               <span className="flex items-center gap-1 text-red-700 dark:text-red-300 font-semibold">
                 <span className="w-2.5 h-2.5 rounded bg-red-100 dark:bg-red-900/60 border border-red-400 dark:border-red-500/60 inline-block" />
-                {pickLang(lang, { ar: 'محجوب (اضغط لطلب فتح)', fr: 'Bloqué (cliquer pour ouvrir)', amz: 'ⵉⵇⵇⵏ (ⴰⴷⵔ ⵉ ⵓⵕⵥⴰⵎ)', en: 'Blocked (click to open)', es: 'Bloqueado (clic para abrir)' })}
+                {pickLang(lang, { ar: 'محجوب (اضغط لطلب فتح)', fr: 'Bloqué (cliquer pour ouvrir)', amz: 'ⵉⵇⵇⵏ (ⴰⴷⵔ ⵉ ⵓⵕⵥⴰⵎ)', en: 'Blocked (click to open)', es: 'Bloqueado (clic para abrir)', zh: '已屏蔽（点击申请开放）', pt: 'Bloqueado (clique para abrir)', de: 'Gesperrt (klicken zum Öffnen)', hi: 'ब्लॉक (खोलने हेतु क्लिक करें)' })}
               </span>
               <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300 font-semibold">
                 <span className="w-2.5 h-2.5 rounded bg-amber-100 dark:bg-amber-500/40 border border-amber-400 inline-block" />
-                {pickLang(lang, { ar: 'محدد / طلب معلق', fr: 'Sélectionné / En attente', amz: 'ⵉⵜⵜⵓⵙⵜⵉ / ⵓⵔ ⵜⴰ', en: 'Selected / Pending', es: 'Seleccionado / Pendiente' })}
+                {pickLang(lang, { ar: 'محدد / طلب معلق', fr: 'Sélectionné / En attente', amz: 'ⵉⵜⵜⵓⵙⵜⵉ / ⵓⵔ ⵜⴰ', en: 'Selected / Pending', es: 'Seleccionado / Pendiente', zh: '已选 / 待审批', pt: 'Selecionado / Pendente', de: 'Ausgewählt / Ausstehend', hi: 'चयनित / लंबित' })}
               </span>
               <button
                 type="button"
@@ -752,8 +844,8 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                 }`}
               >
                 {showAllHoursInGrid
-                  ? pickLang(lang, { ar: 'إخفاء ساعات خارج الدوام', fr: 'Masquer hors horaire', amz: 'ⴼⴼⵔ ⴱⵕⵕⴰ', en: 'Hide Off Hours', es: 'Ocultar fuera horario' })
-                  : pickLang(lang, { ar: 'عرض كل الساعات (00:00 – 23:00)', fr: 'Tout afficher (00:00 – 23:00)', amz: 'ⵙⴽⵏ ⴰⴽⴽⵯ (00:00 – 23:00)', en: 'Show All Hours (00:00 – 23:00)', es: 'Ver todas las horas (00:00 – 23:00)' })}
+                  ? pickLang(lang, { ar: 'إخفاء ساعات خارج الدوام', fr: 'Masquer hors horaire', amz: 'ⴼⴼⵔ ⴱⵕⵕⴰ', en: 'Hide Off Hours', es: 'Ocultar fuera horario', zh: '隐藏非营业时段', pt: 'Ocultar fora de horário', de: 'Randzeiten ausblenden', hi: 'ऑफ़ ऑवर्स छुपाएं' })
+                  : pickLang(lang, { ar: 'عرض كل الساعات (00:00 – 23:00)', fr: 'Tout afficher (00:00 – 23:00)', amz: 'ⵙⴽⵏ ⴰⴽⴽⵯ (00:00 – 23:00)', en: 'Show All Hours (00:00 – 23:00)', es: 'Ver todas las horas (00:00 – 23:00)', zh: '显示全天时段 (00:00 – 23:00)', pt: 'Mostrar todas as horas (00:00 – 23:00)', de: 'Alle Stunden anzeigen (00:00 – 23:00)', hi: 'सभी घंटे दिखाएं (00:00 – 23:00)' })}
               </button>
             </div>
           </div>
@@ -765,7 +857,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             <thead>
               <tr className="bg-stone-100 dark:bg-zinc-950 border-b border-stone-200 dark:border-zinc-800">
                 <th className="p-2.5 text-start font-black text-slate-600 dark:text-zinc-400 w-20 border-l border-stone-200 dark:border-zinc-800/80">
-                  {pickLang(lang, { ar: 'التوقيت', fr: 'Heure', amz: 'ⴰⴽⵓⴷ', en: 'Time', es: 'Hora' })}
+                  {pickLang(lang, { ar: 'التوقيت', fr: 'Heure', amz: 'ⴰⴽⵓⴷ', en: 'Time', es: 'Hora', zh: '时间', pt: 'Hora', de: 'Uhrzeit', hi: 'समय' })}
                 </th>
                 {weekDays.map((day) => {
                   const avail = evaluateBarberDayAvailability(
@@ -812,10 +904,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                           }`}
                         >
                           {dayPending
-                            ? pickLang(lang, { ar: '⏳ طلب معلق', fr: '⏳ En attente', amz: '⏳ ⵓⵔ ⵜⴰ', en: '⏳ Pending', es: '⏳ Pendiente' })
+                            ? pickLang(lang, { ar: '⏳ طلب معلق', fr: '⏳ En attente', amz: '⏳ ⵓⵔ ⵜⴰ', en: '⏳ Pending', es: '⏳ Pendiente', zh: '⏳ 待处理', pt: '⏳ Pendente', de: '⏳ Ausstehend', hi: '⏳ लंबित' })
                             : avail.isBarberOffDay
-                            ? pickLang(lang, { ar: 'عطلة (اطلب فتحاً)', fr: 'Repos (ouvrir)', amz: 'ⴰⵙⵓⵏⴼⵓ (ⵕⵥⵎ)', en: 'Off (Request Open)', es: 'Libre (abrir)' })
-                            : pickLang(lang, { ar: 'يوم عمل (اطلب إجازة)', fr: 'Travail (congé)', amz: 'ⵜⴰⵡⵓⵔⵉ (ⴰⵙⵓⵏⴼⵓ)', en: 'Workday (Req. Off)', es: 'Laboral (pedir libre)' })}
+                            ? pickLang(lang, { ar: 'عطلة (اطلب فتحاً)', fr: 'Repos (ouvrir)', amz: 'ⴰⵙⵓⵏⴼⵓ (ⵕⵥⵎ)', en: 'Off (Request Open)', es: 'Libre (abrir)', zh: '休假（申请开放）', pt: 'Folga (pedir abertura)', de: 'Frei (Öffnung anfragen)', hi: 'छुट्टी (खोलने का अनुरोध)' })
+                            : pickLang(lang, { ar: 'يوم عمل (اطلب إجازة)', fr: 'Travail (congé)', amz: 'ⵜⴰⵡⵓⵔⵉ (ⴰⵙⵓⵏⴼⵓ)', en: 'Workday (Req. Off)', es: 'Laboral (pedir libre)', zh: '工作日（申请休假）', pt: 'Trabalho (pedir folga)', de: 'Arbeitstag (Frei anfragen)', hi: 'कार्यदिवस (छुट्टी मांगें)' })}
                         </button>
                       </div>
                     </th>
@@ -865,7 +957,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                           className="p-1.5 border-l border-stone-200 dark:border-zinc-800/60 bg-stone-100/70 dark:bg-zinc-950/40"
                         >
                           <div className="py-1.5 rounded-lg text-[10px] text-slate-400 dark:text-zinc-600 font-medium">
-                            {pickLang(lang, { ar: 'عطلة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Holiday', es: 'Libre' })}
+                            {pickLang(lang, { ar: 'عطلة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Holiday', es: 'Libre', zh: '休假', pt: 'Folga', de: 'Frei', hi: 'छुट्टी' })}
                           </div>
                         </td>
                       );
@@ -896,10 +988,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                             }`}
                           >
                             {isStagedOut
-                              ? pickLang(lang, { ar: 'محدد ✓', fr: 'Sélectionné', amz: 'ⵉⵜⵜⵓⵙⵜⵉ', en: 'Selected', es: 'Selec.' })
+                              ? pickLang(lang, { ar: 'محدد ✓', fr: 'Sélectionné', amz: 'ⵉⵜⵜⵓⵙⵜⵉ', en: 'Selected', es: 'Selec.', zh: '已选 ✓', pt: 'Selec.', de: 'Gewählt', hi: 'चयनित ✓' })
                               : hasPendingOutReq
-                              ? pickLang(lang, { ar: '⏳ معلق', fr: '⏳ Attente', amz: '⏳ ⵓⵔ ⵜⴰ', en: '⏳ Pending', es: '⏳ Pend.' })
-                              : `+ ${pickLang(lang, { ar: 'خارج الدوام', fr: 'Hors horaire', amz: 'ⴱⵕⵕⴰ', en: 'Off Hours', es: 'Fuera horario' })}`}
+                              ? pickLang(lang, { ar: '⏳ معلق', fr: '⏳ Attente', amz: '⏳ ⵓⵔ ⵜⴰ', en: '⏳ Pending', es: '⏳ Pend.', zh: '⏳ 待审', pt: '⏳ Pend.', de: '⏳ Offen', hi: '⏳ लंबित' })
+                              : `+ ${pickLang(lang, { ar: 'خارج الدوام', fr: 'Hors horaire', amz: 'ⴱⵕⵕⴰ', en: 'Off Hours', es: 'Fuera horario', zh: '加班时段', pt: 'Extra', de: 'Randzeit', hi: 'अतिरिक्त' })}`}
                           </button>
                         </td>
                       );
@@ -956,12 +1048,12 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                           }`}
                         >
                           {isStaged
-                            ? pickLang(lang, { ar: '✓ محدد للطلب', fr: '✓ Sélectionné', amz: '✓ ⵉⵜⵜⵓⵙⵜⵉ', en: '✓ Selected', es: '✓ Selec.' })
+                            ? pickLang(lang, { ar: '✓ محدد للطلب', fr: '✓ Sélectionné', amz: '✓ ⵉⵜⵜⵓⵙⵜⵉ', en: '✓ Selected', es: '✓ Selec.', zh: '✓ 已选', pt: '✓ Selec.', de: '✓ Gewählt', hi: '✓ चयनित' })
                             : hasPendingSlotReq
-                            ? pickLang(lang, { ar: '⏳ معلق', fr: '⏳ Attente', amz: '⏳ ⵓⵔ ⵜⴰ', en: '⏳ Pending', es: '⏳ Pend.' })
+                            ? pickLang(lang, { ar: '⏳ معلق', fr: '⏳ Attente', amz: '⏳ ⵓⵔ ⵜⴰ', en: '⏳ Pending', es: '⏳ Pend.', zh: '⏳ 待审', pt: '⏳ Pend.', de: '⏳ Offen', hi: '⏳ लंबित' })
                             : isBlocked
-                            ? pickLang(lang, { ar: '⏸ محجوب', fr: '⏸ Bloqué', amz: '⏸ ⵉⵇⵇⵏ', en: '⏸ Blocked', es: '⏸ Bloq.' })
-                            : pickLang(lang, { ar: '✓ متاح', fr: '✓ Libre', amz: '✓ ⵉⵍⵍⴰ', en: '✓ Open', es: '✓ Libre' })}
+                            ? pickLang(lang, { ar: '⏸ محجوب', fr: '⏸ Bloqué', amz: '⏸ ⵉⵇⵇⵏ', en: '⏸ Blocked', es: '⏸ Bloq.', zh: '⏸ 已屏蔽', pt: '⏸ Bloq.', de: '⏸ Gesperrt', hi: '⏸ ब्लॉक' })
+                            : pickLang(lang, { ar: '✓ متاح', fr: '✓ Libre', amz: '✓ ⵉⵍⵍⴰ', en: '✓ Open', es: '✓ Libre', zh: '✓ 可用', pt: '✓ Livre', de: '✓ Frei', hi: '✓ उपलब्ध' })}
                         </button>
                       </td>
                     );
@@ -988,6 +1080,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                   amz: '2. ⵉⴼⵔⵓⵔⵉⵜⵏ ⵏ ⵓⵙⵓⵜⵔ',
                   en: '2. Request Details',
                   es: '2. Detalles de la solicitud',
+                  zh: '2. 所选调整申请详情',
+                  pt: '2. Detalhes do pedido selecionado',
+                  de: '2. Details der ausgewählten Anfrage',
+                  hi: '2. चयनित अनुरोध का विवरण',
                 })}
               </span>
             </span>
@@ -995,11 +1091,11 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
             {/* Mode Switcher */}
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { id: 'slot_block', label: pickLang(lang, { ar: 'حجب ساعات', fr: 'Bloquer heures', amz: 'ⵇⵇⵏ ⵜⵉⵙⵔⴰⴳⵉⵏ', en: 'Block Hours', es: 'Bloquear horas' }), icon: Clock },
-                { id: 'slot_open', label: pickLang(lang, { ar: 'فتح ساعات', fr: 'Ouvrir heures', amz: 'ⵕⵥⵎ ⵜⵉⵙⵔⴰⴳⵉⵏ', en: 'Open Hours', es: 'Abrir horas' }), icon: CalendarCheck2 },
-                { id: 'day_off', label: pickLang(lang, { ar: 'يوم إجازة', fr: 'Jour de congé', amz: 'ⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ', en: 'Day Off', es: 'Día libre' }), icon: CalendarOff },
-                { id: 'day_open', label: pickLang(lang, { ar: 'فتح يوم', fr: 'Ouvrir jour', amz: 'ⵕⵥⵎ ⴰⵙⵙ', en: 'Open Day', es: 'Abrir día' }), icon: CalendarCheck2 },
-                { id: 'shift_swap', label: pickLang(lang, { ar: 'تبديل مناوبة', fr: 'Échanger', amz: 'ⵙⵏⴼⵍ ⵜⴰⵡⵓⵔⵉ', en: 'Shift Swap', es: 'Cambiar turno' }), icon: Repeat },
+                { id: 'slot_block', label: pickLang(lang, { ar: 'حجب ساعات', fr: 'Bloquer heures', amz: 'ⵇⵇⵏ ⵜⵉⵙⵔⴰⴳⵉⵏ', en: 'Block Hours', es: 'Bloquear horas', zh: '屏蔽时段', pt: 'Bloquear horas', de: 'Stunden sperren', hi: 'घंटे ब्लॉक करें' }), icon: Clock },
+                { id: 'slot_open', label: pickLang(lang, { ar: 'فتح ساعات', fr: 'Ouvrir heures', amz: 'ⵕⵥⵎ ⵜⵉⵙⵔⴰⴳⵉⵏ', en: 'Open Hours', es: 'Abrir horas', zh: '开放时段', pt: 'Abrir horas', de: 'Stunden öffnen', hi: 'घंटे खोलें' }), icon: CalendarCheck2 },
+                { id: 'day_off', label: pickLang(lang, { ar: 'يوم إجازة', fr: 'Jour de congé', amz: 'ⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ', en: 'Day Off', es: 'Día libre', zh: '休假日', pt: 'Dia de folga', de: 'Freier Tag', hi: 'छुट्टी का दिन' }), icon: CalendarOff },
+                { id: 'day_open', label: pickLang(lang, { ar: 'فتح يوم', fr: 'Ouvrir jour', amz: 'ⵕⵥⵎ ⴰⵙⵙ', en: 'Open Day', es: 'Abrir día', zh: '开放整日', pt: 'Abrir dia', de: 'Tag öffnen', hi: 'दिन खोलें' }), icon: CalendarCheck2 },
+                { id: 'shift_swap', label: pickLang(lang, { ar: 'تبديل مناوبة', fr: 'Échanger', amz: 'ⵙⵏⴼⵍ ⵜⴰⵡⵓⵔⵉ', en: 'Shift Swap', es: 'Cambiar turno', zh: '调换班次', pt: 'Trocar turno', de: 'Schicht tauschen', hi: 'शिफ्ट बदलें' }), icon: Repeat },
               ].map((opt) => {
                 const Icon = opt.icon;
                 const active = requestType === opt.id;
@@ -1030,7 +1126,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div className="md:col-span-3">
               <label className="block text-[11px] text-slate-600 dark:text-zinc-400 mb-1 font-bold">
-                {pickLang(lang, { ar: 'التاريخ المحدد', fr: 'Date choisie', amz: 'ⴰⵙⴰⴽⵓⴷ ⵉⵜⵜⵓⵙⵜⵉⵏ', en: 'Selected Date', es: 'Fecha' })}
+                {pickLang(lang, { ar: 'التاريخ المحدد', fr: 'Date choisie', amz: 'ⴰⵙⴰⴽⵓⴷ ⵉⵜⵜⵓⵙⵜⵉⵏ', en: 'Selected Date', es: 'Fecha', zh: '所选日期', pt: 'Data selecionada', de: 'Ausgewähltes Datum', hi: 'चयनित तिथि' })}
               </label>
               <input
                 type="date"
@@ -1049,7 +1145,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
               <>
                 <div className="md:col-span-3">
                   <label className="block text-[11px] text-amber-700 dark:text-amber-300 mb-1 font-bold">
-                    {pickLang(lang, { ar: 'الحلاق البديل في التبديل', fr: 'Barbier d’échange', amz: 'ⴰⵎⵣⵣⴰⴳ ⴰⵎⴰⴷⴷⴰⴽⴽʷⵍ', en: 'Swap With Barber', es: 'Intercambiar con' })}
+                    {pickLang(lang, { ar: 'الحلاق البديل في التبديل', fr: 'Barbier d’échange', amz: 'ⴰⵎⵣⵣⴰⴳ ⴰⵎⴰⴷⴷⴰⴽⴽʷⵍ', en: 'Swap With Barber', es: 'Intercambiar con', zh: '换班理发师', pt: 'Trocar com barbeiro', de: 'Tauschen mit Barbier', hi: 'किस नाई से बदलें' })}
                   </label>
                   <select
                     value={swapWithBarberId}
@@ -1065,7 +1161,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                 </div>
                 <div className="md:col-span-3">
                   <label className="block text-[11px] text-slate-600 dark:text-zinc-400 mb-1 font-bold">
-                    {pickLang(lang, { ar: 'تاريخ التغطية البديل (اختياري)', fr: 'Date de remplacement (opt.)', amz: 'ⴰⵙⴰⴽⵓⴷ ⵏ ⵓⵙⵏⴼⵍ', en: 'Replacement Date (opt.)', es: 'Fecha reemplazo (opc.)' })}
+                    {pickLang(lang, { ar: 'تاريخ التغطية البديل (اختياري)', fr: 'Date de remplacement (opt.)', amz: 'ⴰⵙⴰⴽⵓⴷ ⵏ ⵓⵙⵏⴼⵍ', en: 'Replacement Date (opt.)', es: 'Fecha reemplazo (opc.)', zh: '替班日期（可选）', pt: 'Data de substituição (opc.)', de: 'Ersatzdatum (opt.)', hi: 'बदली की तिथि (वैकल्पिक)' })}
                   </label>
                   <input
                     type="date"
@@ -1080,14 +1176,14 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
               <div className="md:col-span-6">
                 <label className="block text-[11px] text-slate-600 dark:text-zinc-400 mb-1 font-bold">
                   {requestType === 'day_off' || requestType === 'day_open'
-                    ? pickLang(lang, { ar: 'نطاق التعديل', fr: 'Portée', amz: 'ⴰⵙⴰⵜⴰⵍ', en: 'Scope', es: 'Alcance' })
-                    : pickLang(lang, { ar: 'الساعات المحددة من التقويم', fr: 'Créneaux sélectionnés', amz: 'ⵜⵉⵙⵔⴰⴳⵉⵏ ⵉⵜⵜⵓⵙⵜⵉⵏ', en: 'Selected Time Slots', es: 'Horas seleccionadas' })}
+                    ? pickLang(lang, { ar: 'نطاق التعديل', fr: 'Portée', amz: 'ⴰⵙⴰⵜⴰⵍ', en: 'Scope', es: 'Alcance', zh: '调整范围', pt: 'Âmbito', de: 'Umfang', hi: 'दायरा' })
+                    : pickLang(lang, { ar: 'الساعات المحددة من التقويم', fr: 'Créneaux sélectionnés', amz: 'ⵜⵉⵙⵔⴰⴳⵉⵏ ⵉⵜⵜⵓⵙⵜⵉⵏ', en: 'Selected Time Slots', es: 'Horas seleccionadas', zh: '日历中已选时段', pt: 'Horários selecionados', de: 'Gewählte Zeitfenster', hi: 'चयनित समय स्लॉट' })}
                 </label>
                 {requestType === 'day_off' || requestType === 'day_open' ? (
                   <div className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 font-bold">
                     {requestType === 'day_off'
-                      ? pickLang(lang, { ar: `يوم عطلة كامل بتاريخ ${targetDate}`, fr: `Journée complète de congé : ${targetDate}`, amz: `ⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ ${targetDate}`, en: `Full day off on ${targetDate}`, es: `Día libre completo el ${targetDate}` })
-                      : pickLang(lang, { ar: `فتح يوم عمل كامل بتاريخ ${targetDate}`, fr: `Ouvrir journée complète : ${targetDate}`, amz: `ⵕⵥⵎ ⴰⵙⵙ ${targetDate}`, en: `Open full workday on ${targetDate}`, es: `Abrir día completo el ${targetDate}` })}
+                      ? pickLang(lang, { ar: `يوم عطلة كامل بتاريخ ${targetDate}`, fr: `Journée complète de congé : ${targetDate}`, amz: `ⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ ${targetDate}`, en: `Full day off on ${targetDate}`, es: `Día libre completo el ${targetDate}`, zh: `${targetDate} 全天休假`, pt: `Dia inteiro de folga em ${targetDate}`, de: `Ganzer freier Tag am ${targetDate}`, hi: `${targetDate} को पूरे दिन की छुट्टी` })
+                      : pickLang(lang, { ar: `فتح يوم عمل كامل بتاريخ ${targetDate}`, fr: `Ouvrir journée complète : ${targetDate}`, amz: `ⵕⵥⵎ ⴰⵙⵙ ${targetDate}`, en: `Open full workday on ${targetDate}`, es: `Abrir día completo el ${targetDate}`, zh: `${targetDate} 开放全天营业`, pt: `Abrir dia completo em ${targetDate}`, de: `Ganzen Arbeitstag am ${targetDate} öffnen`, hi: `${targetDate} को पूरा कार्यदिवस खोलें` })}
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
@@ -1115,14 +1211,14 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
 
             <div className="md:col-span-3">
               <label className="block text-[11px] text-slate-600 dark:text-zinc-400 mb-1 font-bold">
-                {pickLang(lang, { ar: 'ملاحظة / سبب (اختياري)', fr: 'Note / Motif (optionnel)', amz: 'ⵜⴰⵎⵍⴰⵢⵜ (ⵓⵔ ⵉⴱⵣⵣⵉⵣ)', en: 'Note / Reason (optional)', es: 'Nota / Motivo (opc.)' })}
+                {pickLang(lang, { ar: 'ملاحظة / سبب (اختياري)', fr: 'Note / Motif (optionnel)', amz: 'ⵜⴰⵎⵍⴰⵢⵜ (ⵓⵔ ⵉⴱⵣⵣⵉⵣ)', en: 'Note / Reason (optional)', es: 'Nota / Motivo (opc.)', zh: '备注 / 原因（可选）', pt: 'Nota / Motivo (opcional)', de: 'Notiz / Grund (opt.)', hi: 'नोट / कारण (वैकल्पिक)' })}
               </label>
               <input
                 type="text"
                 maxLength={250}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder={pickLang(lang, { ar: 'سبب التعديل...', fr: 'Motif...', amz: 'ⵜⴰⵎⵍⴰⵢⵜ...', en: 'Reason...', es: 'Motivo...' })}
+                placeholder={pickLang(lang, { ar: 'سبب التعديل...', fr: 'Motif...', amz: 'ⵜⴰⵎⵍⴰⵢⵜ...', en: 'Reason...', es: 'Motivo...', zh: '调整原因…', pt: 'Motivo...', de: 'Grund...', hi: 'कारण...' })}
                 className="w-full bg-white dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
               />
             </div>
@@ -1131,13 +1227,17 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="text-[11px] text-slate-600 dark:text-zinc-400">
               {selectedSlots.length > 0
-                ? `${pickLang(lang, { ar: 'الساعات المحددة:', fr: 'Créneaux :', amz: 'ⵜⵉⵙⵔⴰⴳⵉⵏ:', en: 'Selected slots:', es: 'Horas:' })} ${selectedSlots.join(' · ')}`
+                ? `${pickLang(lang, { ar: 'الساعات المحددة:', fr: 'Créneaux :', amz: 'ⵜⵉⵙⵔⴰⴳⵉⵏ:', en: 'Selected slots:', es: 'Horas:', zh: '已选时段:', pt: 'Horários:', de: 'Gewählte Zeiten:', hi: 'चयनित स्लॉट:' })} ${selectedSlots.join(' · ')}`
                 : pickLang(lang, {
                     ar: 'اضغط على خلايا التقويم أعلاه لتحديد أو تعديل الساعات بسهولة.',
                     fr: 'Cliquez sur les cellules du calendrier ci-dessus pour sélectionner vos créneaux.',
                     amz: 'ⴰⴷⵔ ⵖⴼ ⵜⵙⵔⴰⴳⵉⵏ ⴰⴼⵍⵍⴰ.',
                     en: 'Click calendar cells above to select or modify slots easily.',
                     es: 'Haz clic en las celdas del calendario arriba para seleccionar horas.',
+                    zh: '点击上方日历单元格即可轻松选择或修改时段。',
+                    pt: 'Clique nas células do calendário acima para selecionar horários facilmente.',
+                    de: 'Klicken Sie oben auf Kalenderzellen, um Zeitfenster auszuwählen.',
+                    hi: 'स्लॉट चुनने या बदलने के लिए ऊपर कैलेंडर सेल पर क्लिक करें।',
                   })}
             </span>
             <button
@@ -1157,6 +1257,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                   amz: 'ⴰⵣⵏ ⴰⵙⵓⵜⵔ',
                   en: 'Submit Availability Request',
                   es: 'Enviar solicitud',
+                  zh: '提交时段调整申请',
+                  pt: 'Enviar pedido de disponibilidade',
+                  de: 'Verfügbarkeitsanfrage senden',
+                  hi: 'उपलब्धता अनुरोध भेजें',
                 })}
               </span>
             </button>
@@ -1177,6 +1281,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                     amz: 'ⵉⵙⵓⵜⴰⵔ ⵏ ⵓⵙⵏⴼⵍ ⵏ ⵜⵡⵓⵔⵉ',
                     en: 'Shift & Availability Requests (Approve / Deny with Auto-Sync)',
                     es: 'Solicitudes de turnos (aprobar o rechazar con sincronización)',
+                    zh: '排班与可用时段申请（批准或拒绝并自动同步）',
+                    pt: 'Pedidos de turnos e disponibilidade (aprovar/recusar com sincronização)',
+                    de: 'Schicht- & Verfügbarkeitsanfragen (Genehmigen/Ablehnen mit Auto-Sync)',
+                    hi: 'शिफ्ट और उपलब्धता अनुरोध (ऑटो-सिंक के साथ स्वीकृत/अस्वीकार)',
                   })
                 : pickLang(lang, {
                     ar: 'سجل طلباتك المقدمة وحالة الموافقة',
@@ -1184,16 +1292,20 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                     amz: 'ⴰⵎⵣⵔⵓⵢ ⵏ ⵉⵙⵓⵜⴰⵔ ⵏⵏⴽ',
                     en: 'Your Submitted Requests & Approval Status',
                     es: 'Historial de tus solicitudes',
+                    zh: '您提交的申请记录及审批状态',
+                    pt: 'Histórico dos seus pedidos e estado de aprovação',
+                    de: 'Ihre gesendeten Anfragen & Genehmigungsstatus',
+                    hi: 'आपके सबमिट किए गए अनुरोध और स्वीकृति स्थिति',
                   })}
             </span>
           </span>
 
           <div className="flex items-center gap-1.5 overflow-x-auto">
             {[
-              { id: 'all', label: pickLang(lang, { ar: 'الكل', fr: 'Tous', amz: 'ⴰⴽⴽʷ', en: 'All', es: 'Todos' }) },
-              { id: 'pending', label: `${pickLang(lang, { ar: 'معلق', fr: 'Attente', amz: 'ⵓⵔ ⵜⴰ', en: 'Pending', es: 'Pendiente' })} (${pendingCount})` },
-              { id: 'approved', label: pickLang(lang, { ar: 'مقبول ✓', fr: 'Approuvé ✓', amz: 'ⵉⵜⵜⵓⵇⴱⵍ ✓', en: 'Approved ✓', es: 'Aprobado ✓' }) },
-              { id: 'rejected', label: pickLang(lang, { ar: 'مرفوض', fr: 'Refusé', amz: 'ⵉⵜⵜⵓⵢⴰⴳⵉ', en: 'Rejected', es: 'Rechazado' }) },
+              { id: 'all', label: pickLang(lang, { ar: 'الكل', fr: 'Tous', amz: 'ⴰⴽⴽʷ', en: 'All', es: 'Todos', zh: '全部', pt: 'Todos', de: 'Alle', hi: 'सभी' }) },
+              { id: 'pending', label: `${pickLang(lang, { ar: 'معلق', fr: 'Attente', amz: 'ⵓⵔ ⵜⴰ', en: 'Pending', es: 'Pendiente', zh: '待处理', pt: 'Pendente', de: 'Ausstehend', hi: 'लंबित' })} (${pendingCount})` },
+              { id: 'approved', label: pickLang(lang, { ar: 'مقبول ✓', fr: 'Approuvé ✓', amz: 'ⵉⵜⵜⵓⵇⴱⵍ ✓', en: 'Approved ✓', es: 'Aprobado ✓', zh: '已批准 ✓', pt: 'Aprovado ✓', de: 'Genehmigt ✓', hi: 'स्वीकृत ✓' }) },
+              { id: 'rejected', label: pickLang(lang, { ar: 'مرفوض', fr: 'Refusé', amz: 'ⵉⵜⵜⵓⵢⴰⴳⵉ', en: 'Rejected', es: 'Rechazado', zh: '已拒绝', pt: 'Recusado', de: 'Abgelehnt', hi: 'अस्वीकृत' }) },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -1221,6 +1333,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                 amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵓⵜⴰⵔ ⴳ ⵓⴳⵣⵣⵓⵎ ⴰⴷ.',
                 en: 'No availability change requests in this section.',
                 es: 'No hay solicitudes en esta sección.',
+                zh: '当前分类下暂无时段调整申请。',
+                pt: 'Não existem pedidos de disponibilidade nesta secção.',
+                de: 'Derzeit keine Verfügbarkeitsanfragen in diesem Bereich.',
+                hi: 'इस अनुभाग में अभी कोई उपलब्धता अनुरोध नहीं है।',
               })}
             </p>
           </div>
@@ -1274,10 +1390,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                           }`}
                         >
                           {req.status === 'pending'
-                            ? pickLang(lang, { ar: 'قيد المراجعة', fr: 'En attente', amz: 'ⵓⵔ ⵜⴰ', en: 'Pending', es: 'Pendiente' })
+                            ? pickLang(lang, { ar: 'قيد المراجعة', fr: 'En attente', amz: 'ⵓⵔ ⵜⴰ', en: 'Pending', es: 'Pendiente', zh: '审核中', pt: 'Em análise', de: 'Ausstehend', hi: 'समीक्षाधीन' })
                             : req.status === 'approved'
-                            ? pickLang(lang, { ar: 'مقبول وتمت المزامنة ✓', fr: 'Approuvé & synchro ✓', amz: 'ⵉⵜⵜⵓⵇⴱⵍ ✓', en: 'Approved & Synced ✓', es: 'Aprobado ✓' })
-                            : pickLang(lang, { ar: 'مرفوض', fr: 'Refusé', amz: 'ⵉⵜⵜⵓⵢⴰⴳⵉ', en: 'Rejected', es: 'Rechazado' })}
+                            ? pickLang(lang, { ar: 'مقبول وتمت المزامنة ✓', fr: 'Approuvé & synchro ✓', amz: 'ⵉⵜⵜⵓⵇⴱⵍ ✓', en: 'Approved & Synced ✓', es: 'Aprobado ✓', zh: '已批准并同步 ✓', pt: 'Aprovado e sincronizado ✓', de: 'Genehmigt & synchronisiert ✓', hi: 'स्वीकृत और सिंक किया गया ✓' })
+                            : pickLang(lang, { ar: 'مرفوض', fr: 'Refusé', amz: 'ⵉⵜⵜⵓⵢⴰⴳⵉ', en: 'Rejected', es: 'Rechazado', zh: '已拒绝', pt: 'Recusado', de: 'Abgelehnt', hi: 'अस्वीकृत' })}
                         </span>
                       </div>
 
@@ -1290,7 +1406,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                         )}
                         {req.requestType === 'shift_swap' && swapPartnerName && (
                           <span className="font-sans text-blue-700 dark:text-blue-300 font-bold">
-                            ⇄ {pickLang(lang, { ar: `مع ${swapPartnerName}`, fr: `avec ${swapPartnerName}`, amz: `ⴷ ${swapPartnerName}`, en: `with ${swapPartnerName}`, es: `con ${swapPartnerName}` })}
+                            ⇄ {pickLang(lang, { ar: `مع ${swapPartnerName}`, fr: `avec ${swapPartnerName}`, amz: `ⴷ ${swapPartnerName}`, en: `with ${swapPartnerName}`, es: `con ${swapPartnerName}`, zh: `与 ${swapPartnerName}`, pt: `com ${swapPartnerName}`, de: `mit ${swapPartnerName}`, hi: `${swapPartnerName} के साथ` })}
                             {req.swapDate ? ` (${req.swapDate})` : ''}
                           </span>
                         )}
@@ -1303,7 +1419,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                         disabled={isBusy}
                         onClick={() => handleDelete(req)}
                         className="p-1.5 rounded-lg text-slate-400 dark:text-zinc-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                        title={pickLang(lang, { ar: 'حذف / سحب الطلب', fr: 'Supprimer la demande', amz: 'ⴽⴽⵙ ⴰⵙⵓⵜⵔ', en: 'Delete / Withdraw Request', es: 'Eliminar solicitud' })}
+                        title={pickLang(lang, { ar: 'حذف / سحب الطلب', fr: 'Supprimer la demande', amz: 'ⴽⴽⵙ ⴰⵙⵓⵜⵔ', en: 'Delete / Withdraw Request', es: 'Eliminar solicitud', zh: '删除 / 撤回申请', pt: 'Eliminar / Retirar pedido', de: 'Anfrage löschen / zurückziehen', hi: 'अनुरोध हटाएं / वापस लें' })}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1312,7 +1428,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
 
                   {req.reason && (
                     <p className="text-[11px] text-slate-700 dark:text-zinc-300 bg-stone-50 dark:bg-[#191D28] px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-zinc-800">
-                      {pickLang(lang, { ar: 'السبب:', fr: 'Motif :', amz: 'ⵜⴰⵎⵍⴰⵢⵜ:', en: 'Reason:', es: 'Motivo:' })} {req.reason}
+                      {pickLang(lang, { ar: 'السبب:', fr: 'Motif :', amz: 'ⵜⴰⵎⵍⴰⵢⵜ:', en: 'Reason:', es: 'Motivo:', zh: '原因:', pt: 'Motivo:', de: 'Grund:', hi: 'कारण:' })} {req.reason}
                     </p>
                   )}
 
@@ -1326,6 +1442,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                           amz: `ⵜⴰⵖⴹⴼⵜ: ⵍⵍⴰⵏ ${conflicts.length} ⵉⵎⵓⵄⵉⴷⵏ ⴳ ⵓⵙⴰⴽⵓⴷ ⴰⴷ.`,
                           en: `Warning: ${conflicts.length} active booking(s) on this date (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')}).`,
                           es: `Aviso: ${conflicts.length} cita(s) activa(s) en esta fecha (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')}).`,
+                          zh: `提醒：该日期此理发师已有 ${conflicts.length} 个有效预约 (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')})。`,
+                          pt: `Aviso: existem ${conflicts.length} marcações ativas nesta data (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')}).`,
+                          de: `Warnung: ${conflicts.length} aktive Buchung(en) an diesem Datum (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')}).`,
+                          hi: `चेतावनी: इस तिथि पर ${conflicts.length} सक्रिय बुकिंग हैं (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')})।`,
                         })}
                       </span>
                     </div>
@@ -1333,7 +1453,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
 
                   {req.reviewerNote && (
                     <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-                      {pickLang(lang, { ar: 'رد الإدارة', fr: 'Réponse direction', amz: 'ⵜⴰⵎⵔⴰⵔⵓⵜ', en: 'Management note', es: 'Respuesta dirección' })} ({req.reviewedBy || 'Master Admin'}):{' '}
+                      {pickLang(lang, { ar: 'رد الإدارة', fr: 'Réponse direction', amz: 'ⵜⴰⵎⵔⴰⵔⵓⵜ', en: 'Management note', es: 'Respuesta dirección', zh: '管理员回复', pt: 'Nota da gestão', de: 'Hinweis der Leitung', hi: 'प्रबंधन टिप्पणी' })} ({req.reviewedBy || 'Master Admin'}):{' '}
                       <span className="text-slate-800 dark:text-zinc-200 font-semibold">{req.reviewerNote}</span>
                     </div>
                   )}
@@ -1352,6 +1472,10 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                           amz: 'ⵜⴰⵎⵍⴰⵢⵜ (ⵓⵔ ⵉⴱⵣⵣⵉⵣ)...',
                           en: 'Note for staff (optional)...',
                           es: 'Nota para el personal (opcional)...',
+                          zh: '给员工的备注（可选）…',
+                          pt: 'Nota para o colaborador (opcional)...',
+                          de: 'Notiz für Mitarbeiter (opt.)...',
+                          hi: 'स्टाफ के लिए नोट (वैकल्पिक)...',
                         })}
                         className="flex-1 bg-stone-50 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
                       />
@@ -1368,7 +1492,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                             <CheckCircle2 className="w-3.5 h-3.5" />
                           )}
                           <span>
-                            {pickLang(lang, { ar: 'موافقة ومزامنة ✓', fr: 'Approuver ✓', amz: 'ⵇⴱⵍ ✓', en: 'Approve & Sync ✓', es: 'Aprobar ✓' })}
+                            {pickLang(lang, { ar: 'موافقة ومزامنة ✓', fr: 'Approuver ✓', amz: 'ⵇⴱⵍ ✓', en: 'Approve & Sync ✓', es: 'Aprobar ✓', zh: '批准并同步 ✓', pt: 'Aprovar e Sinc. ✓', de: 'Genehmigen ✓', hi: 'स्वीकृत और सिंक ✓' })}
                           </span>
                         </button>
                         <button
@@ -1378,7 +1502,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                           className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-600 border border-red-300 dark:bg-red-950/70 dark:hover:bg-red-600 dark:border-red-500/40 text-red-700 dark:text-red-200 hover:text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50"
                         >
                           <XCircle className="w-3.5 h-3.5" />
-                          <span>{pickLang(lang, { ar: 'رفض', fr: 'Refuser', amz: 'ⴰⴳⵉ', en: 'Deny', es: 'Rechazar' })}</span>
+                          <span>{pickLang(lang, { ar: 'رفض', fr: 'Refuser', amz: 'ⴰⴳⵉ', en: 'Deny', es: 'Rechazar', zh: '拒绝', pt: 'Recusar', de: 'Ablehnen', hi: 'अस्वीकार' })}</span>
                         </button>
                       </div>
                     </div>

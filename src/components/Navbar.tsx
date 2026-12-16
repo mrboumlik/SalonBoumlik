@@ -5,6 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BrandMark } from './BrandMark';
+import { pickLang } from '../utils/i18n';
 import type { AppRouteKey } from '../utils/routes';
 
 interface NavbarProps {
@@ -76,36 +77,52 @@ export const Navbar: React.FC<NavbarProps> = ({
     isHiddenOnScroll && !isTopHovering && !isHeaderHovering && !isLangMenuOpen;
 
   const themeToggleAria = isDark
-    ? {
+    ? pickLang(lang, {
         ar: 'التبديل إلى الوضع الفاتح',
         fr: 'Passer au mode clair',
         en: 'Switch to light mode',
         amz: 'ⵙⵏⴼⵍ ⵖⵔ ⵓⵎⵍⵍⴰⵍ',
         es: 'Cambiar a modo claro',
-      }[lang] || 'Passer au mode clair'
-    : {
+        zh: '切换为浅色模式',
+        pt: 'Mudar para modo claro',
+        de: 'Zum hellen Modus wechseln',
+        hi: 'लाइट मोड पर जाएं',
+      })
+    : pickLang(lang, {
         ar: 'التبديل إلى الوضع الداكن',
         fr: 'Passer au mode sombre',
         en: 'Switch to dark mode',
         amz: 'ⵙⵏⴼⵍ ⵖⵔ ⵓⴱⵕⴽⴰⵏ',
         es: 'Cambiar a modo oscuro',
-      }[lang] || 'Passer au mode sombre';
+        zh: '切换为深色模式',
+        pt: 'Mudar para modo escuro',
+        de: 'Zum dunklen Modus wechseln',
+        hi: 'डार्क मोड पर जाएं',
+      });
 
-  const menuAria = {
+  const menuAria = pickLang(lang, {
     ar: 'فتح قائمة الصفحات والأقسام',
     fr: 'Ouvrir le menu de navigation',
     en: 'Open navigation menu',
     amz: 'ⵕⵥⵎ ⵜⴰⵍⴳⴰⵎⵜ',
     es: 'Abrir menú de navegación',
-  }[lang] || 'Menu';
+    zh: '打开导航菜单',
+    pt: 'Abrir menu de navegação',
+    de: 'Navigationsmenü öffnen',
+    hi: 'नेविगेशन मेनू खोलें',
+  });
 
-  const homeAria = {
+  const homeAria = pickLang(lang, {
     ar: 'العودة إلى الصفحة الرئيسية — صالون بومليك',
     fr: 'Retour à l’accueil — Salon Boumlik',
     en: 'Back to home — Salon Boumlik',
     amz: 'ⴰⵖⵓⵍ ⵖⵔ ⵜⴰⵙⵏⴰ ⵜⴰⵎⵣⵡⴰⵔⵓⵜ — Salon Boumlik',
     es: 'Volver al inicio — Salon Boumlik',
-  }[lang] || 'Salon Boumlik';
+    zh: '返回首页 — Salon Boumlik',
+    pt: 'Voltar ao início — Salon Boumlik',
+    de: 'Zur Startseite — Salon Boumlik',
+    hi: 'होम पेज पर लौटें — Salon Boumlik',
+  });
 
   const handleLogoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
@@ -150,7 +167,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         }`}
       >
         {/* Sleek Single-Row Header: Brand Logo + Language Switcher + Install + Theme + Menu Drawer Trigger */}
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-3 sm:gap-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-3 sm:gap-6">
           {/* Zone 1: Clean Brand Logo (Navigates Home on Click) */}
           <a
             href="/"

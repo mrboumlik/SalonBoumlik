@@ -15,7 +15,18 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [lang, setLangState] = useState<Language>(() => {
     const saved = safeStorageGet('salon_boumlik_lang', 'local') as Language | null;
-    if (saved && (saved === 'fr' || saved === 'ar' || saved === 'en' || saved === 'amz' || saved === 'es')) {
+    if (
+      saved &&
+      (saved === 'fr' ||
+        saved === 'ar' ||
+        saved === 'en' ||
+        saved === 'amz' ||
+        saved === 'es' ||
+        saved === 'zh' ||
+        saved === 'pt' ||
+        saved === 'de' ||
+        saved === 'hi')
+    ) {
       return saved;
     }
     return 'ar';

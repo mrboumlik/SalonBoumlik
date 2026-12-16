@@ -39,7 +39,7 @@ import {
   useShopPricingConfig,
 } from '../utils/shopPricingStore';
 import { HairColorConfig, PricingEngineResult } from '../types';
-import { pickLang } from '../utils/i18n';
+import { formatDurationMinutes, getCurrencyBadgeLabel, getCurrencyName, pickLang } from '../utils/i18n';
 
 interface ServicesSectionProps {
   selectedIds: string[];
@@ -80,7 +80,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
   const shopPricingConfig = useShopPricingConfig();
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [onlyStaffFavorites, setOnlyStaffFavorites] = useState<boolean>(false);
-  const [isSummaryExpanded, setIsSummaryExpanded] = useState<boolean>(true);
+  const [isSummaryExpanded, setIsSummaryExpanded] = useState<boolean>(false);
+  const [expandedDescIds, setExpandedDescIds] = useState<Record<string, boolean>>({});
+  const [isDiscountsExpanded, setIsDiscountsExpanded] = useState<boolean>(false);
 
   const nowLocal = new Date();
   const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
@@ -103,6 +105,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
         en: 'All Services',
         amz: 'ⵎⴰⵕⵕⴰ ⵉⵎⵓⵙⵙⵓⵜⵏ',
         es: 'Todos los servicios',
+        zh: '全部服务',
+        pt: 'Todos os Serviços',
+        de: 'Alle Leistungen',
+        hi: 'सभी सेवाएं',
       },
     },
     {
@@ -113,6 +119,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
         en: 'Hair & Styling',
         amz: 'ⵓⵣⵣⴰⵔ',
         es: 'Cabello y peinado',
+        zh: '美发造型',
+        pt: 'Cabelo & Estilo',
+        de: 'Haar & Styling',
+        hi: 'बाल और स्टाइलिंग',
       },
     },
     {
@@ -123,6 +133,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
         en: 'Beard & Shave',
         amz: 'ⵜⴰⵎⴰⵔⵜ',
         es: 'Barba y afeitado',
+        zh: '胡须与剃须',
+        pt: 'Barba & Navalha',
+        de: 'Bart & Rasur',
+        hi: 'दाढ़ी और शेव',
       },
     },
     {
@@ -133,6 +147,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
         en: 'Facial Care',
         amz: 'ⵓⴷⵎ',
         es: 'Cuidado facial',
+        zh: '面部护理',
+        pt: 'Cuidados Faciais',
+        de: 'Gesichtspflege',
+        hi: 'फेशियल केयर',
       },
     },
     {
@@ -143,6 +161,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
         en: 'Keratin & Treatments',
         amz: 'ⴰⵙⵓⵊⵊⵉ',
         es: 'Tratamientos',
+        zh: '角蛋白护理',
+        pt: 'Queratina & Tratamentos',
+        de: 'Keratin & Pflege',
+        hi: 'केराटिन व ट्रीटमेंट',
       },
     },
     {
@@ -153,6 +175,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
         en: 'Hair Coloring',
         amz: 'ⴰⴽⵍⵓ',
         es: 'Coloración',
+        zh: '染发服务',
+        pt: 'Coloração',
+        de: 'Haarfarbe',
+        hi: 'हेयर कलरिंग',
       },
     },
   ];
@@ -168,99 +194,123 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
     return true;
   });
 
-  const staffFavoriteToggleLabel =
-    {
-      ar: 'توصيات الحلاقين',
-      fr: 'Favoris de l’équipe',
-      en: 'Staff Favorites',
-      amz: 'ⵉⵙⵜⴰⵢⵏ ⵏ ⵉⵎⴽⵔⴰⴹⵏ',
-      es: 'Favoritos del equipo',
-    }[lang] || 'Staff Favorites';
+  const staffFavoriteToggleLabel = pickLang(lang, {
+    ar: 'توصيات الحلاقين',
+    fr: 'Favoris de l’équipe',
+    en: 'Staff Favorites',
+    amz: 'ⵉⵙⵜⴰⵢⵏ ⵏ ⵉⵎⴽⵔⴰⴹⵏ',
+    es: 'Favoritos del equipo',
+    zh: '理发师推荐',
+    pt: 'Favoritos da equipa',
+    de: 'Team-Favoriten',
+    hi: 'टीम की पसंद',
+  });
 
-  const staffFavoriteBadgeLabel =
-    {
-      ar: 'توصية الحلاقين',
-      fr: 'Favori équipe',
-      en: 'Staff Favorite',
-      amz: 'ⴰⵙⵜⴰⵢ ⵏ ⵓⵙⴰⵍⵓⵏ',
-      es: 'Recomendado',
-    }[lang] || 'Staff Favorite';
+  const staffFavoriteBadgeLabel = pickLang(lang, {
+    ar: 'توصية الحلاقين',
+    fr: 'Favori équipe',
+    en: 'Staff Favorite',
+    amz: 'ⴰⵙⵜⴰⵢ ⵏ ⵓⵙⴰⵍⵓⵏ',
+    es: 'Recomendado',
+    zh: '理发师力荐',
+    pt: 'Favorito',
+    de: 'Favorit',
+    hi: 'पसंदीदा',
+  });
 
   const ui = {
-    badge:
-      {
-        fr: 'Tarifs Clairs & Remises Automatiques',
-        ar: 'أسعار واضحة وتخفيضات الباقات التلقائية',
-        en: 'Transparent Pricing & Live Bundle Savings',
-        amz: 'ⴰⵜⵉⴳⵏ ⵉⴼⴰⵡⵏ ⴷ ⵉⵙⵙⵏⴼⵍⵏ',
-        es: 'Precios claros y descuentos automáticos',
-      }[lang] || 'Tarifs Clairs',
-    title:
-      {
-        fr: 'Prestations & Panier Dynamique',
-        ar: 'قائمة الخدمات والأثمنة',
-        en: 'Barbershop Services & Live Cart',
-        amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⴷ ⵓⵇⵔⴰⴱ',
-        es: 'Servicios y carrito interactivo',
-      }[lang] || 'Prestations',
-    subtitle:
-      {
-        fr: 'Sélectionnez vos soins ou filtrez par « Favoris de l’équipe ». Remises combos calculées automatiquement.',
-        ar: 'اختر الخدمات المناسبة لك أو فعّل زر «توصيات الحلاقين». تُحسب تخفيضات الباقات تلقائياً.',
-        en: 'Select your grooming services or toggle Staff Favorites. Bundle savings calculate automatically.',
-        amz: 'ⴼⵔⵏ ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵏⵏⴽ ⵏⵖ ⵥⵕ ⵉⵙⵜⴰⵢⵏ ⵏ ⵉⵎⴽⵔⴰⴹⵏ. ⵜⵉⵙⵏⴼⴰⵍ ⵜⵜⵓⵃⵙⴰⴱⵏⵜ ⵙ ⵜⵉⵣⵣⵍⴰ.',
-        es: 'Selecciona tus servicios o activa Favoritos del equipo. Descuentos automáticos.',
-      }[lang] || 'Sélectionnez vos soins.',
-    cartTitle:
-      {
-        fr: 'Votre Panier & Total Estimé',
-        ar: 'سلة الخدمات المختارة',
-        en: 'Your Grooming Cart',
-        amz: 'ⴰⵇⵔⴰⴱ ⵏⵏⴽ',
-        es: 'Tu cesta de servicios',
-      }[lang] || 'Votre Panier',
-    emptyCart:
-      {
-        fr: 'Aucun service sélectionné. Cliquez sur un soin pour l’ajouter.',
-        ar: 'السلة فارغة. اضغط على أي خدمة لإضافتها.',
-        en: 'No service added yet. Click any service to add.',
-        amz: 'ⵓⵔⵜⴰ ⵜⴼⵔⵉⵏⴷ ⴰⵎⵢⴰ.',
-        es: 'Ningún servicio seleccionado.',
-      }[lang] || 'Panier vide',
-    proceedBtn:
-      {
-        fr: 'Valider et Choisir l’Heure',
-        ar: 'تأكيد وحجز الموعد الآن',
-        en: 'Proceed to Book Appointment',
-        amz: 'ⵙⵙⴷⵓ ⴰⵙⵔⵓⵙ',
-        es: 'Continuar con la reserva',
-      }[lang] || 'Valider',
-    savingsLabel:
-      {
-        fr: 'Économie Réalisée :',
-        ar: 'إجمالي التوفير لك:',
-        en: 'Total Savings:',
-        amz: 'ⵜⵉⵙⵏⴼⴰⵍ:',
-        es: 'Ahorro total:',
-      }[lang] || 'Économie :',
-    totalLabel:
-      {
-        fr: 'Total à Payer :',
-        ar: 'المجموع الإجمالي:',
-        en: 'Total Amount:',
-        amz: 'ⵜⵉⵖⵔⴰⴷ ⵎⴰⵕⵕⴰ:',
-        es: 'Total a pagar:',
-      }[lang] || 'Total :',
+    badge: pickLang(lang, {
+      fr: 'Tarifs Clairs & Remises Automatiques',
+      ar: 'أسعار واضحة وتخفيضات الباقات التلقائية',
+      en: 'Transparent Pricing & Live Bundle Savings',
+      amz: 'ⴰⵜⵉⴳⵏ ⵉⴼⴰⵡⵏ ⴷ ⵉⵙⵙⵏⴼⵍⵏ',
+      es: 'Precios claros y descuentos automáticos',
+      zh: '透明定价与套餐自动优惠',
+      pt: 'Preços claros e descontos automáticos',
+      de: 'Klare Preise & Paket-Rabatte',
+      hi: 'पारदर्शी मूल्य व ऑटो कॉम्बो बचत',
+    }),
+    title: pickLang(lang, {
+      fr: 'Prestations & Panier Dynamique',
+      ar: 'قائمة الخدمات والأثمنة',
+      en: 'Barbershop Services & Live Cart',
+      amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⴷ ⵓⵇⵔⴰⴱ',
+      es: 'Servicios y carrito interactivo',
+      zh: '服务项目与实时购物车',
+      pt: 'Serviços e Carrinho',
+      de: 'Leistungen & Warenkorb',
+      hi: 'सेवाएं और लाइव कार्ट',
+    }),
+    subtitle: pickLang(lang, {
+      fr: 'Sélectionnez vos soins ou filtrez par « Favoris de l’équipe ». Remises combos calculées automatiquement.',
+      ar: 'اختر الخدمات المناسبة لك أو فعّل زر «توصيات الحلاقين». تُحسب تخفيضات الباقات تلقائياً.',
+      en: 'Select your grooming services or toggle Staff Favorites. Bundle savings calculate automatically.',
+      amz: 'ⴼⵔⵏ ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵏⵏⴽ ⵏⵖ ⵥⵕ ⵉⵙⵜⴰⵢⵏ ⵏ ⵉⵎⴽⵔⴰⴹⵏ. ⵜⵉⵙⵏⴼⴰⵍ ⵜⵜⵓⵃⵙⴰⴱⵏⵜ ⵙ ⵜⵉⵣⵣⵍⴰ.',
+      es: 'Selecciona tus servicios o activa Favoritos del equipo. Descuentos automáticos.',
+      zh: '选择所需护理服务或筛选「理发师推荐」，套餐折扣自动计算。',
+      pt: 'Selecione os seus serviços ou filtre por favoritos. Descontos calculados automaticamente.',
+      de: 'Wählen Sie Ihre Leistungen oder Team-Favoriten. Paket-Rabatte werden automatisch berechnet.',
+      hi: 'अपनी सेवाएं चुनें या टीम की पसंद फ़िल्टर करें। कॉम्बो छूट अपने आप लागू होती है।',
+    }),
+    cartTitle: pickLang(lang, {
+      fr: 'Votre Panier & Total Estimé',
+      ar: 'سلة الخدمات المختارة',
+      en: 'Your Grooming Cart',
+      amz: 'ⴰⵇⵔⴰⴱ ⵏⵏⴽ',
+      es: 'Tu cesta de servicios',
+      zh: '已选服务清单',
+      pt: 'O Seu Carrinho',
+      de: 'Ihr Warenkorb',
+      hi: 'आपकी चयनित सेवाएं',
+    }),
+    emptyCart: pickLang(lang, {
+      fr: 'Aucun service sélectionné. Cliquez sur un soin pour l’ajouter.',
+      ar: 'السلة فارغة. اضغط على أي خدمة لإضافتها.',
+      en: 'No service added yet. Click any service to add.',
+      amz: 'ⵓⵔⵜⴰ ⵜⴼⵔⵉⵏⴷ ⴰⵎⵢⴰ.',
+      es: 'Ningún servicio seleccionado.',
+      zh: '暂未选择服务，请点击任意项目添加。',
+      pt: 'Nenhum serviço selecionado. Clique para adicionar.',
+      de: 'Noch kein Service gewählt. Tippen Sie auf eine Leistung.',
+      hi: 'अभी कोई सेवा नहीं चुनी गई। जोड़ने के लिए क्लिक करें।',
+    }),
+    proceedBtn: pickLang(lang, {
+      fr: 'Valider et Choisir l’Heure',
+      ar: 'تأكيد وحجز الموعد الآن',
+      en: 'Proceed to Book Appointment',
+      amz: 'ⵙⵙⴷⵓ ⴰⵙⵔⵓⵙ',
+      es: 'Continuar con la reserva',
+      zh: '确认并选择时间',
+      pt: 'Confirmar e Escolher Hora',
+      de: 'Weiter zur Terminwahl',
+      hi: 'आगे बढ़ें और समय चुनें',
+    }),
+    savingsLabel: pickLang(lang, {
+      fr: 'Économie Réalisée :',
+      ar: 'إجمالي التوفير لك:',
+      en: 'Total Savings:',
+      amz: 'ⵜⵉⵙⵏⴼⴰⵍ:',
+      es: 'Ahorro total:',
+      zh: '总计节省:',
+      pt: 'Poupança total:',
+      de: 'Gesamtersparnis:',
+      hi: 'कुल बचत:',
+    }),
+    totalLabel: pickLang(lang, {
+      fr: 'Total à Payer :',
+      ar: 'المجموع الإجمالي:',
+      en: 'Total Amount:',
+      amz: 'ⵜⵉⵖⵔⴰⴷ ⵎⴰⵕⵕⴰ:',
+      es: 'Total a pagar:',
+      zh: '应付总额:',
+      pt: 'Total a pagar:',
+      de: 'Gesamtbetrag:',
+      hi: 'कुल राशि:',
+    }),
   };
 
   const formatDuration = (mins: number) =>
-    pickLang(lang, {
-      ar: `${mins} د`,
-      fr: `${mins} min`,
-      amz: `${mins} ⵜⵓⵙⴷⵉⴷⵜ`,
-      en: `${mins} min`,
-      es: `${mins} min`,
-    });
+    formatDurationMinutes(lang, mins, { compact: true });
 
   const totalEstimatedDuration = visibleBaseServices.filter((s) => selectedIds.includes(s.id)).reduce(
     (sum, s) => sum + (resolvedTodayPricing.durationMap[s.id] ?? s.durationMinutes),
@@ -351,7 +401,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
       id="services"
       className="py-8 sm:py-12 bg-[#FAF9F6] dark:bg-[#0B0C10] text-slate-900 dark:text-white relative transition-colors"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-xs font-bold text-amber-700 dark:text-amber-400 mb-3 shadow-2xs">
@@ -366,6 +416,13 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
           <p className="mt-2 text-xs sm:text-sm text-stone-600 dark:text-zinc-400 leading-relaxed">
             {ui.subtitle}
           </p>
+          <div className="mt-2.5 flex justify-center">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 text-[11px] font-semibold text-stone-600 dark:text-zinc-400">
+              <span dir="ltr" className="font-mono font-bold text-amber-700 dark:text-amber-400">
+                {getCurrencyBadgeLabel(lang)}
+              </span>
+            </span>
+          </div>
 
           {/* Compact Combo Highlight or Active Special Day Pricing Notice */}
           {resolvedTodayPricing.activeSpecialRuleLabels.length > 0 ? (
@@ -378,6 +435,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   amz: 'ⴰⵜⵉⴳ ⵓⵣⵍⵉⴳ ⵏ ⵡⴰⵙⵙ :',
                   en: 'Today’s special pricing active:',
                   es: 'Tarifa especial de hoy:',
+                  zh: '今日特惠价生效中:',
+                  pt: 'Tarifa especial de hoje ativa:',
+                  de: 'Heutiger Sonderpreis aktiv:',
+                  hi: 'आज की विशेष दर सक्रिय:',
                 })}
               </span>
               <span className="font-bold text-amber-700 dark:text-amber-300">
@@ -387,15 +448,17 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
           ) : isDefaultComboActive ? (
             <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 px-4 py-2 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 text-xs shadow-2xs">
               <span className="font-bold text-slate-800 dark:text-zinc-200">
-                {
-                  {
-                    ar: 'باقة الحسانة + اللحية:',
-                    fr: 'Combo Coupe + Barbe :',
-                    en: 'Haircut + Beard Combo:',
-                    amz: 'ⵜⴰⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ:',
-                    es: 'Combo Corte + Barba:',
-                  }[lang]
-                }
+                {pickLang(lang, {
+                  ar: 'باقة الحسانة + اللحية:',
+                  fr: 'Combo Coupe + Barbe :',
+                  en: 'Haircut + Beard Combo:',
+                  amz: 'ⵜⴰⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ:',
+                  es: 'Combo Corte + Barba:',
+                  zh: '剪发 + 修须套餐:',
+                  pt: 'Combo Corte + Barba:',
+                  de: 'Kombi Schnitt + Bart:',
+                  hi: 'हेयरकट + दाढ़ी कॉम्बो:',
+                })}
               </span>
               <span dir="ltr" className="font-mono font-bold line-through text-stone-400 dark:text-zinc-500">
                 {comboRegularSum} MAD
@@ -410,6 +473,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   amz: `-${comboSavings} MAD`,
                   en: `Save ${comboSavings} MAD`,
                   es: `Ahorra ${comboSavings} MAD`,
+                  zh: `立省 ${comboSavings} MAD`,
+                  pt: `Poupe ${comboSavings} MAD`,
+                  de: `-${comboSavings} MAD`,
+                  hi: `${comboSavings} MAD बचाएं`,
                 })}
               </span>
             </div>
@@ -458,7 +525,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                     : 'bg-white dark:bg-[#13151B] text-stone-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white border border-stone-200 dark:border-zinc-800'
                 }`}
               >
-                <span>{cat.label[lang] || cat.label.fr}</span>
+                <span>{pickLang(lang, cat.label)}</span>
               </button>
             );
           })}
@@ -490,6 +557,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ',
                       en: 'selected',
                       es: 'seleccionados',
+                      zh: '已选项目',
+                      pt: 'selecionados',
+                      de: 'ausgewählt',
+                      hi: 'चयनित सेवाएं',
                     })}
                   </span>
                   {totalEstimatedDuration > 0 && (
@@ -515,6 +586,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                           amz: `ⴱⵍⴰ ⵜⴰⵎⴰⵔⴰ +${noWaitSummary.feeMAD}`,
                           en: `No-wait +${noWaitSummary.feeMAD} MAD`,
                           es: `Sin espera +${noWaitSummary.feeMAD}`,
+                          zh: `免排队 +${noWaitSummary.feeMAD} MAD`,
+                          pt: `Sem espera +${noWaitSummary.feeMAD} MAD`,
+                          de: `Ohne Wartezeit +${noWaitSummary.feeMAD} MAD`,
+                          hi: `बिना प्रतीक्षा +${noWaitSummary.feeMAD} MAD`,
                         })}
                       </span>
                     </span>
@@ -541,6 +616,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                         amz: 'ⵙⵔⵓⵙ',
                         en: 'Book',
                         es: 'Reservar',
+                        zh: '立即预约',
+                        pt: 'Reservar',
+                        de: 'Buchen',
+                        hi: 'बुक करें',
                       })}
                     </span>
                     <ArrowRight className="w-3 h-3 rtl:rotate-180" />
@@ -585,6 +664,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                             amz: `ⴰⵙⵙⵏⵇⵙ -${pricingResult.totalSavings} MAD`,
                             en: `Auto discount -${pricingResult.totalSavings} MAD`,
                             es: `Descuento auto -${pricingResult.totalSavings} MAD`,
+                            zh: `自动优惠 -${pricingResult.totalSavings} MAD`,
+                            pt: `Desconto auto -${pricingResult.totalSavings} MAD`,
+                            de: `Auto-Rabatt -${pricingResult.totalSavings} MAD`,
+                            hi: `स्वतः छूट -${pricingResult.totalSavings} MAD`,
                           })}
                         </span>
                       )}
@@ -619,6 +702,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       amz: `ⴰⵙⵓⵎⵔ: ⵔⵏⵓ ⵜⴰⵎⴰⵔⵜ ⵙ +${beardUpsellDelta} MAD ⵖⴰⵙ (${beardUpsellPreview.finalTotal} MAD)`,
                       en: `Smart offer: Add Beard Trim for just +${beardUpsellDelta} MAD (${beardUpsellPreview.finalTotal} instead of ${beardUpsellPreview.originalSubtotal} MAD)`,
                       es: `Oferta: Añade Barba por solo +${beardUpsellDelta} MAD (${beardUpsellPreview.finalTotal} en lugar de ${beardUpsellPreview.originalSubtotal} MAD)`,
+                      zh: `超值推荐：仅需 +${beardUpsellDelta} MAD 加选胡须修剪（总价 ${beardUpsellPreview.finalTotal} MAD，原价 ${beardUpsellPreview.originalSubtotal} MAD）`,
+                      pt: `Oferta inteligente: Adicione Barba por apenas +${beardUpsellDelta} MAD (${beardUpsellPreview.finalTotal} em vez de ${beardUpsellPreview.originalSubtotal} MAD)`,
+                      de: `Smart-Angebot: Bartpflege für nur +${beardUpsellDelta} MAD hinzufügen (${beardUpsellPreview.finalTotal} statt ${beardUpsellPreview.originalSubtotal} MAD)`,
+                      hi: `स्मार्ट ऑफर: सिर्फ़ +${beardUpsellDelta} MAD में बियर्ड ट्रिम जोड़ें (${beardUpsellPreview.originalSubtotal} के बजाय ${beardUpsellPreview.finalTotal} MAD)`,
                     })}
                   </div>
                   <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 mt-0.5">
@@ -628,6 +715,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       amz: 'ⵉⴼ 30 MAD ⵉ ⵜⴽⵔⴹⴰ ⵡⴰⵃⴷⵓⵜ, ⵙⴼⴰⵢⴷ ⵙⴳ ⵜⴰⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ.',
                       en: 'Instead of 30 MAD for a standalone haircut with no-wait, unlock the full combo discount.',
                       es: 'En lugar de 30 MAD por el corte solo, aprovecha el descuento del pack completo.',
+                      zh: '相比单剪 30 MAD，选择“理发+修须”组合立享自动立减优惠。',
+                      pt: 'Em vez de 30 MAD só pelo corte sem espera, aproveite o desconto do combo Corte + Barba.',
+                      de: 'Statt 30 MAD für den Einzelschnitt ohne Wartezeit sichern Sie sich das Kombi-Paket mit Rabatt.',
+                      hi: 'बिना प्रतीक्षा के अकेले हेयरकट के 30 MAD के बजाय कॉम्बो छूट का लाभ उठाएं।',
                     })}
                   </p>
                 </div>
@@ -645,6 +736,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                     amz: `ⵔⵏⵓ ⵜⴰⵎⴰⵔⵜ (+${beardUpsellDelta})`,
                     en: `Add Beard (+${beardUpsellDelta} MAD)`,
                     es: `Añadir Barba (+${beardUpsellDelta} MAD)`,
+                    zh: `加选修须 (+${beardUpsellDelta} MAD)`,
+                    pt: `Adicionar Barba (+${beardUpsellDelta} MAD)`,
+                    de: `Bart hinzufügen (+${beardUpsellDelta} MAD)`,
+                    hi: `दाढ़ी जोड़ें (+${beardUpsellDelta} MAD)`,
                   })}
                 </span>
               </button>
@@ -669,6 +764,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       amz: 'ⵜⴻⵜⵜⵓⴽⴽⵙ ⵜⴽⵔⴹⴰ ⴼⴰⴱⵓⵔ ⵏ ⵓⴱⵔⵓⵜⵉⵏ.',
                       en: 'The complimentary Haircut included with Protein was removed.',
                       es: 'El corte gratis incluido con la Proteína ha sido retirado.',
+                      zh: '蛋白护理附赠的免费理发已移除。',
+                      pt: 'O corte gratuito incluído no tratamento de Proteína foi removido.',
+                      de: 'Der kostenlose Haarschnitt zur Proteinbehandlung wurde entfernt.',
+                      hi: 'प्रोटीन के साथ शामिल मुफ़्त हेयरकट हटा दिया गया है।',
                     })}
                   </span>
                   {onRestoreProteinGift && (
@@ -683,6 +782,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                         amz: '🎁 ⵔⴰⵔ ⵜⴰⴽⵔⴹⴰ ⴼⴰⴱⵓⵔ (0 MAD)',
                         en: '🎁 Restore Free Haircut (0 MAD)',
                         es: '🎁 Restaurar Corte Gratis (0 MAD)',
+                        zh: '🎁 恢复免费理发 (0 MAD)',
+                        pt: '🎁 Restaurar Corte Grátis (0 MAD)',
+                        de: '🎁 Kostenlosen Schnitt wiederherstellen (0 MAD)',
+                        hi: '🎁 मुफ़्त हेयरकट वापस जोड़ें (0 MAD)',
                       })}
                     </button>
                   )}
@@ -699,6 +802,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                           amz: `🎁 ⵜⵉⴽⴽⵉ ⴼⴰⴱⵓⵔ (0 MAD) ⴷ ⵓⴱⵔⵓⵜⵉⵏ: ${activeProteinGiftDef?.name.amz || activeProteinGiftDef?.name.ar || 'ⵜⴰⴽⵔⴹⴰ'}`,
                           en: `🎁 Complimentary Gift (0 MAD) auto-added with Protein: ${activeProteinGiftDef?.name.en || 'Haircut'}`,
                           es: `🎁 Regalo GRATIS (0 MAD) añadido con Proteína: ${activeProteinGiftDef?.name.es || 'Corte'}`,
+                          zh: `🎁 蛋白护理自动赠送 (0 MAD)：${activeProteinGiftDef?.name.zh || activeProteinGiftDef?.name.en || '男士理发'}`,
+                          pt: `🎁 Brinde GRÁTIS (0 MAD) incluído com Proteína: ${activeProteinGiftDef?.name.pt || activeProteinGiftDef?.name.en || 'Corte'}`,
+                          de: `🎁 Gratis-Geschenk (0 MAD) zur Proteinbehandlung: ${activeProteinGiftDef?.name.de || activeProteinGiftDef?.name.en || 'Haarschnitt'}`,
+                          hi: `🎁 प्रोटीन के साथ मुफ़्त उपहार (0 MAD): ${activeProteinGiftDef?.name.hi || activeProteinGiftDef?.name.en || 'हेयरकट'}`,
                         })}
                       </span>
                     </div>
@@ -714,6 +821,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                           amz: 'ⴽⴽⵙ ⵜⵉⴽⴽⵉ',
                           en: 'Remove gift',
                           es: 'Quitar regalo',
+                          zh: '移除赠品',
+                          pt: 'Remover brinde',
+                          de: 'Geschenk entfernen',
+                          hi: 'उपहार हटाएं',
                         })}
                       </button>
                     )}
@@ -728,6 +839,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                           amz: 'ⵏⵖ ⵙⵏⴼⵍ ⵙ ⵜⵡⵓⵔⵉ ⵢⴰⴹⵏ ⴼⴰⴱⵓⵔ :',
                           en: 'Or swap for another free service (0 MAD):',
                           es: 'O cámbialo gratis por otro servicio:',
+                          zh: '或免费更换为其他项目 (0 MAD)：',
+                          pt: 'Ou troque gratuitamente por outro serviço (0 MAD):',
+                          de: 'Oder kostenlos gegen einen anderen Service tauschen (0 MAD):',
+                          hi: 'या किसी अन्य मुफ़्त सेवा (0 MAD) से बदलें:',
                         })}
                       </span>
                       {proteinGiftServiceId !== 'haircut' && !hiddenSet.has('haircut') && (
@@ -781,6 +896,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       amz: `ⴰⴽⵍⵓ ⵏ ⵓⵣⵣⴰⵔ: ⴰⵎⵍⵍⴰⵍ/ⴰⵙⵎⴰⵎ (${resolvedTodayPricing.colorTierPrices.grey_white} MAD) / ⴰⵣⵔⴳⴰⵏ/ⴰⵣⴳⴳⵯⴰⵖ/ⴰⵡⵔⴰⵖ (${resolvedTodayPricing.colorTierPrices.blue_red} MAD) / ⴰⵇⵀⵡⵉ/ⴰⵡⵔⴰⵖ (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD)`,
                       en: `Professional hair coloring (full or highlights): Grey/White (${resolvedTodayPricing.colorTierPrices.grey_white} MAD), Blue/Red/Blonde (${resolvedTodayPricing.colorTierPrices.blue_red} MAD), Brown/Yellow (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD) - Fixing care included`,
                       es: `Coloración profesional completa o mechas: Gris/Blanco (${resolvedTodayPricing.colorTierPrices.grey_white} MAD), Azul/Rojo/Rubio (${resolvedTodayPricing.colorTierPrices.blue_red} MAD), Castaño/Amarillo (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD) - Cuidado fijador incluido`,
+                      zh: `专业全染或挑染：灰/白 (${resolvedTodayPricing.colorTierPrices.grey_white} MAD)、蓝/红/浅金 (${resolvedTodayPricing.colorTierPrices.blue_red} MAD)、棕/黄 (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD) - 含固色护理`,
+                      pt: `Coloração profissional completa ou madeixas: Cinza/Branco (${resolvedTodayPricing.colorTierPrices.grey_white} MAD), Azul/Vermelho/Loiro (${resolvedTodayPricing.colorTierPrices.blue_red} MAD), Castanho/Amarelo (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD) - Cuidado fixador incluído`,
+                      de: `Professionelle Haarfärbung oder Strähnen: Grau/Weiß (${resolvedTodayPricing.colorTierPrices.grey_white} MAD), Blau/Rot/Blond (${resolvedTodayPricing.colorTierPrices.blue_red} MAD), Braun/Gelb (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD) - Inkl. Fixierpflege`,
+                      hi: `प्रोफेशनल हेयर कलर (फुल या हाइलाइट्स): ग्रे/व्हाइट (${resolvedTodayPricing.colorTierPrices.grey_white} MAD), ब्लू/रेड/ब्लॉन्ड (${resolvedTodayPricing.colorTierPrices.blue_red} MAD), ब्राउन/येलो (${resolvedTodayPricing.colorTierPrices.brown_blonde} MAD) - फिक्सिंग केयर सहित`,
                     })
                   : baseDesc;
               const resolvedDuration =
@@ -836,6 +955,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                                   amz: 'ⴰⵜⵉⴳ ⵏ ⵡⴰⵙⵙ',
                                   en: 'Today rate',
                                   es: 'Tarifa hoy',
+                                  zh: '今日价格',
+                                  pt: 'Tarifa de hoje',
+                                  de: 'Tagespreis',
+                                  hi: 'आज की दर',
                                 })}
                               </span>
                             </>
@@ -855,23 +978,65 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       </div>
                     </div>
 
-                    <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed mb-3">
-                      {desc}
-                    </p>
-                    {standaloneRule && resolvedTodayPricing.activeSpecialRuleLabels.length === 0 && (
-                      <div className="text-[11px] text-amber-800/85 dark:text-amber-300/85 font-semibold mb-2.5 flex items-center gap-1">
-                        <Lock className="w-3 h-3 shrink-0" />
+                    <div className="mb-2.5">
+                      <button
+                        type="button"
+                        aria-expanded={Boolean(expandedDescIds[service.id])}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedDescIds((prev) => ({
+                            ...prev,
+                            [service.id]: !prev[service.id],
+                          }));
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-500 dark:text-zinc-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                      >
                         <span>
                           {pickLang(lang, {
-                            ar: `فردي دون انتظار: ${standaloneRule.promoFinalPriceMAD} MAD`,
-                            fr: `Seul sans attente : ${standaloneRule.promoFinalPriceMAD} MAD`,
-                            amz: `ⵡⴰⵃⴷⵓⵜ ⴱⵍⴰ ⵜⴰⵎⴰⵔⴰ: ${standaloneRule.promoFinalPriceMAD} MAD`,
-                            en: `Standalone no-wait: ${standaloneRule.promoFinalPriceMAD} MAD`,
-                            es: `Solo sin espera: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                            ar: 'التفاصيل',
+                            fr: 'Détails',
+                            amz: 'ⵉⴼⵔⵓⵔⵉⵜⵏ',
+                            en: 'Details',
+                            es: 'Detalles',
+                            zh: '详情',
+                            pt: 'Detalhes',
+                            de: 'Details',
+                            hi: 'विवरण',
                           })}
                         </span>
-                      </div>
-                    )}
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                            expandedDescIds[service.id] ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {expandedDescIds[service.id] && (
+                        <div className="mt-2 pt-2 border-t border-stone-100 dark:border-zinc-800/80 space-y-2">
+                          <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed">
+                            {desc}
+                          </p>
+                          {standaloneRule && resolvedTodayPricing.activeSpecialRuleLabels.length === 0 && (
+                            <div className="text-[11px] text-amber-800/85 dark:text-amber-300/85 font-semibold flex items-center gap-1">
+                              <Lock className="w-3 h-3 shrink-0" />
+                              <span>
+                                {pickLang(lang, {
+                                  ar: `فردي دون انتظار: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                  fr: `Seul sans attente : ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                  amz: `ⵡⴰⵃⴷⵓⵜ ⴱⵍⴰ ⵜⴰⵎⴰⵔⴰ: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                  en: `Standalone no-wait: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                  es: `Solo sin espera: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                  zh: `单项免排队：${standaloneRule.promoFinalPriceMAD} MAD`,
+                                  pt: `Individual sem espera: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                  de: `Einzeln ohne Wartezeit: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                  hi: `अकेले बिना प्रतीक्षा: ${standaloneRule.promoFinalPriceMAD} MAD`,
+                                })}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Service Specific Customizers */}
@@ -889,6 +1054,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                               amz: 'ⴰⴽⵍⵓ ⵏ ⵓⵣⵣⴰⵔ :',
                               en: 'Color shade:',
                               es: 'Tono de color:',
+                              zh: '选择发色：',
+                              pt: 'Tom da cor:',
+                              de: 'Farbton:',
+                              hi: 'रंग चुनें:',
                             })}
                           </label>
                           <select
@@ -920,6 +1089,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                             amz: 'ⴰⵜⵉⴳ ⵏ ⵡⴰⵙⵙ :',
                             en: 'Active salon rate today:',
                             es: 'Tarifa activa de hoy:',
+                            zh: '今日执行价：',
+                            pt: 'Tarifa ativa hoje:',
+                            de: 'Aktiver Tagespreis:',
+                            hi: 'आज की सक्रिय दर:',
                           })}{' '}
                           <span dir="ltr" className="font-mono font-black">
                             {resolvedBasePrice} MAD
@@ -935,6 +1108,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                             amz: 'ⴰⵏⴰⵡ ⵏ ⵓⴽⵍⵓ :',
                             en: 'Coverage:',
                             es: 'Aplicación:',
+                            zh: '覆盖方式：',
+                            pt: 'Cobertura:',
+                            de: 'Abdeckung:',
+                            hi: 'कवरेज प्रकार:',
                           })}
                         </label>
                         <div className="grid grid-cols-2 gap-2">
@@ -982,6 +1159,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                               amz: 'ⵜⵉⵖⵣⵉ ⵏ ⵓⵣⵣⴰⵔ :',
                               en: 'Hair length & density:',
                               es: 'Largo del cabello:',
+                              zh: '发长与发量：',
+                              pt: 'Comprimento do cabelo:',
+                              de: 'Haarlänge & Dichte:',
+                              hi: 'बालों की लंबाई और घनापन:',
                             })}
                           </label>
                           <div className="grid grid-cols-3 gap-1.5" dir="ltr">
@@ -1009,6 +1190,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                             amz: 'ⴰⵜⵉⴳ ⵏ ⵡⴰⵙⵙ :',
                             en: 'Active protein rate today:',
                             es: 'Tarifa activa de hoy:',
+                            zh: '今日蛋白护理价：',
+                            pt: 'Tarifa de proteína hoje:',
+                            de: 'Aktiver Proteinpreis heute:',
+                            hi: 'आज की प्रोटीन दर:',
                           })}{' '}
                           <span dir="ltr" className="font-mono font-black">
                             {resolvedBasePrice} MAD
@@ -1028,6 +1213,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                             amz: 'ⵙⴳ',
                             en: 'Starting at',
                             es: 'Desde',
+                            zh: '起价',
+                            pt: 'A partir de',
+                            de: 'Ab',
+                            hi: 'शुरुआती कीमत',
                           })
                         : pickLang(lang, {
                             ar: 'الثمن',
@@ -1035,6 +1224,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                             amz: 'ⴰⵜⵉⴳ',
                             en: 'Price',
                             es: 'Precio',
+                            zh: '价格',
+                            pt: 'Preço',
+                            de: 'Preis',
+                            hi: 'कीमत',
                           })}
                     </span>
                     {(() => {
@@ -1088,6 +1281,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                           amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ',
                           en: 'selected',
                           es: 'seleccionados',
+                          zh: '项已选',
+                          pt: 'selecionados',
+                          de: 'ausgewählt',
+                          hi: 'चयनित',
                         })}
                       </span>
                       {totalEstimatedDuration > 0 && (
@@ -1117,6 +1314,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                         amz: 'ⵙⴼⴰⴹ',
                         en: 'Clear',
                         es: 'Vaciar',
+                        zh: '清空',
+                        pt: 'Limpar',
+                        de: 'Leeren',
+                        hi: 'साफ़ करें',
                       })}
                     </span>
                   </button>
@@ -1139,6 +1340,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                         amz: `ⵙⵎⵓⵙ «ⴱⵍⴰ ⵜⴰⵎⴰⵔⴰ» (+${noWaitSummary.feeMAD} MAD)`,
                         en: `Enable "No-Wait Priority" (+${noWaitSummary.feeMAD} MAD)`,
                         es: `Activar "Sin espera" (+${noWaitSummary.feeMAD} MAD)`,
+                        zh: `启用“免排队优先” (+${noWaitSummary.feeMAD} MAD)`,
+                        pt: `Ativar "Sem Espera" (+${noWaitSummary.feeMAD} MAD)`,
+                        de: `"Ohne Wartezeit" aktivieren (+${noWaitSummary.feeMAD} MAD)`,
+                        hi: `"बिना प्रतीक्षा" चालू करें (+${noWaitSummary.feeMAD} MAD)`,
                       })}
                     </span>
                   </span>
@@ -1218,6 +1423,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                                 amz: 'ⵉⴱⵣⵣⵉⵣ',
                                 en: 'Required for standalone service',
                                 es: 'Obligatorio para 1 servicio',
+                                zh: '单项预约必选',
+                                pt: 'Obrigatório para 1 serviço',
+                                de: 'Erforderlich für Einzelservice',
+                                hi: 'अकेली सेवा के लिए अनिवार्य',
                               })}
                             >
                               {pickLang(lang, {
@@ -1226,6 +1435,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                                 amz: 'ⵉⴱⵣⵣⵉⵣ',
                                 en: 'Locked',
                                 es: 'Fijo',
+                                zh: '必选',
+                                pt: 'Obrigatório',
+                                de: 'Pflicht',
+                                hi: 'अनिवार्य',
                               })}
                             </span>
                           ) : canToggleNoWait ? (
@@ -1254,24 +1467,52 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 </div>
               )}
 
-              {/* Discounts & Overrides Breakdown */}
+              {/* Discounts & Overrides Breakdown (Collapsed Until Tapped) */}
               {pricingResult.discountsBreakdown.length > 0 && (
-                <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 space-y-1.5 text-xs">
-                  <span className="font-bold text-emerald-800 dark:text-emerald-400 block text-[11px] uppercase tracking-wider">
-                    {pickLang(lang, {
-                      ar: 'التخفيض التلقائي المطبق:',
-                      fr: 'Remise Automatique Appliquée :',
-                      amz: 'ⴰⵙⵙⵏⵇⵙ ⵉⵜⵜⵓⵙⴽⴰⵔⵏ :',
-                      en: 'Automatic Discount Applied:',
-                      es: 'Descuento Automático:',
-                    })}
-                  </span>
-                  {pricingResult.discountsBreakdown.map((disc, idx) => (
-                    <div key={idx} className="flex justify-between items-center text-emerald-700 dark:text-emerald-300 text-[11px]">
-                      <span>• {disc.title}</span>
-                      <span dir="ltr" className="font-mono font-bold tabular-nums">-{disc.savedMAD} MAD</span>
+                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 text-xs overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={isDiscountsExpanded}
+                    onClick={() => setIsDiscountsExpanded((prev) => !prev)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-start cursor-pointer hover:bg-emerald-100/50 dark:hover:bg-emerald-900/20 transition-colors"
+                  >
+                    <span className="font-bold text-emerald-800 dark:text-emerald-400 text-[11px] uppercase tracking-wider truncate">
+                      {pickLang(lang, {
+                        ar: 'التخفيض التلقائي المطبق',
+                        fr: 'Remise Automatique Appliquée',
+                        amz: 'ⴰⵙⵙⵏⵇⵙ ⵉⵜⵜⵓⵙⴽⴰⵔⵏ',
+                        en: 'Automatic Discount Applied',
+                        es: 'Descuento Automático',
+                        zh: '已自动应用折扣',
+                        pt: 'Desconto Automático Aplicado',
+                        de: 'Automatischer Rabatt angewendet',
+                        hi: 'स्वचालित छूट लागू',
+                      })}
+                    </span>
+                    <span className="flex items-center gap-1.5 flex-shrink-0">
+                      {pricingResult.totalSavings > 0 && (
+                        <span dir="ltr" className="font-mono font-bold text-emerald-700 dark:text-emerald-300 text-[11px] tabular-nums">
+                          -{pricingResult.totalSavings} MAD
+                        </span>
+                      )}
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 transition-transform duration-200 ${
+                          isDiscountsExpanded ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  {isDiscountsExpanded && (
+                    <div className="px-3.5 pb-3 pt-2 border-t border-emerald-200/80 dark:border-emerald-500/25 space-y-1.5">
+                      {pricingResult.discountsBreakdown.map((disc, idx) => (
+                        <div key={idx} className="flex justify-between items-center text-emerald-700 dark:text-emerald-300 text-[11px]">
+                          <span>• {disc.title}</span>
+                          <span dir="ltr" className="font-mono font-bold tabular-nums">-{disc.savedMAD} MAD</span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
 
@@ -1292,7 +1533,12 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
 
                   <div className="flex items-center justify-between">
                     <div>
-                      <span className="text-xs text-stone-600 dark:text-zinc-400 block">{ui.totalLabel}</span>
+                      <span className="text-xs text-stone-600 dark:text-zinc-400 block">
+                        {ui.totalLabel}{' '}
+                        <span className="text-[10px] text-stone-500 dark:text-zinc-500 font-medium">
+                          ({getCurrencyName(lang)})
+                        </span>
+                      </span>
                       {pricingResult.totalSavings > 0 && (
                         <span dir="ltr" className="text-[11px] text-stone-400 line-through font-mono inline-block tabular-nums">
                           {pricingResult.originalSubtotal} MAD

@@ -19,6 +19,7 @@ import {
   useSalonProfileSettings,
   normalizeSalonWhatsappDigits,
 } from '../utils/salonSettingsStore';
+import { formatDurationMinutes, pickLang } from '../utils/i18n';
 
 interface MyAppointmentsModalProps {
   isOpen: boolean;
@@ -57,10 +58,30 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
           </div>
           <div>
             <h3 className="text-xl font-bold text-white font-display">
-              {lang === 'ar' ? 'طلباتي ومواعيدي المحفوظة' : lang === 'amz' ? 'ⵉⵎⴰⴳⴰⵔⵏ ⵉⵏⵓ' : 'Mes Demandes & Rendez-vous'}
+              {pickLang(lang, {
+                ar: 'طلباتي ومواعيدي المحفوظة',
+                fr: 'Mes Demandes & Rendez-vous',
+                amz: 'ⵉⵎⴰⴳⴰⵔⵏ ⵉⵏⵓ',
+                en: 'My Saved Requests & Appointments',
+                es: 'Mis Solicitudes y Citas',
+                zh: '我保存的预约与请求',
+                pt: 'Os Meus Pedidos e Marcações',
+                de: 'Meine Gespeicherten Termine',
+                hi: 'मेरे सहेजे गए अनुरोध और अपॉइंटमेंट',
+              })}
             </h3>
             <p className="text-xs text-zinc-400">
-              {lang === 'ar' ? 'مواعيدك وتفاصيل تسعيرة الواتساب' : lang === 'amz' ? 'ⴰⴽⵓⴷ ⴷ ⵡⴰⵜⵉⴳ ⴳ ⵡⴰⵜⵙⴰⴱ' : 'Vos créneaux et devis WhatsApp au Salon Boumlik'}
+              {pickLang(lang, {
+                ar: 'مواعيدك وتفاصيل تسعيرة الواتساب',
+                fr: 'Vos créneaux et devis WhatsApp au Salon Boumlik',
+                amz: 'ⴰⴽⵓⴷ ⴷ ⵡⴰⵜⵉⴳ ⴳ ⵡⴰⵜⵙⴰⴱ',
+                en: 'Your slots and WhatsApp quotes at Salon Boumlik',
+                es: 'Tus horarios y presupuestos por WhatsApp en Salon Boumlik',
+                zh: '您在 Salon Boumlik 的时段与 WhatsApp 报价详情',
+                pt: 'Os seus horários e orçamentos WhatsApp no Salon Boumlik',
+                de: 'Ihre Zeitfenster und WhatsApp-Angebote bei Salon Boumlik',
+                hi: 'Salon Boumlik में आपके स्लॉट और WhatsApp कोट विवरण',
+              })}
             </p>
           </div>
         </div>
@@ -69,14 +90,30 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
           <div className="text-center py-12 space-y-4">
             <Calendar className="w-12 h-12 text-zinc-600 mx-auto" />
             <div className="text-sm font-semibold text-zinc-300">
-              {lang === 'ar' ? 'لا توجد مواعيد محفوظة' : lang === 'amz' ? 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵎⴰⴳⴰⵔⵏ' : 'Aucune demande enregistrée'}
+              {pickLang(lang, {
+                ar: 'لا توجد مواعيد محفوظة',
+                fr: 'Aucune demande enregistrée',
+                amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵎⴰⴳⴰⵔⵏ',
+                en: 'No saved appointments',
+                es: 'No hay citas guardadas',
+                zh: '暂无已保存的预约',
+                pt: 'Sem marcações guardadas',
+                de: 'Keine gespeicherten Termine',
+                hi: 'कोई सहेजा गया अपॉइंटमेंट नहीं है',
+              })}
             </div>
             <p className="text-xs text-zinc-500 max-w-xs mx-auto">
-              {lang === 'ar' 
-                ? 'حدد خدماتك واطلب السعر المناسب مباشرة من حسن عبر الواتساب.' 
-                : lang === 'amz' 
-                ? 'ⵙⵜⵢ ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵏⵏⴽ ⴳ ⵡⴰⵜⵙⴰⴱ.' 
-                : 'Sélectionnez vos prestations et demandez un devis directement à Hassan sur WhatsApp.'}
+              {pickLang(lang, {
+                ar: 'حدد خدماتك واطلب السعر المناسب مباشرة من حسن عبر الواتساب.',
+                fr: 'Sélectionnez vos prestations et demandez un devis directement à Hassan sur WhatsApp.',
+                amz: 'ⵙⵜⵢ ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵏⵏⴽ ⴳ ⵡⴰⵜⵙⴰⴱ.',
+                en: 'Select your services and request a quote directly from Hassan on WhatsApp.',
+                es: 'Selecciona tus servicios y pide presupuesto directamente a Hassan por WhatsApp.',
+                zh: '选择您的服务项目，直接在 WhatsApp 上向 Hassan 获取报价。',
+                pt: 'Selecione os seus serviços e peça orçamento diretamente ao Hassan no WhatsApp.',
+                de: 'Wählen Sie Ihre Leistungen und fragen Sie Hassan direkt per WhatsApp an.',
+                hi: 'अपनी सेवाएँ चुनें और WhatsApp पर सीधे हसन से कोटेशन मांगें।',
+              })}
             </p>
             <button
               onClick={() => {
@@ -85,7 +122,17 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
               }}
               className="px-5 py-2.5 rounded-xl bg-amber-400 text-zinc-950 font-bold text-xs cursor-pointer"
             >
-              {lang === 'ar' ? 'طلب موعد جديد' : lang === 'amz' ? 'ⴰⵙⵔⵓⵙ ⴰⵎⴰⵢⵏⵓ' : 'Composer ma formule'}
+              {pickLang(lang, {
+                ar: 'طلب موعد جديد',
+                fr: 'Composer ma formule',
+                amz: 'ⴰⵙⵔⵓⵙ ⴰⵎⴰⵢⵏⵓ',
+                en: 'Book New Appointment',
+                es: 'Solicitar nueva cita',
+                zh: '预约新时间',
+                pt: 'Marcar novo horário',
+                de: 'Neuen Termin buchen',
+                hi: 'नया अपॉइंटमेंट बुक करें',
+              })}
             </button>
           </div>
         ) : (
@@ -101,12 +148,22 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
                       #{appt.ticketNumber}
                     </span>
                     <span className="text-[11px] text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded">
-                      Devis WhatsApp
+                      {pickLang(lang, {
+                        ar: 'حجز واتساب',
+                        fr: 'Devis WhatsApp',
+                        amz: 'ⴰⵙⵓⵜⵔ WhatsApp',
+                        en: 'WhatsApp Quote',
+                        es: 'Presupuesto WhatsApp',
+                        zh: 'WhatsApp 报价',
+                        pt: 'Orçamento WhatsApp',
+                        de: 'WhatsApp-Anfrage',
+                        hi: 'WhatsApp कोट',
+                      })}
                     </span>
                   </div>
 
                   <span className="text-xs font-semibold text-zinc-400">
-                    ~{appt.totalDurationMinutes} min
+                    {formatDurationMinutes(lang, appt.totalDurationMinutes || 0, { approx: true, compact: true })}
                   </span>
                 </div>
 
@@ -123,7 +180,17 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
 
                 <div className="text-xs text-zinc-300">
                   <span className="text-zinc-500">
-                    {lang === 'ar' ? 'الحلاق : ' : lang === 'amz' ? 'ⴰⵎⴽⵕⴰⴹ : ' : 'Barbier : '}
+                    {pickLang(lang, {
+                      ar: 'الحلاق : ',
+                      fr: 'Barbier : ',
+                      amz: 'ⴰⵎⴽⵕⴰⴹ : ',
+                      en: 'Barber: ',
+                      es: 'Barbero: ',
+                      zh: '理发师：',
+                      pt: 'Barbeiro: ',
+                      de: 'Barbier: ',
+                      hi: 'नाई: ',
+                    })}
                   </span>{' '}
                   <strong className="text-white">{appt.barberName}</strong>
                 </div>
@@ -131,21 +198,37 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
                 {appt.drinkPreference && (
                   <div className="text-xs text-zinc-300">
                     <span className="text-zinc-500">
-                      {lang === 'ar' ? 'المشروب المجاني : ' : lang === 'amz' ? 'ⵜⵉⵙⵉⵜ : ' : 'Boisson : '}
+                      {pickLang(lang, {
+                        ar: 'المشروب المجاني : ',
+                        fr: 'Boisson : ',
+                        amz: 'ⵜⵉⵙⵉⵜ : ',
+                        en: 'Drink: ',
+                        es: 'Bebida: ',
+                        zh: '免费饮品：',
+                        pt: 'Bebida: ',
+                        de: 'Getränk: ',
+                        hi: 'पेय: ',
+                      })}
                     </span>{' '}
                     <span className="text-amber-300 font-medium">
-                      {appt.drinkPreference === 'coffee'
-                        ? (lang === 'ar' ? '☕ قهوة' : lang === 'amz' ? '☕ ⵜⴰⴽⴰⴼⵉⵜ' : '☕ Café Expresso')
-                        : appt.drinkPreference === 'tea'
-                        ? (lang === 'ar' ? '🍃 أتاي مغربي' : lang === 'amz' ? '🍃 ⴰⵜⴰⵢ ⵏ ⵍⵎⵖⵔⵉⴱ' : '🍃 Thé à la menthe')
-                        : (lang === 'ar' ? '🚫 لا شيء' : lang === 'amz' ? '🚫 ⵡⴰⵍⵓ' : '🚫 Rien')}
+                      {getDrinkLabel(appt.drinkPreference, lang)}
                     </span>
                   </div>
                 )}
 
                 <div className="text-xs text-zinc-300">
                   <span className="text-zinc-500">
-                    {lang === 'ar' ? 'الخدمات : ' : lang === 'amz' ? 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ : ' : 'Prestations : '}
+                    {pickLang(lang, {
+                      ar: 'الخدمات : ',
+                      fr: 'Prestations : ',
+                      amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ : ',
+                      en: 'Services: ',
+                      es: 'Servicios: ',
+                      zh: '服务项目：',
+                      pt: 'Serviços: ',
+                      de: 'Leistungen: ',
+                      hi: 'सेवाएँ: ',
+                    })}
                   </span>{' '}
                   <span className="text-amber-300 font-medium">
                     {appt.services.map((s) => s.name[lang] || s.name.fr).join(', ')}
@@ -173,7 +256,7 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
                   </a>
 
                   <a
-                    href={createGoogleCalendarUrl(appt)}
+                    href={createGoogleCalendarUrl(appt, lang)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="p-1.5 px-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-[11px] flex items-center gap-1"
@@ -183,7 +266,7 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
                   </a>
 
                   <button
-                    onClick={() => downloadIcsFile(appt)}
+                    onClick={() => downloadIcsFile(appt, lang)}
                     className="p-1.5 px-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-[11px] flex items-center gap-1 cursor-pointer"
                   >
                     <Download className="w-3 h-3 text-amber-400" />

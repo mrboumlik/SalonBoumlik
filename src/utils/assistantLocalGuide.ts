@@ -1,4 +1,5 @@
 import { Language } from '../types';
+import { formatDurationMinutes, getCurrencyBadgeLabel, getCurrencyName, pickLang } from './i18n';
 import {
   DARIJA_AFFIRMATION_REACTION_TERMS,
   DARIJA_AFTER_TOMORROW_TERMS,
@@ -78,6 +79,32 @@ export interface AssistantPublicAvailabilityRow {
   bookedSlots: string[];
 }
 
+export interface AssistantBookingState {
+  currentRoute: string;
+  bookingStep: 1 | 2 | 3 | 4 | 5 | null;
+  bookingStepLabel?: string;
+  selectedBarberId: string;
+  selectedBarberName: string;
+  selectedDate?: string;
+  selectedTimeSlot?: string;
+  selectedServices: Array<{
+    name: string;
+    originalPriceMAD: number;
+    finalPriceMAD: number;
+    discountApplied?: string;
+    isNoWaitFee?: boolean;
+    isComplimentaryGift?: boolean;
+  }>;
+  originalSubtotalMAD: number;
+  finalTotalMAD: number;
+  totalSavingsMAD: number;
+  noWaitApplied: boolean;
+  noWaitFeeMAD: number;
+  totalDurationMinutes: number;
+  comboApplied?: string;
+  hasCreatedTicket?: boolean;
+}
+
 export interface AssistantPublicContext {
   todayDate: string;
   currentTimeMorocco: string;
@@ -96,6 +123,7 @@ export interface AssistantPublicContext {
   bundles: AssistantPublicBundle[];
   barbers: AssistantPublicBarber[];
   availability: AssistantPublicAvailabilityRow[];
+  currentBookingState?: AssistantBookingState;
 }
 
 export interface AssistantHistoryEntry {
@@ -115,6 +143,7 @@ export type FollowUpChipAction =
   | { type: 'ask'; label: string; prompt: string }
   | { type: 'open_style'; label: string }
   | { type: 'open_booking'; label: string; preBookingSummary?: PreBookingSummary }
+  | { type: 'open_track'; label: string }
   | { type: 'open_maps'; label: string };
 
 export function normalizeAssistantText(raw: string): string {
@@ -657,19 +686,17 @@ export function isSensitiveClientQuery(rawMessage: string): boolean {
 }
 
 export function getClientPrivacyRefusal(lang: Language): string {
-  if (lang === 'fr') {
-    return 'Désolé, je suis uniquement dédié à l’aide publique aux clients (horaires, adresse, prestations, créneaux libres et conseils de coiffure). Je n’ai pas accès aux données internes du salon, à la caisse, aux codes d’accès, aux numéros personnels ni aux informations des autres clients.';
-  }
-  if (lang === 'en') {
-    return 'Sorry, I can only assist clients with public salon information (opening hours, directions, services, open booking windows, and haircut advice). I cannot access internal finances, access codes, private phone numbers, or any other clients’ details.';
-  }
-  if (lang === 'es') {
-    return 'Lo siento, solo puedo ayudar con información pública del salón (horarios, ubicación, servicios, turnos disponibles y consejos de estilo). No tengo acceso a finanzas internas, códigos, números privados ni datos personales de otros clientes.';
-  }
-  if (lang === 'amz') {
-    return 'ⵙⵓⵔⴼ ⵉⵢⵉ, ⵥⴹⴰⵕⵖ ⴰⴷ ⴽ ⴰⵡⵙⵖ ⵖⴰⵙ ⵙ ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵉⵎⵣⴷⴰⵖ (ⵉⵎⵉⵔⵏ, ⴰⴷⵖⴰⵔ, ⵜⵉⵏⴰⴼⵓⵜⵉⵏ, ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⴷ ⵓⵙⵜⴰⵢ ⵏ ⵜⴽⵔⴹⴰ). ⵓⵔ ⵖⵓⵔⵉ ⵉⵍⵍⵉ ⵓⵙⴽⵛⵎ ⵖⵔ ⵉⴷⵔⵉⵎⵏ ⵏ ⵙⴰⵍⵓⵏ ⵏⵖ ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵉⵎⵣⴷⴰⵖ ⵢⴰⴹⵏⵉⵏ.';
-  }
-  return 'عذراً، أنا مساعد مخصص لخدمة الزبناء فقط (أوقات العمل، العنوان والاتجاهات، الخدمات والأثمنة، الأوقات المتاحة للحجز، واقتراحات القصات). لا أتوفر على أي صلاحية للوصول إلى الحسابات الداخلية للصالون أو الأرقام الخاصة أو أسماء وبيانات الزبناء الآخرين.';
+  return pickLang(lang, {
+    fr: 'Désolé, je suis uniquement dédié à l’aide publique aux clients (horaires, adresse, prestations, créneaux libres et conseils de coiffure). Je n’ai pas accès aux données internes du salon, à la caisse, aux codes d’accès, aux numéros personnels ni aux informations des autres clients.',
+    en: 'Sorry, I can only assist clients with public salon information (opening hours, directions, services, open booking windows, and haircut advice). I cannot access internal finances, access codes, private phone numbers, or any other clients’ details.',
+    es: 'Lo siento, solo puedo ayudar con información pública del salón (horarios, ubicación, servicios, turnos disponibles y consejos de estilo). No tengo acceso a finanzas internas, códigos, números privados ni datos personales de otros clientes.',
+    amz: 'ⵙⵓⵔⴼ ⵉⵢⵉ, ⵥⴹⴰⵕⵖ ⴰⴷ ⴽ ⴰⵡⵙⵖ ⵖⴰⵙ ⵙ ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵉⵎⵣⴷⴰⵖ (ⵉⵎⵉⵔⵏ, ⴰⴷⵖⴰⵔ, ⵜⵉⵏⴰⴼⵓⵜⵉⵏ, ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⴷ ⵓⵙⵜⴰⵢ ⵏ ⵜⴽⵔⴹⴰ). ⵓⵔ ⵖⵓⵔⵉ ⵉⵍⵍⵉ ⵓⵙⴽⵛⵎ ⵖⵔ ⵉⴷⵔⵉⵎⵏ ⵏ ⵙⴰⵍⵓⵏ ⵏⵖ ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵉⵎⵣⴷⴰⵖ ⵢⴰⴹⵏⵉⵏ.',
+    zh: '抱歉，我仅能为顾客提供门店公开信息（营业时间、地址路线、服务项目、可约时段与发型建议），无法访问门店内部财务、密码、私人号码或其他顾客信息。',
+    pt: 'Desculpe, apenas posso ajudar com informações públicas do salão (horários, localização, serviços, vagas e dicas de corte). Não tenho acesso a dados internos ou informações de outros clientes.',
+    de: 'Entschuldigung, ich kann nur bei öffentlichen Salon-Infos helfen (Öffnungszeiten, Anfahrt, Leistungen, freie Termine und Stilberatung). Auf interne Finanzen, Codes oder Daten anderer Kunden habe ich keinen Zugriff.',
+    hi: 'क्षमा करें, मैं केवल सैलून की सार्वजनिक जानकारी (खुलने का समय, पता, सेवाएं, खाली स्लॉट और हेयरकट सलाह) में मदद कर सकता हूँ। मेरे पास आंतरिक खातों, निजी नंबरों या अन्य ग्राहकों के विवरण तक पहुँच नहीं है।',
+    ar: 'عذراً، أنا مساعد مخصص لخدمة الزبناء فقط (أوقات العمل، العنوان والاتجاهات، الخدمات والأثمنة، الأوقات المتاحة للحجز، واقتراحات القصات). لا أتوفر على أي صلاحية للوصول إلى الحسابات الداخلية للصالون أو الأرقام الخاصة أو أسماء وبيانات الزبناء الآخرين.',
+  });
 }
 
 interface BarberAliasDef {
@@ -689,6 +716,10 @@ const BARBER_ALIAS_DEFS: BarberAliasDef[] = [
   {
     canonicalHints: ['لحسن', 'lahcen', 'ⵍⴰⵃⵙⵏ'],
     aliases: ['لحسن', 'الحسن', 'الهنز', 'lahcen', 'lhanz', 'lahsen', 'ⵍⴰⵃⵙⵏ'],
+  },
+  {
+    canonicalHints: ['حمزة', 'حمزه', 'hamza', 'ⵃⴰⵎⵣⴰ'],
+    aliases: ['حمزة', 'حمزه', 'حمزه ايت بومليك', 'حمزة ايت بومليك', 'ايت بومليك', 'hamza', 'hmza', 'ait boumlik', 'ⵃⴰⵎⵣⴰ'],
   },
   {
     canonicalHints: ['منير', 'mounir', 'ⵎⵓⵏⵉⵔ'],
@@ -1083,13 +1114,17 @@ function checkSalonOpenStatusNow(
     todayRows.length > 0 && todayRows.every((r) => r.status === 'closed_day');
 
   if (allClosedBySchedule) {
-    return lang === 'fr'
-      ? '📌 Statut actuel : Le salon est fermé aujourd’hui selon le planning.'
-      : lang === 'en'
-      ? '📌 Current status: Salon Boumlik is closed today per the active schedule.'
-      : lang === 'es'
-      ? '📌 Estado actual: Cerrado hoy según el horario activo.'
-      : '📌 الحالة الآن: الصالون مسدود اليوم حسب جدول العمل.';
+    return pickLang(lang, {
+      fr: '📌 Statut actuel : Le salon est fermé aujourd’hui selon le planning.',
+      en: '📌 Current status: Salon Boumlik is closed today per the active schedule.',
+      es: '📌 Estado actual: Cerrado hoy según el horario activo.',
+      amz: '📌 ⴰⴷⴷⴰⴷ ⵏ ⴷⵖⵉ: ⵙⴰⵍⵓⵏ ⵉⵇⵇⵏ ⴰⵙⵙ-ⴰ ⵙ ⵓⵎⵙⴰⵙⴰ ⵏ ⵉⵎⵉⵔⵏ.',
+      zh: '📌 当前状态：根据当前排班，门店今日休息。',
+      pt: '📌 Estado atual: O salão está fechado hoje segundo o horário.',
+      de: '📌 Aktueller Status: Der Salon ist heute laut Plan geschlossen.',
+      hi: '📌 वर्तमान स्थिति: सक्रिय शेड्यूल के अनुसार आज सैलून बंद है।',
+      ar: '📌 الحالة الآن: الصالون مسدود اليوم حسب جدول العمل.',
+    });
   }
 
   if (totalMinutes < 0) return '';
@@ -1097,24 +1132,42 @@ function checkSalonOpenStatusNow(
   const isFriday = weekday === 5;
   if (isFriday) {
     if (totalMinutes >= 15 * 60 && totalMinutes < 22 * 60) {
-      return lang === 'fr'
-        ? `📌 Statut actuel (${currentTimeMorocco}) : Le salon est OUVERT en ce moment jusqu’à 22:00.`
-        : lang === 'en'
-        ? `📌 Current status (${currentTimeMorocco}): The salon is OPEN right now until 22:00.`
-        : `📌 الحالة الآن (${currentTimeMorocco}): الصالون محلول دابا ومستمر حتى لـ 22:00.`;
+      return pickLang(lang, {
+        fr: `📌 Statut actuel (${currentTimeMorocco}) : Le salon est OUVERT en ce moment jusqu’à 22:00.`,
+        en: `📌 Current status (${currentTimeMorocco}): The salon is OPEN right now until 22:00.`,
+        es: `📌 Estado actual (${currentTimeMorocco}): ABIERTO ahora hasta las 22:00.`,
+        amz: `📌 ⴰⴷⴷⴰⴷ ⵏ ⴷⵖⵉ (${currentTimeMorocco}): ⵙⴰⵍⵓⵏ ⵉⵏⵏⵓⵔⵣⵎ ⴷⵖⵉ ⴰⵔ 22:00.`,
+        zh: `📌 当前状态 (${currentTimeMorocco})：门店目前营业中，至 22:00。`,
+        pt: `📌 Estado atual (${currentTimeMorocco}): O salão está ABERTO agora até às 22:00.`,
+        de: `📌 Aktueller Status (${currentTimeMorocco}): Der Salon ist jetzt bis 22:00 GEÖFFNET.`,
+        hi: `📌 वर्तमान स्थिति (${currentTimeMorocco}): सैलून अभी 22:00 तक खुला है।`,
+        ar: `📌 الحالة الآن (${currentTimeMorocco}): الصالون محلول دابا ومستمر حتى لـ 22:00.`,
+      });
     }
     if (totalMinutes < 15 * 60) {
-      return lang === 'fr'
-        ? `📌 Statut actuel (${currentTimeMorocco}) : Aujourd’hui vendredi, ouverture à 15:00 après la prière.`
-        : lang === 'en'
-        ? `📌 Current status (${currentTimeMorocco}): Today is Friday—the salon opens at 15:00.`
-        : `📌 الحالة الآن (${currentTimeMorocco}): اليوم الجمعة، الصالون كيفتح مع 15:00 (بعد صلاة الجمعة) حتى لـ 22:00.`;
+      return pickLang(lang, {
+        fr: `📌 Statut actuel (${currentTimeMorocco}) : Aujourd’hui vendredi, ouverture à 15:00 après la prière.`,
+        en: `📌 Current status (${currentTimeMorocco}): Today is Friday—the salon opens at 15:00.`,
+        es: `📌 Estado actual (${currentTimeMorocco}): Hoy es viernes, abrimos a las 15:00.`,
+        amz: `📌 ⴰⴷⴷⴰⴷ ⵏ ⴷⵖⵉ (${currentTimeMorocco}): ⴰⵙⵙ-ⴰ ⴷ ⵍⵊⵎⵄⴰ, ⴰⵏⵏⵓⵔⵣⵎ ⵖ 15:00.`,
+        zh: `📌 当前状态 (${currentTimeMorocco})：今天是周五，下午 15:00 开始营业。`,
+        pt: `📌 Estado atual (${currentTimeMorocco}): Hoje é sexta-feira — abrimos às 15:00.`,
+        de: `📌 Aktueller Status (${currentTimeMorocco}): Heute ist Freitag — Öffnung um 15:00 Uhr.`,
+        hi: `📌 वर्तमान स्थिति (${currentTimeMorocco}): आज शुक्रवार है — सैलून 15:00 बजे खुलेगा।`,
+        ar: `📌 الحالة الآن (${currentTimeMorocco}): اليوم الجمعة، الصالون كيفتح مع 15:00 (بعد صلاة الجمعة) حتى لـ 22:00.`,
+      });
     }
-    return lang === 'fr'
-      ? `📌 Statut actuel (${currentTimeMorocco}) : Fermé pour ce soir (fermeture à 22:00).`
-      : lang === 'en'
-      ? `📌 Current status (${currentTimeMorocco}): Closed for tonight (closed at 22:00).`
-      : `📌 الحالة الآن (${currentTimeMorocco}): الصالون سالا الخدمة لهاد الليلة (كيسد مع 22:00).`;
+    return pickLang(lang, {
+      fr: `📌 Statut actuel (${currentTimeMorocco}) : Fermé pour ce soir (fermeture à 22:00).`,
+      en: `📌 Current status (${currentTimeMorocco}): Closed for tonight (closed at 22:00).`,
+      es: `📌 Estado actual (${currentTimeMorocco}): Cerrado por hoy (cierre a las 22:00).`,
+      amz: `📌 ⴰⴷⴷⴰⴷ ⵏ ⴷⵖⵉ (${currentTimeMorocco}): ⵉⵇⵇⵏ ⵉ ⵢⵉⴹ-ⴰ (ⵉⵇⵇⵏ ⵖ 22:00).`,
+      zh: `📌 当前状态 (${currentTimeMorocco})：今日已打烊（22:00 关门）。`,
+      pt: `📌 Estado atual (${currentTimeMorocco}): Fechado por hoje (encerra às 22:00).`,
+      de: `📌 Aktueller Status (${currentTimeMorocco}): Für heute geschlossen (Schließung um 22:00 Uhr).`,
+      hi: `📌 वर्तमान स्थिति (${currentTimeMorocco}): आज रात के लिए बंद (22:00 बजे बंद)।`,
+      ar: `📌 الحالة الآن (${currentTimeMorocco}): الصالون سالا الخدمة لهاد الليلة (كيسد مع 22:00).`,
+    });
   }
 
   const inMorning = totalMinutes >= 11 * 60 && totalMinutes < 13 * 60;
@@ -1123,31 +1176,55 @@ function checkSalonOpenStatusNow(
 
   if (inMorning || inEvening) {
     const until = inMorning ? '13:00' : '22:00';
-    return lang === 'fr'
-      ? `📌 Statut actuel (${currentTimeMorocco}) : Le salon est OUVERT en ce moment jusqu’à ${until}.`
-      : lang === 'en'
-      ? `📌 Current status (${currentTimeMorocco}): The salon is OPEN right now until ${until}.`
-      : `📌 الحالة الآن (${currentTimeMorocco}): الصالون محلول دابا ومستمر حتى لـ ${until}.`;
+    return pickLang(lang, {
+      fr: `📌 Statut actuel (${currentTimeMorocco}) : Le salon est OUVERT en ce moment jusqu’à ${until}.`,
+      en: `📌 Current status (${currentTimeMorocco}): The salon is OPEN right now until ${until}.`,
+      es: `📌 Estado actual (${currentTimeMorocco}): El salón está ABIERTO hasta las ${until}.`,
+      amz: `📌 ⴰⴷⴷⴰⴷ ⵏ ⴷⵖⵉ (${currentTimeMorocco}): ⵙⴰⵍⵓⵏ ⵉⵏⵏⵓⵔⵣⵎ ⴷⵖⵉ ⴰⵔ ${until}.`,
+      zh: `📌 当前状态 (${currentTimeMorocco})：门店目前营业中，至 ${until}。`,
+      pt: `📌 Estado atual (${currentTimeMorocco}): O salão está ABERTO agora até às ${until}.`,
+      de: `📌 Aktueller Status (${currentTimeMorocco}): Der Salon ist jetzt bis ${until} GEÖFFNET.`,
+      hi: `📌 वर्तमान स्थिति (${currentTimeMorocco}): सैलून अभी ${until} तक खुला है।`,
+      ar: `📌 الحالة الآن (${currentTimeMorocco}): الصالون محلول دابا ومستمر حتى لـ ${until}.`,
+    });
   }
   if (inAfternoonBreak) {
-    return lang === 'fr'
-      ? `📌 Statut actuel (${currentTimeMorocco}) : Pause de midi (13:00–16:00). Réouverture à 16:00.`
-      : lang === 'en'
-      ? `📌 Current status (${currentTimeMorocco}): Midday break (13:00–16:00). Reopening at 16:00.`
-      : `📌 الحالة الآن (${currentTimeMorocco}): الصالون دابا ففترة استراحة منتصف النهار، وكيفتح من جديد مع 16:00 حتى لـ 22:00.`;
+    return pickLang(lang, {
+      fr: `📌 Statut actuel (${currentTimeMorocco}) : Pause de midi (13:00–16:00). Réouverture à 16:00.`,
+      en: `📌 Current status (${currentTimeMorocco}): Midday break (13:00–16:00). Reopening at 16:00.`,
+      es: `📌 Estado actual (${currentTimeMorocco}): Pausa del mediodía (13:00–16:00). Reabrimos a las 16:00.`,
+      amz: `📌 ⴰⴷⴷⴰⴷ ⵏ ⴷⵖⵉ (${currentTimeMorocco}): ⴰⵙⴳⵓⵏⴼⵓ (13:00–16:00). ⴰⵏⵏⵓⵔⵣⵎ ⵖ 16:00.`,
+      zh: `📌 当前状态 (${currentTimeMorocco})：午休时段 (13:00–16:00)，16:00 重新营业。`,
+      pt: `📌 Estado atual (${currentTimeMorocco}): Pausa de almoço (13:00–16:00). Reabre às 16:00.`,
+      de: `📌 Aktueller Status (${currentTimeMorocco}): Mittagspause (13:00–16:00). Wiedereröffnung um 16:00 Uhr.`,
+      hi: `📌 वर्तमान स्थिति (${currentTimeMorocco}): दोपहर का विश्राम (13:00–16:00)। 16:00 बजे फिर से खुलेगा।`,
+      ar: `📌 الحالة الآن (${currentTimeMorocco}): الصالون دابا ففترة استراحة منتصف النهار، وكيفتح من جديد مع 16:00 حتى لـ 22:00.`,
+    });
   }
   if (totalMinutes < 11 * 60) {
-    return lang === 'fr'
-      ? `📌 Statut actuel (${currentTimeMorocco}) : Ouverture prévue aujourd’hui à 11:00.`
-      : lang === 'en'
-      ? `📌 Current status (${currentTimeMorocco}): Opening today at 11:00.`
-      : `📌 الحالة الآن (${currentTimeMorocco}): مازال شوية، الصالون كيفتح اليوم مع 11:00.`;
+    return pickLang(lang, {
+      fr: `📌 Statut actuel (${currentTimeMorocco}) : Ouverture prévue aujourd’hui à 11:00.`,
+      en: `📌 Current status (${currentTimeMorocco}): Opening today at 11:00.`,
+      es: `📌 Estado actual (${currentTimeMorocco}): Abrimos hoy a las 11:00.`,
+      amz: `📌 ⴰⴷⴷⴰⴷ ⵏ ⴷⵖⵉ (${currentTimeMorocco}): ⴰⵏⵏⵓⵔⵣⵎ ⴰⵙⵙ-ⴰ ⵖ 11:00.`,
+      zh: `📌 当前状态 (${currentTimeMorocco})：今日预计 11:00 开始营业。`,
+      pt: `📌 Estado atual (${currentTimeMorocco}): Abertura hoje às 11:00.`,
+      de: `📌 Aktueller Status (${currentTimeMorocco}): Öffnet heute um 11:00 Uhr.`,
+      hi: `📌 वर्तमान स्थिति (${currentTimeMorocco}): आज 11:00 बजे खुलेगा।`,
+      ar: `📌 الحالة الآن (${currentTimeMorocco}): مازال شوية، الصالون كيفتح اليوم مع 11:00.`,
+    });
   }
-  return lang === 'fr'
-    ? `📌 Statut actuel (${currentTimeMorocco}) : Fermé pour ce soir (fermeture à 22:00).`
-    : lang === 'en'
-    ? `📌 Current status (${currentTimeMorocco}): Closed for tonight (closed at 22:00).`
-    : `📌 الحالة الآن (${currentTimeMorocco}): الصالون سالا الخدمة لهاد الليلة (كيسد مع 22:00).`;
+  return pickLang(lang, {
+    fr: `📌 Statut actuel (${currentTimeMorocco}) : Fermé pour ce soir (fermeture à 22:00).`,
+    en: `📌 Current status (${currentTimeMorocco}): Closed for tonight (closed at 22:00).`,
+    es: `📌 Estado actual (${currentTimeMorocco}): Cerrado por hoy (cierre a las 22:00).`,
+    amz: `📌 ⴰⴷⴷⴰⴷ ⵏ ⴷⵖⵉ (${currentTimeMorocco}): ⵉⵇⵇⵏ ⵉ ⵢⵉⴹ-ⴰ (ⵉⵇⵇⵏ ⵖ 22:00).`,
+    zh: `📌 当前状态 (${currentTimeMorocco})：今日已打烊（22:00 关门）。`,
+    pt: `📌 Estado atual (${currentTimeMorocco}): Fechado por hoje (encerra às 22:00).`,
+    de: `📌 Aktueller Status (${currentTimeMorocco}): Für heute geschlossen (Schließung um 22:00 Uhr).`,
+    hi: `📌 वर्तमान स्थिति (${currentTimeMorocco}): आज रात के लिए बंद (22:00 बजे बंद)।`,
+    ar: `📌 الحالة الآن (${currentTimeMorocco}): الصالون سالا الخدمة لهاد الليلة (كيسد مع 22:00).`,
+  });
 }
 
 function formatRowSlotsLine(
@@ -1164,48 +1241,87 @@ function formatRowSlotsLine(
   let hourBadge = '';
   if (specificHour) {
     if ((row.openSlots || []).includes(specificHour)) {
-      hourBadge =
-        lang === 'fr'
-          ? ` [✅ ${specificHour} est LIBRE]`
-          : lang === 'en'
-          ? ` [✅ ${specificHour} is FREE]`
-          : ` [✅ ${specificHour} متاح وخاوي]`;
+      hourBadge = pickLang(lang, {
+        fr: ` [✅ ${specificHour} est LIBRE]`,
+        en: ` [✅ ${specificHour} is FREE]`,
+        es: ` [✅ ${specificHour} está LIBRE]`,
+        amz: ` [✅ ${specificHour} ⵢⴰⵔⴰ]`,
+        zh: ` [✅ ${specificHour} 空闲]`,
+        pt: ` [✅ ${specificHour} LIVRE]`,
+        de: ` [✅ ${specificHour} FREI]`,
+        hi: ` [✅ ${specificHour} खाली है]`,
+        ar: ` [✅ ${specificHour} متاح وخاوي]`,
+      });
     } else if ((row.bookedSlots || []).includes(specificHour)) {
-      hourBadge =
-        lang === 'fr'
-          ? ` [⏳ ${specificHour} est DÉJÀ RÉSERVÉ]`
-          : lang === 'en'
-          ? ` [⏳ ${specificHour} is BOOKED]`
-          : ` [⏳ ${specificHour} محجوز حالياً]`;
+      hourBadge = pickLang(lang, {
+        fr: ` [⏳ ${specificHour} est DÉJÀ RÉSERVÉ]`,
+        en: ` [⏳ ${specificHour} is BOOKED]`,
+        es: ` [⏳ ${specificHour} está OCUPADO]`,
+        amz: ` [⏳ ${specificHour} ⵉⵜⵜⵡⴰⵃⵊⵣ]`,
+        zh: ` [⏳ ${specificHour} 已预约]`,
+        pt: ` [⏳ ${specificHour} RESERVADO]`,
+        de: ` [⏳ ${specificHour} GEBUCHT]`,
+        hi: ` [⏳ ${specificHour} बुक है]`,
+        ar: ` [⏳ ${specificHour} محجوز حالياً]`,
+      });
     }
   }
 
   const plusSuffix = moreOpenCount > 0 ? ` (+${moreOpenCount})` : '';
   const nextOpen = (row.openSlots || [])[0] || null;
 
-  if (lang === 'fr') {
-    const nextStr = nextOpen ? `\n  ⚡ Prochain créneau libre : ${nextOpen}` : '';
-    const freeStr = openList.length > 0 ? `✅ Libres : ${openList.join(' • ')}${plusSuffix}` : '❌ Complet';
-    const bookedStr = bookedList.length > 0 ? `\n  ⏳ Réservés : ${bookedList.join(' • ')}` : '';
-    return `• ${dayLabel} (${dateStr})${hourBadge}${nextStr}\n  ${freeStr}${bookedStr}`;
-  }
-  if (lang === 'en') {
-    const nextStr = nextOpen ? `\n  ⚡ Next open slot: ${nextOpen}` : '';
-    const freeStr = openList.length > 0 ? `✅ Open: ${openList.join(' • ')}${plusSuffix}` : '❌ Full';
-    const bookedStr = bookedList.length > 0 ? `\n  ⏳ Booked: ${bookedList.join(' • ')}` : '';
-    return `• ${dayLabel} (${dateStr})${hourBadge}${nextStr}\n  ${freeStr}${bookedStr}`;
-  }
-  if (lang === 'es') {
-    const nextStr = nextOpen ? `\n  ⚡ Próximo turno libre: ${nextOpen}` : '';
-    const freeStr = openList.length > 0 ? `✅ Libres: ${openList.join(' • ')}${plusSuffix}` : '❌ Completo';
-    const bookedStr = bookedList.length > 0 ? `\n  ⏳ Ocupados: ${bookedList.join(' • ')}` : '';
-    return `• ${dayLabel} (${dateStr})${hourBadge}${nextStr}\n  ${freeStr}${bookedStr}`;
-  }
-  const nextStr = nextOpen ? `\n  ⚡ أقرب وقت متاح: ${nextOpen}` : '';
+  const nextStr = nextOpen
+    ? pickLang(lang, {
+        fr: `\n  ⚡ Prochain créneau libre : ${nextOpen}`,
+        en: `\n  ⚡ Next open slot: ${nextOpen}`,
+        es: `\n  ⚡ Próximo turno libre: ${nextOpen}`,
+        amz: `\n  ⚡ ⴰⵣⵎⵣ ⵢⴰⵔⴰⵏ ⵉⵇⵇⵏⵏ: ${nextOpen}`,
+        zh: `\n  ⚡ 最近空位：${nextOpen}`,
+        pt: `\n  ⚡ Próximo horário livre: ${nextOpen}`,
+        de: `\n  ⚡ Nächster freier Termin: ${nextOpen}`,
+        hi: `\n  ⚡ अगला खाली स्लॉट: ${nextOpen}`,
+        ar: `\n  ⚡ أقرب وقت متاح: ${nextOpen}`,
+      })
+    : '';
   const freeStr =
-    openList.length > 0 ? `✅ خاوي: ${openList.join(' • ')}${plusSuffix}` : '❌ ممتلئ';
+    openList.length > 0
+      ? pickLang(lang, {
+          fr: `✅ Libres : ${openList.join(' • ')}${plusSuffix}`,
+          en: `✅ Open: ${openList.join(' • ')}${plusSuffix}`,
+          es: `✅ Libres: ${openList.join(' • ')}${plusSuffix}`,
+          amz: `✅ ⵢⴰⵔⴰⵏ: ${openList.join(' • ')}${plusSuffix}`,
+          zh: `✅ 空位：${openList.join(' • ')}${plusSuffix}`,
+          pt: `✅ Livres: ${openList.join(' • ')}${plusSuffix}`,
+          de: `✅ Frei: ${openList.join(' • ')}${plusSuffix}`,
+          hi: `✅ खाली: ${openList.join(' • ')}${plusSuffix}`,
+          ar: `✅ خاوي: ${openList.join(' • ')}${plusSuffix}`,
+        })
+      : pickLang(lang, {
+          fr: '❌ Complet',
+          en: '❌ Full',
+          es: '❌ Completo',
+          amz: '❌ ⵉⵛⵛⵓⵕ',
+          zh: '❌ 已满',
+          pt: '❌ Lotado',
+          de: '❌ Ausgebucht',
+          hi: '❌ फुल',
+          ar: '❌ ممتلئ',
+        });
   const bookedStr =
-    bookedList.length > 0 ? `\n  ⏳ محجوز: ${bookedList.join(' • ')}` : '';
+    bookedList.length > 0
+      ? pickLang(lang, {
+          fr: `\n  ⏳ Réservés : ${bookedList.join(' • ')}`,
+          en: `\n  ⏳ Booked: ${bookedList.join(' • ')}`,
+          es: `\n  ⏳ Ocupados: ${bookedList.join(' • ')}`,
+          amz: `\n  ⏳ ⵜⵜⵡⴰⵃⵊⵣⵏ: ${bookedList.join(' • ')}`,
+          zh: `\n  ⏳ 已约：${bookedList.join(' • ')}`,
+          pt: `\n  ⏳ Ocupados: ${bookedList.join(' • ')}`,
+          de: `\n  ⏳ Gebucht: ${bookedList.join(' • ')}`,
+          hi: `\n  ⏳ बुक: ${bookedList.join(' • ')}`,
+          ar: `\n  ⏳ محجوز: ${bookedList.join(' • ')}`,
+        })
+      : '';
+
   return `• ${dayLabel} (${dateStr})${hourBadge}${nextStr}\n  ${freeStr}${bookedStr}`;
 }
 
@@ -1238,28 +1354,36 @@ function buildBarberSpecificAvailabilityReply(
 
   if (isMondayClosedForBarber) {
     lines.push(
-      lang === 'fr'
-        ? `📅 Lundi est fermé sur le planning actuel. Prochain créneau de ${barber.name} :`
-        : lang === 'en'
-        ? `📅 Monday is closed on the current schedule. ${barber.name}'s next open schedule:`
-        : lang === 'es'
-        ? `📅 El lunes está cerrado en el horario actual. Próximo turno de ${barber.name}:`
-        : `📅 يوم الإثنين مسدود فالتوقيت الحالي. أقرب وقت عند ${barber.name}:`
+      pickLang(lang, {
+        fr: `📅 Lundi est fermé sur le planning actuel. Prochain créneau de ${barber.name} :`,
+        en: `📅 Monday is closed on the current schedule. ${barber.name}'s next open schedule:`,
+        es: `📅 El lunes está cerrado en el horario actual. Próximo turno de ${barber.name}:`,
+        amz: `📅 ⴰⵢⵏⴰⵙ ⵉⵇⵇⵏ ⴷⵉ ⵜⴼⵍⵡⵉⵜ ⵏ ⴷⵖⵉ. ⴰⵣⵎⵣ ⵉⵇⵇⵏⵏ ⵖⵓⵔ ${barber.name}:`,
+        zh: `📅 当前排班周一休息。${barber.name} 接下来的可约时段：`,
+        pt: `📅 Segunda-feira está fechado no horário atual. Próximo horário de ${barber.name}:`,
+        de: `📅 Montag ist laut Plan geschlossen. Nächster verfügbarer Termin bei ${barber.name}:`,
+        hi: `📅 वर्तमान शेड्यूल में सोमवार बंद है। ${barber.name} के अगले उपलब्ध समय:`,
+        ar: `📅 يوم الإثنين مسدود فالتوقيت الحالي. أقرب وقت عند ${barber.name}:`,
+      })
     );
   } else {
     const headerVariants =
       lang === 'fr'
-        ? [
-            `💈 Créneaux libres pour ${barber.name} :`,
-            `💈 Disponibilités chez ${barber.name} :`,
-          ]
+        ? [`💈 Créneaux libres pour ${barber.name} :`, `💈 Disponibilités chez ${barber.name} :`]
         : lang === 'en'
-        ? [
-            `💈 Open vs. booked slots for ${barber.name}:`,
-            `💈 Schedule for ${barber.name}:`,
-          ]
+        ? [`💈 Open vs. booked slots for ${barber.name}:`, `💈 Schedule for ${barber.name}:`]
         : lang === 'es'
         ? [`💈 Turnos disponibles para ${barber.name}:`]
+        : lang === 'zh'
+        ? [`💈 ${barber.name} 的可约与已约时段：`]
+        : lang === 'pt'
+        ? [`💈 Horários disponíveis para ${barber.name}:`]
+        : lang === 'de'
+        ? [`💈 Verfügbare & gebuchte Zeiten bei ${barber.name}:`]
+        : lang === 'hi'
+        ? [`💈 ${barber.name} के खाली व बुक किए गए स्लॉट:`]
+        : lang === 'amz'
+        ? [`💈 ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⵖⵓⵔ ${barber.name}:`]
         : [
             `💈 الأوقات عند ${barber.name}:`,
             `💈 ها هي الساعات الخاوية والمحجوزة عند ${barber.name}:`,
@@ -1282,13 +1406,17 @@ function buildBarberSpecificAvailabilityReply(
     if (row.status === 'closed_day') {
       if (idx === 0 && !isMondayClosedForBarber) {
         lines.push(
-          lang === 'fr'
-            ? `• ${group.dayLabel} (${group.date}) : Salon fermé sur ce jour.`
-            : lang === 'en'
-            ? `• ${group.dayLabel} (${group.date}): Salon closed on this day.`
-            : lang === 'es'
-            ? `• ${group.dayLabel} (${group.date}): Cerrado este día.`
-            : `• ${group.dayLabel} (${group.date}): الصالون مسدود فهاد النهار حسب التوقيت.`
+          pickLang(lang, {
+            fr: `• ${group.dayLabel} (${group.date}) : Salon fermé sur ce jour.`,
+            en: `• ${group.dayLabel} (${group.date}): Salon closed on this day.`,
+            es: `• ${group.dayLabel} (${group.date}): Cerrado este día.`,
+            amz: `• ${group.dayLabel} (${group.date}): ⵙⴰⵍⵓⵏ ⵉⵇⵇⵏ ⴰⵙⵙ-ⴰ.`,
+            zh: `• ${group.dayLabel} (${group.date})：门店当天休息。`,
+            pt: `• ${group.dayLabel} (${group.date}): Salão fechado neste dia.`,
+            de: `• ${group.dayLabel} (${group.date}): Salon an diesem Tag geschlossen.`,
+            hi: `• ${group.dayLabel} (${group.date}): सैलून इस दिन बंद है।`,
+            ar: `• ${group.dayLabel} (${group.date}): الصالون مسدود فهاد النهار حسب التوقيت.`,
+          })
         );
       }
       return;
@@ -1297,13 +1425,17 @@ function buildBarberSpecificAvailabilityReply(
     if (row.status === 'barber_off') {
       if (idx <= 1) {
         lines.push(
-          lang === 'fr'
-            ? `• ${group.dayLabel} (${group.date}) : ${barber.name} est en repos.`
-            : lang === 'en'
-            ? `• ${group.dayLabel} (${group.date}): ${barber.name} is off.`
-            : lang === 'es'
-            ? `• ${group.dayLabel} (${group.date}): ${barber.name} descansa.`
-            : `• ${group.dayLabel} (${group.date}): ${barber.name} ففترة راحة.`
+          pickLang(lang, {
+            fr: `• ${group.dayLabel} (${group.date}) : ${barber.name} est en repos.`,
+            en: `• ${group.dayLabel} (${group.date}): ${barber.name} is off.`,
+            es: `• ${group.dayLabel} (${group.date}): ${barber.name} descansa.`,
+            amz: `• ${group.dayLabel} (${group.date}): ${barber.name} ⴷⵉ ⵜⵙⴳⵓⵏⴼⵓⵜ.`,
+            zh: `• ${group.dayLabel} (${group.date})：${barber.name} 休息。`,
+            pt: `• ${group.dayLabel} (${group.date}): ${barber.name} está de folga.`,
+            de: `• ${group.dayLabel} (${group.date}): ${barber.name} hat frei.`,
+            hi: `• ${group.dayLabel} (${group.date}): ${barber.name} अवकाश पर हैं।`,
+            ar: `• ${group.dayLabel} (${group.date}): ${barber.name} ففترة راحة.`,
+          })
         );
       }
       return;
@@ -1318,29 +1450,40 @@ function buildBarberSpecificAvailabilityReply(
 
   if (totalOpenSlotsFound === 0) {
     lines.push(
-      lang === 'fr'
-        ? '\nAucun créneau libre affiché ici — ouvrez « Réserver maintenant » pour vérifier un autre jour ou un autre barbier.'
-        : lang === 'en'
-        ? '\nNo open slots in this day—tap "Book Now" to check another day or barber.'
-        : lang === 'es'
-        ? '\nSin turnos libres aquí—pulsa "Reservar ahora" para ver otro día u otro barbero.'
-        : '\nهاد اليوم عامر عنده — ضغط على «احجز موعد الآن» تشوف نهار آخر أو حلاق آخر.'
+      pickLang(lang, {
+        fr: '\nAucun créneau libre affiché ici — ouvrez « Réserver maintenant » pour vérifier un autre jour ou un autre barbier.',
+        en: '\nNo open slots in this day—tap "Book Now" to check another day or barber.',
+        es: '\nSin turnos libres aquí—pulsa "Reservar ahora" para ver otro día u otro barbero.',
+        amz: '\nⵓⵔ ⵍⵍⵉⵏ ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⴰⵙⵙ-ⴰ — ⴰⴷⵔ ⵖⴼ «ⵃⵊⵣ ⴷⵖⵉ».',
+        zh: '\n当天暂无空位 — 请点击“立即预约”查看其他日期或其他理发师。',
+        pt: '\nSem vagas neste dia — toque em "Reservar agora" para ver outro dia ou barbeiro.',
+        de: '\nKeine freien Termine an diesem Tag — tippen Sie auf „Jetzt buchen“ für andere Tage/Barber.',
+        hi: '\nइस दिन कोई खाली स्लॉट नहीं — अन्य दिन या नाई देखने के लिए "अभी बुक करें" दबाएं।',
+        ar: '\nهاد اليوم عامر عنده — ضغط على «احجز موعد الآن» تشوف نهار آخر أو حلاق آخر.',
+      })
     );
   } else {
+    const shortName = barber.name.split(' ')[0];
     const ctaVariants =
       lang === 'fr'
-        ? [
-            `\n👉 Appuyez sur « Réserver avec ${barber.name.split(' ')[0]} » ci-dessous pour bloquer votre tour.`,
-          ]
+        ? [`\n👉 Appuyez sur « Réserver avec ${shortName} » ci-dessous pour bloquer votre tour.`]
         : lang === 'en'
-        ? [
-            `\n👉 Tap "Book with ${barber.name.split(' ')[0]}" below to lock in your time.`,
-          ]
+        ? [`\n👉 Tap "Book with ${shortName}" below to lock in your time.`]
         : lang === 'es'
         ? [`\n👉 Pulsa abajo para reservar tu turno libre con ${barber.name}.`]
+        : lang === 'zh'
+        ? [`\n👉 点击下方“预约 ${shortName}”锁定您的时段。`]
+        : lang === 'pt'
+        ? [`\n👉 Toque em "Reservar com ${shortName}" abaixo para garantir o seu horário.`]
+        : lang === 'de'
+        ? [`\n👉 Tippen Sie unten auf „Bei ${shortName} buchen“, um Ihren Termin zu sichern.`]
+        : lang === 'hi'
+        ? [`\n👉 अपना समय पक्का करने के लिए नीचे "${shortName} के साथ बुक करें" दबाएं।`]
+        : lang === 'amz'
+        ? [`\n👉 ⴰⴷⵔ ⵖⴼ «ⵃⵊⵣ ⴷ ${shortName}» ⴷⴷⴰⵡ-ⴰⵙ.`]
         : [
-            `\n👉 ضغط على «احجز عند ${barber.name.split(' ')[0]}» التحت باش تشد نوبتك.`,
-            `\n👉 تقدر تثبّت الساعة لي عجباتك عند ${barber.name.split(' ')[0]} من الزر التحت.`,
+            `\n👉 ضغط على «احجز عند ${shortName}» التحت باش تشد نوبتك.`,
+            `\n👉 تقدر تثبّت الساعة لي عجباتك عند ${shortName} من الزر التحت.`,
           ];
     lines.push(pickVariedTemplate(ctaVariants, `${seed}-cta`, recentAssistantTexts));
   }
@@ -1370,36 +1513,58 @@ function buildBestVisitTimeReply(ctx: AssistantPublicContext, lang: Language): s
     if (morningSlots.length >= 2 && earlyEveningSlots.length >= 2) break;
   }
 
-  if (lang === 'fr') {
-    return [
-      '⏰ Meilleurs moments pour passer plus sereinement :',
-      '• Matin (11:00 – 13:00, hors vendredi) et début d’après-midi (16:00 – 17:30) sont généralement plus calmes que la soirée (19:00 – 21:30).',
-      morningSlots.length > 0 ? `• Créneaux calmes du matin : ${morningSlots.join(' • ')}` : '',
-      earlyEveningSlots.length > 0 ? `• Créneaux début d’après-midi : ${earlyEveningSlots.join(' • ')}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-  }
+  const title = pickLang(lang, {
+    fr: '⏰ Meilleurs moments pour passer plus sereinement :',
+    en: '⏰ Quietest times to visit Salon Boumlik:',
+    es: '⏰ Horas más tranquilas para visitar Salon Boumlik:',
+    amz: '⏰ ⵉⵣⵎⴰⵣ ⵉⵔⵅⴰⵏ ⴱⵍⴰ ⵜⵓⴳⵜⵜ ⵏ ⵎⵉⴷⴷⵏ:',
+    zh: '⏰ 最清闲的到店时段建议：',
+    pt: '⏰ Melhores horários mais calmos para visitar:',
+    de: '⏰ Ruhigste Besuchszeiten bei Salon Boumlik:',
+    hi: '⏰ बिना भीड़ के आने का सबसे शांत समय:',
+    ar: '⏰ أحسن الأوقات باش تحسن على خاطرك وبلا زحام في صالون بومليك:',
+  });
+  const tip = pickLang(lang, {
+    fr: '• Matin (11:00 – 13:00, hors vendredi) et début d’après-midi (16:00 – 17:30) sont généralement plus calmes que la soirée (19:00 – 21:30).',
+    en: '• Late morning (11:00–13:00, Tue–Thu & weekend) and early afternoon (16:00–17:30) are typically calmer than peak evening hours (19:00–21:30).',
+    es: '• Mañana (11:00–13:00, excepto viernes) y primera hora de la tarde (16:00–17:30) suelen ser más tranquilas que la noche (19:00–21:30).',
+    amz: '• ⵜⵉⴼⴰⵡⵜ (11:00 – 13:00) ⴷ ⵓⵣⵣⴰⵍ (16:00 – 17:30) ⴼⵓⵍⴽⵉⵏ ⵓⴳⴳⴰⵔ ⵏ ⵜⵎⴷⴷⵉⵜ (19:00 – 21:30).',
+    zh: '• 上午 (11:00–13:00，周五除外) 和下午早些时候 (16:00–17:30) 通常比晚间高峰期 (19:00–21:30) 更清闲。',
+    pt: '• Manhã (11:00–13:00, exceto sexta) e início da tarde (16:00–17:30) são geralmente mais calmos do que a noite (19:00–21:30).',
+    de: '• Vormittags (11:00–13:00, außer Fr) und am frühen Nachmittag (16:00–17:30) ist es meist ruhiger als abends (19:00–21:30).',
+    hi: '• सुबह (11:00–13:00, शुक्रवार को छोड़कर) और दोपहर बाद (16:00–17:30) शाम के पीक समय (19:00–21:30) से अधिक शांत रहते हैं।',
+    ar: '• الفترة الصباحية (11:00 – 13:00 ما عدا الجمعة) وبداية العشية (16:00 – 17:30) كتكون أهدأ بزاف من وقت الذروة بالليل (19:00 – 21:30).',
+  });
+  const mLine =
+    morningSlots.length > 0
+      ? pickLang(lang, {
+          fr: `• Créneaux calmes du matin : ${morningSlots.join(' • ')}`,
+          en: `• Calm morning openings: ${morningSlots.join(' • ')}`,
+          es: `• Turnos tranquilos por la mañana: ${morningSlots.join(' • ')}`,
+          amz: `• ⵉⵣⵎⴰⵣ ⵏ ⵜⴼⴰⵡⵜ: ${morningSlots.join(' • ')}`,
+          zh: `• 上午清闲空位：${morningSlots.join(' • ')}`,
+          pt: `• Vagas calmas de manhã: ${morningSlots.join(' • ')}`,
+          de: `• Ruhige Vormittagstermine: ${morningSlots.join(' • ')}`,
+          hi: `• सुबह के शांत खाली स्लॉट: ${morningSlots.join(' • ')}`,
+          ar: `• ساعات صباحية خاوية دابا: ${morningSlots.join(' • ')}`,
+        })
+      : '';
+  const eLine =
+    earlyEveningSlots.length > 0
+      ? pickLang(lang, {
+          fr: `• Créneaux début d’après-midi : ${earlyEveningSlots.join(' • ')}`,
+          en: `• Early afternoon openings: ${earlyEveningSlots.join(' • ')}`,
+          es: `• Turnos a primera hora de la tarde: ${earlyEveningSlots.join(' • ')}`,
+          amz: `• ⵉⵣⵎⴰⵣ ⵏ ⵓⵣⵣⴰⵍ: ${earlyEveningSlots.join(' • ')}`,
+          zh: `• 下午早段空位：${earlyEveningSlots.join(' • ')}`,
+          pt: `• Vagas no início da tarde: ${earlyEveningSlots.join(' • ')}`,
+          de: `• Frühe Nachmittagstermine: ${earlyEveningSlots.join(' • ')}`,
+          hi: `• दोपहर बाद के खाली स्लॉट: ${earlyEveningSlots.join(' • ')}`,
+          ar: `• ساعات بداية العشية الخاوية: ${earlyEveningSlots.join(' • ')}`,
+        })
+      : '';
 
-  if (lang === 'en') {
-    return [
-      '⏰ Quietest times to visit Salon Boumlik:',
-      '• Late morning (11:00–13:00, Tue–Thu & weekend) and early afternoon (16:00–17:30) are typically calmer than peak evening hours (19:00–21:30).',
-      morningSlots.length > 0 ? `• Calm morning openings: ${morningSlots.join(' • ')}` : '',
-      earlyEveningSlots.length > 0 ? `• Early afternoon openings: ${earlyEveningSlots.join(' • ')}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
-  }
-
-  return [
-    '⏰ أحسن الأوقات باش تحسن على خاطرك وبلا زحام في صالون بومليك:',
-    '• الفترة الصباحية (11:00 – 13:00 ما عدا الجمعة) وبداية العشية (16:00 – 17:30) كتكون أهدأ بزاف من وقت الذروة بالليل (19:00 – 21:30).',
-    morningSlots.length > 0 ? `• ساعات صباحية خاوية دابا: ${morningSlots.join(' • ')}` : '',
-    earlyEveningSlots.length > 0 ? `• ساعات بداية العشية الخاوية: ${earlyEveningSlots.join(' • ')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  return [title, tip, mLine, eLine].filter(Boolean).join('\n');
 }
 
 function buildAvailabilitySummary(
@@ -1411,16 +1576,17 @@ function buildAvailabilitySummary(
 ): string {
   const rows = ctx.availability || [];
   if (rows.length === 0) {
-    if (lang === 'fr') {
-      return 'Consultez le calendrier de réservation pour voir les prochains créneaux disponibles.';
-    }
-    if (lang === 'en') {
-      return 'Please open the booking form to view the next open time slots.';
-    }
-    if (lang === 'es') {
-      return 'Abre el formulario de reserva para consultar los próximos turnos disponibles.';
-    }
-    return 'يمكنك الضغط على «احجز موعد الآن» للاطلاع على الأوقات المفتوحة مباشرة.';
+    return pickLang(lang, {
+      fr: 'Consultez le calendrier de réservation pour voir les prochains créneaux disponibles.',
+      en: 'Please open the booking form to view the next open time slots.',
+      es: 'Abre el formulario de reserva para consultar los próximos turnos disponibles.',
+      amz: 'ⵏⵏⵓⵔⵣⵎ «ⵃⵊⵣ» ⴰⴷ ⵜⵥⵕⴹ ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ.',
+      zh: '请打开预约页面查看接下来的可约时段。',
+      pt: 'Abra o formulário de reserva para ver os próximos horários disponíveis.',
+      de: 'Öffnen Sie das Buchungsformular, um die nächsten freien Zeiten zu sehen.',
+      hi: 'अगले खाली समय देखने के लिए कृपया बुकिंग फॉर्म खोलें।',
+      ar: 'يمكنك الضغط على «احجز موعد الآن» للاطلاع على الأوقات المفتوحة مباشرة.',
+    });
   }
 
   const grouped = groupAvailabilityByDate(rows);
@@ -1439,13 +1605,17 @@ function buildAvailabilitySummary(
   const lines: string[] = [];
   if (isMondayActuallyClosed) {
     lines.push(
-      lang === 'fr'
-        ? '📅 Lundi est fermé sur le planning actuel. Prochain jour ouvert :'
-        : lang === 'en'
-        ? '📅 Monday is closed on the current schedule. Next open day:'
-        : lang === 'es'
-        ? '📅 Los lunes están cerrados en el horario actual. Próximo día disponible:'
-        : '📅 يوم الإثنين مسدود فالتوقيت الحالي. أقرب نهار مفتوح:'
+      pickLang(lang, {
+        fr: '📅 Lundi est fermé sur le planning actuel. Prochain jour ouvert :',
+        en: '📅 Monday is closed on the current schedule. Next open day:',
+        es: '📅 Los lunes están cerrados en el horario actual. Próximo día disponible:',
+        amz: '📅 ⴰⵢⵏⴰⵙ ⵉⵇⵇⵏ ⴷⵉ ⵜⴼⵍⵡⵉⵜ. ⴰⵙⵙ ⵉⵏⵏⵓⵔⵣⵎⵏ ⵉⵇⵇⵏⵏ:',
+        zh: '📅 当前排班周一休息。下一个营业日：',
+        pt: '📅 Segunda-feira está fechado no horário atual. Próximo dia aberto:',
+        de: '📅 Montag ist laut aktuellem Plan geschlossen. Nächster offener Tag:',
+        hi: '📅 वर्तमान शेड्यूल में सोमवार बंद है। अगला खुला दिन:',
+        ar: '📅 يوم الإثنين مسدود فالتوقيت الحالي. أقرب نهار مفتوح:',
+      })
     );
   }
 
@@ -1457,13 +1627,17 @@ function buildAvailabilitySummary(
     if (allClosed) {
       if (!isMondayActuallyClosed && lines.length === 0) {
         lines.push(
-          lang === 'fr'
-            ? `• ${group.dayLabel} (${group.date}) : Salon fermé sur ce jour.`
-            : lang === 'en'
-            ? `• ${group.dayLabel} (${group.date}): Salon closed on this day.`
-            : lang === 'es'
-            ? `• ${group.dayLabel} (${group.date}): Cerrado este día.`
-            : `• ${group.dayLabel} (${group.date}): الصالون مسدود فهاد النهار.`
+          pickLang(lang, {
+            fr: `• ${group.dayLabel} (${group.date}) : Salon fermé sur ce jour.`,
+            en: `• ${group.dayLabel} (${group.date}): Salon closed on this day.`,
+            es: `• ${group.dayLabel} (${group.date}): Cerrado este día.`,
+            amz: `• ${group.dayLabel} (${group.date}): ⵙⴰⵍⵓⵏ ⵉⵇⵇⵏ ⴰⵙⵙ-ⴰ.`,
+            zh: `• ${group.dayLabel} (${group.date})：门店当天休息。`,
+            pt: `• ${group.dayLabel} (${group.date}): Fechado neste dia.`,
+            de: `• ${group.dayLabel} (${group.date}): An diesem Tag geschlossen.`,
+            hi: `• ${group.dayLabel} (${group.date}): इस दिन सैलून बंद है।`,
+            ar: `• ${group.dayLabel} (${group.date}): الصالون مسدود فهاد النهار.`,
+          })
         );
       }
       continue;
@@ -1474,11 +1648,17 @@ function buildAvailabilitySummary(
     group.items.forEach((b) => {
       if (b.status === 'barber_off') {
         lines.push(
-          lang === 'fr'
-            ? `  - ${b.barberName}: En repos`
-            : lang === 'en'
-            ? `  - ${b.barberName}: Off`
-            : `  - ${b.barberName}: ففترة راحة`
+          pickLang(lang, {
+            fr: `  - ${b.barberName}: En repos`,
+            en: `  - ${b.barberName}: Off`,
+            es: `  - ${b.barberName}: Descanso`,
+            amz: `  - ${b.barberName}: ⴷⵉ ⵜⵙⴳⵓⵏⴼⵓⵜ`,
+            zh: `  - ${b.barberName}: 休息`,
+            pt: `  - ${b.barberName}: Folga`,
+            de: `  - ${b.barberName}: Frei`,
+            hi: `  - ${b.barberName}: अवकाश`,
+            ar: `  - ${b.barberName}: ففترة راحة`,
+          })
         );
         return;
       }
@@ -1497,11 +1677,17 @@ function buildAvailabilitySummary(
       if (openList.length === 0) {
         const bText = bookedList.length > 0 ? ` (${bookedList.slice(0, 4).join(', ')})` : '';
         lines.push(
-          lang === 'fr'
-            ? `  - ${b.barberName}${hourTag}: Complet${bText}`
-            : lang === 'en'
-            ? `  - ${b.barberName}${hourTag}: Fully booked${bText}`
-            : `  - ${b.barberName}${hourTag}: عامر حالياً${bText}`
+          pickLang(lang, {
+            fr: `  - ${b.barberName}${hourTag}: Complet${bText}`,
+            en: `  - ${b.barberName}${hourTag}: Fully booked${bText}`,
+            es: `  - ${b.barberName}${hourTag}: Completo${bText}`,
+            amz: `  - ${b.barberName}${hourTag}: ⵉⵛⵛⵓⵕ${bText}`,
+            zh: `  - ${b.barberName}${hourTag}: 已约满${bText}`,
+            pt: `  - ${b.barberName}${hourTag}: Esgotado${bText}`,
+            de: `  - ${b.barberName}${hourTag}: Ausgebucht${bText}`,
+            hi: `  - ${b.barberName}${hourTag}: पूरी तरह बुक${bText}`,
+            ar: `  - ${b.barberName}${hourTag}: عامر حالياً${bText}`,
+          })
         );
         return;
       }
@@ -1510,11 +1696,17 @@ function buildAvailabilitySummary(
       const freePreview = openList.slice(0, 5).join(' • ');
       const bookedPreview =
         bookedList.length > 0
-          ? lang === 'fr'
-            ? ` | ⏳ Réservé : ${bookedList.slice(0, 4).join(', ')}`
-            : lang === 'en'
-            ? ` | ⏳ Booked: ${bookedList.slice(0, 4).join(', ')}`
-            : ` | ⏳ محجوز: ${bookedList.slice(0, 4).join(', ')}`
+          ? pickLang(lang, {
+              fr: ` | ⏳ Réservé : ${bookedList.slice(0, 4).join(', ')}`,
+              en: ` | ⏳ Booked: ${bookedList.slice(0, 4).join(', ')}`,
+              es: ` | ⏳ Ocupado: ${bookedList.slice(0, 4).join(', ')}`,
+              amz: ` | ⏳ ⵉⵜⵜⵡⴰⵃⵊⵣ: ${bookedList.slice(0, 4).join(', ')}`,
+              zh: ` | ⏳ 已约：${bookedList.slice(0, 4).join(', ')}`,
+              pt: ` | ⏳ Ocupado: ${bookedList.slice(0, 4).join(', ')}`,
+              de: ` | ⏳ Gebucht: ${bookedList.slice(0, 4).join(', ')}`,
+              hi: ` | ⏳ बुक: ${bookedList.slice(0, 4).join(', ')}`,
+              ar: ` | ⏳ محجوز: ${bookedList.slice(0, 4).join(', ')}`,
+            })
           : '';
       lines.push(`  - ${b.barberName}${hourTag || nextTag}: ✅ ${freePreview}${bookedPreview}`);
     });
@@ -1549,13 +1741,17 @@ function buildSameSlotMultiBarberReply(
 
   if (isMondayActuallyClosed) {
     lines.push(
-      lang === 'fr'
-        ? '📅 Lundi est fermé sur le planning actuel. Voici la disponibilité pour le prochain jour ouvert :'
-        : lang === 'en'
-        ? '📅 Monday is closed on the current schedule. Checking the next open day instead:'
-        : lang === 'es'
-        ? '📅 Los lunes están cerrados en el horario actual. Consultando el próximo día abierto:'
-        : '📅 يوم الإثنين مسدود فالتوقيت الحالي. شوف أقرب نهار مفتوح:'
+      pickLang(lang, {
+        fr: '📅 Lundi est fermé sur le planning actuel. Voici la disponibilité pour le prochain jour ouvert :',
+        en: '📅 Monday is closed on the current schedule. Checking the next open day instead:',
+        es: '📅 Los lunes están cerrados en el horario actual. Consultando el próximo día abierto:',
+        amz: '📅 ⴰⵢⵏⴰⵙ ⵉⵇⵇⵏ ⴷⵉ ⵜⴼⵍⵡⵉⵜ. ⴰⵙⵙ ⵉⵏⵏⵓⵔⵣⵎⵏ:',
+        zh: '📅 当前排班周一休息，为您查看下一个营业日的空位：',
+        pt: '📅 Segunda-feira está fechado. Eis a disponibilidade para o próximo dia aberto:',
+        de: '📅 Montag ist geschlossen. Hier die Verfügbarkeit für den nächsten offenen Tag:',
+        hi: '📅 सोमवार बंद है। अगले खुले दिन की उपलब्धता देखें:',
+        ar: '📅 يوم الإثنين مسدود فالتوقيت الحالي. شوف أقرب نهار مفتوح:',
+      })
     );
   }
 
@@ -1583,67 +1779,118 @@ function buildSameSlotMultiBarberReply(
     }
   });
 
-  if (lang === 'fr') {
-    lines.push(`🕒 Disponibilité le ${targetGroup.dayLabel} (${targetGroup.date}) à ${specificHour} :`);
-    if (freeAtSlot.length > 0) {
-      lines.push(`✅ Barbiers libres à ${specificHour} : ${freeAtSlot.map((r) => r.barberName).join(' • ')}`);
-    } else {
-      lines.push(`❌ Aucun barbier n’est libre exactement à ${specificHour}.`);
-    }
-    if (busyAtSlot.length > 0) {
-      const busyDesc = busyAtSlot
-        .map(({ row, reason }) => {
-          const tag =
-            reason === 'off' ? 'en repos' : reason === 'booked' ? 'déjà réservé' : reason === 'full' ? 'complet' : 'hors horaire';
-          return `${row.barberName} (${tag})`;
-        })
-        .join(' • ');
-      lines.push(`⏳ Indisponibles à ${specificHour} : ${busyDesc}`);
-    }
-  } else if (lang === 'en') {
-    lines.push(`🕒 Availability on ${targetGroup.dayLabel} (${targetGroup.date}) at ${specificHour}:`);
-    if (freeAtSlot.length > 0) {
-      lines.push(`✅ Barbers FREE at ${specificHour}: ${freeAtSlot.map((r) => r.barberName).join(' • ')}`);
-    } else {
-      lines.push(`❌ No barber is open right at ${specificHour}.`);
-    }
-    if (busyAtSlot.length > 0) {
-      const busyDesc = busyAtSlot
-        .map(({ row, reason }) => {
-          const tag =
-            reason === 'off' ? 'off duty' : reason === 'booked' ? 'booked' : reason === 'full' ? 'full' : 'unavailable';
-          return `${row.barberName} (${tag})`;
-        })
-        .join(' • ');
-      lines.push(`⏳ Busy / Off at ${specificHour}: ${busyDesc}`);
-    }
-  } else if (lang === 'es') {
-    lines.push(`🕒 Disponibilidad el ${targetGroup.dayLabel} (${targetGroup.date}) a las ${specificHour}:`);
-    if (freeAtSlot.length > 0) {
-      lines.push(`✅ Barberos libres a las ${specificHour}: ${freeAtSlot.map((r) => r.barberName).join(' • ')}`);
-    } else {
-      lines.push(`❌ Ningún barbero disponible exactamente a las ${specificHour}.`);
-    }
-    if (busyAtSlot.length > 0) {
-      lines.push(`⏳ Ocupados / descanso: ${busyAtSlot.map((b) => b.row.barberName).join(' • ')}`);
-    }
+  lines.push(
+    pickLang(lang, {
+      fr: `🕒 Disponibilité le ${targetGroup.dayLabel} (${targetGroup.date}) à ${specificHour} :`,
+      en: `🕒 Availability on ${targetGroup.dayLabel} (${targetGroup.date}) at ${specificHour}:`,
+      es: `🕒 Disponibilidad el ${targetGroup.dayLabel} (${targetGroup.date}) a las ${specificHour}:`,
+      amz: `🕒 ⵉⵣⵎⴰⵣ ⵖ ${targetGroup.dayLabel} (${targetGroup.date}) ⴷⵉ ${specificHour}:`,
+      zh: `🕒 ${targetGroup.dayLabel} (${targetGroup.date}) ${specificHour} 的理发师状态：`,
+      pt: `🕒 Disponibilidade a ${targetGroup.dayLabel} (${targetGroup.date}) às ${specificHour}:`,
+      de: `🕒 Verfügbarkeit am ${targetGroup.dayLabel} (${targetGroup.date}) um ${specificHour}:`,
+      hi: `🕒 ${targetGroup.dayLabel} (${targetGroup.date}) को ${specificHour} पर उपलब्धता:`,
+      ar: `🕒 وضعية الحلاقين ${targetGroup.dayLabel} (${targetGroup.date}) مع ${specificHour}:`,
+    })
+  );
+
+  if (freeAtSlot.length > 0) {
+    const names = freeAtSlot.map((r) => r.barberName).join(' • ');
+    lines.push(
+      pickLang(lang, {
+        fr: `✅ Barbiers libres à ${specificHour} : ${names}`,
+        en: `✅ Barbers FREE at ${specificHour}: ${names}`,
+        es: `✅ Barberos libres a las ${specificHour}: ${names}`,
+        amz: `✅ ⵉⵎⴽⵔⴰⴹⵏ ⵢⴰⵔⴰⵏ ⵖ ${specificHour}: ${names}`,
+        zh: `✅ ${specificHour} 空闲理发师：${names}`,
+        pt: `✅ Barbeiros livres às ${specificHour}: ${names}`,
+        de: `✅ Freie Barber um ${specificHour}: ${names}`,
+        hi: `✅ ${specificHour} पर खाली नाई: ${names}`,
+        ar: `✅ متاحين وخاويين مع ${specificHour}: ${names}`,
+      })
+    );
   } else {
-    lines.push(`🕒 وضعية الحلاقين ${targetGroup.dayLabel} (${targetGroup.date}) مع ${specificHour}:`);
-    if (freeAtSlot.length > 0) {
-      lines.push(`✅ متاحين وخاويين مع ${specificHour}: ${freeAtSlot.map((r) => r.barberName).join(' • ')}`);
-    } else {
-      lines.push(`❌ ما كاين حتى حلاق خاوي فـ ${specificHour} بالضبط.`);
-    }
-    if (busyAtSlot.length > 0) {
-      const busyDesc = busyAtSlot
-        .map(({ row, reason }) => {
-          const tag =
-            reason === 'off' ? 'في راحة' : reason === 'booked' ? 'محجوز' : reason === 'full' ? 'ممتلئ' : 'غير متاح';
-          return `${row.barberName} (${tag})`;
-        })
-        .join(' • ');
-      lines.push(`⏳ مشغولين/عامرين فهاد الساعة: ${busyDesc}`);
-    }
+    lines.push(
+      pickLang(lang, {
+        fr: `❌ Aucun barbier n’est libre exactement à ${specificHour}.`,
+        en: `❌ No barber is open right at ${specificHour}.`,
+        es: `❌ Ningún barbero disponible exactamente a las ${specificHour}.`,
+        amz: `❌ ⵓⵔ ⵉⵍⵍⵉ ⵓⵎⴽⵔⴰⴹ ⵢⴰⵔⴰⵏ ⵖ ${specificHour}.`,
+        zh: `❌ ${specificHour} 暂无理发师空闲。`,
+        pt: `❌ Nenhum barbeiro disponível exatamente às ${specificHour}.`,
+        de: `❌ Um ${specificHour} ist leider kein Barber frei.`,
+        hi: `❌ ठीक ${specificHour} पर कोई नाई खाली नहीं है।`,
+        ar: `❌ ما كاين حتى حلاق خاوي فـ ${specificHour} بالضبط.`,
+      })
+    );
+  }
+
+  if (busyAtSlot.length > 0) {
+    const reasonTag = (reason: 'booked' | 'full' | 'off' | 'outside') => {
+      if (reason === 'off') {
+        return pickLang(lang, {
+          fr: 'en repos',
+          en: 'off duty',
+          es: 'descanso',
+          amz: 'ⵜⴰⵙⴳⵓⵏⴼⵓⵜ',
+          zh: '休息',
+          pt: 'folga',
+          de: 'frei',
+          hi: 'अवकाश',
+          ar: 'في راحة',
+        });
+      }
+      if (reason === 'booked') {
+        return pickLang(lang, {
+          fr: 'déjà réservé',
+          en: 'booked',
+          es: 'reservado',
+          amz: 'ⵉⵜⵜⵡⴰⵃⵊⵣ',
+          zh: '已约',
+          pt: 'reservado',
+          de: 'gebucht',
+          hi: 'बुक',
+          ar: 'محجوز',
+        });
+      }
+      if (reason === 'full') {
+        return pickLang(lang, {
+          fr: 'complet',
+          en: 'full',
+          es: 'completo',
+          amz: 'ⵉⵛⵛⵓⵕ',
+          zh: '已满',
+          pt: 'lotado',
+          de: 'ausgebucht',
+          hi: 'फुल',
+          ar: 'ممتلئ',
+        });
+      }
+      return pickLang(lang, {
+        fr: 'hors horaire',
+        en: 'unavailable',
+        es: 'no disponible',
+        amz: 'ⵓⵔ ⵢⴰⵔⴰ',
+        zh: '不可约',
+        pt: 'indisponível',
+        de: 'nicht verfügbar',
+        hi: 'अनुपलब्ध',
+        ar: 'غير متاح',
+      });
+    };
+    const busyDesc = busyAtSlot.map(({ row, reason }) => `${row.barberName} (${reasonTag(reason)})`).join(' • ');
+    lines.push(
+      pickLang(lang, {
+        fr: `⏳ Indisponibles à ${specificHour} : ${busyDesc}`,
+        en: `⏳ Busy / Off at ${specificHour}: ${busyDesc}`,
+        es: `⏳ Ocupados / descanso: ${busyDesc}`,
+        amz: `⏳ ⵓⵔ ⵢⴰⵔⴰ ⵖ ${specificHour}: ${busyDesc}`,
+        zh: `⏳ ${specificHour} 不可约/已占：${busyDesc}`,
+        pt: `⏳ Ocupados às ${specificHour}: ${busyDesc}`,
+        de: `⏳ Belegt / Frei um ${specificHour}: ${busyDesc}`,
+        hi: `⏳ ${specificHour} पर व्यस्त / अवकाश: ${busyDesc}`,
+        ar: `⏳ مشغولين/عامرين فهاد الساعة: ${busyDesc}`,
+      })
+    );
   }
 
   const nearbyAlts = findNearestOpenSlotsAround(targetGroup.items, specificHour, 4);
@@ -1652,13 +1899,17 @@ function buildSameSlotMultiBarberReply(
       .map((alt) => `${alt.slot} (${alt.barberNames.slice(0, 3).join('، ')})`)
       .join(' • ');
     lines.push(
-      lang === 'fr'
-        ? `⚡ Créneaux proches disponibles : ${altsFormatted}`
-        : lang === 'en'
-        ? `⚡ Nearby open alternatives: ${altsFormatted}`
-        : lang === 'es'
-        ? `⚡ Alternativas cercanas libres: ${altsFormatted}`
-        : `⚡ أوقات قريبة خاوية بديلة: ${altsFormatted}`
+      pickLang(lang, {
+        fr: `⚡ Créneaux proches disponibles : ${altsFormatted}`,
+        en: `⚡ Nearby open alternatives: ${altsFormatted}`,
+        es: `⚡ Alternativas cercanas libres: ${altsFormatted}`,
+        amz: `⚡ ⵉⵣⵎⴰⵣ ⵢⴰⴹⵏ ⵢⴰⵔⴰⵏ: ${altsFormatted}`,
+        zh: `⚡ 相近可约替代时段：${altsFormatted}`,
+        pt: `⚡ Alternativas próximas livres: ${altsFormatted}`,
+        de: `⚡ Nahegelegene freie Alternativen: ${altsFormatted}`,
+        hi: `⚡ आस-पास के खाली विकल्प: ${altsFormatted}`,
+        ar: `⚡ أوقات قريبة خاوية بديلة: ${altsFormatted}`,
+      })
     );
   }
 
@@ -1785,6 +2036,50 @@ function buildHaircutAdvice(
       .join('\n');
   }
 
+  if (lang === 'zh' || lang === 'pt' || lang === 'de' || lang === 'hi' || lang === 'amz') {
+    return [
+      pickLang(lang, {
+        zh: '很乐意为您推荐 Salon Boumlik 最受欢迎的 3 款实用发型：',
+        pt: 'Com todo o gosto! Aqui estão 3 estilos muito pedidos no Salon Boumlik:',
+        de: 'Sehr gerne! Hier sind 3 beliebte, pflegeleichte Haarschnitte bei Salon Boumlik:',
+        hi: 'Salon Boumlik के 3 सबसे लोकप्रिय और व्यावहारिक हेयरस्टाइल:',
+        amz: 'ⵙ ⵜⵓⵎⵔⵜ! 3 ⵉⵙⵜⴰⵢⵏ ⵏ ⵜⴽⵔⴹⴰ ⵉⴼⵓⵍⴽⵉⵏ ⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ:',
+      }),
+      pickLang(lang, {
+        zh: '1) 低/中渐层 Taper Fade + 剪刀纹理顶部（每天打理约 2–3 分钟）：利落自然。',
+        pt: '1) Taper Fade limpo (baixo/médio) + topo texturizado à tesoura (aprox. 2–3 min): elegante e prático.',
+        de: '1) Sauberer Low/Mid Taper Fade + texturiertes Deckhaar (ca. 2–3 Min. Styling): gepflegt und natürlich.',
+        hi: '1) क्लीन लो/मिड टेपर फेड + कैंची से टेक्सचर्ड टॉप (लगभग 2–3 मिनट स्टाइलिंग)।',
+        amz: '1) Taper Fade ⵉⵣⴷⵉⴳⵏ + ⵓⴼⵍⵍⴰ ⵙ ⵜⵓⵣⵍⵉⵏ (~2–3 ⵜⵓⵙⴷⵉⴷⵉⵏ).',
+      }),
+      pickLang(lang, {
+        zh: '2) 法式纹理寸头 French Crop + 干净侧边渐变（约 1–2 分钟）：耐热且易打理。',
+        pt: '2) French Crop texturizado + degradê limpo (aprox. 1–2 min): moderno e fresco para o calor.',
+        de: '2) Texturierter French Crop + sauberer Seitenübergang (ca. 1–2 Min.): modern und pflegeleicht.',
+        hi: '2) टेक्सचर्ड फ्रेंच क्रॉप + क्लीन साइड टेपर (लगभग 1–2 मिनट)।',
+        amz: '2) French Crop + ⵜⴰⴽⵔⴹⴰ ⵜⴰⵣⴷⵉⴳⵜ (~1–2 ⵜⵓⵙⴷⵉⴷⵉⵏ).',
+      }),
+      pickLang(lang, {
+        zh: '3) 经典商务剪刀修剪 + 精致轮廓（约 2 分钟）：稳重大方。',
+        pt: '3) Corte clássico à tesoura + contornos definidos (aprox. 2 min): ideal para trabalho e dia a dia.',
+        de: '3) Klassischer Scherenschnitt + saubere Konturen (ca. 2 Min.): ideal für Beruf und Alltag.',
+        hi: '3) क्लासिक एग्जीक्यूटिव सिज़र कट (लगभग 2 मिनट): काम और रोज़मर्रा के लिए बेहतरीन।',
+        amz: '3) ⵜⴰⴽⵔⴹⴰ ⵜⴰⴽⵍⴰⵙⵉⴽⵜ (~2 ⵜⵓⵙⴷⵉⴷⵉⵏ).',
+      }),
+      '',
+      pickLang(lang, {
+        zh: '💡 打开上方“发型顾问”标签页，即可根据您的脸型、发质和胡须定制专属建议。',
+        pt: '💡 Abra o separador «Consultor de Corte» acima para escolher formato do rosto, cabelo e barba.',
+        de: '💡 Öffnen Sie oben den Tab „Schnittberater“, um Gesichtsform, Haartyp und Bart festzulegen.',
+        hi: '💡 अपना चेहरा, बालों का प्रकार और दाढ़ी चुनने के लिए ऊपर "हेयरकट सलाहकार" टैब खोलें।',
+        amz: '💡 ⵏⵏⵓⵔⵣⵎ «ⴰⵎⵛⵉⵡⵕ ⵏ ⵜⴽⵔⴹⴰ» ⴰⴼⵍⵍⴰ ⴰⴷ ⵜⵙⵜⵢⴷ ⵓⴷⵎ ⴷ ⵓⵣⵣⴰⵔ ⵏⵏⴽ.',
+      }),
+      servicesHint ? `${pickLang(lang, { zh: '可用服务：', pt: 'Serviços: ', de: 'Leistungen: ', hi: 'उपलब्ध सेवाएं: ', amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ: ' })}${servicesHint}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
   const intro = pickVariedTemplate(
     [
       'مرحباً بك! ها هما 3 ستايلات عملية ومطلوبة بزاف فصالون بومليك:',
@@ -1876,6 +2171,9 @@ function detectGuidedServiceChoice(norm: string, aNorm: string): GuidedServiceKe
       'corte + barba',
       'ambos',
       'los dos',
+      '剪发 + 修须',
+      'haarschnitt + bart',
+      'हेयरकट + दाढ़ी',
       'ⵜⴰⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ',
     ],
     aNorm
@@ -1901,6 +2199,9 @@ function detectGuidedServiceChoice(norm: string, aNorm: string): GuidedServiceKe
       't7faf l7ya',
       'trasaj',
       'tracage',
+      '修须',
+      'bart',
+      'दाढ़ी',
       'ⵜⴰⵎⴰⵔⵜ',
     ],
     aNorm
@@ -1920,6 +2221,9 @@ function detectGuidedServiceChoice(norm: string, aNorm: string): GuidedServiceKe
       'coupe',
       'haircut',
       'corte',
+      '剪发',
+      'haarschnitt',
+      'हेयरकट',
       'ⵜⴰⴽⵔⴹⴰ',
     ],
     aNorm
@@ -1931,7 +2235,7 @@ function detectGuidedServiceChoice(norm: string, aNorm: string): GuidedServiceKe
   if (
     includesAny(
       norm,
-      ['بروتين', 'كيراتين', 'سوان بروتين', 'proteine', 'protein', 'protin', 'brutine', 'soin proteine', 'keratine', 'keratin', 'ⴰⴱⵔⵓⵜⵉⵏ'],
+      ['بروتين', 'كيراتين', 'سوان بروتين', 'proteine', 'protein', 'protin', 'brutine', 'soin proteine', 'keratine', 'keratin', '蛋白护理', 'proteina', 'proteinpflege', 'प्रोटीन', 'ⴰⴱⵔⵓⵜⵉⵏ'],
       aNorm
     )
   ) {
@@ -1956,9 +2260,14 @@ function isStep1BarberPromptText(modelText: string): boolean {
     m.includes('quel barbier') ||
     m.includes('souhaitez-vous reserver avec') ||
     m.includes('which barber') ||
+    m.includes('would you like to book with') ||
     m.includes('would you like anouar') ||
     m.includes('prefieres atenderte con') ||
     m.includes('que barbero') ||
+    m.includes('选择哪位理发师') ||
+    m.includes('com qual barbeiro') ||
+    m.includes('welchen barber') ||
+    m.includes('किस नाई') ||
     m.includes('ⵎⴰⵏ ⴰⵎⴽⵔⴰⴹ')
   );
 }
@@ -1978,6 +2287,10 @@ function isStep2ServicePromptText(modelText: string): boolean {
     m.includes('which service do you want') ||
     m.includes('que servicio prefieres') ||
     m.includes('que servicio') ||
+    m.includes('需要哪种服务') ||
+    m.includes('que servico prefere') ||
+    m.includes('welchen service') ||
+    m.includes('कौन सी सेवा') ||
     m.includes('ⵎⴰⵜⵜⴰ ⵜⴰⵏⴰⴼⵓⵜ')
   );
 }
@@ -2266,124 +2579,315 @@ function extractOwnTicketOrPhoneQuery(rawMessage: string): {
 
 export function isOwnTicketTrackingQuery(rawMessage: string): boolean {
   if (isSensitiveClientQuery(rawMessage)) return false;
+  if (detectLostTicketIntent(rawMessage)) return true;
   const q = extractOwnTicketOrPhoneQuery(rawMessage);
-  return Boolean(q.ticketCode || q.fullPhoneCanonical || (q.hasTrackingKeyword && !includesAny(normalizeAssistantText(rawMessage), ['كيفاش نحجز', 'comment reserver', 'how to book'], normalizeArabiziText(rawMessage))) || q.hasPartialPhone);
+  return Boolean(
+    q.ticketCode ||
+      q.fullPhoneCanonical ||
+      (q.hasTrackingKeyword &&
+        !includesAny(
+          normalizeAssistantText(rawMessage),
+          ['كيفاش نحجز', 'comment reserver', 'how to book'],
+          normalizeArabiziText(rawMessage)
+        )) ||
+      q.hasPartialPhone
+  );
 }
 
 function formatBookingStatusLabel(status: AppointmentBooking['status'], lang: Language): string {
-  const map: Record<AppointmentBooking['status'], { ar: string; fr: string; en: string; es: string }> = {
-    pending: { ar: 'قيد المراجعة ⏳', fr: 'En attente ⏳', en: 'Pending ⏳', es: 'Pendiente ⏳' },
+  const map: Record<AppointmentBooking['status'], Record<Language, string>> = {
+    pending: {
+      ar: 'قيد المراجعة ⏳',
+      fr: 'En attente ⏳',
+      en: 'Pending ⏳',
+      es: 'Pendiente ⏳',
+      amz: 'ⵉⵜⵜⵓⴳⴰⵏ ⏳',
+      zh: '待确认 ⏳',
+      pt: 'Pendente ⏳',
+      de: 'Ausstehend ⏳',
+      hi: 'लंबित ⏳',
+    },
     pending_quote: {
       ar: 'بانتظار تحديد السعر ⏳',
       fr: 'Devis en attente ⏳',
       en: 'Quote pending ⏳',
       es: 'Presupuesto pendiente ⏳',
+      amz: 'ⵉⵜⵜⵓⴳⴰⵏ ⵉ ⵡⴰⵜⵉⴳ ⏳',
+      zh: '待报价 ⏳',
+      pt: 'Orçamento pendente ⏳',
+      de: 'Preis noch offen ⏳',
+      hi: 'मूल्य प्रतीक्षारत ⏳',
     },
     flexible_pending: {
       ar: 'وقت مرن (بانتظار تحديد الساعة) 🕒',
       fr: 'Horaire flexible en attente 🕒',
       en: 'Flexible time pending 🕒',
       es: 'Horario flexible pendiente 🕒',
+      amz: 'ⴰⴽⵓⴷ ⵉⵏⵏⵓⵔⵣⵎⵏ 🕒',
+      zh: '弹性时间待确认 🕒',
+      pt: 'Horário flexível pendente 🕒',
+      de: 'Flexibles Zeitfenster offen 🕒',
+      hi: 'लचीला समय लंबित 🕒',
     },
-    confirmed: { ar: 'مؤكد ✅', fr: 'Confirmé ✅', en: 'Confirmed ✅', es: 'Confirmado ✅' },
+    confirmed: {
+      ar: 'مؤكد ✅',
+      fr: 'Confirmé ✅',
+      en: 'Confirmed ✅',
+      es: 'Confirmado ✅',
+      amz: 'ⵉⵜⵜⵡⴰⵙⵏⵜⵎ ✅',
+      zh: '已确认 ✅',
+      pt: 'Confirmado ✅',
+      de: 'Bestätigt ✅',
+      hi: 'पुष्ट ✅',
+    },
     rescheduled: {
       ar: 'اقتراح توقيت جديد 🔄',
       fr: 'Nouvel horaire proposé 🔄',
       en: 'Reschedule proposed 🔄',
       es: 'Reprogramación propuesta 🔄',
+      amz: 'ⴰⴽⵓⴷ ⴰⵎⴰⵢⵏⵓ 🔄',
+      zh: '建议改期 🔄',
+      pt: 'Novo horário proposto 🔄',
+      de: 'Neuer Termin vorgeschlagen 🔄',
+      hi: 'नया समय प्रस्तावित 🔄',
     },
-    completed: { ar: 'مكتمل 🎉', fr: 'Terminé 🎉', en: 'Completed 🎉', es: 'Completado 🎉' },
-    cancelled: { ar: 'ملغى ❌', fr: 'Annulé ❌', en: 'Cancelled ❌', es: 'Cancelado ❌' },
-    rejected: { ar: 'مرفوض ❌', fr: 'Refusé ❌', en: 'Declined ❌', es: 'Rechazado ❌' },
-    no_show: { ar: 'عدم الحضور ⚠️', fr: 'Absence ⚠️', en: 'No-show ⚠️', es: 'No presentado ⚠️' },
+    completed: {
+      ar: 'مكتمل 🎉',
+      fr: 'Terminé 🎉',
+      en: 'Completed 🎉',
+      es: 'Completado 🎉',
+      amz: 'ⵉⵎⴷⴰ 🎉',
+      zh: '已完成 🎉',
+      pt: 'Concluído 🎉',
+      de: 'Abgeschlossen 🎉',
+      hi: 'पूर्ण 🎉',
+    },
+    cancelled: {
+      ar: 'ملغى ❌',
+      fr: 'Annulé ❌',
+      en: 'Cancelled ❌',
+      es: 'Cancelado ❌',
+      amz: 'ⵉⵜⵜⵓⵙⵔ ❌',
+      zh: '已取消 ❌',
+      pt: 'Cancelado ❌',
+      de: 'Storniert ❌',
+      hi: 'रद्द ❌',
+    },
+    rejected: {
+      ar: 'مرفوض ❌',
+      fr: 'Refusé ❌',
+      en: 'Declined ❌',
+      es: 'Rechazado ❌',
+      amz: 'ⵉⵜⵜⵓⴳⵉ ❌',
+      zh: '已拒绝 ❌',
+      pt: 'Recusado ❌',
+      de: 'Abgelehnt ❌',
+      hi: 'अस्वीकृत ❌',
+    },
+    no_show: {
+      ar: 'عدم الحضور ⚠️',
+      fr: 'Absence ⚠️',
+      en: 'No-show ⚠️',
+      es: 'No presentado ⚠️',
+      amz: 'ⵓⵔ ⵉⴷⴷⵉ ⚠️',
+      zh: '未到店 ⚠️',
+      pt: 'Falta ⚠️',
+      de: 'Nicht erschienen ⚠️',
+      hi: 'अनुपस्थित ⚠️',
+    },
   };
   const entry = map[status] || map.pending;
-  if (lang === 'fr') return entry.fr;
-  if (lang === 'en') return entry.en;
-  if (lang === 'es') return entry.es;
-  return entry.ar;
+  return pickLang(lang, entry);
+}
+
+function detectLostTicketIntent(rawMessage: string): boolean {
+  const norm = normalizeAssistantText(rawMessage);
+  const aNorm = normalizeArabiziText(rawMessage);
+  return includesAny(
+    norm,
+    [
+      'نسيت الكود',
+      'نسيت كود',
+      'نسيت التذكره',
+      'نسيت رقم التذكره',
+      'نسيت التيكي',
+      'نسيتو',
+      'مشا ليا الكود',
+      'مشات ليا التذكره',
+      'مشا ليا التيكي',
+      'ضاع الكود',
+      'ضاعت التذكره',
+      'فقدت الكود',
+      'فقدت التذكره',
+      'تلف ليا',
+      'ما بقيتش عاقل',
+      'مبقيتش عاقل',
+      'فين نلقى الكود',
+      'فين نلقى التذكره',
+      'نسيت رمز',
+      'nsit code',
+      'nsit lcode',
+      'nsit ticket',
+      'nsito',
+      'mcha liya ticket',
+      'mcha liya lcode',
+      'da3 liya',
+      'fin nl9a code',
+      'fin nlqa code',
+      'code oublie',
+      'oublie mon code',
+      'oublie mon ticket',
+      'perdu mon ticket',
+      'ticket perdu',
+      'forgot ticket',
+      'forgot my ticket',
+      'forgot code',
+      'forgot my code',
+      'lost ticket',
+      'lost my ticket',
+      'olvide mi ticket',
+      'olvide codigo',
+      'ticket perdido',
+      'ttud tiki',
+      'ttugh tiki',
+      'ⵜⵜⵓⵖ',
+      'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⴽⵉ',
+    ],
+    aNorm
+  );
+}
+
+function buildLostTicketWhatsappGuidanceReply(lang: Language, publicPhone?: string): string {
+  const phoneNote = publicPhone ? ` (${publicPhone})` : '';
+  return pickLang(lang, {
+    fr: `🔎 Si vous avez oublié votre code ticket (#SB-XXXX), consultez votre dernier message WhatsApp avec Salon Boumlik${phoneNote} — votre code y est enregistré.\n\nVous pouvez aussi scanner ou importer l'image QR de votre ticket dans « Suivre mon RDV », ou envoyer ici votre téléphone + #SB-XXXX ensemble.`,
+    en: `🔎 Forgot your ticket code (#SB-XXXX)? Check your last WhatsApp message with Salon Boumlik${phoneNote} — your #SB-XXXX code is saved right there.\n\nYou can also scan or upload your ticket QR on the "Track Booking" page, or reply here with both your phone + #SB-XXXX.`,
+    es: `🔎 ¿Olvidaste tu código de ticket (#SB-XXXX)? Revisa tu último mensaje de WhatsApp con Salon Boumlik${phoneNote} — ahí encontrarás tu código.\n\nTambién puedes escanear tu QR en "Seguir mi cita" o enviar aquí tu teléfono + #SB-XXXX juntos.`,
+    amz: `🔎 ⵉⵖ ⵜⵜⵓⴷ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⴽⵉ (#SB-XXXX), ⵥⵕ ⵜⴰⴱⵔⴰⵜ ⵜⴰⵎⴳⴳⴰⵔⵓⵜ ⴳ WhatsApp ⴷ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ${phoneNote} — ⴰⴷ ⵜⴰⴼⴷ ⵓⵟⵟⵓⵏ ⵏⵏⴽ.\n\nⵜⵣⵎⵔⴷ ⴰⵡⴷ ⴰⴷ ⵜⵙⴽⴰⵏⴷ QR ⴳ «ⴹⴼⵕ ⴰⵙⵉⵀⵍ» ⵏⵖ ⵜⴰⵣⵏⴷ ⵜⵉⵍⵉⴼⵓⵏ + #SB-XXXX ⴷⴰ.`,
+    zh: `🔎 忘记票号 (#SB-XXXX)？请查看您与 Salon Boumlik${phoneNote} 最近的 WhatsApp 聊天记录。\n\n您也可以在“查询预约”页面扫描票券二维码，或同时发送手机号 + #SB-XXXX。`,
+    pt: `🔎 Esqueceu o código do bilhete (#SB-XXXX)? Veja a última mensagem no WhatsApp com Salon Boumlik${phoneNote}.\n\nTambém pode ler o QR em «Acompanhar marcação» ou enviar aqui telefone + #SB-XXXX juntos.`,
+    de: `🔎 Ticketcode (#SB-XXXX) vergessen? Prüfen Sie Ihre letzte WhatsApp-Nachricht mit Salon Boumlik${phoneNote}.\n\nSie können auch den QR-Code unter „Termin verfolgen“ scannen oder Telefon + #SB-XXXX hier senden.`,
+    hi: `🔎 टिकट कोड (#SB-XXXX) भूल गए? Salon Boumlik${phoneNote} के साथ अपना पिछला WhatsApp संदेश देखें।\n\nआप "बुकिंग ट्रैक करें" पेज पर QR स्कैन कर सकते हैं या फ़ोन + #SB-XXXX एक साथ भेज सकते हैं।`,
+    ar: `🔎 إلى نسيتي كود التذكرة (#SB-XXXX)، شوف آخر رسالة واتساب بينك وبين صالون بومليك${phoneNote} — غادي تلقى فيها كود التذكرة مكتوب.\n\nوتقدر كذلك تمسح أو ترفع صورة QR من صفحة «تتبع موعدي»، أو تكتب ليا هنا رقم الهاتف مع #SB-XXXX معاً باش نطلع ليك الحالة دغيا.`,
+  });
 }
 
 export function buildOwnTicketTrackingReply(
   rawMessage: string,
   lang: Language,
-  bookings: AppointmentBooking[]
+  bookings: AppointmentBooking[],
+  ctx?: AssistantPublicContext
 ): { handled: boolean; reply: string; matchedCount: number; guardrailBlocked?: boolean } {
   if (isSensitiveClientQuery(rawMessage)) {
     return { handled: true, reply: getClientPrivacyRefusal(lang), matchedCount: 0, guardrailBlocked: true };
   }
 
   const parsed = extractOwnTicketOrPhoneQuery(rawMessage);
-  if (!parsed.ticketCode && !parsed.fullPhoneCanonical && !parsed.hasPartialPhone && !parsed.hasTrackingKeyword) {
+  const isLostTicket = detectLostTicketIntent(rawMessage);
+  if (!parsed.ticketCode && !parsed.fullPhoneCanonical && !parsed.hasPartialPhone && !parsed.hasTrackingKeyword && !isLostTicket) {
     return { handled: false, reply: '', matchedCount: 0 };
   }
 
-  // Block partial phone enumeration (< 9 canonical digits)
+  if (isLostTicket && !parsed.ticketCode) {
+    return {
+      handled: true,
+      matchedCount: 0,
+      reply: buildLostTicketWhatsappGuidanceReply(lang, ctx?.shop.publicPhone),
+    };
+  }
+
   if (!parsed.ticketCode && !parsed.fullPhoneCanonical && parsed.hasPartialPhone) {
     return {
       handled: true,
       matchedCount: 0,
-      reply:
-        lang === 'fr'
-          ? '🔒 Pour protéger votre confidentialité, merci de saisir votre numéro de ticket complet (ex : #SB-7328) ou votre numéro de téléphone marocain complet à 10 chiffres (ex : 06XXXXXXXX).'
-          : lang === 'en'
-          ? '🔒 For privacy protection, please enter your full ticket number (e.g. #SB-7328) or complete 10-digit Moroccan phone number (e.g. 06XXXXXXXX).'
-          : lang === 'es'
-          ? '🔒 Por privacidad, introduce tu número de ticket completo (ej: #SB-7328) o tu teléfono marroquí completo de 10 dígitos.'
-          : '🔒 حمايةً للخصوصية، المرجو إدخال رقم التذكرة كامل (مثلاً: #SB-7328) أو رقم هاتفك المغربي كامل من 10 أرقام (مثلاً: 06XXXXXXXX) باش نقدر نطلع ليك غير الموعد ديالك.',
+      reply: pickLang(lang, {
+        fr: '🔒 Pour protéger votre confidentialité, merci de saisir votre numéro de téléphone (06XXXXXXXX) avec votre numéro de ticket (#SB-7328) ensemble.',
+        en: '🔒 For privacy protection, please enter both your full Moroccan phone (06XXXXXXXX) and your ticket number (#SB-7328) together.',
+        es: '🔒 Por privacidad, introduce juntos tu teléfono completo (06XXXXXXXX) y tu número de ticket (#SB-7328).',
+        amz: '🔒 ⵉ ⵜⵏⴼⵔⵓⵜ, ⴰⵔⴰ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ (06XXXXXXXX) ⴷ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⴽⵉ (#SB-7328) ⵎⵓⵏⵏ.',
+        zh: '🔒 为保护隐私，请同时输入完整手机号 (06XXXXXXXX) 与票号 (#SB-7328)。',
+        pt: '🔒 Por privacidade, introduza o número completo (06XXXXXXXX) e o código (#SB-7328) juntos.',
+        de: '🔒 Aus Datenschutzgründen bitte vollständige Telefonnummer (06XXXXXXXX) und Ticketnummer (#SB-7328) zusammen eingeben.',
+        hi: '🔒 गोपनीयता के लिए, कृपया अपना पूरा फ़ोन नंबर (06XXXXXXXX) और टिकट नंबर (#SB-7328) एक साथ दर्ज करें।',
+        ar: '🔒 حمايةً للخصوصية، المرجو كتابة رقم هاتفك المغربي كامل (06XXXXXXXX) ومعه رقم التذكرة (#SB-7328) معاً باش نقدر نطلع ليك الموعد ديالك.',
+      }),
     };
   }
 
-  // User asked how/to track without giving a code or phone yet
   if (!parsed.ticketCode && !parsed.fullPhoneCanonical) {
     return {
       handled: true,
       matchedCount: 0,
-      reply:
-        lang === 'fr'
-          ? '🔎 Pour suivre votre réservation ici, envoyez simplement votre numéro de ticket (ex : #SB-7328) ou votre numéro de téléphone complet (06XXXXXXXX).\n\nVous pouvez aussi utiliser le bouton « Suivre mon RDV » sur la page.'
-          : lang === 'en'
-          ? '🔎 To check your booking status right here, reply with your ticket number (e.g. #SB-7328) or your full phone number (06XXXXXXXX).\n\nYou can also use the "Track My Booking" button on the main page.'
-          : lang === 'es'
-          ? '🔎 Para consultar tu cita aquí, envía tu número de ticket (ej: #SB-7328) o tu teléfono completo (06XXXXXXXX).'
-          : '🔎 باش تتبع الموعد ديالك هنا نيشان، اكتب ليا رقم التذكرة ديالك (مثلاً #SB-7328) ولا رقم الهاتف ديالك كامل (06XXXXXXXX).\n\nوتقدر كذلك تضغط على زر «تتبع موعدي» في الصفحة الرئيسية.',
+      reply: pickLang(lang, {
+        fr: '🔎 Pour suivre votre réservation en toute sécurité, envoyez votre téléphone + votre code ticket ensemble (ex : 06XXXXXXXX #SB-7328), ou utilisez la page « Suivre mon RDV ».',
+        en: '🔎 To check your booking safely, reply with both your phone + ticket number (e.g. 06XXXXXXXX #SB-7328), or open the "Track Booking" page.',
+        es: '🔎 Para consultar tu cita con seguridad, envía tu teléfono + código de ticket (ej: 06XXXXXXXX #SB-7328) o revisa tu último mensaje de WhatsApp.',
+        amz: '🔎 ⴰⴼⴰⴷ ⴰⴷ ⵜⴹⴼⵕⴷ ⴰⵙⵉⵀⵍ ⵏⵏⴽ, ⴰⵣⵏ ⵜⵉⵍⵉⴼⵓⵏ + ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⴽⵉ (06XXXXXXXX #SB-7328).',
+        zh: '🔎 为安全查询您的预约，请同时发送手机号和票号（例如：06XXXXXXXX #SB-7328），或前往“查询预约”页面。',
+        pt: '🔎 Para consultar com segurança, envie telefone + código do bilhete (ex: 06XXXXXXXX #SB-7328) ou abra «Acompanhar marcação».',
+        de: '🔎 Zur sicheren Abfrage senden Sie Telefonnummer + Ticketcode zusammen (z. B. 06XXXXXXXX #SB-7328) oder nutzen Sie „Termin verfolgen“.',
+        hi: '🔎 अपनी बुकिंग सुरक्षित रूप से जांचने के लिए फ़ोन + टिकट कोड एक साथ भेजें (उदा: 06XXXXXXXX #SB-7328), या "बुकिंग ट्रैक करें" खोलें।',
+        ar: '🔎 باش تتبع الموعد ديالك بأمان، اكتب ليا رقم الهاتف وكود التذكرة معاً (مثلاً: 06XXXXXXXX #SB-7328)، أو افتح صفحة «تتبع موعدي». (وإلى نسيتي الكود، شوف آخر رسالة واتساب مع الصالون.)',
+      }),
     };
   }
 
-  let matched: AppointmentBooking[] = [];
-  if (parsed.ticketCode) {
-    const cleanInput = cleanTicketCodeLocal(parsed.ticketCode);
-    const hit = bookings.find((b) => cleanTicketCodeLocal(b.ticketNumber) === cleanInput);
-    if (hit) matched = [hit];
-  } else if (parsed.fullPhoneCanonical) {
-    matched = bookings
-      .filter((b) => normalizeMoroccanPhoneLocal(b.clientPhone) === parsed.fullPhoneCanonical)
-      .slice(0, 3);
+  if (!parsed.ticketCode || !parsed.fullPhoneCanonical) {
+    return {
+      handled: true,
+      matchedCount: 0,
+      reply: pickLang(lang, {
+        fr: '🔒 Par sécurité, merci d’envoyer votre téléphone ET votre code ticket ensemble (ex : 06XXXXXXXX #SB-7328).',
+        en: '🔒 For privacy protection, please include BOTH your phone and ticket code together (e.g. 06XXXXXXXX #SB-7328).',
+        es: '🔒 Por privacidad, envía tu teléfono y tu código de ticket juntos (ej: 06XXXXXXXX #SB-7328).',
+        amz: '🔒 ⵉ ⵜⵏⴼⵔⵓⵜ, ⴰⵣⵏ ⵜⵉⵍⵉⴼⵓⵏ ⴷ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⴽⵉ ⵎⵓⵏⵏ (06XXXXXXXX #SB-7328).',
+        zh: '🔒 出于隐私安全，请同时提供手机号和票号（例如：06XXXXXXXX #SB-7328）。',
+        pt: '🔒 Por segurança, envie o telefone E o código juntos (ex: 06XXXXXXXX #SB-7328).',
+        de: '🔒 Aus Sicherheitsgründen bitte Telefon UND Ticketcode zusammen senden (z. B. 06XXXXXXXX #SB-7328).',
+        hi: '🔒 गोपनीयता के लिए कृपया अपना फ़ोन नंबर और टिकट कोड दोनों एक साथ भेजें (उदा: 06XXXXXXXX #SB-7328)।',
+        ar: '🔒 حمايةً للخصوصية، المرجو كتابة رقم الهاتف وكود التذكرة معاً (مثلاً: 06XXXXXXXX #SB-7328). وإلى نسيتي كود التذكرة، غادي تلقاه فآخر رسالة واتساب مع الصالون أو عبر مسح QR فصفحة «تتبع موعدي».',
+      }),
+    };
   }
+
+  const cleanInputTicket = cleanTicketCodeLocal(parsed.ticketCode);
+  const matched: AppointmentBooking[] = bookings
+    .filter((b) => {
+      const bTicket = cleanTicketCodeLocal(b.ticketNumber);
+      const bWaCode = cleanTicketCodeLocal(b.whatsappVerificationCode || '');
+      const bPhone = normalizeMoroccanPhoneLocal(b.clientPhone);
+      return (
+        bPhone === parsed.fullPhoneCanonical &&
+        (bTicket === cleanInputTicket || (bWaCode.length >= 4 && bWaCode === cleanInputTicket))
+      );
+    })
+    .slice(0, 3);
 
   if (matched.length === 0) {
     return {
       handled: true,
       matchedCount: 0,
-      reply:
-        lang === 'fr'
-          ? '🔎 Aucune réservation trouvée avec ce numéro de ticket ou ce téléphone. Vérifiez la saisie (ex : #SB-7328 ou 06XXXXXXXX), ou utilisez « Réserver maintenant ».'
-          : lang === 'en'
-          ? '🔎 No booking was found matching that ticket number or phone number. Double-check your code (e.g. #SB-7328 or 06XXXXXXXX), or tap "Book Now".'
-          : lang === 'es'
-          ? '🔎 No encontramos ninguna reserva con ese ticket o teléfono. Verifica los datos o pulsa "Reservar ahora".'
-          : '🔎 ما لقيت حتى حجز مطابق لهاد رقم التذكرة أو رقم الهاتف. تأكد من الرقم (مثلاً #SB-7328 أو 06XXXXXXXX) ولا اضغط على «احجز موعد الآن» لحجز موعد جديد.',
+      reply: pickLang(lang, {
+        fr: '🔎 Aucune réservation trouvée avec cette combinaison téléphone + ticket. Vérifiez les deux (ex : 06XXXXXXXX #SB-7328).',
+        en: '🔎 No booking matched that phone + ticket combination. Double-check both (e.g. 06XXXXXXXX #SB-7328).',
+        es: '🔎 No encontramos ninguna reserva con ese teléfono y ticket.',
+        amz: '🔎 ⵓⵔ ⵉⵜⵜⵡⴰⴼⴰ ⵓⵙⵉⵀⵍ ⵙ ⵜⵉⵍⵉⴼⵓⵏ ⴷ ⵜⵉⴽⵉ-ⴰ.',
+        zh: '🔎 未找到匹配该手机号和票号的预约，请核对后重试（例如：06XXXXXXXX #SB-7328）。',
+        pt: '🔎 Nenhuma marcação encontrada com esse telefone e bilhete.',
+        de: '🔎 Keine Buchung für diese Kombination aus Telefon und Ticket gefunden.',
+        hi: '🔎 इस फ़ोन और टिकट संयोजन से कोई बुकिंग नहीं मिली।',
+        ar: '🔎 ما لقيت حتى حجز مطابق لهاد الهاتف ورقم التذكرة. تأكد من كتابتهما معاً بشكل صحيح (مثلاً 06XXXXXXXX #SB-7328).',
+      }),
     };
   }
 
-  // Strictly client-safe summary (zero raw clientPhone, zero other clients' names, zero internal notes)
   const blocks = matched.map((b) => {
     const statusLabel = formatBookingStatusLabel(b.status, lang);
     const servicesTxt =
       b.cartItemsSummary ||
       (Array.isArray(b.services) && b.services.length > 0
         ? b.services
-            .map((s) => (lang === 'es' ? s.name?.es || s.name?.fr : s.name?.[lang]) || s.name?.ar || s.name?.fr || s.id)
+            .map((s) => (s.name ? pickLang(lang, s.name) : '') || s.id)
             .filter(Boolean)
             .join(' + ')
         : '—');
@@ -2391,53 +2895,91 @@ export function buildOwnTicketTrackingReply(
       b.status === 'rescheduled' && b.rescheduledTo
         ? `${b.rescheduledTo.date} • ${b.rescheduledTo.time}`
         : b.status === 'flexible_pending' || b.isFlexibleTime
-        ? lang === 'fr'
-          ? `${b.date} (Horaire flexible${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`
-          : lang === 'en'
-          ? `${b.date} (Flexible time${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`
-          : `${b.date} (توقيت مرن${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`
+        ? pickLang(lang, {
+            fr: `${b.date} (Horaire flexible${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`,
+            en: `${b.date} (Flexible time${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`,
+            es: `${b.date} (Horario flexible${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`,
+            amz: `${b.date} (ⴰⴽⵓⴷ ⵉⵏⵏⵓⵔⵣⵎⵏ${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`,
+            zh: `${b.date} (弹性时间${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`,
+            pt: `${b.date} (Horário flexível${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`,
+            de: `${b.date} (Flexibel${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`,
+            hi: `${b.date} (लचीला समय${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`,
+            ar: `${b.date} (توقيت مرن${b.preferredTimeHint ? ` ~ ${b.preferredTimeHint}` : ''})`,
+          })
         : `${b.date} • ${b.timeSlot}`;
 
-    if (lang === 'fr') {
-      return [
+    const durLabel = formatDurationMinutes(lang, b.totalDurationMinutes || 0, { approx: true, compact: true });
+    const totalLabel = `${b.finalTotalMAD} MAD (${getCurrencyName(lang)})`;
+
+    return pickLang(lang, {
+      fr: [
         `🎫 Ticket ${b.ticketNumber} — ${statusLabel}`,
         `• Barbier : ${b.barberName}`,
         `• Date & Heure : ${timeDisplay}`,
-        `• Prestations : ${servicesTxt} (${b.finalTotalMAD} MAD • ~${b.totalDurationMinutes} min)`,
-      ].join('\n');
-    }
-    if (lang === 'en') {
-      return [
+        `• Prestations : ${servicesTxt} (${totalLabel} • ${durLabel})`,
+      ].join('\n'),
+      en: [
         `🎫 Ticket ${b.ticketNumber} — ${statusLabel}`,
         `• Barber: ${b.barberName}`,
         `• Date & Time: ${timeDisplay}`,
-        `• Services: ${servicesTxt} (${b.finalTotalMAD} MAD • ~${b.totalDurationMinutes} min)`,
-      ].join('\n');
-    }
-    if (lang === 'es') {
-      return [
+        `• Services: ${servicesTxt} (${totalLabel} • ${durLabel})`,
+      ].join('\n'),
+      es: [
         `🎫 Ticket ${b.ticketNumber} — ${statusLabel}`,
         `• Barbero: ${b.barberName}`,
         `• Fecha y hora: ${timeDisplay}`,
-        `• Servicios: ${servicesTxt} (${b.finalTotalMAD} MAD • ~${b.totalDurationMinutes} min)`,
-      ].join('\n');
-    }
-    return [
-      `🎫 التذكرة ${b.ticketNumber} — ${statusLabel}`,
-      `• الحلاق: ${b.barberName}`,
-      `• اليوم والساعة: ${timeDisplay}`,
-      `• الخدمات: ${servicesTxt} (${b.finalTotalMAD} درهم • ~${b.totalDurationMinutes} دقيقة)`,
-    ].join('\n');
+        `• Servicios: ${servicesTxt} (${totalLabel} • ${durLabel})`,
+      ].join('\n'),
+      amz: [
+        `🎫 ⵜⵉⴽⵉ ${b.ticketNumber} — ${statusLabel}`,
+        `• ⴰⵎⴽⵔⴰⴹ: ${b.barberName}`,
+        `• ⴰⴽⵓⴷ: ${timeDisplay}`,
+        `• ⵜⵉⵏⴰⴼⵓⵜⵉⵏ: ${servicesTxt} (${totalLabel} • ${durLabel})`,
+      ].join('\n'),
+      zh: [
+        `🎫 预约单号 ${b.ticketNumber} — ${statusLabel}`,
+        `• 理发师：${b.barberName}`,
+        `• 日期与时间：${timeDisplay}`,
+        `• 服务项目：${servicesTxt} (${totalLabel} • ${durLabel})`,
+      ].join('\n'),
+      pt: [
+        `🎫 Bilhete ${b.ticketNumber} — ${statusLabel}`,
+        `• Barbeiro: ${b.barberName}`,
+        `• Data e Hora: ${timeDisplay}`,
+        `• Serviços: ${servicesTxt} (${totalLabel} • ${durLabel})`,
+      ].join('\n'),
+      de: [
+        `🎫 Ticket ${b.ticketNumber} — ${statusLabel}`,
+        `• Barber: ${b.barberName}`,
+        `• Datum & Uhrzeit: ${timeDisplay}`,
+        `• Leistungen: ${servicesTxt} (${totalLabel} • ${durLabel})`,
+      ].join('\n'),
+      hi: [
+        `🎫 टिकट ${b.ticketNumber} — ${statusLabel}`,
+        `• नाई: ${b.barberName}`,
+        `• दिनांक व समय: ${timeDisplay}`,
+        `• सेवाएं: ${servicesTxt} (${totalLabel} • ${durLabel})`,
+      ].join('\n'),
+      ar: [
+        `🎫 التذكرة ${b.ticketNumber} — ${statusLabel}`,
+        `• الحلاق: ${b.barberName}`,
+        `• اليوم والساعة: ${timeDisplay}`,
+        `• الخدمات: ${servicesTxt} (${b.finalTotalMAD} ${getCurrencyName('ar')} • ${durLabel})`,
+      ].join('\n'),
+    });
   });
 
-  const footer =
-    lang === 'fr'
-      ? '⏰ Merci d’arriver 5 à 10 minutes avant votre tour. Pour télécharger la carte ou modifier le RDV, ouvrez « Suivre mon RDV » sur la page.'
-      : lang === 'en'
-      ? '⏰ Please arrive 5–10 minutes early so your turn stays right on schedule. Use "Track My Booking" on the page if you need to download or update your ticket.'
-      : lang === 'es'
-      ? '⏰ Llega 5–10 minutos antes de tu cita. Puedes usar "Seguir mi cita" en la página para más opciones.'
-      : '⏰ المرجو الحضور قبل الموعد بـ 5–10 دقائق لاحترام الدور. وتقدر تستعمل زر «تتبع موعدي» في الصفحة لتحميل التذكرة أو تأكيد/تعديل الموعد.';
+  const footer = pickLang(lang, {
+    fr: '⏰ Merci d’arriver 5 à 10 minutes avant votre tour. Pour télécharger la carte ou modifier le RDV, ouvrez « Suivre mon RDV » sur la page.',
+    en: '⏰ Please arrive 5–10 minutes early so your turn stays right on schedule. Use "Track My Booking" on the page if you need to download or update your ticket.',
+    es: '⏰ Llega 5–10 minutos antes de tu cita. Puedes usar "Seguir mi cita" en la página para más opciones.',
+    amz: '⏰ ⵜⵜⵅⵉⵍⴽ ⴰⵛⴽ-ⴷ 5–10 ⵏ ⵜⵓⵙⴷⵉⴷⵉⵏ ⴷⴰⵜ ⵓⵣⵎⵣ ⵏⵏⴽ.',
+    zh: '⏰ 请提前 5–10 分钟到店。如需下载预约卡或调整预约，请打开“查询预约”页面。',
+    pt: '⏰ Chegue 5–10 minutos antes. Use «Acompanhar marcação» para transferir ou atualizar o bilhete.',
+    de: '⏰ Bitte kommen Sie 5–10 Minuten früher. Nutzen Sie „Termin verfolgen“ für Ticket-Download oder Änderungen.',
+    hi: '⏰ कृपया अपने समय से 5–10 मिनट पहले पहुँचें। टिकट डाउनलोड करने या बदलने के लिए "बुकिंग ट्रैक करें" खोलें।',
+    ar: '⏰ المرجو الحضور قبل الموعد بـ 5–10 دقائق لاحترام الدور. وتقدر تستعمل زر «تتبع موعدي» في الصفحة لتحميل التذكرة أو تأكيد/تعديل الموعد.',
+  });
 
   return {
     handled: true,
@@ -2460,7 +3002,7 @@ export function isClearlyUnclearQuery(
   if (!norm) return true;
 
   // Pure punctuation, symbols, emojis, or digits (unless it matches a valid salon hour like 18:00 or ticket)
-  const hasLetters = /[\u0600-\u06FFa-zA-Z\u2D30-\u2D7F]/.test(norm);
+  const hasLetters = /[\u0600-\u06FFa-zA-Z\u00C0-\u024F\u2D30-\u2D7F\u4E00-\u9FFF\u0900-\u097F]/.test(norm);
   const specificHour = detectSpecificHourQuery(rawMessage);
   if (!hasLetters && !specificHour) {
     return true;
@@ -2478,6 +3020,8 @@ export function isClearlyUnclearQuery(
     specificServiceCheck.askedUnlistedColoring ||
     inferredStyle.hasSpecificCues ||
     isShopCrowdOrBusynessQuery(norm, aNorm) ||
+    isCurrentDraftOrStepQuery(norm, aNorm) ||
+    detectLostTicketIntent(rawMessage) ||
     Boolean(detectShortReaction(rawMessage)) ||
     includesAny(norm, DARIJA_GREETING_TERMS, aNorm) ||
     includesAny(norm, DARIJA_CONVERSATIONAL_CHECK_TERMS, aNorm) ||
@@ -2537,20 +3081,57 @@ export function isClarificationReplyText(replyText: string): boolean {
     m.includes('didn’t quite understand') ||
     m.includes('not sure i understood') ||
     m.includes('no entend') ||
+    m.includes('不太明白') ||
+    m.includes('nao percebi') ||
+    m.includes('nicht ganz verstanden') ||
+    m.includes('समझ नहीं पाया') ||
     m.includes('ⵓⵔ ⴼⵀⵉⵎⵖ')
   );
+}
+
+function formatDynamicBarberQuestionList(
+  barbers: AssistantPublicBarber[],
+  lang: Language
+): string {
+  const shortNames = barbers
+    .slice(0, 4)
+    .map((b) => b.name.split(' ')[0] || b.name)
+    .filter(Boolean);
+  const fallbackNames =
+    lang === 'amz'
+      ? ['ⵃⴰⵙⴰⵏ', 'ⴰⵏⵡⴰⵔ', 'ⵍⴰⵃⵙⵏ', 'ⵃⴰⵎⵣⴰ']
+      : lang === 'ar'
+      ? ['حسن', 'أنور', 'لحسن', 'حمزة']
+      : ['Hassan', 'Anouar', 'Lahcen', 'Hamza'];
+  const names = shortNames.length > 0 ? shortNames : fallbackNames;
+  if (names.length === 1) return names[0];
+  const last = names[names.length - 1];
+  const head = names.slice(0, -1);
+  return pickLang(lang, {
+    ar: `${head.join(' ولا ')} ولا ${last}`,
+    fr: `${head.join(', ')} ou ${last}`,
+    en: `${head.join(', ')}, or ${last}`,
+    es: `${head.join(', ')} o ${last}`,
+    amz: `${head.join(', ')} ⵏⵖ ${last}`,
+    zh: `${head.join('、')} 还是 ${last}`,
+    pt: `${head.join(', ')} ou ${last}`,
+    de: `${head.join(', ')} oder ${last}`,
+    hi: `${head.join(', ')} या ${last}`,
+  });
 }
 
 function buildGuidedStep1Reply(
   lang: Language,
   rawMessage: string,
-  recentAssistantTexts: string[]
+  recentAssistantTexts: string[],
+  barbers: AssistantPublicBarber[] = []
 ): string {
+  const barberChoices = formatDynamicBarberQuestionList(barbers, lang);
   if (lang === 'fr') {
     return pickVariedTemplate(
       [
-        'Bienvenue chez Salon Boumlik ! Vous êtes au bon endroit pour votre confort.\n\nSouhaitez-vous réserver avec Anouar, Mounir, Lahcen ou Hassan ?',
-        'Avec plaisir ! Vous êtes au bon endroit.\n\nQuel barbier préférez-vous : Anouar, Mounir, Lahcen ou Hassan ?',
+        `Bienvenue chez Salon Boumlik ! Vous êtes au bon endroit pour votre confort.\n\nSouhaitez-vous réserver avec ${barberChoices} ?`,
+        `Avec plaisir ! Vous êtes au bon endroit.\n\nQuel barbier préférez-vous : ${barberChoices} ?`,
       ],
       rawMessage,
       recentAssistantTexts
@@ -2559,23 +3140,27 @@ function buildGuidedStep1Reply(
   if (lang === 'en') {
     return pickVariedTemplate(
       [
-        "Welcome to Salon Boumlik! You're in the right place for a comfortable cut.\n\nWould you like Anouar, Mounir, Lahcen, or Hassan?",
-        "Glad to help! You've come to the right spot.\n\nWhich barber do you prefer: Anouar, Mounir, Lahcen, or Hassan?",
+        `Welcome to Salon Boumlik! You're in the right place for a comfortable cut.\n\nWould you like to book with ${barberChoices}?`,
+        `Glad to help! You've come to the right spot.\n\nWhich barber do you prefer: ${barberChoices}?`,
       ],
       rawMessage,
       recentAssistantTexts
     );
   }
-  if (lang === 'es') {
-    return '¡Bienvenido a Salon Boumlik! Estás en el lugar indicado.\n\n¿Prefieres atenderte con Anouar, Mounir, Lahcen o Hassan?';
-  }
-  if (lang === 'amz') {
-    return 'ⵎⵔⵃⴱⴰ ⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ! ⵜⵓⵙⵉⴷ ⵙ ⵓⴷⵖⴰⵔ ⵉⵖⵓⴷⴰⵏ 😊\n\nⵎⴰⵏ ⴰⵎⴽⵔⴰⴹ ⵜⵔⵉⴷ: ⴰⵏⵡⴰⵔ, ⵎⵓⵏⵉⵔ, ⵍⴰⵃⵙⵏ ⵏⵖ ⵃⴰⵙⴰⵏ?';
+  if (lang === 'es' || lang === 'zh' || lang === 'pt' || lang === 'de' || lang === 'hi' || lang === 'amz') {
+    return pickLang(lang, {
+      es: `¡Bienvenido a Salon Boumlik! Estás en el lugar indicado.\n\n¿Prefieres atenderte con ${barberChoices}?`,
+      amz: `ⵎⵔⵃⴱⴰ ⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ! ⵜⵓⵙⵉⴷ ⵙ ⵓⴷⵖⴰⵔ ⵉⵖⵓⴷⴰⵏ 😊\n\nⵎⴰⵏ ⴰⵎⴽⵔⴰⴹ ⵜⵔⵉⴷ: ${barberChoices}?`,
+      zh: `欢迎来到 Salon Boumlik！😊\n\n您想选择哪位理发师：${barberChoices}？`,
+      pt: `Bem-vindo ao Salon Boumlik! Está no lugar certo 😊\n\nCom qual barbeiro prefere reservar: ${barberChoices}?`,
+      de: `Willkommen bei Salon Boumlik! 😊\n\nWelchen Barber möchten Sie wählen: ${barberChoices}?`,
+      hi: `Salon Boumlik में आपका स्वागत है! 😊\n\nआप किस नाई के साथ बुक करना चाहेंगे: ${barberChoices}?`,
+    });
   }
   return pickVariedTemplate(
     [
-      'مرحباً بك، راك جيتي للبلاصة المناسبة فين تلقى راحتك! 😊\n\nواش بغيتي تحسن عند أنور ولا منير ولا لحسن ولا حسن؟',
-      'أهلاً بك خويا، راك جيتي للبلاصة المناسبة فين تلقى راحتك! 💈\n\nواش بغيتي تحسن عند أنور ولا منير ولا لحسن ولا حسن؟',
+      `مرحباً بك، راك جيتي للبلاصة المناسبة فين تلقى راحتك! 😊\n\nواش بغيتي تحسن عند ${barberChoices}؟`,
+      `أهلاً بك خويا، راك جيتي للبلاصة المناسبة فين تلقى راحتك! 💈\n\nواش بغيتي تحسن عند ${barberChoices}؟`,
     ],
     rawMessage,
     recentAssistantTexts
@@ -2608,11 +3193,15 @@ function buildGuidedStep2Reply(
       recentAssistantTexts
     );
   }
-  if (lang === 'es') {
-    return `Excelente elección con ${barber.name} 👌\n\n¿Qué servicio prefieres: Corte, Barba, Corte + Barba o Proteína?`;
-  }
-  if (lang === 'amz') {
-    return `ⴰⵙⵜⴰⵢ ⵉⵖⵓⴷⴰⵏ ⴰⴽⴷ ${barber.name} 👌\n\nⵎⴰⵜⵜⴰ ⵜⴰⵏⴰⴼⵓⵜ ⵜⵔⵉⴷ: ⵜⴰⴽⵔⴹⴰ, ⵜⴰⵎⴰⵔⵜ, ⵜⴰⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ ⵏⵖ ⴰⴱⵔⵓⵜⵉⵏ?`;
+  if (lang === 'es' || lang === 'zh' || lang === 'pt' || lang === 'de' || lang === 'hi' || lang === 'amz') {
+    return pickLang(lang, {
+      es: `Excelente elección con ${barber.name} 👌\n\n¿Qué servicio prefieres: Corte, Barba, Corte + Barba o Proteína?`,
+      amz: `ⴰⵙⵜⴰⵢ ⵉⵖⵓⴷⴰⵏ ⴰⴽⴷ ${barber.name} 👌\n\nⵎⴰⵜⵜⴰ ⵜⴰⵏⴰⴼⵓⵜ ⵜⵔⵉⴷ: ⵜⴰⴽⵔⴹⴰ, ⵜⴰⵎⴰⵔⵜ, ⵜⴰⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ ⵏⵖ ⴰⴱⵔⵓⵜⵉⵏ?`,
+      zh: `已为您选定 ${barber.name} 👌\n\n您需要哪种服务：剪发、修须、剪发 + 修须还是蛋白护理？`,
+      pt: `Excelente escolha com ${barber.name} 👌\n\nQue serviço prefere: Corte, Barba, Corte + Barba ou Proteína?`,
+      de: `Super Wahl mit ${barber.name} 👌\n\nWelchen Service möchten Sie: Haarschnitt, Bart, Haarschnitt + Bart oder Proteinpflege?`,
+      hi: `${barber.name} का शानदार चयन 👌\n\nआप कौन सी सेवा चाहते हैं: हेयरकट, दाढ़ी, हेयरकट + दाढ़ी या प्रोटीन केयर?`,
+    });
   }
   return pickVariedTemplate(
     [
@@ -2634,9 +3223,9 @@ function findServicePriceSummary(
       hints.some((h) => normalizeAssistantText(s.name).includes(normalizeAssistantText(h)))
     );
 
-  const hairSrv = findSrv(['حسانه', 'حلاقه', 'coupe', 'haircut', 'corte', 'ⵜⴰⴽⵔⴹⴰ']);
-  const beardSrv = findSrv(['لحيه', 'طراساج', 'barbe', 'beard', 'barba', 'ⵜⴰⵎⴰⵔⵜ']);
-  const proteinSrv = findSrv(['بروتين', 'كيراتين', 'proteine', 'protein', 'keratin', 'ⴰⴱⵔⵓⵜⵉⵏ']);
+  const hairSrv = findSrv(['حسانه', 'حلاقه', 'coupe', 'haircut', 'corte', '剪发', 'haarschnitt', 'हेयरकट', 'ⵜⴰⴽⵔⴹⴰ']);
+  const beardSrv = findSrv(['لحيه', 'طراساج', 'barbe', 'beard', 'barba', '修须', 'bart', 'दाढ़ी', 'ⵜⴰⵎⴰⵔⵜ']);
+  const proteinSrv = findSrv(['بروتين', 'كيراتين', 'proteine', 'protein', 'keratin', '蛋白', 'प्रोटीन', 'ⴰⴱⵔⵓⵜⵉⵏ']);
 
   let label = '';
   let priceText = '';
@@ -2646,73 +3235,92 @@ function findServicePriceSummary(
     const comboBundle = ctx.bundles.find((b) => {
       const bNorm = normalizeAssistantText(b.label);
       return (
-        (bNorm.includes('حسان') || bNorm.includes('coupe') || bNorm.includes('hair') || bNorm.includes('ⵜⴰⴽⵔⴹⴰ')) &&
-        (bNorm.includes('لحي') || bNorm.includes('طراس') || bNorm.includes('barb') || bNorm.includes('beard') || bNorm.includes('ⵜⴰⵎⴰⵔⵜ'))
+        (bNorm.includes('حسان') || bNorm.includes('coupe') || bNorm.includes('hair') || bNorm.includes('corte') || bNorm.includes('剪发') || bNorm.includes('haarschnitt') || bNorm.includes('हेयरकट') || bNorm.includes('ⵜⴰⴽⵔⴹⴰ')) &&
+        (bNorm.includes('لحي') || bNorm.includes('طراس') || bNorm.includes('barb') || bNorm.includes('beard') || bNorm.includes('修须') || bNorm.includes('bart') || bNorm.includes('दाढ़ी') || bNorm.includes('ⵜⴰⵎⴰⵔⵜ'))
       );
     });
-    label =
-      lang === 'fr'
-        ? 'Coupe + Barbe'
-        : lang === 'en'
-        ? 'Haircut + Beard'
-        : lang === 'es'
-        ? 'Corte + Barba'
-        : lang === 'amz'
-        ? 'ⵜⴰⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ'
-        : 'حسانة + طراساج اللحية';
+    label = pickLang(lang, {
+      fr: 'Coupe + Barbe',
+      en: 'Haircut + Beard',
+      es: 'Corte + Barba',
+      amz: 'ⵜⴰⴽⵔⴹⴰ + ⵜⴰⵎⴰⵔⵜ',
+      zh: '剪发 + 修须',
+      pt: 'Corte + Barba',
+      de: 'Haarschnitt + Bart',
+      hi: 'हेयरकट + दाढ़ी',
+      ar: 'حسانة + طراساج اللحية',
+    });
     if (comboBundle) {
-      priceText = `${comboBundle.priceMAD} MAD`;
+      priceText = `${comboBundle.priceMAD} MAD (${getCurrencyName(lang)})`;
     } else if (hairSrv && beardSrv) {
-      priceText = `${hairSrv.priceMAD + beardSrv.priceMAD} MAD`;
-      durationText = `~${hairSrv.durationMinutes + beardSrv.durationMinutes} min`;
+      priceText = `${hairSrv.priceMAD + beardSrv.priceMAD} MAD (${getCurrencyName(lang)})`;
+      durationText = formatDurationMinutes(lang, hairSrv.durationMinutes + beardSrv.durationMinutes, {
+        approx: true,
+        compact: true,
+      });
     }
   } else if (serviceKey === 'protein') {
     label = proteinSrv
       ? proteinSrv.name
-      : lang === 'fr'
-      ? 'Soin Protéine'
-      : lang === 'en'
-      ? 'Protein Hair Care'
-      : lang === 'es'
-      ? 'Proteína'
-      : lang === 'amz'
-      ? 'ⴰⴱⵔⵓⵜⵉⵏ'
-      : 'بروتين للشعر';
+      : pickLang(lang, {
+          fr: 'Soin Protéine',
+          en: 'Protein Hair Care',
+          es: 'Proteína',
+          amz: 'ⴰⴱⵔⵓⵜⵉⵏ',
+          zh: '蛋白护发',
+          pt: 'Tratamento de Proteína',
+          de: 'Proteinpflege',
+          hi: 'प्रोटीन केयर',
+          ar: 'بروتين للشعر',
+        });
     if (proteinSrv) {
-      priceText = `${proteinSrv.priceMAD} MAD`;
-      durationText = `~${proteinSrv.durationMinutes} min`;
+      priceText = `${proteinSrv.priceMAD} MAD (${getCurrencyName(lang)})`;
+      durationText = formatDurationMinutes(lang, proteinSrv.durationMinutes, {
+        approx: true,
+        compact: true,
+      });
     }
   } else if (serviceKey === 'beard') {
     label = beardSrv
       ? beardSrv.name
-      : lang === 'fr'
-      ? 'Traçage Barbe'
-      : lang === 'en'
-      ? 'Beard Trim & Line-up'
-      : lang === 'es'
-      ? 'Barba'
-      : lang === 'amz'
-      ? 'ⵜⴰⵎⴰⵔⵜ'
-      : 'طراساج اللحية';
+      : pickLang(lang, {
+          fr: 'Traçage Barbe',
+          en: 'Beard Trim & Line-up',
+          es: 'Barba',
+          amz: 'ⵜⴰⵎⴰⵔⵜ',
+          zh: '修须轮廓',
+          pt: 'Barba',
+          de: 'Bartpflege',
+          hi: 'दाढ़ी ट्रिम',
+          ar: 'طراساج اللحية',
+        });
     if (beardSrv) {
-      priceText = `${beardSrv.priceMAD} MAD`;
-      durationText = `~${beardSrv.durationMinutes} min`;
+      priceText = `${beardSrv.priceMAD} MAD (${getCurrencyName(lang)})`;
+      durationText = formatDurationMinutes(lang, beardSrv.durationMinutes, {
+        approx: true,
+        compact: true,
+      });
     }
   } else {
     label = hairSrv
       ? hairSrv.name
-      : lang === 'fr'
-      ? 'Coupe Homme'
-      : lang === 'en'
-      ? 'Haircut'
-      : lang === 'es'
-      ? 'Corte'
-      : lang === 'amz'
-      ? 'ⵜⴰⴽⵔⴹⴰ'
-      : 'حسانة';
+      : pickLang(lang, {
+          fr: 'Coupe Homme',
+          en: 'Haircut',
+          es: 'Corte',
+          amz: 'ⵜⴰⴽⵔⴹⴰ',
+          zh: '男士剪发',
+          pt: 'Corte Masculino',
+          de: 'Herrenhaarschnitt',
+          hi: 'हेयरकट',
+          ar: 'حسانة',
+        });
     if (hairSrv) {
-      priceText = `${hairSrv.priceMAD} MAD`;
-      durationText = `~${hairSrv.durationMinutes} min`;
+      priceText = `${hairSrv.priceMAD} MAD (${getCurrencyName(lang)})`;
+      durationText = formatDurationMinutes(lang, hairSrv.durationMinutes, {
+        approx: true,
+        compact: true,
+      });
     }
   }
 
@@ -2721,11 +3329,17 @@ function findServicePriceSummary(
 }
 
 function buildArrivalReminder(lang: Language): string {
-  if (lang === 'fr') return 'Merci d’arriver 5 à 10 min avant le rendez-vous pour respecter l’ordre de passage.';
-  if (lang === 'en') return 'Please arrive 5–10 minutes early to keep appointments running smoothly.';
-  if (lang === 'es') return 'Por favor llega 5–10 minutos antes para respetar tu turno.';
-  if (lang === 'amz') return 'ⵜⵜⵅⵉⵍⴽ ⴰⵛⴽ-ⴷ 5–10 ⵏ ⵜⵓⵙⴷⵉⴷⵉⵏ ⴷⴰⵜ ⵓⵣⵎⵣ ⵏⵏⴽ.';
-  return 'يُرجى الحضور 5–10 دقائق قبل الموعد للحفاظ على انضباط الدور.';
+  return pickLang(lang, {
+    fr: 'Merci d’arriver 5 à 10 min avant le rendez-vous pour respecter l’ordre de passage.',
+    en: 'Please arrive 5–10 minutes early to keep appointments running smoothly.',
+    es: 'Por favor llega 5–10 minutos antes para respetar tu turno.',
+    amz: 'ⵜⵜⵅⵉⵍⴽ ⴰⵛⴽ-ⴷ 5–10 ⵏ ⵜⵓⵙⴷⵉⴷⵉⵏ ⴷⴰⵜ ⵓⵣⵎⵣ ⵏⵏⴽ.',
+    zh: '请提前 5–10 分钟到店以保障您的预约顺序。',
+    pt: 'Por favor chegue 5–10 minutos antes para respeitar a ordem.',
+    de: 'Bitte erscheinen Sie 5–10 Minuten vor Ihrem Termin.',
+    hi: 'कृपया अपनी बारी के लिए समय से 5–10 मिनट पहले पहुँचें।',
+    ar: 'يُرجى الحضور 5–10 دقائق قبل الموعد للحفاظ على انضباط الدور.',
+  });
 }
 
 function getNextOpenInfoForBarber(
@@ -2837,16 +3451,62 @@ function buildGuidedStep3Reply(
     ].join('\n');
     return { reply, preBookingSummary };
   }
-  if (lang === 'es') {
+  if (lang !== 'ar') {
+    const shortB = barber.name.split(' ')[0];
     const reply = [
-      `📋 Resumen previo a la reserva:`,
-      `• Barbero: ${barber.name}`,
-      `• Servicio: ${srvSummary}`,
-      firstOpenSlot ? `• Próximo turno libre: ⚡ ${firstOpenDayLabel} a las ${firstOpenSlot}` : '',
+      pickLang(lang, {
+        es: '📋 Resumen previo a la reserva:',
+        amz: '📋 ⴰⵙⴽⴽⵉⵍ ⴷⴰⵜ ⵓⵃⵊⴰⵣ:',
+        zh: '📋 预约前摘要：',
+        pt: '📋 Resumo antes da marcação:',
+        de: '📋 Vorab-Übersicht:',
+        hi: '📋 बुकिंग से पहले सारांश:',
+      }),
+      `${pickLang(lang, { es: '• Barbero: ', amz: '• ⴰⵎⴽⵔⴰⴹ: ', zh: '• 理发师：', pt: '• Barbeiro: ', de: '• Barber: ', hi: '• नाई: ' })}${barber.name}`,
+      `${pickLang(lang, { es: '• Servicio: ', amz: '• ⵜⴰⵏⴰⴼⵓⵜ: ', zh: '• 服务：', pt: '• Serviço: ', de: '• Service: ', hi: '• सेवा: ' })}${srvSummary}`,
+      firstOpenSlot
+        ? pickLang(lang, {
+            es: `• Próximo turno libre: ⚡ ${firstOpenDayLabel} a las ${firstOpenSlot}`,
+            amz: `• ⴰⵣⵎⵣ ⵢⴰⵔⴰⵏ ⵉⵇⵇⵏⵏ: ⚡ ${firstOpenDayLabel} ⵖ ${firstOpenSlot}`,
+            zh: `• 最近空位：⚡ ${firstOpenDayLabel} ${firstOpenSlot}`,
+            pt: `• Próxima vaga: ⚡ ${firstOpenDayLabel} às ${firstOpenSlot}`,
+            de: `• Nächster Termin: ⚡ ${firstOpenDayLabel} um ${firstOpenSlot}`,
+            hi: `• अगला खाली स्लॉट: ⚡ ${firstOpenDayLabel} को ${firstOpenSlot}`,
+          })
+        : '',
       `• ⏰ ${arrivalReminder}`,
       '',
-      '🕒 Próximos turnos:',
-      ...(slotLines.length > 0 ? slotLines : ['• Pulsa "Reservar ahora" para ver el calendario completo.']),
+      pickLang(lang, {
+        es: '🕒 Próximos turnos:',
+        amz: '🕒 ⵉⵣⵎⴰⵣ ⵢⴰⴹⵏ:',
+        zh: '🕒 近期时段：',
+        pt: '🕒 Próximos horários:',
+        de: '🕒 Nächste Zeiten:',
+        hi: '🕒 आगामी स्लॉट:',
+      }),
+      ...(slotLines.length > 0
+        ? slotLines
+        : [
+            pickLang(lang, {
+              es: '• Pulsa "Reservar ahora" para ver el calendario completo.',
+              amz: '• ⴰⴷⵔ ⵖⴼ «ⵃⵊⵣ» ⴰⴷ ⵜⵥⵕⴹ ⵜⴰⴼⵍⵡⵉⵜ.',
+              zh: '• 点击“立即预约”查看完整日历。',
+              pt: '• Toque em "Reservar agora" para ver o calendário completo.',
+              de: '• Tippen Sie auf „Jetzt buchen“ für den vollständigen Kalender.',
+              hi: '• पूरा कैलेंडर देखने के लिए "अभी बुक करें" दबाएं।',
+            }),
+          ]),
+      '',
+      openCount > 0
+        ? pickLang(lang, {
+            es: `👉 Pulsa abajo para reservar con ${shortB}.`,
+            amz: `👉 ⴰⴷⵔ ⴷⴷⴰⵡ-ⴰⵙ ⵉ ⵓⵃⵊⴰⵣ ⴷ ${shortB}.`,
+            zh: `👉 点击下方按钮预约 ${shortB}。`,
+            pt: `👉 Toque abaixo para reservar com ${shortB}.`,
+            de: `👉 Tippen Sie unten, um bei ${shortB} zu buchen.`,
+            hi: `👉 ${shortB} के साथ बुक करने के लिए नीचे दबाएं।`,
+          })
+        : '',
     ]
       .filter(Boolean)
       .join('\n');
@@ -2877,6 +3537,335 @@ function buildGuidedStep3Reply(
     openCount > 0 ? cta : '⚠️ هاد الأيام القريبة عامرة — جرب حلاق آخر من الأزرار بالأسفل أو افتح الحجز لتواريخ أخرى.',
   ].join('\n');
   return { reply, preBookingSummary };
+}
+
+function isCurrentDraftOrStepQuery(norm: string, aNorm: string): boolean {
+  return includesAny(
+    norm,
+    [
+      'ملخص حجزي',
+      'ملخص الحجز',
+      'ملخص اختياري',
+      'الخطوة الحالية',
+      'الخطوه الحاليه',
+      'شنو اخترت',
+      'اش اخترت',
+      'شحال طلع عليا',
+      'شحال طلعات',
+      'شحال المجموع',
+      'المجموع الحالي',
+      'ثمن الحجز',
+      'تفاصيل السعر',
+      'تفاصيل الحجز الحالي',
+      'شحال المدة',
+      'شحال الوقت ديال الخدمات',
+      'فأي خطوة',
+      'فاي خطوه',
+      'اي خطوة',
+      'فين وصلت فالحجز',
+      'شنو باقي ليا',
+      'كيفاش نكمل',
+      'بغيت نكمل الحجز',
+      'شنو ندير دابا',
+      'شكون الحلاق لي اخترت',
+      'الحلاق لي اخترت',
+      'معمن غنحسن',
+      'بدل الحلاق',
+      'بدون انتظار',
+      '10 دراهم',
+      '10 mad',
+      'علاش زادو 10',
+      'علاش 10 دراهم',
+      'sans attente',
+      'chno khtart',
+      'ch7al tle3',
+      'chhal tle3',
+      'kifach nkml',
+      'fin wslt',
+      'chno ba9i',
+      'mon recap',
+      'mon panier',
+      'mon total',
+      'ma selection',
+      'quelle etape',
+      'comment continuer',
+      'selected barber',
+      'what did i select',
+      'current selection',
+      'my current booking',
+      'next step',
+      'mi resumen',
+      'mi seleccion',
+      'paso actual',
+      'siguiente paso',
+      'ⴰⵙⴽⴽⵉⵍ ⵏ ⵓⵃⵊⴰⵣ',
+    ],
+    aNorm
+  );
+}
+
+function isAskingAboutActiveBarberContext(norm: string, aNorm: string): boolean {
+  return includesAny(
+    norm,
+    [
+      'الحلاق لي اخترت',
+      'الحلاق ديالي',
+      'نفس الحلاق',
+      'مواعيدو',
+      'الاوقات ديالو',
+      'واش خاوي',
+      'عندو شي وقت',
+      'اشمن ساعه عندو',
+      '7la9 dyali',
+      'mowa3ido',
+      'mon barbier',
+      'my barber',
+      'selected barber',
+    ],
+    aNorm
+  );
+}
+
+function getBookingStepNextHint(step: 1 | 2 | 3 | 4 | 5 | null, hasCreatedTicket: boolean | undefined, lang: Language): string {
+  if (hasCreatedTicket || step === 5) {
+    if (step === 5 && !hasCreatedTicket) {
+      return pickLang(lang, {
+        fr: 'Étape 5/5 : vérifiez le total et envoyez la demande (elle restera « En attente du barbier » jusqu’à validation).',
+        en: 'Step 5/5: review your total and submit (your request stays "Awaiting Barber" until approved).',
+        es: 'Paso 5/5: revisa el total y envía tu solicitud (quedará pendiente del barbero).',
+        amz: 'ⴰⵙⵓⵔⵉⴼ 5/5: ⵙⵙⵏⵜⵎ ⵜⴰⵎⵓⴷⵉⵜ ⵏⵏⴽ.',
+        zh: '第 5/5 步：核对总价并提交预约请求（理发师确认前显示“等待理发师确认”）。',
+        pt: 'Passo 5/5: confirme o total e envie o pedido.',
+        de: 'Schritt 5/5: Gesamtbetrag prüfen und Anfrage absenden.',
+        hi: 'चरण 5/5: कुल राशि जांचें और अनुरोध भेजें।',
+        ar: 'الخطوة 5/5: راجع التفاصيل واضغط إرسال الطلب — سيبقى بانتظار موافقة الحلاق.',
+      });
+    }
+    return pickLang(lang, {
+      fr: 'Votre ticket est envoyé — suivez la validation du barbier dans « Suivre mon RDV ».',
+      en: 'Your ticket is submitted — track barber approval anytime in "Track Booking".',
+      es: 'Tu ticket fue enviado — sigue la aprobación en "Seguir mi cita".',
+      amz: 'ⵜⵉⴽⵉ ⵏⵏⴽ ⵉⵜⵜⵓⵣⵏ — ⴹⴼⵕ ⴰⵙⵉⵀⵍ ⴳ «ⴹⴼⵕ ⴰⵙⵉⵀⵍ».',
+      zh: '您的预约已提交 — 可随时在“查询预约”查看确认状态。',
+      pt: 'O seu pedido foi enviado — acompanhe em «Acompanhar marcação».',
+      de: 'Ihr Ticket wurde gesendet — verfolgen Sie die Bestätigung unter „Termin verfolgen“.',
+      hi: 'आपका टिकट सबमिट हो गया है — "बुकिंग ट्रैक करें" में स्थिति देखें।',
+      ar: 'تم إرسال طلبك بنجاح — تقدر تتبع موافقة الحلاق من «تتبع موعدي».',
+    });
+  }
+  if (step === 1) {
+    return pickLang(lang, {
+      fr: 'Étape 1/5 : saisissez votre nom et votre téléphone (06/07...) puis passez au choix du barbier.',
+      en: 'Step 1/5: enter your name & phone number, then continue to pick your barber.',
+      es: 'Paso 1/5: ingresa tu nombre y teléfono y continúa.',
+      amz: 'ⴰⵙⵓⵔⵉⴼ 1/5: ⴰⵔⴰ ⵉⵙⵎ ⴷ ⵜⵉⵍⵉⴼⵓⵏ ⵏⵏⴽ.',
+      zh: '第 1/5 步：输入您的姓名和手机号，然后选择理发师。',
+      pt: 'Passo 1/5: insira o seu nome e telefone e escolha o barbeiro.',
+      de: 'Schritt 1/5: Name & Telefonnummer eingeben und Barber wählen.',
+      hi: 'चरण 1/5: अपना नाम और फ़ोन नंबर दर्ज करें और आगे बढ़ें।',
+      ar: 'الخطوة 1/5: أدخل الاسم ورقم الهاتف ديالك ثم انتقل لاختيار الحلاق.',
+    });
+  }
+  if (step === 2) {
+    return pickLang(lang, {
+      fr: 'Étape 2/5 : confirmez ou changez votre barbier puis passez au choix de l’horaire.',
+      en: 'Step 2/5: confirm or switch your barber, then proceed to choose your date & time.',
+      es: 'Paso 2/5: confirma o cambia tu barbero y elige la hora.',
+      amz: 'ⴰⵙⵓⵔⵉⴼ 2/5: ⵙⵏⵜⵎ ⴰⵎⴽⵔⴰⴹ ⵏⵏⴽ ⵜⵙⵜⵢⴷ ⴰⴽⵓⴷ.',
+      zh: '第 2/5 步：确认或更换理发师，然后选择日期和时段。',
+      pt: 'Passo 2/5: confirme ou mude de barbeiro e escolha a hora.',
+      de: 'Schritt 2/5: Barber bestätigen/wechseln und Uhrzeit wählen.',
+      hi: 'चरण 2/5: नाई की पुष्टि करें या बदलें और समय चुनें।',
+      ar: 'الخطوة 2/5: أكد الحلاق أو بدّلو ثم دوز لاختيار اليوم والساعة.',
+    });
+  }
+  if (step === 3) {
+    return pickLang(lang, {
+      fr: 'Étape 3/5 : choisissez la date et une heure libre (ou l’option rapide disponible).',
+      en: 'Step 3/5: pick a date and open time slot (or choose the earliest available slot).',
+      es: 'Paso 3/5: selecciona fecha y hora disponible.',
+      amz: 'ⴰⵙⵓⵔⵉⴼ 3/5: ⵙⵜⵢ ⴰⵙⵙ ⴷ ⵜⵙⵔⴰⴳⵜ ⵢⴰⵔⴰⵏ.',
+      zh: '第 3/5 步：选择日期与空闲时段（或点击最近可约时段）。',
+      pt: 'Passo 3/5: selecione a data e hora disponível.',
+      de: 'Schritt 3/5: Datum und freie Uhrzeit auswählen.',
+      hi: 'चरण 3/5: तारीख और खाली समय स्लॉट चुनें।',
+      ar: 'الخطوة 3/5: اختار اليوم والساعة الخاوية (أو أقرب وقت متاح).',
+    });
+  }
+  if (step === 4) {
+    return pickLang(lang, {
+      fr: 'Étape 4/5 : vérifiez vos prestations et le détail du prix, puis passez à la confirmation.',
+      en: 'Step 4/5: review your services and price breakdown, then proceed to confirm.',
+      es: 'Paso 4/5: revisa tus servicios y el total antes de confirmar.',
+      amz: 'ⴰⵙⵓⵔⵉⴼ 4/5: ⵥⵕ ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵡⴰⵜⵉⴳ.',
+      zh: '第 4/5 步：核对所选服务及价格明细，然后前往确认。',
+      pt: 'Passo 4/5: reveja os serviços e o total antes de confirmar.',
+      de: 'Schritt 4/5: Leistungen und Preisübersicht prüfen.',
+      hi: 'चरण 4/5: पुष्टि करने से पहले अपनी सेवाएं और कुल कीमत जांचें।',
+      ar: 'الخطوة 4/5: راجع الخدمات وتفاصيل الثمن ثم دوز لخطوة التأكيد.',
+    });
+  }
+  return pickLang(lang, {
+    fr: 'Ouvrez « Réserver maintenant » pour compléter votre rendez-vous avec votre sélection actuelle.',
+    en: 'Tap "Book Now" below to finish booking with your current selection.',
+    es: 'Pulsa "Reservar ahora" para completar tu cita con esta selección.',
+    amz: 'ⴰⴷⵔ ⵖⴼ «ⵃⵊⵣ» ⴰⴷ ⵜⵙⵎⴷⴷ ⴰⵙⵉⵀⵍ ⵏⵏⴽ.',
+    zh: '点击下方“立即预约”，按当前选择完成预约。',
+    pt: 'Toque em "Reservar agora" para concluir a marcação.',
+    de: 'Tippen Sie unten auf „Jetzt buchen“, um Ihre Buchung abzuschließen.',
+    hi: 'अपने वर्तमान चयन के साथ बुकिंग पूरी करने के लिए नीचे "अभी बुक करें" दबाएं।',
+    ar: 'اضغط على «احجز موعد الآن» التحت باش تكمل الحجز بهاد الاختيارات لي داير دابا.',
+  });
+}
+
+function buildCurrentBookingContextReply(
+  state: AssistantBookingState,
+  lang: Language
+): string {
+  const srvLines =
+    state.selectedServices.length > 0
+      ? state.selectedServices
+          .map((s) => {
+            const freeTxt = pickLang(lang, {
+              fr: 'Offert (0 MAD)',
+              en: 'Free (0 MAD)',
+              es: 'Gratis (0 MAD)',
+              amz: 'ⴼⴰⴱⵓⵔ (0 MAD)',
+              zh: '免费 (0 MAD)',
+              pt: 'Oferta (0 MAD)',
+              de: 'Gratis (0 MAD)',
+              hi: 'मुफ़्त (0 MAD)',
+              ar: 'فابور (0 MAD)',
+            });
+            const priceStr =
+              s.finalPriceMAD <= 0
+                ? freeTxt
+                : s.originalPriceMAD > s.finalPriceMAD
+                ? `${s.finalPriceMAD} MAD (${s.originalPriceMAD})`
+                : `${s.finalPriceMAD} MAD`;
+            const note = s.discountApplied ? ` — ${s.discountApplied}` : '';
+            return `  • ${s.name}: ${priceStr}${note}`;
+          })
+          .join('\n')
+      : pickLang(lang, {
+          fr: '  • Aucune prestation sélectionnée pour le moment',
+          en: '  • No services selected yet',
+          es: '  • Ningún servicio seleccionado aún',
+          amz: '  • ⵓⵔ ⵜⵜⵡⴰⵙⵜⵢⵏⵜ ⵜⵉⵏⴰⴼⵓⵜⵉⵏ',
+          zh: '  • 暂未选择服务项目',
+          pt: '  • Nenhum serviço selecionado ainda',
+          de: '  • Noch keine Leistungen gewählt',
+          hi: '  • अभी तक कोई सेवा नहीं चुनी गई',
+          ar: '  • مازال ما اخترتيش خدمات محددة',
+        });
+
+  const slotLabel =
+    state.selectedTimeSlot === 'FLEXIBLE'
+      ? pickLang(lang, {
+          fr: 'Horaire flexible',
+          en: 'Flexible time',
+          es: 'Horario flexible',
+          amz: 'ⴰⴽⵓⴷ ⵉⵏⵏⵓⵔⵣⵎⵏ',
+          zh: '弹性时间',
+          pt: 'Horário flexível',
+          de: 'Flexibel',
+          hi: 'लचीला समय',
+          ar: 'توقيت مرن',
+        })
+      : state.selectedTimeSlot || '';
+  const dateTimeLine = [state.selectedDate, slotLabel].filter(Boolean).join(' • ');
+  const stepHint = getBookingStepNextHint(state.bookingStep, state.hasCreatedTicket, lang);
+
+  const localizedDur = formatDurationMinutes(lang, state.totalDurationMinutes, {
+    approx: true,
+    compact: true,
+  });
+  const currencyLabel = getCurrencyName(lang);
+
+  if (lang === 'fr') {
+    return [
+      `📋 Votre sélection actuelle :`,
+      state.bookingStep ? `• Étape actuelle : ${state.bookingStep}/5${state.bookingStepLabel ? ` (${state.bookingStepLabel})` : ''}` : '',
+      `• Barbier : ${state.selectedBarberName}`,
+      dateTimeLine ? `• Date & créneau : ${dateTimeLine}` : '',
+      `• Prestations :`,
+      srvLines,
+      state.totalSavingsMAD > 0 ? `• Remise appliquée : -${state.totalSavingsMAD} MAD` : '',
+      state.noWaitApplied && state.noWaitFeeMAD > 0 ? `• Option Sans Attente : +${state.noWaitFeeMAD} MAD` : '',
+      `• Total : ${state.finalTotalMAD} MAD (${currencyLabel}) · ${localizedDur}`,
+      '',
+      `👉 ${stepHint}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  if (lang === 'en') {
+    return [
+      `📋 Your current selection:`,
+      state.bookingStep ? `• Current step: ${state.bookingStep}/5${state.bookingStepLabel ? ` (${state.bookingStepLabel})` : ''}` : '',
+      `• Barber: ${state.selectedBarberName}`,
+      dateTimeLine ? `• Date & slot: ${dateTimeLine}` : '',
+      `• Services:`,
+      srvLines,
+      state.totalSavingsMAD > 0 ? `• Savings: -${state.totalSavingsMAD} MAD` : '',
+      state.noWaitApplied && state.noWaitFeeMAD > 0 ? `• No-Wait option: +${state.noWaitFeeMAD} MAD` : '',
+      `• Total: ${state.finalTotalMAD} MAD (${currencyLabel}) · ${localizedDur}`,
+      '',
+      `👉 ${stepHint}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  if (lang !== 'ar') {
+    return [
+      pickLang(lang, {
+        es: '📋 Tu selección actual:',
+        amz: '📋 ⴰⵙⴽⴽⵉⵍ ⵏ ⵓⵃⵊⴰⵣ ⵏⵏⴽ:',
+        zh: '📋 您当前的预约选择：',
+        pt: '📋 A sua seleção atual:',
+        de: '📋 Ihre aktuelle Auswahl:',
+        hi: '📋 आपका वर्तमान चयन:',
+      }),
+      state.bookingStep
+        ? `${pickLang(lang, { es: '• Paso actual: ', amz: '• ⴰⵙⵓⵔⵉⴼ: ', zh: '• 当前步骤：', pt: '• Passo atual: ', de: '• Schritt: ', hi: '• वर्तमान चरण: ' })}${state.bookingStep}/5${state.bookingStepLabel ? ` (${state.bookingStepLabel})` : ''}`
+        : '',
+      `${pickLang(lang, { es: '• Barbero: ', amz: '• ⴰⵎⴽⵔⴰⴹ: ', zh: '• 理发师：', pt: '• Barbeiro: ', de: '• Barber: ', hi: '• नाई: ' })}${state.selectedBarberName}`,
+      dateTimeLine
+        ? `${pickLang(lang, { es: '• Fecha y hora: ', amz: '• ⴰⴽⵓⴷ: ', zh: '• 日期时段：', pt: '• Data e hora: ', de: '• Datum & Uhrzeit: ', hi: '• तिथि व समय: ' })}${dateTimeLine}`
+        : '',
+      `${pickLang(lang, { es: '• Servicios:', amz: '• ⵜⵉⵏⴰⴼⵓⵜⵉⵏ:', zh: '• 服务项目：', pt: '• Serviços:', de: '• Leistungen:', hi: '• सेवाएं:' })}\n${srvLines}`,
+      state.totalSavingsMAD > 0
+        ? `${pickLang(lang, { es: '• Descuento: ', amz: '• ⴰⵙⵏⵇⵙ: ', zh: '• 优惠：', pt: '• Desconto: ', de: '• Rabatt: ', hi: '• छूट: ' })}-${state.totalSavingsMAD} MAD`
+        : '',
+      `${pickLang(lang, { es: '• Total: ', amz: '• ⴰⵎⴰⵜⴰⵢ: ', zh: '• 合计：', pt: '• Total: ', de: '• Gesamt: ', hi: '• कुल: ' })}${state.finalTotalMAD} MAD (${currencyLabel}) · ${localizedDur}`,
+      '',
+      `👉 ${stepHint}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  return [
+    `📋 ملخص اختيارك الحالي:`,
+    state.bookingStep
+      ? `• المرحلة الحالية: الخطوة ${state.bookingStep} من 5${state.bookingStepLabel ? ` (${state.bookingStepLabel})` : ''}`
+      : '',
+    `• الحلاق المختار: ${state.selectedBarberName}`,
+    dateTimeLine ? `• اليوم والساعة: ${dateTimeLine}` : '',
+    `• الخدمات:`,
+    srvLines,
+    state.totalSavingsMAD > 0 ? `• التخفيض المطبق: -${state.totalSavingsMAD} MAD` : '',
+    state.noWaitApplied && state.noWaitFeeMAD > 0
+      ? `• خيار موعد بدون انتظار: +${state.noWaitFeeMAD} MAD`
+      : '',
+    `• المجموع النهائي: ${state.finalTotalMAD} ${currencyLabel} (${localizedDur})`,
+    '',
+    `👉 ${stepHint}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export function buildLocalAssistantReply(
@@ -2916,10 +3905,42 @@ export function buildLocalAssistantReply(
     };
   }
 
+  // Handle lost-ticket / forgot-code recovery cleanly even inside fallback path
+  if (detectLostTicketIntent(rawMessage)) {
+    return {
+      reply: buildLostTicketWhatsappGuidanceReply(lang, ctx.shop.publicPhone),
+    };
+  }
+
+  // Handle live draft / current step / price breakdown / current barber questions
+  if (ctx.currentBookingState && isCurrentDraftOrStepQuery(norm, aNorm)) {
+    const state = ctx.currentBookingState;
+    const matchedStateBarber = matchBarberInText(state.selectedBarberName, ctx.barbers);
+    const nextInfo = matchedStateBarber ? getNextOpenInfoForBarber(matchedStateBarber, ctx) : null;
+    return {
+      reply: buildCurrentBookingContextReply(state, lang),
+      ...(matchedStateBarber
+        ? {
+            preBookingSummary: {
+              barberName: matchedStateBarber.name,
+              serviceLabel:
+                state.selectedServices
+                  .filter((s) => !s.isNoWaitFee)
+                  .map((s) => s.name)
+                  .join(' + ') || undefined,
+              preferredDayLabel: state.selectedDate || nextInfo?.dayLabel || undefined,
+              nextOpenSlot: state.selectedTimeSlot || nextInfo?.nextOpenSlot || null,
+              arrivalReminder: buildArrivalReminder(lang),
+            },
+          }
+        : {}),
+    };
+  }
+
   // Check Guided Interactive Haircut Flow first (Step 1 Barber -> Step 2 Service -> Step 3 Result)
   const guided = resolveGuidedStage(rawMessage, history, ctx.barbers);
   if (guided.stage === 'step1_barber') {
-    return { reply: buildGuidedStep1Reply(lang, rawMessage, recentAssistantTexts) };
+    return { reply: buildGuidedStep1Reply(lang, rawMessage, recentAssistantTexts, ctx.barbers) };
   }
   if (guided.stage === 'step2_service' && guided.barber) {
     return { reply: buildGuidedStep2Reply(guided.barber, lang, rawMessage, recentAssistantTexts) };
@@ -2941,8 +3962,16 @@ export function buildLocalAssistantReply(
 
   const directBarber = matchBarberInText(rawMessage, ctx.barbers);
   const isShortFollowUp = norm.split(' ').length <= 5;
+  const activeStateBarber =
+    ctx.currentBookingState?.selectedBarberName &&
+    (isAskingAboutActiveBarberContext(norm, aNorm) ||
+      (isShortFollowUp && ctx.currentBookingState.currentRoute === 'booking'))
+      ? matchBarberInText(ctx.currentBookingState.selectedBarberName, ctx.barbers)
+      : null;
   const contextBarber =
-    directBarber || (isShortFollowUp ? findBarberFromHistory(history, ctx.barbers) : null);
+    directBarber ||
+    (isShortFollowUp ? findBarberFromHistory(history, ctx.barbers) : null) ||
+    activeStateBarber;
   const dayScope = detectDayScope(norm, aNorm);
   const isMultiDay = detectMultiDayRequest(norm, aNorm);
   const specificHour = detectSpecificHourQuery(rawMessage);
@@ -3074,9 +4103,16 @@ export function buildLocalAssistantReply(
         ? [
             '🔒 For privacy, personal numbers are never shared. Use the "WhatsApp" or "Book Now" buttons below to reach the salon or grab your turn.',
           ]
-        : lang === 'es'
+        : lang !== 'ar'
         ? [
-            '🔒 Por privacidad, no compartimos números personales. Usa "WhatsApp" o "Reservar ahora" abajo para contactar o reservar.',
+            pickLang(lang, {
+              es: '🔒 Por privacidad, no compartimos números personales. Usa "WhatsApp" o "Reservar ahora" abajo para contactar o reservar.',
+              amz: '🔒 ⵉ ⵜⵏⴼⵔⵓⵜ, ⵓⵔ ⵏⴱⵟⵟⵓ ⵉⵎⵉⴹⴰⵏ ⵉⵏⵉⵎⴰⵏⵏ. ⵙⵙⵎⵔⵙ «WhatsApp» ⵏⵖ «ⵃⵊⵣ ⴷⵖⵉ».',
+              zh: '🔒 出于隐私保护，我们不公开个人号码。请使用下方“WhatsApp”或“立即预约”按钮联系门店或预约。',
+              pt: '🔒 Por privacidade, não partilhamos números pessoais. Use «WhatsApp» ou «Reservar agora» abaixo.',
+              de: '🔒 Aus Datenschutzgründen teilen wir keine privaten Nummern. Nutzen Sie unten „WhatsApp“ oder „Jetzt buchen“.',
+              hi: '🔒 गोपनीयता के लिए व्यक्तिगत नंबर साझा नहीं किए जाते। संपर्क या बुकिंग के लिए नीचे "WhatsApp" या "अभी बुक करें" दबाएं।',
+            }),
           ]
         : [
             '🔒 احتراماً للخصوصية ما كنشاركش الأرقام الشخصية. باش تواصل مع الصالون أو تشد نوبتك دغيا، استعمل زر «WhatsApp» أو «احجز موعد الآن» بالأسفل.',
@@ -3120,9 +4156,16 @@ export function buildLocalAssistantReply(
         ? [
             `📍 Address: ${ctx.shop.address}\n🗺️ Tap "Google Maps Directions" below for turn-by-turn navigation.`,
           ]
-        : lang === 'es'
+        : lang !== 'ar'
         ? [
-            `📍 Dirección: ${ctx.shop.address}\n🗺️ Usa el botón de Maps abajo para abrir la ruta.`,
+            pickLang(lang, {
+              es: `📍 Dirección: ${ctx.shop.address}\n🗺️ Usa el botón de Maps abajo para abrir la ruta.`,
+              amz: `📍 ⴰⴷⵖⴰⵔ: ${ctx.shop.address}\n🗺️ ⴰⴷⵔ ⵖⴼ «Maps» ⴷⴷⴰⵡ-ⴰⵙ.`,
+              zh: `📍 地址：${ctx.shop.address}\n🗺️ 点击下方“地图导航”按钮即可打开 Google 地图路线。`,
+              pt: `📍 Morada: ${ctx.shop.address}\n🗺️ Toque no botão do Maps abaixo para abrir a rota.`,
+              de: `📍 Adresse: ${ctx.shop.address}\n🗺️ Tippen Sie unten auf „Google Maps Route“ für die Navigation.`,
+              hi: `📍 पता: ${ctx.shop.address}\n🗺️ रास्ता देखने के लिए नीचे "Google Maps दिशा-निर्देश" दबाएं।`,
+            }),
           ]
         : [
             `📍 عنوان الصالون:\n${ctx.shop.address}\n\n🗺️ ضغط على «الاتجاهات على الخريطة» التحت باش تفتح المسار نيشان فـ Google Maps.`,
@@ -3142,34 +4185,46 @@ export function buildLocalAssistantReply(
     if (dayScope.kind === 'weekday' && dayScope.weekday === 1) {
       if (isMondayExplicitlyClosedBySchedule) {
         sections.push(
-          lang === 'fr'
-            ? `📅 Le lundi est fermé sur le planning actuel. ${ctx.shop.hoursSummary}`
-            : lang === 'en'
-            ? `📅 Monday is currently closed on the schedule. ${ctx.shop.hoursSummary}`
-            : `📅 يوم الإثنين مسدود فالتوقيت الحالي. ${ctx.shop.hoursSummary}`
+          pickLang(lang, {
+            fr: `📅 Le lundi est fermé sur le planning actuel. ${ctx.shop.hoursSummary}`,
+            en: `📅 Monday is currently closed on the schedule. ${ctx.shop.hoursSummary}`,
+            es: `📅 Los lunes están cerrados en el horario actual. ${ctx.shop.hoursSummary}`,
+            amz: `📅 ⴰⵢⵏⴰⵙ ⵉⵇⵇⵏ ⴷⵉ ⵜⴼⵍⵡⵉⵜ. ${ctx.shop.hoursSummary}`,
+            zh: `📅 当前排班周一休息。${ctx.shop.hoursSummary}`,
+            pt: `📅 Segunda-feira está fechado no horário atual. ${ctx.shop.hoursSummary}`,
+            de: `📅 Montag ist aktuell geschlossen. ${ctx.shop.hoursSummary}`,
+            hi: `📅 वर्तमान शेड्यूल में सोमवार बंद है। ${ctx.shop.hoursSummary}`,
+            ar: `📅 يوم الإثنين مسدود فالتوقيت الحالي. ${ctx.shop.hoursSummary}`,
+          })
         );
       } else if (isMondayOpenBySchedule) {
         sections.push(buildAvailabilitySummary(dayScope, ctx, lang, specificHour, false));
       } else {
-        const timetable =
-          lang === 'fr'
-            ? `🕒 Horaires : ${ctx.shop.hoursSummary}`
-            : lang === 'en'
-            ? `🕒 Hours: ${ctx.shop.hoursSummary}`
-            : lang === 'es'
-            ? `🕒 Horarios: ${ctx.shop.hoursSummary}`
-            : `🕒 التوقيت: ${ctx.shop.hoursSummary}`;
+        const timetable = pickLang(lang, {
+          fr: `🕒 Horaires : ${ctx.shop.hoursSummary}`,
+          en: `🕒 Hours: ${ctx.shop.hoursSummary}`,
+          es: `🕒 Horarios: ${ctx.shop.hoursSummary}`,
+          amz: `🕒 ⵉⵎⵉⵔⵏ: ${ctx.shop.hoursSummary}`,
+          zh: `🕒 营业时间：${ctx.shop.hoursSummary}`,
+          pt: `🕒 Horário: ${ctx.shop.hoursSummary}`,
+          de: `🕒 Öffnungszeiten: ${ctx.shop.hoursSummary}`,
+          hi: `🕒 समय: ${ctx.shop.hoursSummary}`,
+          ar: `🕒 التوقيت: ${ctx.shop.hoursSummary}`,
+        });
         sections.push(timetable);
       }
     } else {
-      const timetable =
-        lang === 'fr'
-          ? `🕒 Horaires : ${ctx.shop.hoursSummary}`
-          : lang === 'en'
-          ? `🕒 Hours: ${ctx.shop.hoursSummary}`
-          : lang === 'es'
-          ? `🕒 Horarios: ${ctx.shop.hoursSummary}`
-          : `🕒 التوقيت: ${ctx.shop.hoursSummary}`;
+      const timetable = pickLang(lang, {
+        fr: `🕒 Horaires : ${ctx.shop.hoursSummary}`,
+        en: `🕒 Hours: ${ctx.shop.hoursSummary}`,
+        es: `🕒 Horarios: ${ctx.shop.hoursSummary}`,
+        amz: `🕒 ⵉⵎⵉⵔⵏ: ${ctx.shop.hoursSummary}`,
+        zh: `🕒 营业时间：${ctx.shop.hoursSummary}`,
+        pt: `🕒 Horário: ${ctx.shop.hoursSummary}`,
+        de: `🕒 Öffnungszeiten: ${ctx.shop.hoursSummary}`,
+        hi: `🕒 समय: ${ctx.shop.hoursSummary}`,
+        ar: `🕒 التوقيت: ${ctx.shop.hoursSummary}`,
+      });
       sections.push([liveStatus, timetable].filter(Boolean).join('\n\n'));
     }
   }
@@ -3184,20 +4239,28 @@ export function buildLocalAssistantReply(
           ? checkSalonOpenStatusNow(ctx.todayDate, ctx.currentTimeMorocco, lang, ctx.availability || [])
           : '';
       const heading = isCrowdQuery
-        ? lang === 'fr'
-          ? '💈 État actuel au salon (barbiers libres vs occupés) :'
-          : lang === 'en'
-          ? '💈 Current shop status (free vs. busy barbers):'
-          : lang === 'es'
-          ? '💈 Estado actual en la barbería (libres vs ocupados):'
-          : '💈 وضعية الحلاقين فالمحل (شكون خاوي مقابل شكون عامر/مشغول):'
-        : lang === 'fr'
-        ? '🕒 Disponibilités (Libres vs Réservés) :'
-        : lang === 'en'
-        ? '🕒 Live Slots (Open vs. Booked):'
-        : lang === 'es'
-        ? '🕒 Turnos (Libres vs Ocupados):'
-        : '🕒 الأوقات الخاوية مقابل المحجوزة:';
+        ? pickLang(lang, {
+            fr: '💈 État actuel au salon (barbiers libres vs occupés) :',
+            en: '💈 Current shop status (free vs. busy barbers):',
+            es: '💈 Estado actual en la barbería (libres vs ocupados):',
+            amz: '💈 ⴰⴷⴷⴰⴷ ⵏ ⵉⵎⴽⵔⴰⴹⵏ ⴷⵉ ⵙⴰⵍⵓⵏ:',
+            zh: '💈 门店实时状态（空闲与忙碌理发师）：',
+            pt: '💈 Estado atual no salão (livres vs. ocupados):',
+            de: '💈 Aktueller Salon-Status (freie vs. belegte Barber):',
+            hi: '💈 सैलून की वर्तमान स्थिति (खाली बनाम व्यस्त नाई):',
+            ar: '💈 وضعية الحلاقين فالمحل (شكون خاوي مقابل شكون عامر/مشغول):',
+          })
+        : pickLang(lang, {
+            fr: '🕒 Disponibilités (Libres vs Réservés) :',
+            en: '🕒 Live Slots (Open vs. Booked):',
+            es: '🕒 Turnos (Libres vs Ocupados):',
+            amz: '🕒 ⵉⵣⵎⴰⵣ (ⵢⴰⵔⴰⵏ vs ⵉⵜⵜⵡⴰⵃⵊⵣⵏ):',
+            zh: '🕒 实时时段（可约与已约）：',
+            pt: '🕒 Horários (Livres vs. Ocupados):',
+            de: '🕒 Live-Termine (Frei vs. Gebucht):',
+            hi: '🕒 लाइव स्लॉट (खाली बनाम बुक):',
+            ar: '🕒 الأوقات الخاوية مقابل المحجوزة:',
+          });
       sections.push([liveShopStatus, `${heading}\n${availBlock}`].filter(Boolean).join('\n\n'));
     }
   }
@@ -3205,17 +4268,29 @@ export function buildLocalAssistantReply(
   if (asksTeam && !contextBarber && ctx.barbers.length > 0) {
     const teamLines = ctx.barbers.map((b) => `• ${b.name} — ${b.specialty}`).join('\n');
     sections.push(
-      lang === 'fr'
-        ? `💈 L’équipe Salon Boumlik :\n${teamLines}`
-        : lang === 'en'
-        ? `💈 Salon Boumlik Barber Team:\n${teamLines}`
-        : `💈 فريق الحلاقين في صالون بومليك:\n${teamLines}`
+      pickLang(lang, {
+        fr: `💈 L’équipe Salon Boumlik :\n${teamLines}`,
+        en: `💈 Salon Boumlik Barber Team:\n${teamLines}`,
+        es: `💈 Equipo Salon Boumlik:\n${teamLines}`,
+        amz: `💈 ⵜⴰⵔⴱⴰܥⵜ ⵏ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ:\n${teamLines}`,
+        zh: `💈 Salon Boumlik 理发师团队：\n${teamLines}`,
+        pt: `💈 Equipa Salon Boumlik:\n${teamLines}`,
+        de: `💈 Das Salon-Boumlik-Team:\n${teamLines}`,
+        hi: `💈 Salon Boumlik नाई टीम:\n${teamLines}`,
+        ar: `💈 فريق الحلاقين في صالون بومليك:\n${teamLines}`,
+      })
     );
   }
 
   if (asksPrices && ctx.services.length > 0) {
+    const currencyBadge = getCurrencyBadgeLabel(lang);
+    const currencyName = getCurrencyName(lang);
     if (specificServiceCheck.matched) {
       const specificSrv = specificServiceCheck.matched;
+      const srvDur = formatDurationMinutes(lang, specificSrv.durationMinutes, {
+        approx: true,
+        compact: true,
+      });
       const relatedBundles = ctx.bundles.filter((b) =>
         normalizeAssistantText(b.label).includes(
           normalizeAssistantText(specificSrv.name.split(' ')[0])
@@ -3226,15 +4301,17 @@ export function buildLocalAssistantReply(
           ? relatedBundles.map((b) => `• ${b.label}: ${b.priceMAD} MAD`).join('\n')
           : '';
       sections.push(
-        lang === 'fr'
-          ? `💈 ${specificSrv.name} : ${specificSrv.priceMAD} MAD (~${specificSrv.durationMinutes} min)\n${specificSrv.description}${bundleNote ? `\n\n🎁 Pack avantageux :\n${bundleNote}` : ''}`
-          : lang === 'en'
-          ? `💈 ${specificSrv.name}: ${specificSrv.priceMAD} MAD (~${specificSrv.durationMinutes} min)\n${specificSrv.description}${bundleNote ? `\n\n🎁 Bundle option:\n${bundleNote}` : ''}`
-          : lang === 'es'
-          ? `💈 ${specificSrv.name}: ${specificSrv.priceMAD} MAD (~${specificSrv.durationMinutes} min)\n${specificSrv.description}${bundleNote ? `\n\n🎁 Pack recomendado:\n${bundleNote}` : ''}`
-          : lang === 'amz'
-          ? `💈 ${specificSrv.name}: ${specificSrv.priceMAD} MAD (~${specificSrv.durationMinutes} min)\n${specificSrv.description}${bundleNote ? `\n\n🎁 ⴰⵙⵏⴼⵍ ⵉⵖⵓⴷⴰⵏ:\n${bundleNote}` : ''}`
-          : `💈 ${specificSrv.name}: ${specificSrv.priceMAD} درهم (~${specificSrv.durationMinutes} دقيقة)\n${specificSrv.description}${bundleNote ? `\n\n🎁 باقة اقتصادية مناسبة:\n${bundleNote}` : ''}`
+        pickLang(lang, {
+          fr: `💈 ${specificSrv.name} : ${specificSrv.priceMAD} MAD (${currencyName} • ${srvDur})\n${specificSrv.description}${bundleNote ? `\n\n🎁 Pack avantageux :\n${bundleNote}` : ''}`,
+          en: `💈 ${specificSrv.name}: ${specificSrv.priceMAD} MAD (${currencyName} • ${srvDur})\n${specificSrv.description}${bundleNote ? `\n\n🎁 Bundle option:\n${bundleNote}` : ''}`,
+          es: `💈 ${specificSrv.name}: ${specificSrv.priceMAD} MAD (${currencyName} • ${srvDur})\n${specificSrv.description}${bundleNote ? `\n\n🎁 Pack recomendado:\n${bundleNote}` : ''}`,
+          amz: `💈 ${specificSrv.name}: ${specificSrv.priceMAD} MAD (${currencyName} • ${srvDur})\n${specificSrv.description}${bundleNote ? `\n\n🎁 ⴰⵙⵏⴼⵍ ⵉⵖⵓⴷⴰⵏ:\n${bundleNote}` : ''}`,
+          zh: `💈 ${specificSrv.name}：${specificSrv.priceMAD} MAD (${currencyName} • ${srvDur})\n${specificSrv.description}${bundleNote ? `\n\n🎁 优惠套餐：\n${bundleNote}` : ''}`,
+          pt: `💈 ${specificSrv.name}: ${specificSrv.priceMAD} MAD (${currencyName} • ${srvDur})\n${specificSrv.description}${bundleNote ? `\n\n🎁 Pacote:\n${bundleNote}` : ''}`,
+          de: `💈 ${specificSrv.name}: ${specificSrv.priceMAD} MAD (${currencyName} • ${srvDur})\n${specificSrv.description}${bundleNote ? `\n\n🎁 Paket-Option:\n${bundleNote}` : ''}`,
+          hi: `💈 ${specificSrv.name}: ${specificSrv.priceMAD} MAD (${currencyName} • ${srvDur})\n${specificSrv.description}${bundleNote ? `\n\n🎁 बंडल विकल्प:\n${bundleNote}` : ''}`,
+          ar: `💈 ${specificSrv.name}: ${specificSrv.priceMAD} ${currencyName} (${srvDur})\n${specificSrv.description}${bundleNote ? `\n\n🎁 باقة اقتصادية مناسبة:\n${bundleNote}` : ''}`,
+        })
       );
     } else if (specificServiceCheck.askedUnlistedColoring) {
       const srvList = ctx.services
@@ -3242,17 +4319,24 @@ export function buildLocalAssistantReply(
         .map((s) => `• ${s.name}: ${s.priceMAD} MAD`)
         .join('\n');
       sections.push(
-        lang === 'fr'
-          ? `ℹ️ La coloration n’est pas listée actuellement dans le menu en ligne. Voici nos prestations disponibles (ou confirmez par WhatsApp) :\n${srvList}`
-          : lang === 'en'
-          ? `ℹ️ Hair coloring is not currently listed in the online menu. Available services are:\n${srvList}`
-          : lang === 'es'
-          ? `ℹ️ La coloración no aparece actualmente en el menú en línea. Servicios disponibles:\n${srvList}`
-          : `ℹ️ خدمة الصباغة ما كايناش حالياً ضمن القائمة المعلنة في الموقع (تقدر تأكد مباشرة عبر زر «WhatsApp» التحت). ها هي الخدمات والأثمنة المتوفرة دابا:\n${srvList}`
+        pickLang(lang, {
+          fr: `ℹ️ La coloration n’est pas listée actuellement dans le menu en ligne. Voici nos prestations disponibles (${currencyBadge}) :\n${srvList}`,
+          en: `ℹ️ Hair coloring is not currently listed in the online menu. Available services (${currencyBadge}):\n${srvList}`,
+          es: `ℹ️ La coloración no aparece actualmente en el menú en línea. Servicios disponibles (${currencyBadge}):\n${srvList}`,
+          amz: `ℹ️ ⵜⵉⵖⵎⵉ ⵏ ⵓⵣⵣⴰⵔ ⵓⵔ ⵜⵍⵍⵉ ⴷⵉ ⵜⴼⵍⵡⵉⵜ. ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⵢⴰⴹⵏ (${currencyBadge}):\n${srvList}`,
+          zh: `ℹ️ 在线价目表暂未列出染发服务（可通过 WhatsApp 咨询）。目前可约项目（${currencyBadge}）：\n${srvList}`,
+          pt: `ℹ️ A coloração não consta no menu online atual. Serviços disponíveis (${currencyBadge}):\n${srvList}`,
+          de: `ℹ️ Haarfärbung ist online derzeit nicht gelistet. Verfügbare Leistungen (${currencyBadge}):\n${srvList}`,
+          hi: `ℹ️ हेयर कलरिंग वर्तमान में ऑनलाइन मेनू में सूचीबद्ध नहीं है। उपलब्ध सेवाएं (${currencyBadge}):\n${srvList}`,
+          ar: `ℹ️ خدمة الصباغة ما كايناش حالياً ضمن القائمة المعلنة في الموقع (تقدر تأكد مباشرة عبر زر «WhatsApp» التحت). ها هي الخدمات والأثمنة المتوفرة دابا (${currencyBadge}):\n${srvList}`,
+        })
       );
     } else {
       const srvList = ctx.services
-        .map((s) => `• ${s.name}: ${s.priceMAD} MAD (~${s.durationMinutes} min)`)
+        .map(
+          (s) =>
+            `• ${s.name}: ${s.priceMAD} MAD (${formatDurationMinutes(lang, s.durationMinutes, { approx: true, compact: true })})`
+        )
         .join('\n');
       const bundleList =
         ctx.bundles.length > 0
@@ -3260,15 +4344,17 @@ export function buildLocalAssistantReply(
           : '';
 
       sections.push(
-        lang === 'fr'
-          ? `💈 Prestations & Tarifs :\n${srvList}${bundleList ? `\n\n🎁 Packs :\n${bundleList}` : ''}`
-          : lang === 'en'
-          ? `💈 Services & Pricing:\n${srvList}${bundleList ? `\n\n🎁 Bundles:\n${bundleList}` : ''}`
-          : lang === 'es'
-          ? `💈 Servicios y Precios:\n${srvList}${bundleList ? `\n\n🎁 Packs:\n${bundleList}` : ''}`
-          : lang === 'amz'
-          ? `💈 ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵉⵜⵉⴳⵏ:\n${srvList}${bundleList ? `\n\n🎁 ⵉⵙⵏⴼⵍⵏ:\n${bundleList}` : ''}`
-          : `💈 قائمة الخدمات والأثمنة في صالون بومليك:\n${srvList}${bundleList ? `\n\n🎁 الباقات المتوفرة:\n${bundleList}` : ''}`
+        pickLang(lang, {
+          fr: `💈 Prestations & Tarifs (${currencyBadge}) :\n${srvList}${bundleList ? `\n\n🎁 Packs :\n${bundleList}` : ''}`,
+          en: `💈 Services & Pricing (${currencyBadge}):\n${srvList}${bundleList ? `\n\n🎁 Bundles:\n${bundleList}` : ''}`,
+          es: `💈 Servicios y Precios (${currencyBadge}):\n${srvList}${bundleList ? `\n\n🎁 Packs:\n${bundleList}` : ''}`,
+          amz: `💈 ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵉⵜⵉⴳⵏ (${currencyBadge}):\n${srvList}${bundleList ? `\n\n🎁 ⵉⵙⵏⴼⵍⵏ:\n${bundleList}` : ''}`,
+          zh: `💈 服务与价格表（${currencyBadge}）：\n${srvList}${bundleList ? `\n\n🎁 套餐优惠：\n${bundleList}` : ''}`,
+          pt: `💈 Serviços e Preços (${currencyBadge}):\n${srvList}${bundleList ? `\n\n🎁 Pacotes:\n${bundleList}` : ''}`,
+          de: `💈 Leistungen & Preise (${currencyBadge}):\n${srvList}${bundleList ? `\n\n🎁 Pakete:\n${bundleList}` : ''}`,
+          hi: `💈 सेवाएं और कीमतें (${currencyBadge}):\n${srvList}${bundleList ? `\n\n🎁 बंडल:\n${bundleList}` : ''}`,
+          ar: `💈 قائمة الخدمات والأثمنة في صالون بومليك (${currencyBadge}):\n${srvList}${bundleList ? `\n\n🎁 الباقات المتوفرة:\n${bundleList}` : ''}`,
+        })
       );
     }
   }
@@ -3279,23 +4365,33 @@ export function buildLocalAssistantReply(
 
   if (asksBookingFlow && !shouldShowBarberAvailability) {
     sections.push(
-      lang === 'fr'
-        ? '✅ Pour réserver en ligne : appuyez sur « Réserver maintenant », choisissez votre barbier, vos prestations, la date et l’heure libre. Vous recevrez un numéro de ticket pour suivre votre tour en direct.'
-        : lang === 'en'
-        ? '✅ To book online: tap "Book Now", select your barber, desired services, date, and an open time slot. You will get a ticket number to track your booking live.'
-        : lang === 'es'
-        ? '✅ Para reservar en línea: pulsa "Reservar ahora", elige tu barbero, servicios, fecha y hora disponible. Recibirás un número de ticket para seguir tu turno.'
-        : '✅ طريقة الحجز عبر الموقع: اضغط على «احجز موعد الآن»، اختر الحلاق، الخدمات، اليوم والساعة الخاوية لي تناسبك، ثم أكد الحجز. غيوصلك رقم تذكرة لتتبع نوبتك مباشرة من زر «تتبع موعدي».'
+      pickLang(lang, {
+        fr: '✅ Pour réserver en ligne : appuyez sur « Réserver maintenant », choisissez votre barbier, vos prestations, la date et l’heure libre. Vous recevrez un numéro de ticket pour suivre votre tour en direct.',
+        en: '✅ To book online: tap "Book Now", select your barber, desired services, date, and an open time slot. You will get a ticket number to track your booking live.',
+        es: '✅ Para reservar en línea: pulsa "Reservar ahora", elige tu barbero, servicios, fecha y hora disponible. Recibirás un número de ticket para seguir tu turno.',
+        amz: '✅ ⵉ ⵓⵃⵊⴰⵣ: ⴰⴷⵔ ⵖⴼ «ⵃⵊⵣ ⴷⵖⵉ», ⵙⵜⵢ ⴰⵎⴽⵔⴰⴹ, ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵓⵣⵎⵣ ⵢⴰⵔⴰⵏ.',
+        zh: '✅ 在线预约流程：点击“立即预约”，选择理发师、服务项目、日期与空闲时段，提交后将获得票号用于实时查询。',
+        pt: '✅ Para reservar online: toque em "Reservar agora", escolha barbeiro, serviços, data e hora livre.',
+        de: '✅ Online buchen: Tippen Sie auf „Jetzt buchen“, wählen Sie Barber, Service, Datum und freie Uhrzeit.',
+        hi: '✅ ऑनलाइन बुक करने के लिए: "अभी बुक करें" दबाएं, नाई, सेवाएं, तारीख और खाली समय चुनें। आपको लाइव ट्रैक करने के लिए टिकट नंबर मिलेगा।',
+        ar: '✅ طريقة الحجز عبر الموقع: اضغط على «احجز موعد الآن»، اختر الحلاق، الخدمات، اليوم والساعة الخاوية لي تناسبك، ثم أكد الحجز. غيوصلك رقم تذكرة لتتبع نوبتك مباشرة من زر «تتبع موعدي».',
+      })
     );
   }
 
   if (asksWifiOrLoyalty) {
     sections.push(
-      lang === 'fr'
-        ? `✨ Infos pratiques :\n• Wi-Fi clients au salon : @SalonBoumlik (mot de passe : @SalonBoumlik)\n• Instagram : ${ctx.shop.instagram}\n• Fidélité : après 5 réservations terminées avec votre numéro, un avantage fidélité (-50% ou service offert) est appliqué.`
-        : lang === 'en'
-        ? `✨ Helpful shop info:\n• Client Wi-Fi inside the salon: @SalonBoumlik (password: @SalonBoumlik)\n• Instagram: ${ctx.shop.instagram}\n• Loyalty: every 5 completed bookings with your phone earns a loyalty reward.`
-        : `✨ معلومات مفيدة للزبناء:\n• شبكة الواي فاي داخل الصالون: @SalonBoumlik (كلمة السر: @SalonBoumlik)\n• إنستغرام: ${ctx.shop.instagram}\n• برنامج الولاء: كل 5 حجوزات مكتملة برقم الهاتف كتمنحك هدية أو خصم 50% وفق إعدادات الصالون.`
+      pickLang(lang, {
+        fr: `✨ Infos pratiques :\n• Wi-Fi clients au salon : @SalonBoumlik (mot de passe : @SalonBoumlik)\n• Instagram : ${ctx.shop.instagram}\n• Fidélité : après 5 réservations terminées avec votre numéro, un avantage fidélité (-50% ou service offert) est appliqué.`,
+        en: `✨ Helpful shop info:\n• Client Wi-Fi inside the salon: @SalonBoumlik (password: @SalonBoumlik)\n• Instagram: ${ctx.shop.instagram}\n• Loyalty: every 5 completed bookings with your phone earns a loyalty reward.`,
+        es: `✨ Información útil:\n• Wi-Fi clientes: @SalonBoumlik (clave: @SalonBoumlik)\n• Instagram: ${ctx.shop.instagram}\n• Fidelidad: cada 5 citas completadas obtienes una recompensa.`,
+        amz: `✨ ⵉⵏⵖⵎⵉⵙⵏ:\n• Wi-Fi: @SalonBoumlik (ⴰⵡⴰⵍ ⵏ ⵓⵣⵔⴰⵢ: @SalonBoumlik)\n• Instagram: ${ctx.shop.instagram}`,
+        zh: `✨ 实用门店信息：\n• 店内免费 Wi-Fi：@SalonBoumlik（密码：@SalonBoumlik）\n• Instagram：${ctx.shop.instagram}\n• 会员积分：使用同一手机号累计完成 5 次预约可享忠诚礼遇。`,
+        pt: `✨ Informações úteis:\n• Wi-Fi clientes: @SalonBoumlik (palavra-passe: @SalonBoumlik)\n• Instagram: ${ctx.shop.instagram}\n• Fidelidade: a cada 5 marcações concluídas ganha recompensa.`,
+        de: `✨ Nützliche Infos:\n• Gäste-WLAN: @SalonBoumlik (Passwort: @SalonBoumlik)\n• Instagram: ${ctx.shop.instagram}\n• Treueprogramm: Alle 5 abgeschlossenen Termine gibt es eine Prämie.`,
+        hi: `✨ उपयोगी जानकारी:\n• सैलून में ग्राहक Wi-Fi: @SalonBoumlik (पासवर्ड: @SalonBoumlik)\n• Instagram: ${ctx.shop.instagram}\n• लॉयल्टी: आपके नंबर से 5 पूर्ण बुकिंग पर लॉयल्टी इनाम मिलता है।`,
+        ar: `✨ معلومات مفيدة للزبناء:\n• شبكة الواي فاي داخل الصالون: @SalonBoumlik (كلمة السر: @SalonBoumlik)\n• إنستغرام: ${ctx.shop.instagram}\n• برنامج الولاء: كل 5 حجوزات مكتملة برقم الهاتف كتمنحك هدية أو خصم 50% وفق إعدادات الصالون.`,
+      })
     );
   }
 
@@ -3374,10 +4470,11 @@ function getOrderedBarberChoiceChips(
   _lang: Language
 ): FollowUpChipAction[] {
   const preferredOrder = [
-    ['انور', 'anouar', 'anwar', 'ⴰⵏⵡⴰⵔ'],
-    ['منير', 'mounir', 'munir', 'ⵎⵓⵏⵉⵔ'],
-    ['لحسن', 'lahcen', 'lahsen', 'ⵍⴰⵃⵙⵏ'],
     ['حسن', 'hassan', 'hasan', 'ⵃⴰⵙⴰⵏ'],
+    ['انور', 'anouar', 'anwar', 'ⴰⵏⵡⴰⵔ'],
+    ['لحسن', 'lahcen', 'lahsen', 'ⵍⴰⵃⵙⵏ'],
+    ['حمزة', 'حمزه', 'hamza', 'hmza', 'ⵃⴰⵎⵣⴰ'],
+    ['منير', 'mounir', 'munir', 'ⵎⵓⵏⵉⵔ'],
   ];
   const ordered = [...barbers].sort((a, b) => {
     const aNorm = normalizeAssistantText(a.name);
@@ -3424,6 +4521,38 @@ function getGuidedServiceChoiceChips(lang: Language): FollowUpChipAction[] {
       { type: 'ask', label: 'Proteína', prompt: 'Proteína' },
     ];
   }
+  if (lang === 'zh') {
+    return [
+      { type: 'ask', label: '剪发', prompt: '剪发' },
+      { type: 'ask', label: '修须', prompt: '修须' },
+      { type: 'ask', label: '剪发 + 修须', prompt: '剪发 + 修须' },
+      { type: 'ask', label: '蛋白护理', prompt: '蛋白护理' },
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      { type: 'ask', label: 'Corte', prompt: 'Corte' },
+      { type: 'ask', label: 'Barba', prompt: 'Barba' },
+      { type: 'ask', label: 'Corte + Barba', prompt: 'Corte + Barba' },
+      { type: 'ask', label: 'Proteína', prompt: 'Proteína' },
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      { type: 'ask', label: 'Haarschnitt', prompt: 'Haarschnitt' },
+      { type: 'ask', label: 'Bart', prompt: 'Bart' },
+      { type: 'ask', label: 'Haarschnitt + Bart', prompt: 'Haarschnitt + Bart' },
+      { type: 'ask', label: 'Proteinpflege', prompt: 'Proteinpflege' },
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      { type: 'ask', label: 'हेयरकट', prompt: 'हेयरकट' },
+      { type: 'ask', label: 'दाढ़ी', prompt: 'दाढ़ी' },
+      { type: 'ask', label: 'हेयरकट + दाढ़ी', prompt: 'हेयरकट + दाढ़ी' },
+      { type: 'ask', label: 'प्रोटीन केयर', prompt: 'प्रोटीन केयर' },
+    ];
+  }
   if (lang === 'amz') {
     return [
       { type: 'ask', label: 'ⵜⴰⴽⵔⴹⴰ', prompt: 'ⵜⴰⴽⵔⴹⴰ' },
@@ -3467,6 +4596,42 @@ function getClarificationTopicChips(lang: Language): FollowUpChipAction[] {
       { type: 'ask', label: 'Servicios y precios', prompt: '¿Cuáles son los servicios y precios?' },
     ];
   }
+  if (lang === 'zh') {
+    return [
+      { type: 'open_booking', label: '立即预约' },
+      { type: 'ask', label: '营业时间', prompt: '营业时间是什么？' },
+      { type: 'ask', label: '门店地址', prompt: '门店地址在哪里？' },
+      { type: 'ask', label: '服务与价格', prompt: '服务和价格是多少？' },
+      { type: 'ask', label: '我想理发 ✂️', prompt: '我想理发' },
+    ];
+  }
+  if (lang === 'pt') {
+    return [
+      { type: 'open_booking', label: 'Reservar marcação' },
+      { type: 'ask', label: 'Horários', prompt: 'Qual é o horário de funcionamento?' },
+      { type: 'ask', label: 'Localização', prompt: 'Onde fica o salão?' },
+      { type: 'ask', label: 'Serviços e preços', prompt: 'Quais são os serviços e preços?' },
+      { type: 'ask', label: 'Quero cortar ✂️', prompt: 'Quero cortar' },
+    ];
+  }
+  if (lang === 'de') {
+    return [
+      { type: 'open_booking', label: 'Termin buchen' },
+      { type: 'ask', label: 'Öffnungszeiten', prompt: 'Was sind Ihre Öffnungszeiten?' },
+      { type: 'ask', label: 'Standort', prompt: 'Wo ist die Adresse vom Salon?' },
+      { type: 'ask', label: 'Leistungen & Preise', prompt: 'Was sind Ihre Leistungen und Preise?' },
+      { type: 'ask', label: 'Ich möchte einen Haarschnitt ✂️', prompt: 'Ich möchte einen Haarschnitt' },
+    ];
+  }
+  if (lang === 'hi') {
+    return [
+      { type: 'open_booking', label: 'अपॉइंटमेंट बुक करें' },
+      { type: 'ask', label: 'खुलने का समय', prompt: 'खुलने का समय क्या है?' },
+      { type: 'ask', label: 'सैलून का पता', prompt: 'सैलून का पता कहाँ है?' },
+      { type: 'ask', label: 'सेवाएं और कीमतें', prompt: 'सेवाएं और कीमतें क्या हैं?' },
+      { type: 'ask', label: 'मुझे हेयरकट चाहिए ✂️', prompt: 'मुझे हेयरकट चाहिए' },
+    ];
+  }
   if (lang === 'amz') {
     return [
       { type: 'open_booking', label: 'ⵃⵊⵣ ⵜⴰⵎⵓⴷⵉⵜ' },
@@ -3505,6 +4670,10 @@ function classifyPromptTopics(text: string): string[] {
     n === 'je veux une coupe' ||
     n === 'i want a haircut' ||
     n === 'quiero un corte' ||
+    n === '我想理发' ||
+    n === 'quero cortar' ||
+    n === 'ich mochte einen haarschnitt' ||
+    n === 'मुझे हेयरकट चाहिए' ||
     n === 'ⵔⵉⵖ ⴰⴷ ⴽⵔⴹⵖ'
   ) {
     topics.push('haircut_flow');
@@ -3575,7 +4744,6 @@ export function buildFollowUpSuggestions(
   history: AssistantHistoryEntry[] = [],
   options?: { topicOverride?: 'ticket_tracking' | 'specific_slot'; preBookingSummary?: PreBookingSummary }
 ): FollowUpChipAction[] {
-  // Guided Step 1: Assistant just asked which barber -> render clickable barber choices!
   if (isStep1BarberPromptText(lastReplyText)) {
     const barberChips = getOrderedBarberChoiceChips(ctx.barbers, lang);
     if (barberChips.length > 0) {
@@ -3583,12 +4751,10 @@ export function buildFollowUpSuggestions(
     }
   }
 
-  // Guided Step 2: Assistant just asked which service -> render clickable service choices!
   if (isStep2ServicePromptText(lastReplyText)) {
     return getGuidedServiceChoiceChips(lang);
   }
 
-  // Unclear / Didn't understand reply -> render clear "Did you mean?" clickable topics!
   if (isClarificationReplyText(lastReplyText)) {
     return getClarificationTopicChips(lang);
   }
@@ -3663,127 +4829,166 @@ export function buildFollowUpSuggestions(
     Boolean(specificHour) ||
     (!isGreetingOnly && !isThanksTopic && !isTicketTrackingTopic && (lastReplyText.includes('⏳') || lastReplyText.includes('✅')));
 
-  const bookLabel =
-    lang === 'fr'
-      ? 'Réserver maintenant'
-      : lang === 'en'
-      ? 'Book Now'
-      : lang === 'es'
-      ? 'Reservar ahora'
-      : 'احجز موعد الآن';
-  const mapsLabel =
-    lang === 'fr'
-      ? 'Itinéraire Maps'
-      : lang === 'en'
-      ? 'Google Maps Directions'
-      : lang === 'es'
-      ? 'Cómo llegar (Maps)'
-      : 'الاتجاهات على الخريطة';
+  const bookLabel = pickLang(lang, {
+    fr: 'Réserver maintenant',
+    en: 'Book Now',
+    es: 'Reservar ahora',
+    amz: 'ⵃⵊⵣ ⴷⵖⵉ',
+    zh: '立即预约',
+    pt: 'Reservar agora',
+    de: 'Jetzt buchen',
+    hi: 'अभी बुक करें',
+    ar: 'احجز موعد الآن',
+  });
+  const mapsLabel = pickLang(lang, {
+    fr: 'Itinéraire Maps',
+    en: 'Google Maps Directions',
+    es: 'Cómo llegar (Maps)',
+    amz: 'ⴰⴱⵔⵉⴷ ⴳ Maps',
+    zh: '地图导航',
+    pt: 'Como chegar (Maps)',
+    de: 'Google Maps Route',
+    hi: 'Google Maps दिशा-निर्देश',
+    ar: 'الاتجاهات على الخريطة',
+  });
   const haircutChip: FollowUpChipAction = {
     type: 'ask',
-    label:
-      lang === 'fr'
-        ? 'Je veux une coupe ✂️'
-        : lang === 'en'
-        ? 'Get a haircut ✂️'
-        : lang === 'es'
-        ? 'Quiero un corte ✂️'
-        : 'بغيت نحسن ✂️',
-    prompt:
-      lang === 'fr'
-        ? 'Je veux une coupe'
-        : lang === 'en'
-        ? 'I want a haircut'
-        : lang === 'es'
-        ? 'Quiero un corte'
-        : 'بغيت نحسن',
+    label: pickLang(lang, {
+      fr: 'Je veux une coupe ✂️',
+      en: 'Get a haircut ✂️',
+      es: 'Quiero un corte ✂️',
+      amz: 'ⵔⵉⵖ ⴰⴷ ⴽⵔⴹⵖ ✂️',
+      zh: '我想理发 ✂️',
+      pt: 'Quero cortar ✂️',
+      de: 'Haarschnitt ✂️',
+      hi: 'हेयरकट कराना है ✂️',
+      ar: 'بغيت نحسن ✂️',
+    }),
+    prompt: pickLang(lang, {
+      fr: 'Je veux une coupe',
+      en: 'I want a haircut',
+      es: 'Quiero un corte',
+      amz: 'ⵔⵉⵖ ⴰⴷ ⴽⵔⴹⵖ',
+      zh: '我想理发',
+      pt: 'Quero cortar',
+      de: 'Ich möchte einen Haarschnitt',
+      hi: 'मुझे हेयरकट चाहिए',
+      ar: 'بغيت نحسن',
+    }),
   };
   const quietTimeChip: FollowUpChipAction = {
     type: 'ask',
-    label:
-      lang === 'fr'
-        ? 'Meilleur moment calme ?'
-        : lang === 'en'
-        ? 'Quietest hours?'
-        : lang === 'es'
-        ? '¿Hora más tranquila?'
-        : 'أحسن وقت بلا زحام؟',
-    prompt:
-      lang === 'fr'
-        ? 'Quel est le meilleur moment calme pour passer ?'
-        : lang === 'en'
-        ? 'What are the quietest hours to visit?'
-        : lang === 'es'
-        ? '¿Cuál es la mejor hora tranquila para ir?'
-        : 'شنو أحسن وقت نجي فيه بلا زحام؟',
+    label: pickLang(lang, {
+      fr: 'Meilleur moment calme ?',
+      en: 'Quietest hours?',
+      es: '¿Hora más tranquila?',
+      amz: 'ⵉⵣⵎⴰⵣ ⵉⵔⵅⴰⵏ?',
+      zh: '最清闲时段？',
+      pt: 'Hora mais tranquila?',
+      de: 'Ruhigste Zeiten?',
+      hi: 'सबसे शांत समय?',
+      ar: 'أحسن وقت بلا زحام؟',
+    }),
+    prompt: pickLang(lang, {
+      fr: 'Quel est le meilleur moment calme pour passer ?',
+      en: 'What are the quietest hours to visit?',
+      es: '¿Cuál es la mejor hora tranquila para ir?',
+      amz: 'ⵎⴰⵏ ⴰⴽⵓⴷ ⵉⵔⵅⴰⵏ?',
+      zh: '什么时候人少清闲？',
+      pt: 'Quais são as horas mais tranquilas?',
+      de: 'Wann sind ruhige Zeiten?',
+      hi: 'सबसे शांत समय क्या है?',
+      ar: 'شنو أحسن وقت نجي فيه بلا زحام؟',
+    }),
   };
   const pricesChip: FollowUpChipAction = {
     type: 'ask',
-    label:
-      lang === 'fr'
-        ? 'Services & tarifs ?'
-        : lang === 'en'
-        ? 'Prices & services?'
-        : lang === 'es'
-        ? 'Servicios y precios'
-        : 'الخدمات والأثمنة؟',
-    prompt:
-      lang === 'fr'
-        ? 'Quels sont vos services et tarifs ?'
-        : lang === 'en'
-        ? 'What are your services and prices?'
-        : lang === 'es'
-        ? '¿Cuáles son los servicios y precios?'
-        : 'شنو الخدمات والأثمنة المتوفرة؟',
+    label: pickLang(lang, {
+      fr: 'Services & tarifs ?',
+      en: 'Prices & services?',
+      es: 'Servicios y precios',
+      amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵉⵜⵉⴳⵏ',
+      zh: '服务与价格？',
+      pt: 'Serviços e preços?',
+      de: 'Leistungen & Preise?',
+      hi: 'सेवाएं व कीमतें?',
+      ar: 'الخدمات والأثمنة؟',
+    }),
+    prompt: pickLang(lang, {
+      fr: 'Quels sont vos services et tarifs ?',
+      en: 'What are your services and prices?',
+      es: '¿Cuáles son los servicios y precios?',
+      amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵉⵜⵉⴳⵏ',
+      zh: '服务和价格是多少？',
+      pt: 'Quais são os serviços e preços?',
+      de: 'Was sind Ihre Leistungen und Preise?',
+      hi: 'सेवाएं और कीमतें क्या हैं?',
+      ar: 'شنو الخدمات والأثمنة المتوفرة؟',
+    }),
   };
   const hoursChip: FollowUpChipAction = {
     type: 'ask',
-    label:
-      lang === 'fr'
-        ? 'Horaires aujourd’hui ?'
-        : lang === 'en'
-        ? 'Hours today?'
-        : lang === 'es'
-        ? '¿Horarios hoy?'
-        : 'أوقات العمل اليوم؟',
-    prompt:
-      lang === 'fr'
-        ? 'Quels sont vos horaires d’ouverture ?'
-        : lang === 'en'
-        ? 'What are your opening hours?'
-        : lang === 'es'
-        ? '¿Cuál es el horario de apertura?'
-        : 'شنو أوقات العمل؟',
+    label: pickLang(lang, {
+      fr: 'Horaires aujourd’hui ?',
+      en: 'Hours today?',
+      es: '¿Horarios hoy?',
+      amz: 'ⵉⵎⵉⵔⵏ ⴰⵙⵙ-ⴰ?',
+      zh: '今天营业时间？',
+      pt: 'Horário hoje?',
+      de: 'Öffnungszeiten heute?',
+      hi: 'आज खुलने का समय?',
+      ar: 'أوقات العمل اليوم؟',
+    }),
+    prompt: pickLang(lang, {
+      fr: 'Quels sont vos horaires d’ouverture ?',
+      en: 'What are your opening hours?',
+      es: '¿Cuál es el horario de apertura?',
+      amz: 'ⵉⵎⵉⵔⵏ ⵏ ⵜⵡⵓⵔⵉ?',
+      zh: '营业时间是什么？',
+      pt: 'Qual é o horário de funcionamento?',
+      de: 'Was sind Ihre Öffnungszeiten?',
+      hi: 'खुलने का समय क्या है?',
+      ar: 'شنو أوقات العمل؟',
+    }),
   };
   const openSlotsTodayChip: FollowUpChipAction = {
     type: 'ask',
-    label:
-      lang === 'fr'
-        ? 'Créneaux libres aujourd’hui ?'
-        : lang === 'en'
-        ? 'Open slots today?'
-        : lang === 'es'
-        ? '¿Turnos libres hoy?'
-        : 'الأوقات الخاوية اليوم؟',
-    prompt:
-      lang === 'fr'
-        ? 'Quels sont les créneaux disponibles aujourd’hui ?'
-        : lang === 'en'
-        ? 'What open slots are available today?'
-        : lang === 'es'
-        ? '¿Qué turnos hay libres hoy?'
-        : 'شنو الأوقات المتاحة اليوم؟',
+    label: pickLang(lang, {
+      fr: 'Créneaux libres aujourd’hui ?',
+      en: 'Open slots today?',
+      es: '¿Turnos libres hoy?',
+      amz: 'ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⴰⵙⵙ-ⴰ?',
+      zh: '今天空余时段？',
+      pt: 'Vagas hoje?',
+      de: 'Freie Termine heute?',
+      hi: 'आज खाली स्लॉट?',
+      ar: 'الأوقات الخاوية اليوم؟',
+    }),
+    prompt: pickLang(lang, {
+      fr: 'Quels sont les créneaux disponibles aujourd’hui ?',
+      en: 'What open slots are available today?',
+      es: '¿Qué turnos hay libres hoy?',
+      amz: 'ⵎⴰⵏ ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⴰⵙⵙ-ⴰ?',
+      zh: '今天有哪些空位？',
+      pt: 'Quais horários livres hoje?',
+      de: 'Welche freie Termine gibt es heute?',
+      hi: 'आज कौन से खाली स्लॉट उपलब्ध हैं?',
+      ar: 'شنو الأوقات المتاحة اليوم؟',
+    }),
   };
   const styleTabChip: FollowUpChipAction = {
     type: 'open_style',
-    label:
-      lang === 'fr'
-        ? 'Conseiller Coupe'
-        : lang === 'en'
-        ? 'Haircut Advisor'
-        : lang === 'es'
-        ? 'Asesor de Corte'
-        : 'مستشار القصة والستايل',
+    label: pickLang(lang, {
+      fr: 'Conseiller Coupe',
+      en: 'Haircut Advisor',
+      es: 'Asesor de Corte',
+      amz: 'ⴰⵎⵛⵉⵡⵕ ⵏ ⵜⴽⵔⴹⴰ',
+      zh: '发型顾问',
+      pt: 'Consultor de Corte',
+      de: 'Schnittberater',
+      hi: 'हेयरकट सलाहकार',
+      ar: 'مستشار القصة والستايل',
+    }),
   };
 
   const universalFallbackPool: FollowUpChipAction[] = [
@@ -3793,7 +4998,6 @@ export function buildFollowUpSuggestions(
     quietTimeChip,
   ];
 
-  // Context-aware follow-up chips for short everyday reactions ("اه", "ييه", "لا", "أوهو", "la", "oho", "wakha", "safi", "mzyan")
   const shortReaction = detectShortReaction(lastUserMessage);
   if (
     shortReaction &&
@@ -3826,14 +5030,17 @@ export function buildFollowUpSuggestions(
         const chips: FollowUpChipAction[] = [
           {
             type: 'open_booking',
-            label:
-              lang === 'fr'
-                ? `Réserver avec ${shortHist}`
-                : lang === 'en'
-                ? `Book with ${shortHist}`
-                : lang === 'es'
-                ? `Reservar con ${shortHist}`
-                : `احجز عند ${shortHist}`,
+            label: pickLang(lang, {
+              fr: `Réserver avec ${shortHist}`,
+              en: `Book with ${shortHist}`,
+              es: `Reservar con ${shortHist}`,
+              amz: `ⵃⵊⵣ ⴷ ${shortHist}`,
+              zh: `预约 ${shortHist}`,
+              pt: `Reservar com ${shortHist}`,
+              de: `Bei ${shortHist} buchen`,
+              hi: `${shortHist} के साथ बुक करें`,
+              ar: `احجز عند ${shortHist}`,
+            }),
             ...(options?.preBookingSummary ? { preBookingSummary: options.preBookingSummary } : {}),
           },
         ];
@@ -3841,24 +5048,28 @@ export function buildFollowUpSuggestions(
           const shortAlt = altBarber.name.split(' ')[0];
           chips.push({
             type: 'ask',
-            label:
-              lang === 'fr'
-                ? `Créneaux de ${shortAlt}`
-                : lang === 'en'
-                ? `Check ${shortAlt}'s slots`
-                : lang === 'es'
-                ? `Turnos de ${shortAlt}`
-                : lang === 'amz'
-                ? `ⵉⵣⵎⴰⵣ ⵏ ${shortAlt}`
-                : `أوقات ${shortAlt}؟`,
-            prompt:
-              lang === 'fr'
-                ? `Quels sont les créneaux disponibles de ${altBarber.name} ?`
-                : lang === 'en'
-                ? `What open slots does ${altBarber.name} have?`
-                : lang === 'es'
-                ? `¿Qué turnos disponibles tiene ${altBarber.name}?`
-                : `شنو الأوقات المتاحة عند ${altBarber.name}؟`,
+            label: pickLang(lang, {
+              fr: `Créneaux de ${shortAlt}`,
+              en: `Check ${shortAlt}'s slots`,
+              es: `Turnos de ${shortAlt}`,
+              amz: `ⵉⵣⵎⴰⵣ ⵏ ${shortAlt}`,
+              zh: `${shortAlt} 的空位`,
+              pt: `Horários de ${shortAlt}`,
+              de: `Termine bei ${shortAlt}`,
+              hi: `${shortAlt} के स्लॉट`,
+              ar: `أوقات ${shortAlt}؟`,
+            }),
+            prompt: pickLang(lang, {
+              fr: `Quels sont les créneaux disponibles de ${altBarber.name} ?`,
+              en: `What open slots does ${altBarber.name} have?`,
+              es: `¿Qué turnos disponibles tiene ${altBarber.name}?`,
+              amz: `ⵉⵣⵎⴰⵣ ⵏ ${altBarber.name}`,
+              zh: `${altBarber.name} 有哪些空位？`,
+              pt: `Quais os horários disponíveis de ${altBarber.name}?`,
+              de: `Welche freien Termine hat ${altBarber.name}?`,
+              hi: `${altBarber.name} के खाली स्लॉट क्या हैं?`,
+              ar: `شنو الأوقات المتاحة عند ${altBarber.name}؟`,
+            }),
           });
         }
         chips.push(styleTabChip);
@@ -3872,25 +5083,30 @@ export function buildFollowUpSuggestions(
       );
     }
 
-    // shortReaction === 'negation' -> surface helpful alternative choices (services, different time, or other barber)
     const slotsTomorrowChip: FollowUpChipAction = {
       type: 'ask',
-      label:
-        lang === 'fr'
-          ? 'Créneaux demain ?'
-          : lang === 'en'
-          ? 'Slots tomorrow?'
-          : lang === 'es'
-          ? '¿Turnos mañana?'
-          : 'أوقات غداً؟',
-      prompt:
-        lang === 'fr'
-          ? 'Quels sont les créneaux libres demain ?'
-          : lang === 'en'
-          ? 'What open slots are available tomorrow?'
-          : lang === 'es'
-          ? '¿Qué turnos libres hay mañana?'
-          : 'شنو الأوقات الخاوية غداً؟',
+      label: pickLang(lang, {
+        fr: 'Créneaux demain ?',
+        en: 'Slots tomorrow?',
+        es: '¿Turnos mañana?',
+        amz: 'ⵉⵣⵎⴰⵣ ⴰⵙⴽⴽⴰ?',
+        zh: '明天空位？',
+        pt: 'Vagas amanhã?',
+        de: 'Termine morgen?',
+        hi: 'कल के स्लॉट?',
+        ar: 'أوقات غداً؟',
+      }),
+      prompt: pickLang(lang, {
+        fr: 'Quels sont les créneaux libres demain ?',
+        en: 'What open slots are available tomorrow?',
+        es: '¿Qué turnos libres hay mañana?',
+        amz: 'ⵉⵣⵎⴰⵣ ⵢⴰⵔⴰⵏ ⴰⵙⴽⴽⴰ?',
+        zh: '明天有哪些空位？',
+        pt: 'Quais os horários livres amanhã?',
+        de: 'Welche freien Termine gibt es morgen?',
+        hi: 'कल कौन से खाली स्लॉट उपलब्ध हैं?',
+        ar: 'شنو الأوقات الخاوية غداً؟',
+      }),
     };
 
     const dedupeNegationAlternatives = (list: FollowUpChipAction[]): FollowUpChipAction[] => {
@@ -3920,24 +5136,28 @@ export function buildFollowUpSuggestions(
         const shortAlt = altBarber.name.split(' ')[0];
         chips.push({
           type: 'ask',
-          label:
-            lang === 'fr'
-              ? `Voir ${shortAlt}`
-              : lang === 'en'
-              ? `Try ${shortAlt}`
-              : lang === 'es'
-              ? `Ver ${shortAlt}`
-              : lang === 'amz'
-              ? `ⵉⵣⵎⴰⵣ ⵏ ${shortAlt}`
-              : `شوف أوقات ${shortAlt}`,
-          prompt:
-            lang === 'fr'
-              ? `Quels sont les créneaux disponibles de ${altBarber.name} ?`
-              : lang === 'en'
-              ? `What open slots does ${altBarber.name} have?`
-              : lang === 'es'
-              ? `¿Qué turnos disponibles tiene ${altBarber.name}?`
-              : `شنو الأوقات المتاحة عند ${altBarber.name}؟`,
+          label: pickLang(lang, {
+            fr: `Voir ${shortAlt}`,
+            en: `Try ${shortAlt}`,
+            es: `Ver ${shortAlt}`,
+            amz: `ⵉⵣⵎⴰⵣ ⵏ ${shortAlt}`,
+            zh: `查看 ${shortAlt}`,
+            pt: `Ver ${shortAlt}`,
+            de: `${shortAlt} ansehen`,
+            hi: `${shortAlt} देखें`,
+            ar: `شوف أوقات ${shortAlt}`,
+          }),
+          prompt: pickLang(lang, {
+            fr: `Quels sont les créneaux disponibles de ${altBarber.name} ?`,
+            en: `What open slots does ${altBarber.name} have?`,
+            es: `¿Qué turnos disponibles tiene ${altBarber.name}?`,
+            amz: `ⵉⵣⵎⴰⵣ ⵏ ${altBarber.name}`,
+            zh: `${altBarber.name} 有哪些空位？`,
+            pt: `Quais os horários disponíveis de ${altBarber.name}?`,
+            de: `Welche freien Termine hat ${altBarber.name}?`,
+            hi: `${altBarber.name} के खाली स्लॉट क्या हैं?`,
+            ar: `شنو الأوقات المتاحة عند ${altBarber.name}؟`,
+          }),
         });
       }
       chips.push(
@@ -3959,13 +5179,23 @@ export function buildFollowUpSuggestions(
     ]);
   }
 
-  // 0) Own-ticket tracking reply -> Book new appointment + Directions + Hours (never repeat tracking!)
   if (isTicketTrackingTopic) {
+    const trackPageLabel = pickLang(lang, {
+      fr: 'Suivre mon RDV',
+      en: 'Track My Booking',
+      es: 'Seguir mi cita',
+      amz: 'ⴹⴼⵕ ⴰⵙⵉⵀⵍ',
+      zh: '查询预约',
+      pt: 'Acompanhar marcação',
+      de: 'Termin verfolgen',
+      hi: 'बुकिंग ट्रैक करें',
+      ar: 'فتح تتبع موعدي',
+    });
     return filterNonRepeatingChips(
       [
+        { type: 'open_track', label: trackPageLabel },
         { type: 'open_booking', label: bookLabel },
         { type: 'open_maps', label: mapsLabel },
-        hoursChip,
       ],
       lastUserMessage,
       history,
@@ -3973,7 +5203,6 @@ export function buildFollowUpSuggestions(
     );
   }
 
-  // 1) Privacy / Phone query -> Book Now + Haircut flow + Location & Hours
   if (isPrivacyPhoneNotice) {
     return filterNonRepeatingChips(
       [
@@ -3981,22 +5210,28 @@ export function buildFollowUpSuggestions(
         haircutChip,
         {
           type: 'ask',
-          label:
-            lang === 'fr'
-              ? 'Adresse & horaires ?'
-              : lang === 'en'
-              ? 'Location & hours?'
-              : lang === 'es'
-              ? '¿Ubicación y horarios?'
-              : 'العنوان وأوقات العمل؟',
-          prompt:
-            lang === 'fr'
-              ? 'Où se trouve le salon et quels sont vos horaires ?'
-              : lang === 'en'
-              ? 'Where is the salon and what are the opening hours?'
-              : lang === 'es'
-              ? '¿Dónde está el salón y cuál es el horario?'
-              : 'فين جا الصالون وشنو أوقات العمل؟',
+          label: pickLang(lang, {
+            fr: 'Adresse & horaires ?',
+            en: 'Location & hours?',
+            es: '¿Ubicación y horarios?',
+            amz: 'ⴰⴷⵖⴰⵔ ⴷ ⵉⵎⵉⵔⵏ?',
+            zh: '地址与营业时间？',
+            pt: 'Morada e horários?',
+            de: 'Adresse & Zeiten?',
+            hi: 'पता व समय?',
+            ar: 'العنوان وأوقات العمل؟',
+          }),
+          prompt: pickLang(lang, {
+            fr: 'Où se trouve le salon et quels sont vos horaires ?',
+            en: 'Where is the salon and what are the opening hours?',
+            es: '¿Dónde está el salón y cuál es el horario?',
+            amz: 'ⴰⴷⵖⴰⵔ ⴷ ⵉⵎⵉⵔⵏ?',
+            zh: '门店地址和营业时间是什么？',
+            pt: 'Onde fica o salão e qual é o horário?',
+            de: 'Wo ist die Adresse und was sind Ihre Öffnungszeiten?',
+            hi: 'सैलून का पता और खुलने का समय क्या है?',
+            ar: 'فين جا الصالون وشنو أوقات العمل؟',
+          }),
         },
       ],
       lastUserMessage,
@@ -4005,7 +5240,6 @@ export function buildFollowUpSuggestions(
     );
   }
 
-  // 2) Location / Directions query -> Maps + Hours + Haircut flow (no location repeat)
   if (isLocationTopic && !mentionedBarber) {
     return filterNonRepeatingChips(
       [{ type: 'open_maps', label: mapsLabel }, hoursChip, haircutChip],
@@ -4015,7 +5249,6 @@ export function buildFollowUpSuggestions(
     );
   }
 
-  // 3) Opening Hours query -> Live open slots today + Address/Maps + Book Now (no hours repeat)
   if (isHoursTopic && !mentionedBarber) {
     return filterNonRepeatingChips(
       [openSlotsTodayChip, { type: 'open_maps', label: mapsLabel }, { type: 'open_booking', label: bookLabel }],
@@ -4025,19 +5258,21 @@ export function buildFollowUpSuggestions(
     );
   }
 
-  // 4) Specific Barber Availability / Step 3 -> Book with Barber (+ PreBookingSummary) + Other Barber + Style Advisor
   if (mentionedBarber) {
     const chips: FollowUpChipAction[] = [
       {
         type: 'open_booking',
-        label:
-          lang === 'fr'
-            ? `Réserver avec ${mentionedBarber.name.split(' ')[0]}`
-            : lang === 'en'
-            ? `Book with ${mentionedBarber.name.split(' ')[0]}`
-            : lang === 'es'
-            ? `Reservar con ${mentionedBarber.name.split(' ')[0]}`
-            : `احجز عند ${mentionedBarber.name.split(' ')[0]}`,
+        label: pickLang(lang, {
+          fr: `Réserver avec ${mentionedBarber.name.split(' ')[0]}`,
+          en: `Book with ${mentionedBarber.name.split(' ')[0]}`,
+          es: `Reservar con ${mentionedBarber.name.split(' ')[0]}`,
+          amz: `ⵃⵊⵣ ⴷ ${mentionedBarber.name.split(' ')[0]}`,
+          zh: `预约 ${mentionedBarber.name.split(' ')[0]}`,
+          pt: `Reservar com ${mentionedBarber.name.split(' ')[0]}`,
+          de: `Bei ${mentionedBarber.name.split(' ')[0]} buchen`,
+          hi: `${mentionedBarber.name.split(' ')[0]} के साथ बुक करें`,
+          ar: `احجز عند ${mentionedBarber.name.split(' ')[0]}`,
+        }),
         ...(options?.preBookingSummary ? { preBookingSummary: options.preBookingSummary } : {}),
       },
     ];
@@ -4045,31 +5280,34 @@ export function buildFollowUpSuggestions(
       const shortOther = otherBarber.name.split(' ')[0];
       chips.push({
         type: 'ask',
-        label:
-          lang === 'fr'
-            ? `Créneaux de ${shortOther}`
-            : lang === 'en'
-            ? `Check ${shortOther}'s slots`
-            : lang === 'es'
-            ? `Turnos de ${shortOther}`
-            : lang === 'amz'
-            ? `ⵉⵣⵎⴰⵣ ⵏ ${shortOther}`
-            : `أوقات ${shortOther}؟`,
-        prompt:
-          lang === 'fr'
-            ? `Quels sont les créneaux disponibles de ${otherBarber.name} ?`
-            : lang === 'en'
-            ? `What open slots does ${otherBarber.name} have?`
-            : lang === 'es'
-            ? `¿Qué turnos disponibles tiene ${otherBarber.name}?`
-            : `شنو الأوقات المتاحة عند ${otherBarber.name}؟`,
+        label: pickLang(lang, {
+          fr: `Créneaux de ${shortOther}`,
+          en: `Check ${shortOther}'s slots`,
+          es: `Turnos de ${shortOther}`,
+          amz: `ⵉⵣⵎⴰⵣ ⵏ ${shortOther}`,
+          zh: `${shortOther} 的空位`,
+          pt: `Horários de ${shortOther}`,
+          de: `Termine bei ${shortOther}`,
+          hi: `${shortOther} के स्लॉट`,
+          ar: `أوقات ${shortOther}؟`,
+        }),
+        prompt: pickLang(lang, {
+          fr: `Quels sont les créneaux disponibles de ${otherBarber.name} ?`,
+          en: `What open slots does ${otherBarber.name} have?`,
+          es: `¿Qué turnos disponibles tiene ${otherBarber.name}?`,
+          amz: `ⵉⵣⵎⴰⵣ ⵏ ${otherBarber.name}`,
+          zh: `${otherBarber.name} 有哪些空位？`,
+          pt: `Quais os horários disponíveis de ${otherBarber.name}?`,
+          de: `Welche freien Termine hat ${otherBarber.name}?`,
+          hi: `${otherBarber.name} के खाली स्लॉट क्या हैं?`,
+          ar: `شنو الأوقات المتاحة عند ${otherBarber.name}؟`,
+        }),
       });
     }
     chips.push(styleTabChip);
     return filterNonRepeatingChips(chips, lastUserMessage, history, universalFallbackPool);
   }
 
-  // 4b) Specific Hour Cross-Barber Slot Check (e.g. "غداً مع 17:00") -> Book Now + Quiet hours + Haircut flow
   if (isSpecificSlotTopic) {
     return filterNonRepeatingChips(
       [
@@ -4084,7 +5322,6 @@ export function buildFollowUpSuggestions(
     );
   }
 
-  // 5) Prices / Services query -> Haircut flow + Open slots today + Book Now (no prices repeat)
   if (isPriceTopic) {
     return filterNonRepeatingChips(
       [haircutChip, openSlotsTodayChip, { type: 'open_booking', label: bookLabel }],
@@ -4094,7 +5331,6 @@ export function buildFollowUpSuggestions(
     );
   }
 
-  // 6) Haircut style / advice query -> Book Now + Open slots + Guided haircut + Re-open Style Advisor
   if (isStyleTopic) {
     const chips: FollowUpChipAction[] = [
       { type: 'open_booking', label: bookLabel },
@@ -4104,20 +5340,22 @@ export function buildFollowUpSuggestions(
     if (isStyleAdvisorResult) {
       chips.push({
         type: 'open_style',
-        label:
-          lang === 'fr'
-            ? 'Modifier mes critères'
-            : lang === 'en'
-            ? 'Try other options'
-            : lang === 'es'
-            ? 'Cambiar criterios'
-            : 'تعديل اختيارات القصة',
+        label: pickLang(lang, {
+          fr: 'Modifier mes critères',
+          en: 'Try other options',
+          es: 'Cambiar criterios',
+          amz: 'ⵙⵏⴼⵍ ⴰⵙⵜⴰⵢ',
+          zh: '修改条件',
+          pt: 'Alterar opções',
+          de: 'Kriterien ändern',
+          hi: 'विकल्प बदलें',
+          ar: 'تعديل اختيارات القصة',
+        }),
       });
     }
     return filterNonRepeatingChips(chips, lastUserMessage, history, universalFallbackPool, 4);
   }
 
-  // 7) Pure Greeting -> Haircut flow + Today's open slots + Prices
   if (isGreetingOnly) {
     return filterNonRepeatingChips(
       [haircutChip, openSlotsTodayChip, pricesChip],
@@ -4127,7 +5365,6 @@ export function buildFollowUpSuggestions(
     );
   }
 
-  // 8) Polite Thanks -> Book Now + Directions
   if (isThanksTopic) {
     return filterNonRepeatingChips(
       [{ type: 'open_booking', label: bookLabel }, { type: 'open_maps', label: mapsLabel }],
@@ -4138,7 +5375,6 @@ export function buildFollowUpSuggestions(
     );
   }
 
-  // 9) General Availability / Quiet Time -> Haircut flow + Quietest time + Book Now
   if (isAvailabilityTopic) {
     return filterNonRepeatingChips(
       [haircutChip, quietTimeChip, { type: 'open_booking', label: bookLabel }],

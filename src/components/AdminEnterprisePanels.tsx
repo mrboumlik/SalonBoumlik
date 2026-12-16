@@ -484,6 +484,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⵜⵉⵙⵍⴰⴹ ⵏ ⵜⵡⵓⵔⵉ ⴷ ⵉⴷⵔⵉⵎⵏ ⵏ ⵡⴰⵢⵢⵓⵔ',
       en: 'Monthly Performance & Revenue Analytics',
       es: 'Analítica de Rendimiento e Ingresos Mensuales',
+      zh: '月度绩效与营收分析',
+      pt: 'Análise de Desempenho e Receita Mensal',
+      de: 'Monatliche Leistungs- & Umsatzanalyse',
+      hi: 'मासिक प्रदर्शन और राजस्व विश्लेषण',
     }),
     subtitleMaster: pickLang(lang, {
       ar: 'متابعة أداء كل حلاق على حدة: إجمالي الزيارات المكتملة والإيرادات المحققة خلال الشهر الحالي.',
@@ -491,6 +495,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⴰⴹⴼⴰⵕ ⵏ ⴽⵓ ⴰⵎⴽⵔⴰⴹ: ⵜⵉⵔⵣⵉⵡⵉⵏ ⵉⵜⵜⵓⵙⴷⵓⵏ ⴷ ⵉⴷⵔⵉⵎⵏ ⵏ ⵡⴰⵢⵢⵓⵔ ⴰⴷ.',
       en: 'Individual barber tracking: completed visits and earned revenue for the selected month.',
       es: 'Seguimiento por barbero: visitas completadas e ingresos generados este mes.',
+      zh: '按理发师跟踪：所选月份的已完成预约数及实收营收。',
+      pt: 'Acompanhamento individual: visitas concluídas e receita obtida no mês selecionado.',
+      de: 'Einzelauswertung pro Friseur: abgeschlossene Besuche und erzielter Umsatz im gewählten Monat.',
+      hi: 'प्रत्येक नाई की ट्रैकिंग: चयनित माह में पूर्ण विज़िट और अर्जित राजस्व।',
     }),
     subtitleBarber: pickLang(lang, {
       ar: 'ملخص زياراتك المكتملة والأرباح المحققة خلال الشهر الحالي.',
@@ -498,14 +506,32 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⴰⵙⴳⵣⵍ ⵏ ⵜⵔⵣⵉⵡⵉⵏ ⵏⵏⴽ ⵉⵜⵜⵓⵙⴷⵓⵏ ⴷ ⵉⴷⵔⵉⵎⵏ ⵏ ⵡⴰⵢⵢⵓⵔ.',
       en: 'Summary of your completed visits and earned revenue for the selected month.',
       es: 'Resumen de tus visitas completadas e ingresos del mes seleccionado.',
+      zh: '您在所选月份的已完成预约与收入汇总。',
+      pt: 'Resumo das suas visitas concluídas e receita no mês selecionado.',
+      de: 'Übersicht Ihrer abgeschlossenen Besuche und Umsätze im gewählten Monat.',
+      hi: 'चयनित माह में आपकी पूर्ण विज़िट और अर्जित आय का सारांश।',
     }),
-    monthLabel: pickLang(lang, { ar: 'الشهر:', fr: 'Mois :', amz: 'ⴰⵢⵢⵓⵔ:', en: 'Month:', es: 'Mes:' }),
+    monthLabel: pickLang(lang, {
+      ar: 'الشهر:',
+      fr: 'Mois :',
+      amz: 'ⴰⵢⵢⵓⵔ:',
+      en: 'Month:',
+      es: 'Mes:',
+      zh: '月份：',
+      pt: 'Mês:',
+      de: 'Monat:',
+      hi: 'माह:',
+    }),
     currentMonthBtn: pickLang(lang, {
       ar: 'الشهر الحالي',
       fr: 'Mois en cours',
       amz: 'ⴰⵢⵢⵓⵔ ⴰⴷ',
       en: 'Current Month',
       es: 'Mes actual',
+      zh: '本月',
+      pt: 'Mês atual',
+      de: 'Aktueller Monat',
+      hi: 'वर्तमान माह',
     }),
     dailyIncomeTitle: pickLang(lang, {
       ar: `مداخيل اليوم المكتملة (${todayStr})`,
@@ -513,6 +539,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: `ⵉⴷⵔⵉⵎⵏ ⵏ ⴰⵙⵙ ⴰ (${todayStr})`,
       en: `Today's Completed Revenue (${todayStr})`,
       es: `Ingresos completados hoy (${todayStr})`,
+      zh: `今日已完成营收 (${todayStr})`,
+      pt: `Receita concluída hoje (${todayStr})`,
+      de: `Heutiger abgeschlossener Umsatz (${todayStr})`,
+      hi: `आज का पूर्ण राजस्व (${todayStr})`,
     }),
     dailyIncomeSub: pickLang(lang, {
       ar: 'زيارات مكتملة اليوم',
@@ -520,6 +550,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⵜⵉⵔⵣⵉⵡⵉⵏ ⵏ ⴰⵙⵙ ⴰ',
       en: 'Completed visits today',
       es: 'Visitas completadas hoy',
+      zh: '今日已完成预约',
+      pt: 'Visitas concluídas hoje',
+      de: 'Heute abgeschlossene Besuche',
+      hi: 'आज की पूर्ण विज़िट',
     }),
     weeklyIncomeTitle: pickLang(lang, {
       ar: 'مداخيل آخر 7 أيام (الأسبوع)',
@@ -527,6 +561,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⵉⴷⵔⵉⵎⵏ ⵏ 7 ⵓⵙⵙⴰⵏ ⵉⵣⵔⵉⵏ',
       en: 'Last 7 Days Revenue',
       es: 'Ingresos últimos 7 días',
+      zh: '最近 7 天营收',
+      pt: 'Receita dos últimos 7 dias',
+      de: 'Umsatz der letzten 7 Tage',
+      hi: 'पिछले 7 दिनों का राजस्व',
     }),
     weeklyIncomeSub: pickLang(lang, {
       ar: `من ${weekStartStr} إلى اليوم`,
@@ -534,6 +572,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: `ⵙⴳ ${weekStartStr} ⴰⵔ ⴰⵙⵙ ⴰ`,
       en: `From ${weekStartStr} to today`,
       es: `Del ${weekStartStr} a hoy`,
+      zh: `从 ${weekStartStr} 至今日`,
+      pt: `De ${weekStartStr} até hoje`,
+      de: `Von ${weekStartStr} bis heute`,
+      hi: `${weekStartStr} से आज तक`,
     }),
     monthlyIncomeTitle: pickLang(lang, {
       ar: `أرباح الشهر (${selectedMonth})`,
@@ -541,6 +583,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: `ⵉⴷⵔⵉⵎⵏ ⵏ ⵡⴰⵢⵢⵓⵔ (${selectedMonth})`,
       en: `Monthly Revenue (${selectedMonth})`,
       es: `Ingresos del mes (${selectedMonth})`,
+      zh: `本月营收 (${selectedMonth})`,
+      pt: `Receita mensal (${selectedMonth})`,
+      de: `Monatsumsatz (${selectedMonth})`,
+      hi: `मासिक राजस्व (${selectedMonth})`,
     }),
     fromCompletedVisits: (n: number) =>
       pickLang(lang, {
@@ -549,6 +595,10 @@ export const FinancialAnalyticsPanel: React.FC<{
         amz: `ⵙⴳ ${n} ⵜⵔⵣⵉⵡⵉⵏ`,
         en: `From ${n} completed visits`,
         es: `De ${n} visitas completadas`,
+        zh: `来自 ${n} 次已完成服务`,
+        pt: `De ${n} visitas concluídas`,
+        de: `Aus ${n} abgeschlossenen Besuchen`,
+        hi: `${n} पूर्ण विज़िट से`,
       }),
     totalCumTitle: pickLang(lang, {
       ar: 'الإجمالي التراكمي المكتمل',
@@ -556,6 +606,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⴰⵎⵓⵜⵜⵉ ⴰⵎⴰⵜⴰⵢ ⵉⵜⵜⵓⵙⴷⵓⵏ',
       en: 'Cumulative Completed Revenue',
       es: 'Total acumulado completado',
+      zh: '累计已完成总营收',
+      pt: 'Total acumulado concluído',
+      de: 'Gesamtumsatz abgeschlossen',
+      hi: 'कुल संचयी पूर्ण राजस्व',
     }),
     fromTotalVisits: (n: number) =>
       pickLang(lang, {
@@ -564,6 +618,10 @@ export const FinancialAnalyticsPanel: React.FC<{
         amz: `ⵙⴳ ${n} ⵜⵔⵣⵉⵡⵉⵏ ⵙ ⵓⵎⴰⵜⴰ`,
         en: `Across ${n} total completed visits`,
         es: `De ${n} visitas completadas en total`,
+        zh: `总计 ${n} 次已完成服务`,
+        pt: `Num total de ${n} visitas concluídas`,
+        de: `Über insgesamt ${n} abgeschlossene Besuche`,
+        hi: `कुल ${n} पूर्ण विज़िट में`,
       }),
     topPerformersTitle: pickLang(lang, {
       ar: `أفضل الأداءات • Top Performers (${selectedMonth})`,
@@ -571,6 +629,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: `ⵉⵎⵓⴼⴰⵢⵏ ⵏ ⵜⵡⵓⵔⵉ (${selectedMonth})`,
       en: `Top Performers (${selectedMonth})`,
       es: `Mejores Rendimientos (${selectedMonth})`,
+      zh: `最佳表现理发师 (${selectedMonth})`,
+      pt: `Melhores Desempenhos (${selectedMonth})`,
+      de: `Top-Leistungsträger (${selectedMonth})`,
+      hi: `शीर्ष प्रदर्शन (${selectedMonth})`,
     }),
     topPerformersSub: pickLang(lang, {
       ar: 'ترتيب الحلاقين حسب إجمالي الإيرادات المحققة ومؤشر رضا الزبناء للشهر الحالي.',
@@ -578,11 +640,55 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⴰⵙⵜⴰⵢ ⵏ ⵉⵎⴽⵔⴰⴹⵏ ⵙ ⵉⴷⵔⵉⵎⵏ ⴷ ⵓⵙⵓⵜⴳ ⵏ ⵉⵎⵙⴰⵖⵏ.',
       en: 'Barbers ranked by earned revenue and client satisfaction score for the selected month.',
       es: 'Clasificación de barberos por ingresos y satisfacción del cliente del mes.',
+      zh: '按当月实收营收与顾客满意度对理发师进行排名。',
+      pt: 'Classificação dos barbeiros por receita obtida e satisfação dos clientes no mês.',
+      de: 'Rangliste der Friseure nach erzieltem Umsatz und Kundenzufriedenheit im Monat.',
+      hi: 'चयनित माह के राजस्व और ग्राहक संतुष्टि के अनुसार नाइयों की रैंकिंग।',
     }),
-    sortCombined: pickLang(lang, { ar: 'التصنيف العام', fr: 'Classement global', amz: 'ⴰⵎⴰⵜⴰⵢ', en: 'Overall', es: 'General' }),
-    sortRevenue: pickLang(lang, { ar: 'الأعلى دخلاً', fr: 'Revenus', amz: 'ⵉⴷⵔⵉⵎⵏ', en: 'Top Revenue', es: 'Más ingresos' }),
-    sortSatisfaction: pickLang(lang, { ar: 'رضا الزبناء', fr: 'Satisfaction', amz: 'ⴰⵙⵓⵜⴳ', en: 'Satisfaction', es: 'Satisfacción' }),
-    youBadge: pickLang(lang, { ar: '(أنت)', fr: '(Vous)', amz: '(ⴽⵢⵢⵉ)', en: '(You)', es: '(Tú)' }),
+    sortCombined: pickLang(lang, {
+      ar: 'التصنيف العام',
+      fr: 'Classement global',
+      amz: 'ⴰⵎⴰⵜⴰⵢ',
+      en: 'Overall',
+      es: 'General',
+      zh: '综合排名',
+      pt: 'Geral',
+      de: 'Gesamt',
+      hi: 'समग्र',
+    }),
+    sortRevenue: pickLang(lang, {
+      ar: 'الأعلى دخلاً',
+      fr: 'Revenus',
+      amz: 'ⵉⴷⵔⵉⵎⵏ',
+      en: 'Top Revenue',
+      es: 'Más ingresos',
+      zh: '按营收',
+      pt: 'Maior receita',
+      de: 'Nach Umsatz',
+      hi: 'शीर्ष राजस्व',
+    }),
+    sortSatisfaction: pickLang(lang, {
+      ar: 'رضا الزبناء',
+      fr: 'Satisfaction',
+      amz: 'ⴰⵙⵓⵜⴳ',
+      en: 'Satisfaction',
+      es: 'Satisfacción',
+      zh: '满意度',
+      pt: 'Satisfação',
+      de: 'Zufriedenheit',
+      hi: 'संतुष्टि',
+    }),
+    youBadge: pickLang(lang, {
+      ar: '(أنت)',
+      fr: '(Vous)',
+      amz: '(ⴽⵢⵢⵉ)',
+      en: '(You)',
+      es: '(Tú)',
+      zh: '(您)',
+      pt: '(Você)',
+      de: '(Sie)',
+      hi: '(आप)',
+    }),
     visitsAndReliability: (v: number, pct: number) =>
       pickLang(lang, {
         ar: `${v} زيارات مكتملة · التزام ${pct}%`,
@@ -590,6 +696,10 @@ export const FinancialAnalyticsPanel: React.FC<{
         amz: `${v} ⵜⵔⵣⵉⵡⵉⵏ · ⴰⵙⴷⵓ ${pct}%`,
         en: `${v} completed visits · ${pct}% reliability`,
         es: `${v} visitas · ${pct}% puntualidad`,
+        zh: `${v} 次已完成 · 守约率 ${pct}%`,
+        pt: `${v} visitas concluídas · ${pct}% pontualidade`,
+        de: `${v} abgeschlossene Besuche · ${pct}% Zuverlässigkeit`,
+        hi: `${v} पूर्ण विज़िट · ${pct}% विश्वसनीयता`,
       }),
     satisfactionLabel: (pct: number) =>
       pickLang(lang, {
@@ -598,6 +708,10 @@ export const FinancialAnalyticsPanel: React.FC<{
         amz: `${pct}% ⴰⵙⵓⵜⴳ`,
         en: `${pct}% satisfaction`,
         es: `${pct}% satisfacción`,
+        zh: `${pct}% 满意度`,
+        pt: `${pct}% satisfação`,
+        de: `${pct}% Zufriedenheit`,
+        hi: `${pct}% संतुष्टि`,
       }),
     monthRevLabel: pickLang(lang, {
       ar: 'إيرادات الشهر المحققة:',
@@ -605,6 +719,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⵉⴷⵔⵉⵎⵏ ⵏ ⵡⴰⵢⵢⵓⵔ:',
       en: 'Monthly Earned Revenue:',
       es: 'Ingresos del mes:',
+      zh: '本月实收营收：',
+      pt: 'Receita obtida no mês:',
+      de: 'Erzielter Monatsumsatz:',
+      hi: 'मासिक अर्जित राजस्व:',
     }),
     indivTitle: pickLang(lang, {
       ar: `أداء الحلاقين الفردي لشهر ${selectedMonth} (الزيارات المكتملة والإيرادات)`,
@@ -612,6 +730,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: `ⵜⴰⵡⵓⵔⵉ ⵏ ⴽⵓ ⴰⵎⴽⵔⴰⴹ (${selectedMonth})`,
       en: `Individual Barber Performance for ${selectedMonth}`,
       es: `Rendimiento individual del mes ${selectedMonth}`,
+      zh: `${selectedMonth} 个人理发师表现（完成次数与营收）`,
+      pt: `Desempenho individual em ${selectedMonth}`,
+      de: `Einzelleistung pro Friseur für ${selectedMonth}`,
+      hi: `${selectedMonth} के लिए व्यक्तिगत नाई प्रदर्शन`,
     }),
     indivSub: pickLang(lang, {
       ar: 'يحتسب هذا التقرير الزيارات التي تم تأكيد حضورها وإتمامها فعلياً خلال الشهر.',
@@ -619,6 +741,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⴰⵏⵇⵇⵉⵙ ⴰⴷ ⵉⵜⵜⵃⵙⴰⴱ ⵖⴰⵙ ⵜⵉⵔⵣⵉⵡⵉⵏ ⵉⵜⵜⵓⵙⴷⵓⵏ.',
       en: 'This report counts only visits confirmed as completed during the selected month.',
       es: 'Este informe cuenta únicamente las visitas confirmadas como completadas.',
+      zh: '此报告仅统计在所选月份确认到店并完成的服务。',
+      pt: 'Este relatório conta apenas visitas confirmadas como concluídas neste mês.',
+      de: 'Dieser Bericht zählt nur Besuche, die im gewählten Monat abgeschlossen wurden.',
+      hi: 'यह रिपोर्ट केवल चयनित माह में पूर्ण हुई विज़िट की गणना करती है।',
     }),
     totalMonthVisits: pickLang(lang, {
       ar: 'إجمالي زيارات الشهر:',
@@ -626,6 +752,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⴰⵎⵓⵜⵜⵉ ⵏ ⵜⵔⵣⵉⵡⵉⵏ:',
       en: 'Total monthly visits:',
       es: 'Total de visitas del mes:',
+      zh: '本月总服务次数：',
+      pt: 'Total de visitas do mês:',
+      de: 'Besuche im Monat gesamt:',
+      hi: 'मासिक कुल विज़िट:',
     }),
     leaderBadge: pickLang(lang, {
       ar: '· الأعلى دخلاً',
@@ -633,6 +763,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: '· ⴰⵎⵣⵡⴰⵔⵓ',
       en: '· Top Earner',
       es: '· Mayor ingreso',
+      zh: '· 营收第一',
+      pt: '· Maior receita',
+      de: '· Umsatzspitze',
+      hi: '· सर्वाधिक आय',
     }),
     shareOfMonth: (pct: number) =>
       pickLang(lang, {
@@ -641,16 +775,54 @@ export const FinancialAnalyticsPanel: React.FC<{
         amz: `${pct}% ⵙⴳ ⵡⴰⵢⵢⵓⵔ`,
         en: `${pct}% of monthly income`,
         es: `${pct}% del ingreso mensual`,
+        zh: `占月度营收 ${pct}%`,
+        pt: `${pct}% da receita mensal`,
+        de: `${pct}% des Monatsumsatzes`,
+        hi: `मासिक आय का ${pct}%`,
       }),
-    completedVisitsCol: pickLang(lang, { ar: 'الزيارات المكتملة', fr: 'Visites complétées', amz: 'ⵜⵉⵔⵣⵉⵡⵉⵏ', en: 'Completed Visits', es: 'Completadas' }),
-    avgTicketCol: pickLang(lang, { ar: 'متوسط الزيارة', fr: 'Panier moyen', amz: 'ⴰⵏⴰⵎⵎⴰⵙ', en: 'Avg. Ticket', es: 'Ticket medio' }),
-    confirmedUpcomingCol: pickLang(lang, { ar: 'مؤكد قادم', fr: 'Confirmés à venir', amz: 'ⵉⵜⵜⵓⵙⴷⵓⵏ ⴷ ⵉⴷⴷⴰⵏ', en: 'Confirmed Next', es: 'Confirmadas' }),
+    completedVisitsCol: pickLang(lang, {
+      ar: 'الزيارات المكتملة',
+      fr: 'Visites complétées',
+      amz: 'ⵜⵉⵔⵣⵉⵡⵉⵏ',
+      en: 'Completed Visits',
+      es: 'Completadas',
+      zh: '已完成次数',
+      pt: 'Visitas concluídas',
+      de: 'Abgeschlossen',
+      hi: 'पूर्ण विज़िट',
+    }),
+    avgTicketCol: pickLang(lang, {
+      ar: 'متوسط الزيارة',
+      fr: 'Panier moyen',
+      amz: 'ⴰⵏⴰⵎⵎⴰⵙ',
+      en: 'Avg. Ticket',
+      es: 'Ticket medio',
+      zh: '客单价',
+      pt: 'Ticket médio',
+      de: 'Ø Bonwert',
+      hi: 'औसत बिल',
+    }),
+    confirmedUpcomingCol: pickLang(lang, {
+      ar: 'مؤكد قادم',
+      fr: 'Confirmés à venir',
+      amz: 'ⵉⵜⵜⵓⵙⴷⵓⵏ ⴷ ⵉⴷⴷⴰⵏ',
+      en: 'Confirmed Next',
+      es: 'Confirmadas',
+      zh: '即将到来已确认',
+      pt: 'Confirmados próximos',
+      de: 'Bestätigt bevorstehend',
+      hi: 'आगामी पुष्टि',
+    }),
     topServiceLabel: pickLang(lang, {
       ar: 'الخدمة الأكثر إنجازاً هذا الشهر:',
       fr: 'Prestation la plus réalisée ce mois :',
       amz: 'ⵜⴰⵏⴰⴼⵓⵜ ⵉⵜⵜⵓⴳⴰⵏ ⴱⴰⵀⵔⴰ:',
       en: 'Most requested service this month:',
       es: 'Servicio más realizado este mes:',
+      zh: '本月最热门服务：',
+      pt: 'Serviço mais realizado este mês:',
+      de: 'Gefragteste Leistung im Monat:',
+      hi: 'इस माह की सबसे लोकप्रिय सेवा:',
     }),
     topServicesTitle: pickLang(lang, {
       ar: `الخدمات الأكثر إنجازاً في شهر ${selectedMonth}`,
@@ -658,6 +830,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: `ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⵜⵉⵎⵇⵇⵔⴰⵏⵉⵏ ⴳ ${selectedMonth}`,
       en: `Top Services in ${selectedMonth}`,
       es: `Servicios principales en ${selectedMonth}`,
+      zh: `${selectedMonth} 热门服务排行`,
+      pt: `Principais serviços em ${selectedMonth}`,
+      de: `Top-Leistungen in ${selectedMonth}`,
+      hi: `${selectedMonth} की शीर्ष सेवाएं`,
     }),
     completedServicesTag: pickLang(lang, {
       ar: 'الخدمات المكتملة',
@@ -665,6 +841,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⵉⵜⵜⵓⵙⴷⵓⵏ',
       en: 'Completed Services',
       es: 'Servicios completados',
+      zh: '已完成服务',
+      pt: 'Serviços concluídos',
+      de: 'Abgeschlossene Leistungen',
+      hi: 'पूर्ण सेवाएं',
     }),
     noMonthServices: pickLang(lang, {
       ar: `لا توجد زيارات مكتملة مسجلة في شهر ${selectedMonth} بعد.`,
@@ -672,6 +852,10 @@ export const FinancialAnalyticsPanel: React.FC<{
       amz: `ⵓⵔ ⵍⵍⵉⵏⵜ ⵜⵔⵣⵉⵡⵉⵏ ⵉⵜⵜⵓⵙⴷⵓⵏ ⴳ ${selectedMonth}.`,
       en: `No completed visits recorded for ${selectedMonth} yet.`,
       es: `Aún no hay visitas completadas en ${selectedMonth}.`,
+      zh: `${selectedMonth} 暂无已完成预约记录。`,
+      pt: `Ainda não há visitas concluídas registradas para ${selectedMonth}.`,
+      de: `Für ${selectedMonth} sind noch keine abgeschlossenen Besuche erfasst.`,
+      hi: `${selectedMonth} के लिए अभी तक कोई पूर्ण विज़िट दर्ज नहीं है।`,
     }),
   };
 
@@ -938,9 +1122,9 @@ export const FinancialAnalyticsPanel: React.FC<{
                         )}
                       </div>
                       <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono">
-                        {lang === 'ar' || !stat.barber.role
+                        {lang === 'ar' || lang === 'amz' || !stat.barber.role
                           ? stat.barber.name.fr
-                          : stat.barber.role[lang] || stat.barber.role.fr}
+                          : stat.barber.role[lang] || stat.barber.role.en || stat.barber.role.fr}
                       </span>
                     </div>
                   </div>
@@ -1052,23 +1236,23 @@ export const FinancialAnalyticsPanel: React.FC<{
  * 2. BARBER SHIFT & BREAK MANAGEMENT PANEL
  * ========================================================================== */
 const WEEKDAY_LABELS: Record<number, Record<Language, string>> = {
-  0: { ar: 'الأحد', fr: 'Dimanche', amz: 'ⴰⵙⴰⵎⴰⵙ', en: 'Sunday', es: 'Domingo' },
-  1: { ar: 'الإثنين', fr: 'Lundi', amz: 'ⴰⵢⵏⴰⵙ', en: 'Monday', es: 'Lunes' },
-  2: { ar: 'الثلاثاء', fr: 'Mardi', amz: 'ⴰⵙⵉⵏⴰⵙ', en: 'Tuesday', es: 'Martes' },
-  3: { ar: 'الأربعاء', fr: 'Mercredi', amz: 'ⴰⴽⵕⴰⵙ', en: 'Wednesday', es: 'Miércoles' },
-  4: { ar: 'الخميس', fr: 'Jeudi', amz: 'ⴰⴽⵡⴰⵙ', en: 'Thursday', es: 'Jueves' },
-  5: { ar: 'الجمعة', fr: 'Vendredi', amz: 'ⴰⵙⵉⵎⵡⴰⵙ', en: 'Friday', es: 'Viernes' },
-  6: { ar: 'السبت', fr: 'Samedi', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Saturday', es: 'Sábado' },
+  0: { ar: 'الأحد', fr: 'Dimanche', amz: 'ⴰⵙⴰⵎⴰⵙ', en: 'Sunday', es: 'Domingo', zh: '星期日', pt: 'Domingo', de: 'Sonntag', hi: 'रविवार' },
+  1: { ar: 'الإثنين', fr: 'Lundi', amz: 'ⴰⵢⵏⴰⵙ', en: 'Monday', es: 'Lunes', zh: '星期一', pt: 'Segunda', de: 'Montag', hi: 'सोमवार' },
+  2: { ar: 'الثلاثاء', fr: 'Mardi', amz: 'ⴰⵙⵉⵏⴰⵙ', en: 'Tuesday', es: 'Martes', zh: '星期二', pt: 'Terça', de: 'Dienstag', hi: 'मंगलवार' },
+  3: { ar: 'الأربعاء', fr: 'Mercredi', amz: 'ⴰⴽⵕⴰⵙ', en: 'Wednesday', es: 'Miércoles', zh: '星期三', pt: 'Quarta', de: 'Mittwoch', hi: 'बुधवार' },
+  4: { ar: 'الخميس', fr: 'Jeudi', amz: 'ⴰⴽⵡⴰⵙ', en: 'Thursday', es: 'Jueves', zh: '星期四', pt: 'Quinta', de: 'Donnerstag', hi: 'गुरुवार' },
+  5: { ar: 'الجمعة', fr: 'Vendredi', amz: 'ⴰⵙⵉⵎⵡⴰⵙ', en: 'Friday', es: 'Viernes', zh: '星期五', pt: 'Sexta', de: 'Freitag', hi: 'शुक्रवार' },
+  6: { ar: 'السبت', fr: 'Samedi', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Saturday', es: 'Sábado', zh: '星期六', pt: 'Sábado', de: 'Samstag', hi: 'शनिवार' },
 };
 
 const WEEKDAY_SHORT_BY_DOW: Record<number, Record<Language, string>> = {
-  0: { ar: 'الأحد', fr: 'Dim', amz: 'ⴰⵙⴰⵎⴰⵙ', en: 'Sun', es: 'Dom' },
-  1: { ar: 'الإثنين', fr: 'Lun', amz: 'ⴰⵢⵏⴰⵙ', en: 'Mon', es: 'Lun' },
-  2: { ar: 'الثلاثاء', fr: 'Mar', amz: 'ⴰⵙⵉⵏⴰⵙ', en: 'Tue', es: 'Mar' },
-  3: { ar: 'الأربعاء', fr: 'Mer', amz: 'ⴰⴽⵕⴰⵙ', en: 'Wed', es: 'Mié' },
-  4: { ar: 'الخميس', fr: 'Jeu', amz: 'ⴰⴽⵡⴰⵙ', en: 'Thu', es: 'Jue' },
-  5: { ar: 'الجمعة', fr: 'Ven', amz: 'ⴰⵙⵉⵎⵡⴰⵙ', en: 'Fri', es: 'Vie' },
-  6: { ar: 'السبت', fr: 'Sam', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Sat', es: 'Sáb' },
+  0: { ar: 'الأحد', fr: 'Dim', amz: 'ⴰⵙⴰⵎⴰⵙ', en: 'Sun', es: 'Dom', zh: '周日', pt: 'Dom', de: 'So', hi: 'रवि' },
+  1: { ar: 'الإثنين', fr: 'Lun', amz: 'ⴰⵢⵏⴰⵙ', en: 'Mon', es: 'Lun', zh: '周一', pt: 'Seg', de: 'Mo', hi: 'सोम' },
+  2: { ar: 'الثلاثاء', fr: 'Mar', amz: 'ⴰⵙⵉⵏⴰⵙ', en: 'Tue', es: 'Mar', zh: '周二', pt: 'Ter', de: 'Di', hi: 'मंगल' },
+  3: { ar: 'الأربعاء', fr: 'Mer', amz: 'ⴰⴽⵕⴰⵙ', en: 'Wed', es: 'Mié', zh: '周三', pt: 'Qua', de: 'Mi', hi: 'बुध' },
+  4: { ar: 'الخميس', fr: 'Jeu', amz: 'ⴰⴽⵡⴰⵙ', en: 'Thu', es: 'Jue', zh: '周四', pt: 'Qui', de: 'Do', hi: 'गुरु' },
+  5: { ar: 'الجمعة', fr: 'Ven', amz: 'ⴰⵙⵉⵎⵡⴰⵙ', en: 'Fri', es: 'Vie', zh: '周五', pt: 'Sex', de: 'Fr', hi: 'शुक्र' },
+  6: { ar: 'السبت', fr: 'Sam', amz: 'ⴰⵙⵉⴹⵢⴰⵙ', en: 'Sat', es: 'Sáb', zh: '周六', pt: 'Sáb', de: 'Sa', hi: 'शनि' },
 };
 
 export const BarberSchedulePanel: React.FC<{
@@ -1154,6 +1338,10 @@ export const BarberSchedulePanel: React.FC<{
       amz: 'ⵉⵜⵜⵓⵙⵎⴰⵢⵏⵓ ⵓⵙⵖⵉⵡⵙ ⵏ ⵉⵎⴰⵍⴰⵙⵙ ✅',
       en: 'Weekly schedule updated ✅',
       es: 'Horario semanal actualizado ✅',
+      zh: '每周排班已更新 ✅',
+      pt: 'Agenda semanal atualizada ✅',
+      de: 'Wochenplan aktualisiert ✅',
+      hi: 'साप्ताहिक शेड्यूल अपडेट हो गया ✅',
     }),
     saveErrTitle: pickLang(lang, {
       ar: 'تعذر حفظ التعديلات',
@@ -1161,6 +1349,10 @@ export const BarberSchedulePanel: React.FC<{
       amz: 'ⵓⵔ ⵉⵜⵜⵓⵃⴹⵉ ⵓⵙⵏⴼⵍ',
       en: 'Could not save changes',
       es: 'No se pudieron guardar los cambios',
+      zh: '无法保存更改',
+      pt: 'Não foi possível guardar',
+      de: 'Speichern fehlgeschlagen',
+      hi: 'बदलाव सहेजे नहीं जा सके',
     }),
     saveErrBody: pickLang(lang, {
       ar: 'يرجى التحقق من الاتصال والمحاولة مرة أخرى.',
@@ -1168,6 +1360,10 @@ export const BarberSchedulePanel: React.FC<{
       amz: 'ⵙⵙⴼⵇⴷ ⴰⵣⴷⴰⵢ ⵜⴰⵍⵙⴷ.',
       en: 'Please check your connection and try again.',
       es: 'Verifica la conexión e inténtalo de nuevo.',
+      zh: '请检查网络连接并重试。',
+      pt: 'Verifique a sua ligação e tente novamente.',
+      de: 'Bitte überprüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
+      hi: 'कृपया कनेक्शन जांचें और पुनः प्रयास करें।',
     }),
     headerTitle: pickLang(lang, {
       ar: 'التقويم الأسبوعي لتوفر الحلاقين والاستراحات وساعات العمل',
@@ -1175,6 +1371,10 @@ export const BarberSchedulePanel: React.FC<{
       amz: 'ⴰⵙⵖⵉⵡⵙ ⵏ ⵉⵎⴰⵍⴰⵙⵙ ⵉ ⵜⵍⴻⵍⵍⵉ ⴷ ⵉⵙⵓⵏⴼⵓⵜⵏ',
       en: 'Weekly Barber Availability, Breaks & Custom Hours',
       es: 'Calendario Semanal de Disponibilidad, Pausas y Horarios',
+      zh: '每周理发师可约时段、休息与营业时间表',
+      pt: 'Calendário Semanal de Disponibilidade, Pausas e Horários',
+      de: 'Wochenkalender: Verfügbarkeit, Pausen & Arbeitszeiten',
+      hi: 'साप्ताहिक नाई उपलब्धता, ब्रेक और समय कैलेंडर',
     }),
     headerSub: pickLang(lang, {
       ar: 'تحكم كامل وحر في جميع الأيام (بما فيها الإثنين) والساعات القادمة: متاح / غير متاح / استراحة / عطلة.',
@@ -1182,17 +1382,65 @@ export const BarberSchedulePanel: React.FC<{
       amz: 'ⴰⵙⵡⵓⴷⴷⵓ ⵓⵙⵔⵉⴷ ⵏ ⵓⵙⵙⴰⵏ ⴰⴽⴽⵯ (ⴷ ⴰⵢⵏⴰⵙ) ⴷ ⵜⵙⵔⴰⴳⵉⵏ.',
       en: 'Unrestricted control over every upcoming day (including Monday) & slot: open / blocked / break / holiday.',
       es: 'Control total de todos los días (incluido lunes) y franjas próximas: libre / bloqueado / pausa / festivo.',
+      zh: '自由管理未来每一天（含周一）及时段：可约 / 已锁定 / 休息 / 休假。',
+      pt: 'Controlo livre de todos os dias (incluindo segunda) e horários: livre / bloqueado / pausa / folga.',
+      de: 'Volle Kontrolle über alle kommenden Tage (inkl. Montag) & Zeiten: frei / gesperrt / Pause / Urlaub.',
+      hi: 'आने वाले सभी दिनों (सोमवार सहित) और स्लॉट पर पूरा नियंत्रण: खुला / बंद / ब्रेक / छुट्टी।',
     }),
-    prevWeek: pickLang(lang, { ar: 'الأسبوع السابق', fr: 'Semaine préc.', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⵉⵣⵔⵉⵏ', en: 'Prev Week', es: 'Sem. anterior' }),
-    currWeek: pickLang(lang, { ar: 'الأسبوع الحالي', fr: 'Cette semaine', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴰⴷ', en: 'This Week', es: 'Esta semana' }),
-    nextWeek: pickLang(lang, { ar: 'الأسبوع التالي', fr: 'Semaine suiv.', amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴷ ⵉⴷⴷⴰⵏ', en: 'Next Week', es: 'Sem. siguiente' }),
-    saving: pickLang(lang, { ar: 'جاري الحفظ...', fr: 'Enregistrement...', amz: 'ⴰⵃⵟⵟⵓ...', en: 'Saving...', es: 'Guardando...' }),
+    prevWeek: pickLang(lang, {
+      ar: 'الأسبوع السابق',
+      fr: 'Semaine préc.',
+      amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⵉⵣⵔⵉⵏ',
+      en: 'Prev Week',
+      es: 'Sem. anterior',
+      zh: '上一周',
+      pt: 'Semana ant.',
+      de: 'Vorh. Woche',
+      hi: 'पिछला सप्ताह',
+    }),
+    currWeek: pickLang(lang, {
+      ar: 'الأسبوع الحالي',
+      fr: 'Cette semaine',
+      amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴰⴷ',
+      en: 'This Week',
+      es: 'Esta semana',
+      zh: '本周',
+      pt: 'Esta semana',
+      de: 'Diese Woche',
+      hi: 'यह सप्ताह',
+    }),
+    nextWeek: pickLang(lang, {
+      ar: 'الأسبوع التالي',
+      fr: 'Semaine suiv.',
+      amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⴷ ⵉⴷⴷⴰⵏ',
+      en: 'Next Week',
+      es: 'Sem. siguiente',
+      zh: '下一周',
+      pt: 'Próx. semana',
+      de: 'Nächste Woche',
+      hi: 'अगला सप्ताह',
+    }),
+    saving: pickLang(lang, {
+      ar: 'جاري الحفظ...',
+      fr: 'Enregistrement...',
+      amz: 'ⴰⵃⵟⵟⵓ...',
+      en: 'Saving...',
+      es: 'Guardando...',
+      zh: '保存中...',
+      pt: 'A guardar...',
+      de: 'Speichern...',
+      hi: 'सहेजा जा रहा है...',
+    }),
     quickLunchLabel: pickLang(lang, {
       ar: 'تعديل سريع لساعة في هذا الأسبوع:',
       fr: 'Action rapide cette semaine :',
       amz: 'ⴰⵙⵏⴼⵍ ⵉⵣⵔⴱⵏ ⴳ ⵉⵎⴰⵍⴰⵙⵙ ⴰ:',
       en: 'Quick weekly slot toggle:',
       es: 'Ajuste rápido semanal:',
+      zh: '本周整周快速开关时段：',
+      pt: 'Atalho rápido da semana:',
+      de: 'Schnellwahl für diese Woche:',
+      hi: 'इस सप्ताह त्वरित स्लॉट टॉगल:',
     }),
     unblockWeek: (p: string) =>
       pickLang(lang, {
@@ -1201,6 +1449,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `✓ ${p} (ⵔⵥⵎ ⵉⵎⴰⵍⴰⵙⵙ)`,
         en: `✓ ${p} (Open week)`,
         es: `✓ ${p} (Abrir sem.)`,
+        zh: `✓ ${p}（全周开放）`,
+        pt: `✓ ${p} (Abrir sem.)`,
+        de: `✓ ${p} (Woche öffnen)`,
+        hi: `✓ ${p} (सप्ताह खोलें)`,
       }),
     blockWeek: (p: string) =>
       pickLang(lang, {
@@ -1209,28 +1461,186 @@ export const BarberSchedulePanel: React.FC<{
         amz: `⏸ ⵇⵇⵏ ${p} ⵉⵎⴰⵍⴰⵙⵙ`,
         en: `⏸ Block ${p} all week`,
         es: `⏸ Bloquear ${p} toda la sem.`,
+        zh: `⏸ 全周锁定 ${p}`,
+        pt: `⏸ Bloquear ${p} a semana`,
+        de: `⏸ ${p} ganze Woche sperren`,
+        hi: `⏸ ${p} पूरे सप्ताह बंद करें`,
       }),
-    legendAvail: pickLang(lang, { ar: 'متاح', fr: 'Disponible', amz: 'ⵉⵍⵍⴰ', en: 'Available', es: 'Disponible' }),
-    legendBlocked: pickLang(lang, { ar: 'غير متاح / محجوب', fr: 'Bloqué / Indisp.', amz: 'ⵉⵇⵇⵏ', en: 'Blocked', es: 'Bloqueado' }),
-    legendBreak: pickLang(lang, { ar: 'استراحة', fr: 'Pause', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Break', es: 'Pausa' }),
-    legendBooked: pickLang(lang, { ar: 'موعد زبون محجوز', fr: 'Client réservé', amz: 'ⵉⵜⵜⵓⵃⵊⵣ', en: 'Booked Client', es: 'Cita reservada' }),
-    legendOff: pickLang(lang, { ar: 'عطلة / خارج الدوام', fr: 'Congé / Hors horaire', amz: 'ⴰⵙⵓⵏⴼⵓ / ⴱⵕⵕⴰ', en: 'Holiday / Off Hours', es: 'Festivo / Fuera horario' }),
-    timeCol: pickLang(lang, { ar: 'التوقيت', fr: 'Heure', amz: 'ⵜⴰⵙⵔⴰⴳⵜ', en: 'Time', es: 'Hora' }),
-    todayTag: pickLang(lang, { ar: 'اليوم', fr: 'Auj.', amz: 'ⴰⵙⵙ ⴰ', en: 'Today', es: 'Hoy' }),
-    barberOffBtn: pickLang(lang, { ar: 'عطلة 🏖️ (اضغط للفتح)', fr: 'Congé 🏖️ (Ouvrir)', amz: 'ⴰⵙⵓⵏⴼⵓ 🏖️', en: 'Holiday 🏖️ (Open)', es: 'Festivo 🏖️' }),
-    barberOnBtn: pickLang(lang, { ar: 'يوم عمل ✓ (اضغط للعطلة)', fr: 'Ouvert ✓ (Congé)', amz: 'ⵜⴰⵡⵓⵔⵉ ✓', en: 'Working ✓ (Set Off)', es: 'Activo ✓' }),
-    outOfHoursCell: pickLang(lang, { ar: 'خارج الدوام', fr: 'Hors horaire', amz: 'ⴱⵕⵕⴰ ⵏ ⵜⵡⵓⵔⵉ', en: 'Off Hours', es: 'Fuera horario' }),
-    dayOffCell: pickLang(lang, { ar: 'عطلة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Holiday', es: 'Festivo' }),
-    dailyBreakCell: pickLang(lang, { ar: '☕ استراحة يومية', fr: '☕ Pause quot.', amz: '☕ ⴰⵙⵓⵏⴼⵓ', en: '☕ Daily Break', es: '☕ Pausa diaria' }),
-    dateBreakCell: pickLang(lang, { ar: '☕ استراحة', fr: '☕ Pause', amz: '☕ ⴰⵙⵓⵏⴼⵓ', en: '☕ Break', es: '☕ Pausa' }),
-    blockedCell: pickLang(lang, { ar: '⛔ محجوب', fr: '⛔ Bloqué', amz: '⛔ ⵉⵇⵇⵏ', en: '⛔ Blocked', es: '⛔ Bloqueado' }),
-    availCell: pickLang(lang, { ar: '✓ متاح', fr: '✓ Libre', amz: '✓ ⵉⵍⵍⴰ', en: '✓ Open', es: '✓ Libre' }),
+    legendAvail: pickLang(lang, {
+      ar: 'متاح',
+      fr: 'Disponible',
+      amz: 'ⵉⵍⵍⴰ',
+      en: 'Available',
+      es: 'Disponible',
+      zh: '可约',
+      pt: 'Disponível',
+      de: 'Verfügbar',
+      hi: 'उपलब्ध',
+    }),
+    legendBlocked: pickLang(lang, {
+      ar: 'غير متاح / محجوب',
+      fr: 'Bloqué / Indisp.',
+      amz: 'ⵉⵇⵇⵏ',
+      en: 'Blocked',
+      es: 'Bloqueado',
+      zh: '不可约/锁定',
+      pt: 'Bloqueado',
+      de: 'Gesperrt',
+      hi: 'बंद',
+    }),
+    legendBreak: pickLang(lang, {
+      ar: 'استراحة',
+      fr: 'Pause',
+      amz: 'ⴰⵙⵓⵏⴼⵓ',
+      en: 'Break',
+      es: 'Pausa',
+      zh: '休息',
+      pt: 'Pausa',
+      de: 'Pause',
+      hi: 'ब्रेक',
+    }),
+    legendBooked: pickLang(lang, {
+      ar: 'موعد زبون محجوز',
+      fr: 'Client réservé',
+      amz: 'ⵉⵜⵜⵓⵃⵊⵣ',
+      en: 'Booked Client',
+      es: 'Cita reservada',
+      zh: '顾客已预约',
+      pt: 'Cliente reservado',
+      de: 'Kunde gebucht',
+      hi: 'ग्राहक बुकिंग',
+    }),
+    legendOff: pickLang(lang, {
+      ar: 'عطلة / خارج الدوام',
+      fr: 'Congé / Hors horaire',
+      amz: 'ⴰⵙⵓⵏⴼⵓ / ⴱⵕⵕⴰ',
+      en: 'Holiday / Off Hours',
+      es: 'Festivo / Fuera horario',
+      zh: '休假/非营业时间',
+      pt: 'Folga / Fora de hora',
+      de: 'Urlaub / Außerhalb',
+      hi: 'छुट्टी / समय के बाहर',
+    }),
+    timeCol: pickLang(lang, {
+      ar: 'التوقيت',
+      fr: 'Heure',
+      amz: 'ⵜⴰⵙⵔⴰⴳⵜ',
+      en: 'Time',
+      es: 'Hora',
+      zh: '时间',
+      pt: 'Hora',
+      de: 'Zeit',
+      hi: 'समय',
+    }),
+    todayTag: pickLang(lang, {
+      ar: 'اليوم',
+      fr: 'Auj.',
+      amz: 'ⴰⵙⵙ ⴰ',
+      en: 'Today',
+      es: 'Hoy',
+      zh: '今天',
+      pt: 'Hoje',
+      de: 'Heute',
+      hi: 'आज',
+    }),
+    barberOffBtn: pickLang(lang, {
+      ar: 'عطلة 🏖️ (اضغط للفتح)',
+      fr: 'Congé 🏖️ (Ouvrir)',
+      amz: 'ⴰⵙⵓⵏⴼⵓ 🏖️',
+      en: 'Holiday 🏖️ (Open)',
+      es: 'Festivo 🏖️',
+      zh: '休假 🏖️（点击开放）',
+      pt: 'Folga 🏖️ (Abrir)',
+      de: 'Urlaub 🏖️ (Öffnen)',
+      hi: 'छुट्टी 🏖️ (खोलें)',
+    }),
+    barberOnBtn: pickLang(lang, {
+      ar: 'يوم عمل ✓ (اضغط للعطلة)',
+      fr: 'Ouvert ✓ (Congé)',
+      amz: 'ⵜⴰⵡⵓⵔⵉ ✓',
+      en: 'Working ✓ (Set Off)',
+      es: 'Activo ✓',
+      zh: '营业 ✓（设为休假）',
+      pt: 'A trabalhar ✓ (Folga)',
+      de: 'Arbeitstag ✓ (Urlaub)',
+      hi: 'कार्य दिवस ✓ (छुट्टी)',
+    }),
+    outOfHoursCell: pickLang(lang, {
+      ar: 'خارج الدوام',
+      fr: 'Hors horaire',
+      amz: 'ⴱⵕⵕⴰ ⵏ ⵜⵡⵓⵔⵉ',
+      en: 'Off Hours',
+      es: 'Fuera horario',
+      zh: '营业外时段',
+      pt: 'Fora de hora',
+      de: 'Außerhalb',
+      hi: 'समय के बाहर',
+    }),
+    dayOffCell: pickLang(lang, {
+      ar: 'عطلة',
+      fr: 'Congé',
+      amz: 'ⴰⵙⵓⵏⴼⵓ',
+      en: 'Holiday',
+      es: 'Festivo',
+      zh: '休假',
+      pt: 'Folga',
+      de: 'Urlaub',
+      hi: 'छुट्टी',
+    }),
+    dailyBreakCell: pickLang(lang, {
+      ar: '☕ استراحة يومية',
+      fr: '☕ Pause quot.',
+      amz: '☕ ⴰⵙⵓⵏⴼⵓ',
+      en: '☕ Daily Break',
+      es: '☕ Pausa diaria',
+      zh: '☕ 每日休息',
+      pt: '☕ Pausa diária',
+      de: '☕ Tägl. Pause',
+      hi: '☕ दैनिक ब्रेक',
+    }),
+    dateBreakCell: pickLang(lang, {
+      ar: '☕ استراحة',
+      fr: '☕ Pause',
+      amz: '☕ ⴰⵙⵓⵏⴼⵓ',
+      en: '☕ Break',
+      es: '☕ Pausa',
+      zh: '☕ 休息',
+      pt: '☕ Pausa',
+      de: '☕ Pause',
+      hi: '☕ ब्रेक',
+    }),
+    blockedCell: pickLang(lang, {
+      ar: '⛔ محجوب',
+      fr: '⛔ Bloqué',
+      amz: '⛔ ⵉⵇⵇⵏ',
+      en: '⛔ Blocked',
+      es: '⛔ Bloqueado',
+      zh: '⛔ 已锁定',
+      pt: '⛔ Bloqueado',
+      de: '⛔ Gesperrt',
+      hi: '⛔ बंद',
+    }),
+    availCell: pickLang(lang, {
+      ar: '✓ متاح',
+      fr: '✓ Libre',
+      amz: '✓ ⵉⵍⵍⴰ',
+      en: '✓ Open',
+      es: '✓ Libre',
+      zh: '✓ 可约',
+      pt: '✓ Livre',
+      de: '✓ Frei',
+      hi: '✓ खुला',
+    }),
     dailyBreaksTitle: pickLang(lang, {
       ar: 'ساعات الاستراحة الدائمة كل يوم (Daily Break)',
       fr: 'Heures de pause quotidienne récurrente',
       amz: 'ⵜⵉⵙⵔⴰⴳⵉⵏ ⵏ ⵓⵙⵓⵏⴼⵓ ⵏ ⴽⵓ ⴰⵙⵙ',
       en: 'Recurring Daily Break Hours',
       es: 'Horas de pausa diaria recurrente',
+      zh: '每日固定休息时段',
+      pt: 'Horários de pausa diária recorrente',
+      de: 'Tägliche feste Pausenzeiten',
+      hi: 'दैनिक नियमित ब्रेक समय',
     }),
     weeklyOffTitle: pickLang(lang, {
       ar: 'أيام الأسبوع المتكررة (عمل / عطلة بحرية تامة)',
@@ -1238,23 +1648,65 @@ export const BarberSchedulePanel: React.FC<{
       amz: 'ⵓⵙⵙⴰⵏ ⵏ ⵉⵎⴰⵍⴰⵙⵙ (ⵜⴰⵡⵓⵔⵉ / ⴰⵙⵓⵏⴼⵓ)',
       en: 'Recurring Weekdays (Work / Holiday)',
       es: 'Días semanales (trabajo / libre)',
+      zh: '每周固定工作日与休息日',
+      pt: 'Dias da semana (trabalho / folga)',
+      de: 'Wiederkehrende Wochentage (Arbeit / Frei)',
+      hi: 'साप्ताहिक कार्य एवं छुट्टी के दिन',
     }),
-    offBadge: pickLang(lang, { ar: 'عطلة', fr: 'Congé', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Holiday', es: 'Libre' }),
-    workBadge: pickLang(lang, { ar: 'عمل', fr: 'Travail', amz: 'ⵜⴰⵡⵓⵔⵉ', en: 'Work', es: 'Activo' }),
+    offBadge: pickLang(lang, {
+      ar: 'عطلة',
+      fr: 'Congé',
+      amz: 'ⴰⵙⵓⵏⴼⵓ',
+      en: 'Holiday',
+      es: 'Libre',
+      zh: '休息',
+      pt: 'Folga',
+      de: 'Frei',
+      hi: 'छुट्टी',
+    }),
+    workBadge: pickLang(lang, {
+      ar: 'عمل',
+      fr: 'Travail',
+      amz: 'ⵜⴰⵡⵓⵔⵉ',
+      en: 'Work',
+      es: 'Activo',
+      zh: '上班',
+      pt: 'Trabalho',
+      de: 'Arbeit',
+      hi: 'कार्य',
+    }),
     customOffTitle: pickLang(lang, {
       ar: 'إضافة تاريخ عطلة مخصص',
       fr: 'Ajouter une date d’absence spécifique',
       amz: 'ⵔⵏⵓ ⴰⵣⵎⵣ ⵏ ⵓⵙⵓⵏⴼⵓ',
       en: 'Add Specific Off Date',
       es: 'Añadir fecha libre',
+      zh: '添加特定休假日期',
+      pt: 'Adicionar data de folga',
+      de: 'Bestimmten Urlaubstag hinzufügen',
+      hi: 'विशिष्ट छुट्टी की तारीख़ जोड़ें',
     }),
-    closeDateBtn: pickLang(lang, { ar: 'إغلاق', fr: 'Fermer', amz: 'ⵇⵇⵏ', en: 'Block', es: 'Bloquear' }),
+    closeDateBtn: pickLang(lang, {
+      ar: 'إغلاق',
+      fr: 'Fermer',
+      amz: 'ⵇⵇⵏ',
+      en: 'Block',
+      es: 'Bloquear',
+      zh: '关闭预订',
+      pt: 'Bloquear',
+      de: 'Sperren',
+      hi: 'बंद करें',
+    }),
     noOffDates: pickLang(lang, {
       ar: 'لا توجد تواريخ عطلة مضافة.',
       fr: 'Aucune date d’absence enregistrée.',
       amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵣⵎⴰⵣ ⵏ ⵓⵙⵓⵏⴼⵓ.',
       en: 'No custom off dates added.',
       es: 'No hay fechas libres añadidas.',
+      zh: '暂未添加特定休假日期。',
+      pt: 'Nenhuma data de folga adicionada.',
+      de: 'Keine benutzerdefinierten Urlaubstage.',
+      hi: 'कोई कस्टम छुट्टी की तारीख़ नहीं जुड़ी है।',
     }),
   };
 
@@ -1298,6 +1750,10 @@ export const BarberSchedulePanel: React.FC<{
           amz: `ⵜⵜⵓⵔⵥⵎ ⵜⵡⵓⵔⵉ ⴰⵙⵙ ⵏ ${wName}.`,
           en: `Workday enabled for ${wName}.`,
           es: `Día laboral activado para ${wName}.`,
+          zh: `已开启 ${wName} 营业。`,
+          pt: `Dia de trabalho ativado para ${wName}.`,
+          de: `Arbeitstag für ${wName} aktiviert.`,
+          hi: `${wName} के लिए कार्य दिवस चालू किया गया।`,
         })
       );
       return;
@@ -1315,6 +1771,10 @@ export const BarberSchedulePanel: React.FC<{
             amz: `ⵉⵜⵜⵓⵔⵥⵎ ⵓⵙⵔⵓⵙ ⴳ ${dateStr}.`,
             en: `Reopened bookings for ${dateStr}.`,
             es: `Reservas reabiertas para ${dateStr}.`,
+            zh: `已重新开放 ${dateStr} 的预约。`,
+            pt: `Reservas reabertas para ${dateStr}.`,
+            de: `Buchungen für ${dateStr} wieder geöffnet.`,
+            hi: `${dateStr} के लिए बुकिंग फिर से खुल गई।`,
           })
         : pickLang(lang, {
             ar: `تم تعيين يوم ${dateStr} كعطلة للحلاق.`,
@@ -1322,6 +1782,10 @@ export const BarberSchedulePanel: React.FC<{
             amz: `ⵉⵇⵇⵏ ⴰⵙⵙ ⵏ ${dateStr}.`,
             en: `Marked ${dateStr} as holiday / off.`,
             es: `Día ${dateStr} marcado como festivo.`,
+            zh: `已将 ${dateStr} 设为休假日。`,
+            pt: `${dateStr} marcado como folga.`,
+            de: `${dateStr} als Urlaubstag markiert.`,
+            hi: `${dateStr} को छुट्टी के रूप में चिह्नित किया गया।`,
           })
     );
   };
@@ -1355,6 +1819,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `ⵉⵜⵜⵓⵔⵥⵎ ${slot} (${dateStr}).`,
         en: `Opened off-hours slot ${slot} on ${dateStr}.`,
         es: `Franja fuera de horario ${slot} (${dateStr}) abierta.`,
+        zh: `已开放 ${dateStr} 的非营业时段 ${slot}。`,
+        pt: `Horário extra ${slot} (${dateStr}) aberto.`,
+        de: `Sonderzeit ${slot} am ${dateStr} geöffnet.`,
+        hi: `${dateStr} पर अतिरिक्त समय ${slot} खोला गया।`,
       })
     );
   };
@@ -1385,6 +1853,10 @@ export const BarberSchedulePanel: React.FC<{
           amz: `ⵉⵜⵜⵓⵔⵥⵎ ${slot} ⴳ ${dateStr}.`,
           en: `Set ${slot} (${dateStr}) as available.`,
           es: `Franja ${slot} (${dateStr}) disponible.`,
+          zh: `已将 ${dateStr} ${slot} 设为可约。`,
+          pt: `Horário ${slot} (${dateStr}) definido como disponível.`,
+          de: `${slot} (${dateStr}) als verfügbar markiert.`,
+          hi: `${slot} (${dateStr}) को उपलब्ध सेट किया गया।`,
         })
       );
       return;
@@ -1405,6 +1877,10 @@ export const BarberSchedulePanel: React.FC<{
           amz: `ⵉⵇⵇⵏ ${slot} ⴳ ${dateStr}.`,
           en: `Marked ${slot} (${dateStr}) as blocked.`,
           es: `Franja ${slot} (${dateStr}) bloqueada.`,
+          zh: `已锁定 ${dateStr} ${slot}。`,
+          pt: `Horário ${slot} (${dateStr}) bloqueado.`,
+          de: `${slot} (${dateStr}) gesperrt.`,
+          hi: `${slot} (${dateStr}) को बंद किया गया।`,
         })
       );
       return;
@@ -1425,6 +1901,10 @@ export const BarberSchedulePanel: React.FC<{
           amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ${slot} ⴳ ${dateStr} ⵉ ⵓⵙⵓⵏⴼⵓ.`,
           en: `Marked ${slot} (${dateStr}) as break.`,
           es: `Franja ${slot} (${dateStr}) en pausa.`,
+          zh: `已将 ${dateStr} ${slot} 设为休息。`,
+          pt: `Horário ${slot} (${dateStr}) marcado como pausa.`,
+          de: `${slot} (${dateStr}) als Pause markiert.`,
+          hi: `${slot} (${dateStr}) को ब्रेक के रूप में चिह्नित किया गया।`,
         })
       );
       return;
@@ -1441,6 +1921,10 @@ export const BarberSchedulePanel: React.FC<{
           amz: `ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵓⵏⴼⵓ ⵏ ${slot}.`,
           en: `Removed recurring daily break at ${slot}.`,
           es: `Eliminada la pausa diaria de las ${slot}.`,
+          zh: `已移除每日 ${slot} 的固定休息。`,
+          pt: `Pausa diária das ${slot} removida.`,
+          de: `Tägliche Pause um ${slot} entfernt.`,
+          hi: `${slot} का दैनिक ब्रेक हटाया गया।`,
         })
       );
       return;
@@ -1457,6 +1941,10 @@ export const BarberSchedulePanel: React.FC<{
           amz: `ⵉⵜⵜⵓⵔⵥⵎ ${slot} ⴳ ${dateStr}.`,
           en: `Reopened ${slot} on ${dateStr}.`,
           es: `Reabierto ${slot} el ${dateStr}.`,
+          zh: `已重新开放 ${dateStr} ${slot}。`,
+          pt: `Horário ${slot} reaberto em ${dateStr}.`,
+          de: `${slot} am ${dateStr} wieder geöffnet.`,
+          hi: `${dateStr} पर ${slot} फिर से खोला गया।`,
         })
       );
       return;
@@ -1471,6 +1959,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `ⵉⵇⵇⵏ ${slot} ⴳ ${dateStr}.`,
         en: `Blocked ${slot} on ${dateStr}.`,
         es: `Bloqueado ${slot} el ${dateStr}.`,
+        zh: `已锁定 ${dateStr} ${slot}。`,
+        pt: `Horário ${slot} bloqueado em ${dateStr}.`,
+        de: `${slot} am ${dateStr} gesperrt.`,
+        hi: `${dateStr} पर ${slot} बंद किया गया।`,
       })
     );
   };
@@ -1502,6 +1994,10 @@ export const BarberSchedulePanel: React.FC<{
             amz: `ⵉⵜⵜⵓⵔⵥⵎ ${slot} ⵉ ⵉⵎⴰⵍⴰⵙⵙ ⴰⴽⴽⵯ.`,
             en: `Reopened ${slot} for all days this week.`,
             es: `Reabierto ${slot} toda la semana.`,
+            zh: `已重新开放本周所有天的 ${slot}。`,
+            pt: `Horário ${slot} reaberto para toda a semana.`,
+            de: `${slot} für die ganze Woche wieder geöffnet.`,
+            hi: `इस सप्ताह के सभी दिनों के लिए ${slot} फिर से खोला गया।`,
           })
         : pickLang(lang, {
             ar: `تم حجب الساعة ${slot} طوال الأسبوع المحدد.`,
@@ -1509,6 +2005,10 @@ export const BarberSchedulePanel: React.FC<{
             amz: `ⵉⵇⵇⵏ ${slot} ⵉ ⵉⵎⴰⵍⴰⵙⵙ ⴰⴽⴽⵯ.`,
             en: `Blocked ${slot} for the whole selected week.`,
             es: `Bloqueado ${slot} toda la semana.`,
+            zh: `已锁定所选周的全部 ${slot} 时段。`,
+            pt: `Horário ${slot} bloqueado para toda a semana.`,
+            de: `${slot} für die gesamte gewählte Woche gesperrt.`,
+            hi: `चुने गए पूरे सप्ताह के लिए ${slot} बंद किया गया।`,
           })
     );
   };
@@ -1526,6 +2026,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: 'ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵓⵙⵙⴰⵏ ⵏ ⵓⵙⵓⵏⴼⵓ.',
         en: 'Updated recurring weekly off-days.',
         es: 'Días libres semanales actualizados.',
+        zh: '每周固定休息日已更新。',
+        pt: 'Dias de folga semanais atualizados.',
+        de: 'Wöchentliche Ruhetage aktualisiert.',
+        hi: 'साप्ताहिक छुट्टी के दिन अपडेट हो गए।',
       })
     );
   };
@@ -1570,6 +2074,10 @@ export const BarberSchedulePanel: React.FC<{
           amz: 'ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵏ ⵜⵡⵓⵔⵉ.',
           en: `Updated custom hours for ${WEEKDAY_LABELS[customWeekdayTarget]?.en || ''}.`,
           es: 'Horario personalizado actualizado.',
+          zh: `已更新 ${WEEKDAY_LABELS[customWeekdayTarget]?.zh || WEEKDAY_LABELS[customWeekdayTarget]?.en || ''} 的自定义营业时间。`,
+          pt: `Horário personalizado atualizado para ${WEEKDAY_LABELS[customWeekdayTarget]?.pt || WEEKDAY_LABELS[customWeekdayTarget]?.en || ''}.`,
+          de: `Arbeitszeiten für ${WEEKDAY_LABELS[customWeekdayTarget]?.de || WEEKDAY_LABELS[customWeekdayTarget]?.en || ''} aktualisiert.`,
+          hi: `${WEEKDAY_LABELS[customWeekdayTarget]?.hi || WEEKDAY_LABELS[customWeekdayTarget]?.en || ''} का कस्टम समय अपडेट हुआ।`,
         })
       );
       return;
@@ -1594,6 +2102,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵉ ${customDateTarget}.`,
         en: `Saved custom working hours for ${customDateTarget}.`,
         es: `Horario guardado para ${customDateTarget}.`,
+        zh: `已保存 ${customDateTarget} 的自定义营业时间。`,
+        pt: `Horário personalizado guardado para ${customDateTarget}.`,
+        de: `Arbeitszeiten für ${customDateTarget} gespeichert.`,
+        hi: `${customDateTarget} के लिए कस्टम समय सहेजा गया।`,
       })
     );
   };
@@ -1610,6 +2122,10 @@ export const BarberSchedulePanel: React.FC<{
           amz: 'ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵜⵉⵎⵣⵡⵓⵔⴰ.',
           en: 'Restored default hours for this weekday.',
           es: 'Horario predeterminado restaurado.',
+          zh: '已恢复该工作日的默认营业时间。',
+          pt: 'Horário padrão restaurado para este dia.',
+          de: 'Standardzeiten für diesen Wochentag wiederhergestellt.',
+          hi: 'इस दिन का डिफ़ॉल्ट समय बहाल हो गया।',
         })
       );
       return;
@@ -1625,6 +2141,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `ⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵜⵙⵔⴰⴳⵉⵏ ⵉ ${customDateTarget}.`,
         en: `Restored default hours for ${customDateTarget}.`,
         es: `Horario predeterminado restaurado para ${customDateTarget}.`,
+        zh: `已恢复 ${customDateTarget} 的默认营业时间。`,
+        pt: `Horário padrão restaurado para ${customDateTarget}.`,
+        de: `Standardzeiten für ${customDateTarget} wiederhergestellt.`,
+        hi: `${customDateTarget} के लिए डिफ़ॉल्ट समय बहाल हो गया।`,
       })
     );
   };
@@ -1641,6 +2161,10 @@ export const BarberSchedulePanel: React.FC<{
           amz: 'ⴰⴷ ⵉⵙⵙⵎⵔⵙ ⴰⵏⴰⵡ ⴰⵎⴰⵜⴰⵢ.',
           en: `Using global salon booking horizon (${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS} days).`,
           es: 'Usará el límite general del salón.',
+          zh: `该理发师将使用门店全局可约天数（${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS} 天）。`,
+          pt: `Usará o limite global do salão (${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS} dias).`,
+          de: `Verwendet globales Salon-Limit (${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS} Tage).`,
+          hi: `सैलून की वैश्विक बुकिंग सीमा (${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS} दिन) लागू होगी।`,
         })
       );
       return;
@@ -1654,6 +2178,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `ⴰⵏⴰⵡ ⵏ ⵓⵙⵔⵓⵙ: ${clamped} ⵓⵙⵙⴰⵏ.`,
         en: `Barber booking horizon set to ${clamped} days.`,
         es: `Límite de reserva del barbero fijado en ${clamped} días.`,
+        zh: `该理发师可提前预约天数已设为 ${clamped} 天。`,
+        pt: `Horizonte de reserva do barbeiro definido para ${clamped} dias.`,
+        de: `Buchungshorizont auf ${clamped} Tage gesetzt.`,
+        hi: `इस नाई की बुकिंग सीमा ${clamped} दिन सेट की गई।`,
       })
     );
   };
@@ -1671,6 +2199,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `ⵉⵜⵜⵓⵙⵎⴰⵢⵏⵓ ⵓⵙⵓⵏⴼⵓ (${slot}).`,
         en: `Updated recurring daily break (${slot}).`,
         es: `Pausa diaria actualizada (${slot}).`,
+        zh: `已更新每日固定休息时间 (${slot})。`,
+        pt: `Pausa diária atualizada (${slot}).`,
+        de: `Tägliche Pause aktualisiert (${slot}).`,
+        hi: `दैनिक ब्रेक समय अपडेट हुआ (${slot})।`,
       })
     );
   };
@@ -1688,6 +2220,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `ⵉⵜⵜⵓⵔⵏⴰ ⵡⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ (${newOffDate}).`,
         en: `Added off date (${newOffDate}).`,
         es: `Fecha libre añadida (${newOffDate}).`,
+        zh: `已添加休假日期 (${newOffDate})。`,
+        pt: `Data de folga adicionada (${newOffDate}).`,
+        de: `Urlaubstag hinzugefügt (${newOffDate}).`,
+        hi: `छुट्टी की तारीख़ जोड़ी गई (${newOffDate})।`,
       })
     );
   };
@@ -1702,6 +2238,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `ⵉⵜⵜⵓⴽⴽⵙ ⵡⴰⵙⵙ (${d}).`,
         en: `Removed off date (${d}).`,
         es: `Fecha libre eliminada (${d}).`,
+        zh: `已移除休假日期 (${d})。`,
+        pt: `Data de folga removida (${d}).`,
+        de: `Urlaubstag entfernt (${d}).`,
+        hi: `छुट्टी की तारीख़ हटाई गई (${d})।`,
       })
     );
   };
@@ -1709,7 +2249,17 @@ export const BarberSchedulePanel: React.FC<{
   const handleAddBreakRange = () => {
     if (!breakStartInput || !breakEndInput || breakEndInput <= breakStartInput) {
       sendDualAlert(ui.saveErrTitle, {
-        body: 'يرجى اختيار وقت نهاية بعد وقت بداية الاستراحة.',
+        body: pickLang(lang, {
+          ar: 'يرجى اختيار وقت نهاية بعد وقت بداية الاستراحة.',
+          fr: 'Choisissez une heure de fin après le début.',
+          amz: 'ⴼⵔⵏ ⵜⴰⵙⵔⴰⴳⵜ ⵏ ⵜⴳⵉⵔⴰ ⴷⴼⴼⵉⵔ ⵜⵣⵡⴰⵔⴰ.',
+          en: 'Please pick an end time after the break start.',
+          es: 'Elige una hora de fin posterior al inicio.',
+          zh: '请选择晚于开始时间的结束时间。',
+          pt: 'Escolha uma hora de fim posterior ao início.',
+          de: 'Bitte Endzeit nach der Startzeit wählen.',
+          hi: 'कृपया शुरू होने के बाद का समाप्ति समय चुनें।',
+        }),
         type: 'warning',
       });
       return;
@@ -1728,6 +2278,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: `ⵉⵜⵜⵓⵔⵏⴰ ⵓⵙⵓⵏⴼⵓ (${breakStartInput} → ${breakEndInput}).`,
         en: `Added daily break range (${breakStartInput} → ${breakEndInput}).`,
         es: `Pausa diaria añadida (${breakStartInput} → ${breakEndInput}).`,
+        zh: `已添加每日休息时段 (${breakStartInput} → ${breakEndInput})。`,
+        pt: `Intervalo de pausa adicionado (${breakStartInput} → ${breakEndInput}).`,
+        de: `Täglicher Pausenzeitraum hinzugefügt (${breakStartInput} → ${breakEndInput}).`,
+        hi: `दैनिक ब्रेक अवधि जोड़ी गई (${breakStartInput} → ${breakEndInput})।`,
       })
     );
   };
@@ -1742,6 +2296,10 @@ export const BarberSchedulePanel: React.FC<{
         amz: 'ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵓⵏⴼⵓ.',
         en: 'Removed scheduled break range.',
         es: 'Rango de pausa eliminado.',
+        zh: '已移除指定的休息时段。',
+        pt: 'Intervalo de pausa removido.',
+        de: 'Pausenzeitraum entfernt.',
+        hi: 'निर्धारित ब्रेक अवधि हटाई गई।',
       })
     );
   };
@@ -1855,13 +2413,27 @@ export const BarberSchedulePanel: React.FC<{
                 amz: 'ⴰⵙⵏⴼⵍ ⵙ ⵡⴰⴷⵔ:',
                 en: 'Click mode:',
                 es: 'Modo al pulsar:',
+                zh: '点击格子模式：',
+                pt: 'Ação ao clicar:',
+                de: 'Klick-Modus:',
+                hi: 'क्लिक मोड:',
               })}
             </span>
             {(
               [
                 {
                   id: 'toggle',
-                  label: pickLang(lang, { ar: 'تبديل تلقائي', fr: 'Basculer', amz: 'ⴰⵙⵏⴼⵍ', en: 'Quick Toggle', es: 'Alternar' }),
+                  label: pickLang(lang, {
+                    ar: 'تبديل تلقائي',
+                    fr: 'Basculer',
+                    amz: 'ⴰⵙⵏⴼⵍ',
+                    en: 'Quick Toggle',
+                    es: 'Alternar',
+                    zh: '自动切换',
+                    pt: 'Alternar',
+                    de: 'Umschalten',
+                    hi: 'त्वरित टॉगल',
+                  }),
                 },
                 {
                   id: 'available',
@@ -1923,8 +2495,28 @@ export const BarberSchedulePanel: React.FC<{
               }`}
             >
               {showAllHoursInGrid
-                ? pickLang(lang, { ar: 'إخفاء ساعات خارج الدوام', fr: 'Masquer hors horaire', amz: 'ⴼⴼⵔ ⴱⵕⵕⴰ', en: 'Hide Off Hours', es: 'Ocultar fuera horario' })
-                : pickLang(lang, { ar: 'عرض كل الساعات (00:00 – 23:00)', fr: 'Tout afficher (00:00 – 23:00)', amz: 'ⵙⴽⵏ ⴰⴽⴽⵯ (00:00 – 23:00)', en: 'Show All Hours (00:00 – 23:00)', es: 'Ver todas las horas (00:00 – 23:00)' })}
+                ? pickLang(lang, {
+                    ar: 'إخفاء ساعات خارج الدوام',
+                    fr: 'Masquer hors horaire',
+                    amz: 'ⴼⴼⵔ ⴱⵕⵕⴰ',
+                    en: 'Hide Off Hours',
+                    es: 'Ocultar fuera horario',
+                    zh: '隐藏非营业时段',
+                    pt: 'Ocultar fora de hora',
+                    de: 'Außerhalb ausblenden',
+                    hi: 'बाहर का समय छिपाएं',
+                  })
+                : pickLang(lang, {
+                    ar: 'عرض كل الساعات (00:00 – 23:00)',
+                    fr: 'Tout afficher (00:00 – 23:00)',
+                    amz: 'ⵙⴽⵏ ⴰⴽⴽⵯ (00:00 – 23:00)',
+                    en: 'Show All Hours (00:00 – 23:00)',
+                    es: 'Ver todas las horas (00:00 – 23:00)',
+                    zh: '显示全部时段 (00:00 – 23:00)',
+                    pt: 'Mostrar todas as horas (00:00 – 23:00)',
+                    de: 'Alle Zeiten anzeigen (00:00 – 23:00)',
+                    hi: 'सभी घंटे दिखाएं (00:00 – 23:00)',
+                  })}
             </button>
           </div>
         </div>
@@ -2157,7 +2749,17 @@ export const BarberSchedulePanel: React.FC<{
           {/* Start -> End Daily Break Range Picker */}
           <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-[#191D28] border border-stone-200 dark:border-zinc-800 space-y-2">
             <div className="text-[11px] font-bold text-slate-700 dark:text-zinc-300">
-              فترة استراحة يومية (من الساعة ← إلى الساعة):
+              {pickLang(lang, {
+                ar: 'فترة استراحة يومية (من الساعة ← إلى الساعة):',
+                fr: 'Pause quotidienne (De ← À) :',
+                amz: 'ⴰⵙⵜⴰⵔⴰⵃ ⵏ ⵡⴰⵙⵙ (ⵙⴳ ← ⵖⵔ):',
+                en: 'Daily Break Window (From → To):',
+                es: 'Pausa diaria (De → A):',
+                zh: '每日休息时段（从 → 至）：',
+                pt: 'Pausa diária (De → Até):',
+                de: 'Tägliche Pause (Von → Bis):',
+                hi: 'दैनिक विश्राम अवधि (से → तक):',
+              })}
             </div>
             <div className="flex flex-wrap items-center gap-1.5" dir="ltr">
               <input
@@ -2180,7 +2782,19 @@ export const BarberSchedulePanel: React.FC<{
                 className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black text-[11px] flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
-                <span>إضافة</span>
+                <span>
+                  {pickLang(lang, {
+                    ar: 'إضافة',
+                    fr: 'Ajouter',
+                    amz: 'ⵔⵏⵓ',
+                    en: 'Add',
+                    es: 'Añadir',
+                    zh: '添加',
+                    pt: 'Adicionar',
+                    de: 'Hinzufügen',
+                    hi: 'जोड़ें',
+                  })}
+                </span>
               </button>
             </div>
             {(activeConfig.breakRanges || []).length > 0 && (
@@ -2260,6 +2874,10 @@ export const BarberSchedulePanel: React.FC<{
                 amz: 'ⴰⵏⴰⵡ ⵏ ⵓⵙⵔⵓⵙ (ⵓⵙⵙⴰⵏ):',
                 en: 'Barber Booking Horizon (Days):',
                 es: 'Límite de reserva (días):',
+                zh: '该理发师提前预约天数上限：',
+                pt: 'Limite de marcação antecipada (dias):',
+                de: 'Buchungshorizont für Barbier (Tage):',
+                hi: 'इस नाई के लिए अग्रिम बुकिंग सीमा (दिन):',
               })}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -2279,7 +2897,7 @@ export const BarberSchedulePanel: React.FC<{
                 onClick={() => handleSaveBarberHorizon(Number(barberHorizonInput))}
                 className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black font-bold text-[11px] cursor-pointer"
               >
-                {pickLang(lang, { ar: 'حفظ', fr: 'Appliquer', amz: 'ⵃⴹⵓ', en: 'Save', es: 'Guardar' })}
+                {pickLang(lang, { ar: 'حفظ', fr: 'Appliquer', amz: 'ⵃⴹⵓ', en: 'Save', es: 'Guardar', zh: '保存', pt: 'Guardar', de: 'Speichern', hi: 'सहेजें' })}
               </button>
               {typeof activeConfig.bookingHorizonDays === 'number' && (
                 <button
@@ -2288,7 +2906,7 @@ export const BarberSchedulePanel: React.FC<{
                   onClick={() => handleSaveBarberHorizon(undefined)}
                   className="px-2 py-1.5 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-[10px] font-bold cursor-pointer"
                 >
-                  {pickLang(lang, { ar: 'عام الصالون', fr: 'Global', amz: 'ⴰⵎⴰⵜⴰⵢ', en: 'Use Global', es: 'Global' })}
+                  {pickLang(lang, { ar: 'عام الصالون', fr: 'Global', amz: 'ⴰⵎⴰⵜⴰⵢ', en: 'Use Global', es: 'Global', zh: '使用全局设置', pt: 'Usar Global', de: 'Global nutzen', hi: 'वैश्विक उपयोग करें' })}
                 </button>
               )}
             </div>
@@ -2299,6 +2917,10 @@ export const BarberSchedulePanel: React.FC<{
                 amz: `ⵉⵜⵜⵓⵙⵎⵔⵙ: ${effectiveHorizonDays} ⵓⵙⵙⴰⵏ.`,
                 en: `Active limit: ${effectiveHorizonDays} days ahead (Salon global: ${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS}).`,
                 es: `Límite activo: ${effectiveHorizonDays} días (Global: ${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS}).`,
+                zh: `当前生效：未来 ${effectiveHorizonDays} 天（全店默认：${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS} 天）。`,
+                pt: `Ativo: ${effectiveHorizonDays} dias (Global do salão: ${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS}).`,
+                de: `Aktives Limit: ${effectiveHorizonDays} Tage (Salon-Standard: ${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS}).`,
+                hi: `सक्रिय सीमा: आगे ${effectiveHorizonDays} दिन (सैलून वैश्विक: ${salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS})।`,
               })}
             </p>
           </div>
@@ -2359,6 +2981,10 @@ export const BarberSchedulePanel: React.FC<{
                   amz: 'ⵜⵉⵙⵔⴰⴳⵉⵏ ⵏ ⵜⵡⵓⵔⵉ :',
                   en: 'Custom Working Hours:',
                   es: 'Horario personalizado:',
+                  zh: '自定义营业时间：',
+                  pt: 'Horário personalizado:',
+                  de: 'Individuelle Arbeitszeiten:',
+                  hi: 'कस्टम कार्य समय:',
                 })}
               </span>
               <button
@@ -2367,7 +2993,7 @@ export const BarberSchedulePanel: React.FC<{
                 onClick={handleResetCustomHours}
                 className="text-[10px] font-bold text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white underline cursor-pointer"
               >
-                {pickLang(lang, { ar: 'افتراضي', fr: 'Défaut', amz: 'ⴰⵎⵣⵡⴰⵔⵓ', en: 'Reset', es: 'Defecto' })}
+                {pickLang(lang, { ar: 'افتراضي', fr: 'Défaut', amz: 'ⴰⵎⵣⵡⴰⵔⵓ', en: 'Reset', es: 'Defecto', zh: '重置默认', pt: 'Predefinido', de: 'Zurücksetzen', hi: 'रीसेट' })}
               </button>
             </div>
 
@@ -2381,7 +3007,7 @@ export const BarberSchedulePanel: React.FC<{
                     : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300'
                 }`}
               >
-                {pickLang(lang, { ar: 'حسب اليوم', fr: 'Par jour', amz: 'ⵙ ⵡⴰⵙⵙ', en: 'By Weekday', es: 'Por día' })}
+                {pickLang(lang, { ar: 'حسب اليوم', fr: 'Par jour', amz: 'ⵙ ⵡⴰⵙⵙ', en: 'By Weekday', es: 'Por día', zh: '按星期', pt: 'Por dia', de: 'Nach Wochentag', hi: 'दिन के अनुसार' })}
               </button>
               <button
                 type="button"
@@ -2392,7 +3018,7 @@ export const BarberSchedulePanel: React.FC<{
                     : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300'
                 }`}
               >
-                {pickLang(lang, { ar: 'تاريخ محدد', fr: 'Date précise', amz: 'ⴰⵙⴰⴽⵓⴷ', en: 'Specific Date', es: 'Fecha exacta' })}
+                {pickLang(lang, { ar: 'تاريخ محدد', fr: 'Date précise', amz: 'ⴰⵙⴰⴽⵓⴷ', en: 'Specific Date', es: 'Fecha exacta', zh: '指定日期', pt: 'Data específica', de: 'Bestimmtes Datum', hi: 'विशिष्ट तिथि' })}
               </button>
 
               {customHoursScope === 'weekday' ? (
@@ -2519,6 +3145,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
           amz: 'ⵉⵜⵜⵓⴽⴽⵙ ⵓⴼⵔⴰⵏ ✓',
           en: 'Selective deletion completed ✓',
           es: 'Eliminación selectiva completada ✓',
+          zh: '选择性删除已完成 ✓',
+          pt: 'Eliminação seletiva concluída ✓',
+          de: 'Ausgewählte Löschung abgeschlossen ✓',
+          hi: 'चयनात्मक विलोपन पूर्ण ✓',
         }),
         {
           body: pickLang(lang, {
@@ -2527,6 +3157,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
             amz: `${result.deletedBookings} ⵉⵙⵉⵀⴰⵔⵏ ⵜⵜⵓⴽⴽⵙⵏ.`,
             en: `Removed ${result.deletedBookings} booking(s)${result.deletedProfiles > 0 ? ' + CRM card' : ''} (open credits preserved).`,
             es: `${result.deletedBookings} cita(s) eliminada(s)${result.deletedProfiles > 0 ? ' + ficha CRM' : ''}.`,
+            zh: `已删除 ${result.deletedBookings} 条预约${result.deletedProfiles > 0 ? ' + CRM 档案' : ''}（未结欠款已安全保留）。`,
+            pt: `${result.deletedBookings} marcação(ões) removida(s)${result.deletedProfiles > 0 ? ' + ficha CRM' : ''} (créditos preservados).`,
+            de: `${result.deletedBookings} Buchung(en) entfernt${result.deletedProfiles > 0 ? ' + CRM-Profil' : ''} (offene Kredite geschützt).`,
+            hi: `${result.deletedBookings} बुकिंग हटाई गईं${result.deletedProfiles > 0 ? ' + CRM कार्ड' : ''} (बकाया क्रेडिट सुरक्षित है)।`,
           }),
           type: 'success',
           skipSound: true,
@@ -2619,6 +3253,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
           amz: `ⵉⵕⵥⵎ ⵓⴼⵉⵍⴰⵡ ⵏ ${matchedClient.clientName} ✓`,
           en: `Opened client profile: ${matchedClient.clientName} ✓`,
           es: `Perfil abierto: ${matchedClient.clientName} ✓`,
+          zh: `已打开顾客档案：${matchedClient.clientName} ✓`,
+          pt: `Perfil do cliente aberto: ${matchedClient.clientName} ✓`,
+          de: `Kundenprofil geöffnet: ${matchedClient.clientName} ✓`,
+          hi: `ग्राहक प्रोफ़ाइल खोली गई: ${matchedClient.clientName} ✓`,
         }),
         {
           body: matchedBooking
@@ -2637,6 +3275,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
       amz: 'ⵓⵔ ⵉⵜⵜⵓⴼⴰ ⵓⵎⵙⴰⵖ ⵉⵎⵙⴰⵙⴰⵏ ⴷ QR ⴰⴷ.',
       en: 'No matching client found in CRM for this QR code or lookup.',
       es: 'No se encontró ningún cliente en el CRM para este código QR.',
+      zh: '未在 CRM 中找到匹配此二维码或号码的顾客。',
+      pt: 'Nenhum cliente encontrado no CRM para este código QR ou número.',
+      de: 'Kein passender Kunde im CRM für diesen QR-Code gefunden.',
+      hi: 'इस QR कोड या नंबर के लिए CRM में कोई ग्राहक नहीं मिला।',
     });
     setCrmQrError(notFoundMsg);
     sendDualAlert(notFoundMsg, { type: 'warning', skipSound: true });
@@ -2657,6 +3299,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵖⵔ QR ⵙⴳ ⵜⵡⵍⴰⴼⵜ ⴰⴷ.',
           en: 'Could not read a QR code from this image. Try a clearer image or manual lookup.',
           es: 'No se pudo leer el QR de la imagen. Prueba la búsqueda manual.',
+          zh: '无法从此图片识别二维码，请尝试更清晰的图片或手动输入。',
+          pt: 'Não foi possível ler o código QR desta imagem. Tente uma imagem mais nítida ou pesquisa manual.',
+          de: 'QR-Code konnte nicht gelesen werden. Versuchen Sie ein klareres Bild oder manuelle Suche.',
+          hi: 'इस छवि से QR कोड पढ़ा नहीं जा सका। स्पष्ट छवि या मैनुअल खोज आज़माएं।',
         })
       );
     } finally {
@@ -2713,6 +3359,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
               amz: 'ⵜⴰⴽⴰⵎⵉⵕⴰ ⵓⵔ ⵜⵕⵥⵉⵎ — ⵙⵙⴽⵛⵎ QR ⵙ ⵓⴼⵓⵙ ⵏⵖ ⵜⴰⵡⵍⴰⴼⵜ.',
               en: 'Camera unavailable — upload a QR image or enter phone/ticket manually below.',
               es: 'Cámara no disponible — sube una imagen QR o busca manualmente abajo.',
+              zh: '摄像头不可用 — 请上传二维码图片或在下方手动输入号码/票号。',
+              pt: 'Câmara indisponível — carregue uma imagem QR ou insira o número abaixo.',
+              de: 'Kamera nicht verfügbar — QR-Bild hochladen oder Nummer unten eingeben.',
+              hi: 'कैमरा उपलब्ध नहीं — नीचे QR छवि अपलोड करें या फ़ोन/टिकट दर्ज करें।',
             })
         );
       }
@@ -2739,6 +3389,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
               amz: 'ⵉⵜⵜⵓⴽⴽⵙ VIP',
               en: 'VIP Badge Removed',
               es: 'Insignia VIP eliminada',
+              zh: '已移除 VIP 标签',
+              pt: 'Distintivo VIP removido',
+              de: 'VIP-Status entfernt',
+              hi: 'VIP बैज हटाया गया',
             })
           : pickLang(lang, {
               ar: 'تمت ترقية الزبون إلى VIP 👑',
@@ -2746,6 +3400,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
               amz: 'ⵉⵜⵜⵓⵙⵎⵓⵇⵇⵍ ⵖⵔ VIP 👑',
               en: 'Client Upgraded to VIP 👑',
               es: 'Cliente ascendido a VIP 👑',
+              zh: '已升级为 VIP 顾客 👑',
+              pt: 'Cliente promovido a VIP 👑',
+              de: 'Kunde zu VIP hochgestuft 👑',
+              hi: 'ग्राहक को VIP में अपग्रेड किया गया 👑',
             }),
         {
           body: `${c.clientName} (${c.phoneDisplay})`,
@@ -2769,6 +3427,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
           amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵉⵔⴷ ⴼⴰⴱⵓⵔ 🎁',
           en: 'Free Wash Reward Recorded 🎁',
           es: 'Lavado gratis registrado 🎁',
+          zh: '已记录免费洗发奖励 🎁',
+          pt: 'Lavagem gratuita registada 🎁',
+          de: 'Gratis-Haarwäsche erfasst 🎁',
+          hi: 'मुफ़्त वॉश पुरस्कार दर्ज 🎁',
         }),
         {
           body: `${c.clientName}`,
@@ -2808,6 +3470,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
           amz: 'ⵉⵜⵜⵓⵙⵎⴰⵢⵏⵓ ⵓⵙⵉⴷⵔ ✅',
           en: 'Loyalty Discount Updated ✅',
           es: 'Descuento actualizado ✅',
+          zh: '会员折扣已更新 ✅',
+          pt: 'Desconto de fidelidade atualizado ✅',
+          de: 'Treuerabatt aktualisiert ✅',
+          hi: 'लॉयल्टी छूट अपडेट की गई ✅',
         }),
         {
           body:
@@ -2819,6 +3485,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                   amz: 'ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵉⴷⵔ.',
                   en: 'Custom discount cleared.',
                   es: 'Descuento eliminado.',
+                  zh: '已清除专属折扣。',
+                  pt: 'Desconto personalizado removido.',
+                  de: 'Individueller Rabatt entfernt.',
+                  hi: 'कस्टम छूट हटाई गई।',
                 }),
           type: 'success',
           skipSound: true,
@@ -2853,6 +3523,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
           amz: `ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵜⵜⵓⵙⵏⴼⵍⵏ (${delta > 0 ? `+${delta}` : delta}) ✓`,
           en: `Loyalty points updated (${delta > 0 ? `+${delta}` : delta}) ✓`,
           es: `Puntos actualizados (${delta > 0 ? `+${delta}` : delta}) ✓`,
+          zh: `积分已调整 (${delta > 0 ? `+${delta}` : delta}) ✓`,
+          pt: `Pontos atualizados (${delta > 0 ? `+${delta}` : delta}) ✓`,
+          de: `Treuepunkte aktualisiert (${delta > 0 ? `+${delta}` : delta}) ✓`,
+          hi: `लॉयल्टी अंक अपडेट (${delta > 0 ? `+${delta}` : delta}) ✓`,
         }),
         {
           body: `${c.clientName} · ${updated.loyaltyPoints ?? 0} pts`,
@@ -2880,6 +3554,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
               amz: 'ⴰⵙⵇⵏ ⵙⴳ ⵜⴼⵍⵡⵉⵜ ⵏ ⵓⵙⵡⵓⴷⴷⵓ',
               en: 'Manual blacklist from Admin Dashboard',
               es: 'Bloqueo manual desde el panel',
+              zh: '管理后台手动拉黑',
+              pt: 'Bloqueio manual pelo painel',
+              de: 'Manuelle Sperre im Admin-Bereich',
+              hi: 'एडमिन पैनल से मैनुअल ब्लैकलिस्ट',
             })
           : pickLang(lang, {
               ar: 'تم رفع الحظر يدوياً من طرف الإدارة',
@@ -2887,6 +3565,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
               amz: 'ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵇⵏ ⵙⴳ ⵜⵎⵙⵙⵓⴳⵓⵔⵜ',
               en: 'Manually unbanned by Admin',
               es: 'Desbloqueado manualmente por Admin',
+              zh: '管理员已手动解除黑名单',
+              pt: 'Desbloqueado manualmente pelo administrador',
+              de: 'Manuell vom Admin entsperrt',
+              hi: 'एडमिन द्वारा मैनुअल रूप से अनब्लॉक किया गया',
             }),
         crmMap
       );
@@ -2898,6 +3580,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
               amz: 'ⵉⵜⵜⵓⵔⵏⴰ ⵓⵟⵟⵓⵏ ⵖⵔ ⵜⵍⴳⴰⵎⵜ ⵜⴰⴱⵔⴽⴰⵏⵜ 🚫',
               en: 'Number Blacklisted 🚫',
               es: 'Número bloqueado 🚫',
+              zh: '号码已加入黑名单 🚫',
+              pt: 'Número bloqueado 🚫',
+              de: 'Nummer auf Sperrliste gesetzt 🚫',
+              hi: 'नंबर ब्लैकलिस्ट किया गया 🚫',
             })
           : pickLang(lang, {
               ar: 'تم رفع الحظر بنجاح ✅',
@@ -2905,6 +3591,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
               amz: 'ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵇⵏ ✅',
               en: 'Client Unbanned ✅',
               es: 'Cliente desbloqueado ✅',
+              zh: '已成功解除黑名单 ✅',
+              pt: 'Cliente desbloqueado ✅',
+              de: 'Kunde entsperrt ✅',
+              hi: 'ग्राहक अनब्लॉक किया गया ✅',
             }),
         {
           body: `${c.clientName} (${c.phoneDisplay})`,
@@ -2926,6 +3616,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
           amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⴼⴽⴰ',
           en: 'No Data to Export',
           es: 'Sin datos para exportar',
+          zh: '暂无数据可导出',
+          pt: 'Sem dados para exportar',
+          de: 'Keine Daten zum Exportieren',
+          hi: 'निर्यात के लिए कोई डेटा नहीं',
         }),
         {
           body: pickLang(lang, {
@@ -2934,6 +3628,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
             amz: 'ⵙⵙⴼⵇⴷ ⵉⴼⵉⵍⴰⵡⵏ ⵏ ⵉⵎⵙⴰⵖⵏ.',
             en: 'Ensure matching client records exist before exporting CSV.',
             es: 'Asegúrate de tener clientes antes de exportar.',
+            zh: '导出 CSV 前请确保存在匹配的顾客记录。',
+            pt: 'Certifique-se de que existem clientes correspondentes antes de exportar CSV.',
+            de: 'Stellen Sie sicher, dass passende Kundendaten vorhanden sind.',
+            hi: 'CSV निर्यात से पहले मिलान करने वाले ग्राहक रिकॉर्ड सुनिश्चित करें।',
           }),
           type: 'warning',
           skipSound: true,
@@ -2950,6 +3648,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
         amz: 'ⵉⵜⵜⵓⵙⵉⴼⴹ CSV ⵏ CRM ✓',
         en: 'CRM & Accounting CSV Exported ✓',
         es: 'CSV de CRM y contabilidad exportado ✓',
+        zh: '已成功导出 CRM 与财务 CSV ✓',
+        pt: 'CSV de CRM e Contabilidade exportado ✓',
+        de: 'CRM- & Buchhaltungs-CSV exportiert ✓',
+        hi: 'CRM और लेखा CSV निर्यात किया गया ✓',
       }),
       {
         body: `${result.clientCount} · ${result.rowCount} (${result.completedRevenueMAD} MAD)`,
@@ -3012,6 +3714,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
           amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵟⵟⵓⵏⵏ',
           en: 'No valid phone numbers to export',
           es: 'Sin teléfonos válidos',
+          zh: '没有可导出的有效电话号码',
+          pt: 'Nenhum número válido para exportar',
+          de: 'Keine gültigen Telefonnummern zum Exportieren',
+          hi: 'निर्यात के लिए कोई मान्य फ़ोन नंबर नहीं',
         }),
         { type: 'warning', skipSound: true }
       );
@@ -3025,6 +3731,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
         amz: `ⵉⵜⵜⵓⵣⴷⵎ ⵓⴼⴰⵢⵍⵓ .vcf (${exportedCount}) ✓`,
         en: `Contacts file (.vcf) downloaded (${exportedCount}) ✓`,
         es: `Archivo .vcf descargado (${exportedCount}) ✓`,
+        zh: `已下载联系人文件 .vcf (${exportedCount}) ✓`,
+        pt: `Ficheiro de contactos .vcf (${exportedCount}) transferido ✓`,
+        de: `Kontaktdatei .vcf (${exportedCount}) heruntergeladen ✓`,
+        hi: `संपर्क फ़ाइल .vcf (${exportedCount}) डाउनलोड हुई ✓`,
       }),
       { type: 'success', skipSound: true }
     );
@@ -3037,6 +3747,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
       amz: 'ⵉⵎⵙⴰⵖⵏ CRM, ⵜⴰⵖⵓⵏⵉ ⴷ ⵜⵍⴳⴰⵎⵜ ⵜⴰⴱⵔⴽⴰⵏⵜ',
       en: 'Client CRM, Loyalty, VIP & Blacklist',
       es: 'Clientes CRM, Fidelidad, VIP y Lista Negra',
+      zh: '顾客档案、会员积分、VIP 与黑名单 (CRM)',
+      pt: 'Clientes CRM, Fidelidade, VIP e Lista Negra',
+      de: 'Kunden-CRM, Treue, VIP & Sperrliste',
+      hi: 'ग्राहक CRM, लॉयल्टी, VIP और ब्लैकलिस्ट',
     }),
     subtitle: pickLang(lang, {
       ar: 'تتبع تلقائي لعدد الزيارات عبر رقم الهاتف، مكافأة الغسل المجاني في الزيارة 5، وحظر تلقائي بعد تغيّبين (2 No-Shows) مع إمكانية رفع الحظر يدوياً.',
@@ -3044,6 +3758,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
       amz: 'ⴰⴹⴼⴰⵕ ⵏ ⵜⵔⵣⵉⵡⵉⵏ ⵙ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ ⴷ ⵓⵙⵉⵔⴷ ⴼⴰⴱⵓⵔ ⴳ ⵜⵉⵙ 5.',
       en: 'Automatic visit tracking by phone, free wash milestone at visit 5, and auto-blacklist after 2 no-shows with manual override.',
       es: 'Seguimiento automático por teléfono, lavado gratis en la visita 5 y bloqueo tras 2 ausencias.',
+      zh: '按手机号自动记录到店次数，第5次享免费洗发，2次爽约自动拉黑（可手动解除）。',
+      pt: 'Registo automático por telefone, lavagem grátis na 5.ª visita e bloqueio automático após 2 faltas.',
+      de: 'Automatische Besuchsverfolgung per Telefon, Gratis-Wäsche beim 5. Besuch und automatische Sperre nach 2 No-Shows.',
+      hi: 'फ़ोन द्वारा स्वचालित विज़िट ट्रैकिंग, 5वीं विज़िट पर मुफ़्त वॉश और 2 बार न आने पर स्वतः ब्लैकलिस्ट।',
     }),
     exportCsv: pickLang(lang, {
       ar: 'تصدير CSV',
@@ -3051,6 +3769,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
       amz: 'ⵙⵉⴼⴹ CSV',
       en: 'Export CSV',
       es: 'Exportar CSV',
+      zh: '导出 CSV',
+      pt: 'Exportar CSV',
+      de: 'CSV exportieren',
+      hi: 'CSV निर्यात करें',
     }),
     scanQrBtn: pickLang(lang, {
       ar: 'سكانير QR',
@@ -3058,6 +3780,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
       amz: 'ⵙⴽⴰⵏⵉⵔ QR',
       en: 'QR Scanner',
       es: 'Escáner QR',
+      zh: '扫码识别',
+      pt: 'Scanner QR',
+      de: 'QR-Scanner',
+      hi: 'QR स्कैनर',
     }),
     selectAll: pickLang(lang, {
       ar: 'تحديد الكل',
@@ -3065,6 +3791,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
       amz: 'ⴼⵔⵏ ⴰⴽⴽⵯ',
       en: 'Select All',
       es: 'Seleccionar todo',
+      zh: '全选',
+      pt: 'Selecionar tudo',
+      de: 'Alle auswählen',
+      hi: 'सभी चुनें',
     }),
     deselectAll: pickLang(lang, {
       ar: 'إلغاء التحديد',
@@ -3072,6 +3802,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
       amz: 'ⵙⵔⵓⵙ ⴰⴼⵔⴰⵏ',
       en: 'Clear Selection',
       es: 'Deseleccionar',
+      zh: '取消全选',
+      pt: 'Limpar seleção',
+      de: 'Auswahl aufheben',
+      hi: 'चयन हटाएं',
     }),
     exportVcfSelected: (n: number) =>
       pickLang(lang, {
@@ -3080,6 +3814,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
         amz: `ⵃⴹⵓ (.vcf) (${n})`,
         en: `Save Selected (.vcf) (${n})`,
         es: `Guardar selección (.vcf) (${n})`,
+        zh: `保存所选 (.vcf) (${n})`,
+        pt: `Guardar selecionados (.vcf) (${n})`,
+        de: `Ausgewählte speichern (.vcf) (${n})`,
+        hi: `चयनित सहेजें (.vcf) (${n})`,
       }),
     exportVcfFiltered: (n: number) =>
       pickLang(lang, {
@@ -3088,6 +3826,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
         amz: `ⵙⵉⴼⴹ ⵉⵜⵜⵓⴼⵔⵏⵏ (.vcf) (${n})`,
         en: `Export Filtered Contacts (.vcf) (${n})`,
         es: `Exportar filtrados (.vcf) (${n})`,
+        zh: `导出筛选联系人 (.vcf) (${n})`,
+        pt: `Exportar filtrados (.vcf) (${n})`,
+        de: `Gefilterte exportieren (.vcf) (${n})`,
+        hi: `फ़िल्टर किए संपर्क निर्यात (.vcf) (${n})`,
       }),
     saveSingleVcf: pickLang(lang, {
       ar: 'حفظ الرقم (.vcf)',
@@ -3095,6 +3837,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
       amz: 'ⵃⴹⵓ (.vcf)',
       en: 'Save (.vcf)',
       es: 'Guardar (.vcf)',
+      zh: '保存 (.vcf)',
+      pt: 'Guardar (.vcf)',
+      de: 'Speichern (.vcf)',
+      hi: 'सहेजें (.vcf)',
     }),
     searchPlaceholder: pickLang(lang, {
       ar: 'بحث باسم الزبون أو رقم الهاتف...',
@@ -3102,24 +3848,32 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
       amz: 'ⵔⵣⵓ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
       en: 'Search by client name or phone...',
       es: 'Buscar por nombre o teléfono...',
+      zh: '按顾客姓名或电话搜索...',
+      pt: 'Pesquisar por nome ou telefone...',
+      de: 'Nach Name oder Telefon suchen...',
+      hi: 'ग्राहक नाम या फ़ोन से खोजें...',
     }),
-    filterAll: pickLang(lang, { ar: 'الكل', fr: 'Tous', amz: 'ⴰⴽⴽⵯ', en: 'All', es: 'Todos' }),
+    filterAll: pickLang(lang, { ar: 'الكل', fr: 'Tous', amz: 'ⴰⴽⴽⵯ', en: 'All', es: 'Todos', zh: '全部', pt: 'Todos', de: 'Alle', hi: 'सभी' }),
     filterVip: 'VIP 👑',
-    filterLoyalty: pickLang(lang, { ar: 'مكافآت الولاء 🎁', fr: 'Fidélité 🎁', amz: 'ⵜⴰⵖⵓⵏⵉ 🎁', en: 'Loyalty 🎁', es: 'Fidelidad 🎁' }),
-    filterBanned: pickLang(lang, { ar: 'القائمة السوداء 🚫', fr: 'Liste noire 🚫', amz: 'ⵜⴰⵍⴳⴰⵎⵜ ⵜⴰⴱⵔⴽⴰⵏⵜ 🚫', en: 'Blacklist 🚫', es: 'Bloqueados 🚫' }),
+    filterLoyalty: pickLang(lang, { ar: 'مكافآت الولاء 🎁', fr: 'Fidélité 🎁', amz: 'ⵜⴰⵖⵓⵏⵉ 🎁', en: 'Loyalty 🎁', es: 'Fidelidad 🎁', zh: '会员奖励 🎁', pt: 'Fidelidade 🎁', de: 'Treue 🎁', hi: 'लॉयल्टी 🎁' }),
+    filterBanned: pickLang(lang, { ar: 'القائمة السوداء 🚫', fr: 'Liste noire 🚫', amz: 'ⵜⴰⵍⴳⴰⵎⵜ ⵜⴰⴱⵔⴽⴰⵏⵜ 🚫', en: 'Blacklist 🚫', es: 'Bloqueados 🚫', zh: '黑名单 🚫', pt: 'Lista negra 🚫', de: 'Sperrliste 🚫', hi: 'ब्लैकलिस्ट 🚫' }),
     empty: pickLang(lang, {
       ar: 'لا توجد ملفات زبناء مطابقة للبحث.',
       fr: 'Aucun profil client correspondant.',
       amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵎⵙⴰⵖⵏ.',
       en: 'No matching client profiles found.',
       es: 'No se encontraron clientes.',
+      zh: '未找到匹配的顾客档案。',
+      pt: 'Nenhum perfil de cliente encontrado.',
+      de: 'Keine passenden Kundenprofile gefunden.',
+      hi: 'कोई मिलान करने वाली ग्राहक प्रोफ़ाइल नहीं मिली।',
     }),
-    bannedBadge: pickLang(lang, { ar: '🚫 محظور', fr: '🚫 Bloqué', amz: '🚫 ⵉⵇⵇⵏ', en: '🚫 Blacklisted', es: '🚫 Bloqueado' }),
-    freeWashBadge: pickLang(lang, { ar: '🎁 مستحق لغسل مجاني', fr: '🎁 Shampoing offert dû', amz: '🎁 ⴰⵙⵉⵔⴷ ⴼⴰⴱⵓⵔ', en: '🎁 Free Wash Earned', es: '🎁 Lavado gratis' }),
-    qrBtn: pickLang(lang, { ar: 'QR الملف', fr: 'QR Profil', amz: 'QR ⵏ ⵓⵎⵙⴰⵖ', en: 'Profile QR', es: 'QR Perfil' }),
-    visitsCol: pickLang(lang, { ar: 'الزيارات المؤكدة', fr: 'Visites validées', amz: 'ⵜⵉⵔⵣⵉⵡⵉⵏ', en: 'Verified Visits', es: 'Visitas' }),
-    spendCol: pickLang(lang, { ar: 'إجمالي الإنفاق', fr: 'Total dépensé', amz: 'ⵜⴰⵎⵙⴰⵖⵜ', en: 'Lifetime Spend', es: 'Gasto total' }),
-    noShowCol: pickLang(lang, { ar: 'التغيب (No-Show)', fr: 'Absences (No-Show)', amz: 'ⴰⵏⴼⴰⵍ (No-Show)', en: 'No-Shows', es: 'Ausencias' }),
+    bannedBadge: pickLang(lang, { ar: '🚫 محظور', fr: '🚫 Bloqué', amz: '🚫 ⵉⵇⵇⵏ', en: '🚫 Blacklisted', es: '🚫 Bloqueado', zh: '🚫 已拉黑', pt: '🚫 Bloqueado', de: '🚫 Gesperrt', hi: '🚫 ब्लैकलिस्ट' }),
+    freeWashBadge: pickLang(lang, { ar: '🎁 مستحق لغسل مجاني', fr: '🎁 Shampoing offert dû', amz: '🎁 ⴰⵙⵉⵔⴷ ⴼⴰⴱⵓⵔ', en: '🎁 Free Wash Earned', es: '🎁 Lavado gratis', zh: '🎁 可享免费洗发', pt: '🎁 Lavagem grátis', de: '🎁 Gratis-Wäsche', hi: '🎁 मुफ़्त वॉश उपलब्ध' }),
+    qrBtn: pickLang(lang, { ar: 'QR الملف', fr: 'QR Profil', amz: 'QR ⵏ ⵓⵎⵙⴰⵖ', en: 'Profile QR', es: 'QR Perfil', zh: '档案二维码', pt: 'QR Perfil', de: 'Profil-QR', hi: 'प्रोफ़ाइल QR' }),
+    visitsCol: pickLang(lang, { ar: 'الزيارات المؤكدة', fr: 'Visites validées', amz: 'ⵜⵉⵔⵣⵉⵡⵉⵏ', en: 'Verified Visits', es: 'Visitas', zh: '有效到店', pt: 'Visitas validadas', de: 'Bestätigte Besuche', hi: 'सत्यापित विज़िट' }),
+    spendCol: pickLang(lang, { ar: 'إجمالي الإنفاق', fr: 'Total dépensé', amz: 'ⵜⴰⵎⵙⴰⵖⵜ', en: 'Lifetime Spend', es: 'Gasto total', zh: '累计消费', pt: 'Total gasto', de: 'Gesamtausgaben', hi: 'कुल खर्च' }),
+    noShowCol: pickLang(lang, { ar: 'التغيب (No-Show)', fr: 'Absences (No-Show)', amz: 'ⴰⵏⴼⴰⵍ (No-Show)', en: 'No-Shows', es: 'Ausencias', zh: '爽约次数', pt: 'Faltas', de: 'Nichterscheinen', hi: 'अनुपस्थिति' }),
     activeDiscount: (amt: number) =>
       pickLang(lang, {
         ar: `🎁 تخفيض ولاء مفعل تلقائياً بالحجز القادم: -${amt} MAD`,
@@ -3127,9 +3881,13 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
         amz: `🎁 ⴰⵙⵉⴷⵔ ⵉⵜⵜⵓⵙⵎⵔⴰⵙⵏ ⴳ ⵓⵙⵉⵀⵍ ⴷ ⵉⴷⴷⴰⵏ: -${amt} MAD`,
         en: `🎁 Auto loyalty discount on next booking: -${amt} MAD`,
         es: `🎁 Descuento automático en la próxima cita: -${amt} MAD`,
+        zh: `🎁 下次预约自动享会员折扣：-${amt} MAD`,
+        pt: `🎁 Desconto automático na próxima marcação: -${amt} MAD`,
+        de: `🎁 Automatischer Treuerabatt beim nächsten Termin: -${amt} MAD`,
+        hi: `🎁 अगली बुकिंग पर स्वतः लॉयल्टी छूट: -${amt} MAD`,
       }),
-    removeVip: pickLang(lang, { ar: 'إزالة VIP', fr: 'Retirer VIP', amz: 'ⴽⴽⵙ VIP', en: 'Remove VIP', es: 'Quitar VIP' }),
-    upgradeVip: pickLang(lang, { ar: 'ترقية VIP', fr: 'Passer VIP', amz: 'ⵙⵎⵓⵇⵇⵍ VIP', en: 'Make VIP', es: 'Hacer VIP' }),
+    removeVip: pickLang(lang, { ar: 'إزالة VIP', fr: 'Retirer VIP', amz: 'ⴽⴽⵙ VIP', en: 'Remove VIP', es: 'Quitar VIP', zh: '移除 VIP', pt: 'Remover VIP', de: 'VIP entfernen', hi: 'VIP हटाएं' }),
+    upgradeVip: pickLang(lang, { ar: 'ترقية VIP', fr: 'Passer VIP', amz: 'ⵙⵎⵓⵇⵇⵍ VIP', en: 'Make VIP', es: 'Hacer VIP', zh: '设为 VIP', pt: 'Tornar VIP', de: 'Zu VIP machen', hi: 'VIP बनाएं' }),
     freeWashBtn: (n: number) =>
       pickLang(lang, {
         ar: `غسل مجاني (${n})`,
@@ -3137,11 +3895,15 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
         amz: `ⴰⵙⵉⵔⴷ (${n})`,
         en: `Free Wash (${n})`,
         es: `Lavado (${n})`,
+        zh: `免费洗发 (${n})`,
+        pt: `Lavagem (${n})`,
+        de: `Gratis-Wäsche (${n})`,
+        hi: `मुफ़्त वॉश (${n})`,
       }),
-    discountBtn: pickLang(lang, { ar: 'تخفيض MAD', fr: 'Réduc. MAD', amz: 'ⴰⵙⵉⴷⵔ MAD', en: 'Discount MAD', es: 'Descuento MAD' }),
-    unbanBtn: pickLang(lang, { ar: 'رفع الحظر', fr: 'Débloquer', amz: 'ⵔⵥⵎ', en: 'Unban', es: 'Desbloquear' }),
-    banBtn: pickLang(lang, { ar: 'حظر الرقم', fr: 'Bloquer', amz: 'ⵇⵇⵏ', en: 'Blacklist', es: 'Bloquear' }),
-    trackBtn: pickLang(lang, { ar: 'التتبع', fr: 'Suivi', amz: 'ⴰⴹⴼⴰⵕ', en: 'Track', es: 'Seguir' }),
+    discountBtn: pickLang(lang, { ar: 'تخفيض MAD', fr: 'Réduc. MAD', amz: 'ⴰⵙⵉⴷⵔ MAD', en: 'Discount MAD', es: 'Descuento MAD', zh: 'MAD 折扣', pt: 'Desconto MAD', de: 'Rabatt MAD', hi: 'छूट MAD' }),
+    unbanBtn: pickLang(lang, { ar: 'رفع الحظر', fr: 'Débloquer', amz: 'ⵔⵥⵎ', en: 'Unban', es: 'Desbloquear', zh: '解除拉黑', pt: 'Desbloquear', de: 'Entsperren', hi: 'अनब्लॉक करें' }),
+    banBtn: pickLang(lang, { ar: 'حظر الرقم', fr: 'Bloquer', amz: 'ⵇⵇⵏ', en: 'Blacklist', es: 'Bloquear', zh: '拉黑号码', pt: 'Bloquear', de: 'Sperren', hi: 'ब्लैकलिस्ट' }),
+    trackBtn: pickLang(lang, { ar: 'التتبع', fr: 'Suivi', amz: 'ⴰⴹⴼⴰⵕ', en: 'Track', es: 'Seguir', zh: '追踪', pt: 'Seguir', de: 'Verfolgen', hi: 'ट्रैक' }),
   };
 
   return (
@@ -3264,7 +4026,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
               onClick={() => setSearch('')}
               className="px-3 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
             >
-              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo', zh: '显示全部', pt: 'Mostrar tudo', de: 'Alle anzeigen', hi: 'सभी दिखाएं' })}
             </button>
           )}
         </div>
@@ -3313,7 +4075,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                       </span>
                     </div>
                     <span dir="ltr" className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 block truncate">
-                      {c.phoneDisplay} · {c.verifiedVisits} {pickLang(lang, { ar: 'زيارة', fr: 'v.', amz: 'ⵜ.', en: 'visits', es: 'v.' })}
+                      {c.phoneDisplay} · {c.verifiedVisits} {pickLang(lang, { ar: 'زيارة', fr: 'v.', amz: 'ⵜ.', en: 'visits', es: 'v.', zh: '次', pt: 'v.', de: 'Bes.', hi: 'विज़िट' })}
                     </span>
                   </div>
                 </div>
@@ -3410,7 +4172,17 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                       )}
                       {clientCreditSummary.hasCredit && clientCreditSummary.totalOwedMAD > 0 && (
                         <span className="px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-600/25 border border-orange-300 dark:border-orange-400/50 text-orange-800 dark:text-orange-300 text-[10px] font-bold font-mono tabular-nums">
-                          💳 كريدي: {clientCreditSummary.totalOwedMAD} MAD
+                          {pickLang(lang, {
+                            ar: `💳 كريدي: ${clientCreditSummary.totalOwedMAD} MAD`,
+                            fr: `💳 Crédit : ${clientCreditSummary.totalOwedMAD} MAD`,
+                            amz: `💳 ⴰⴽⵔⵉⴷⵉ : ${clientCreditSummary.totalOwedMAD} MAD`,
+                            en: `💳 Credit: ${clientCreditSummary.totalOwedMAD} MAD`,
+                            es: `💳 Crédito: ${clientCreditSummary.totalOwedMAD} MAD`,
+                            zh: `💳 赊账：${clientCreditSummary.totalOwedMAD} MAD`,
+                            pt: `💳 Crédito: ${clientCreditSummary.totalOwedMAD} MAD`,
+                            de: `💳 Kredit: ${clientCreditSummary.totalOwedMAD} MAD`,
+                            hi: `💳 उधार: ${clientCreditSummary.totalOwedMAD} MAD`,
+                          })}
                         </span>
                       )}
                     </div>
@@ -3419,7 +4191,17 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                     </div>
                     {extraAliases.length > 0 && (
                       <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-                        أسماء مسجلة لنفس الرقم: {extraAliases.join(' · ')}
+                        {pickLang(lang, {
+                          ar: `أسماء مسجلة لنفس الرقم: ${extraAliases.join(' · ')}`,
+                          fr: `Autres noms sur ce numéro : ${extraAliases.join(' · ')}`,
+                          amz: `ⵉⵙⵎⴰⵡⵏ ⵢⴰⴹⵏ ⵉ ⵓⵟⵟⵓⵏ ⴰⴷ : ${extraAliases.join(' · ')}`,
+                          en: `Other names on this number: ${extraAliases.join(' · ')}`,
+                          es: `Otros nombres en este número: ${extraAliases.join(' · ')}`,
+                          zh: `此号码关联的其它姓名：${extraAliases.join(' · ')}`,
+                          pt: `Outros nomes neste número: ${extraAliases.join(' · ')}`,
+                          de: `Weitere Namen für diese Nummer: ${extraAliases.join(' · ')}`,
+                          hi: `इस नंबर पर अन्य नाम: ${extraAliases.join(' · ')}`,
+                        })}
                       </div>
                     )}
                   </div>
@@ -3516,6 +4298,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                             amz: 'ⴰⵙⵡⵓⴷⴷⵓ ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ',
                             en: 'Loyalty Points Management',
                             es: 'Gestión de Puntos de Fidelidad',
+                            zh: '会员积分管理',
+                            pt: 'Gestão de Pontos de Fidelidade',
+                            de: 'Treuepunkte-Verwaltung',
+                            hi: 'लॉयल्टी अंक प्रबंधन',
                           })}
                         </span>
                       </span>
@@ -3527,19 +4313,19 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                     <div className="grid grid-cols-3 gap-2 text-center text-[10px] font-mono tabular-nums">
                       <div className="p-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
                         <span className="text-stone-500 dark:text-zinc-400 block font-sans">
-                          {pickLang(lang, { ar: 'الرصيد', fr: 'Solde', amz: 'ⴰⵎⵉⴹⴰⵏ', en: 'Balance', es: 'Saldo' })}
+                          {pickLang(lang, { ar: 'الرصيد', fr: 'Solde', amz: 'ⴰⵎⵉⴹⴰⵏ', en: 'Balance', es: 'Saldo', zh: '余额', pt: 'Saldo', de: 'Guthaben', hi: 'शेष' })}
                         </span>
                         <span className="font-black text-amber-700 dark:text-amber-300">{c.loyaltyPoints} pts</span>
                       </div>
                       <div className="p-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
                         <span className="text-stone-500 dark:text-zinc-400 block font-sans">
-                          {pickLang(lang, { ar: 'المكتسب', fr: 'Gagnés', amz: 'ⵉⵜⵜⵓⵙⵎⵓⵏⵏ', en: 'Earned', es: 'Ganados' })}
+                          {pickLang(lang, { ar: 'المكتسب', fr: 'Gagnés', amz: 'ⵉⵜⵜⵓⵙⵎⵓⵏⵏ', en: 'Earned', es: 'Ganados', zh: '已获', pt: 'Ganhos', de: 'Gesammelt', hi: 'अर्जित' })}
                         </span>
                         <span className="font-black text-emerald-700 dark:text-emerald-300">{c.pointsEarnedTotal} pts</span>
                       </div>
                       <div className="p-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
                         <span className="text-stone-500 dark:text-zinc-400 block font-sans">
-                          {pickLang(lang, { ar: 'المستبدل', fr: 'Utilisés', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'Redeemed', es: 'Canjeados' })}
+                          {pickLang(lang, { ar: 'المستبدل', fr: 'Utilisés', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'Redeemed', es: 'Canjeados', zh: '已兑', pt: 'Resgatados', de: 'Eingelöst', hi: 'रिडीम किए' })}
                         </span>
                         <span className="font-black text-slate-700 dark:text-zinc-300">{c.pointsRedeemedTotal} pts</span>
                       </div>
@@ -3580,6 +4366,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                           amz: 'ⵜⴰⵎⵍⴰⵢⵜ...',
                           en: 'Note (optional)...',
                           es: 'Nota (opcional)...',
+                          zh: '调整备注（可选）...',
+                          pt: 'Nota (opcional)...',
+                          de: 'Notiz (optional)...',
+                          hi: 'नोट (वैकल्पिक)...',
                         })}
                         className="flex-1 min-w-[120px] px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 text-slate-900 dark:text-white text-[11px]"
                       />
@@ -3589,7 +4379,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                         onClick={() => handleAdjustLoyaltyPoints(c, Number(customPointsDelta), pointsAdjustNote)}
                         className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
                       >
-                        {pickLang(lang, { ar: 'تطبيق', fr: 'Appliquer', amz: 'ⵙⵎⵔⵙ', en: 'Apply', es: 'Aplicar' })}
+                        {pickLang(lang, { ar: 'تطبيق', fr: 'Appliquer', amz: 'ⵙⵎⵔⵙ', en: 'Apply', es: 'Aplicar', zh: '应用', pt: 'Aplicar', de: 'Anwenden', hi: 'लागू करें' })}
                       </button>
                     </div>
 
@@ -3605,6 +4395,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                               amz: 'ⵜⵉⵔⵣⵉⵡⵉⵏ ⵜⵉⵎⴳⴳⵓⵔⴰ:',
                               en: 'Recent verified visits & service points:',
                               es: 'Últimas visitas verificadas y puntos:',
+                              zh: '最近有效到店与积分：',
+                              pt: 'Últimas visitas validadas e pontos:',
+                              de: 'Letzte bestätigte Besuche & Punkte:',
+                              hi: 'हाल की सत्यापित विज़िट और अंक:',
                             })}
                           </div>
                           {completedVisits.map((b) => (
@@ -3634,6 +4428,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                           amz: 'ⴰⵙⵙⵏⵇⵙ ⵓⵙⵍⵉⴳ (MAD)',
                           en: 'Set Custom Loyalty Discount (MAD)',
                           es: 'Definir descuento personalizado (MAD)',
+                          zh: '设置专属折扣 (MAD)',
+                          pt: 'Definir desconto personalizado (MAD)',
+                          de: 'Individuellen Treuerabatt festlegen (MAD)',
+                          hi: 'कस्टम लॉयल्टी छूट सेट करें (MAD)',
                         })}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -3652,7 +4450,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                           onClick={() => handleSaveCustomDiscount(c)}
                           className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] cursor-pointer"
                         >
-                          {pickLang(lang, { ar: 'حفظ التخفيض', fr: 'Enregistrer', amz: 'ⵃⴹⵓ', en: 'Save', es: 'Guardar' })}
+                          {pickLang(lang, { ar: 'حفظ التخفيض', fr: 'Enregistrer', amz: 'ⵃⴹⵓ', en: 'Save', es: 'Guardar', zh: '保存折扣', pt: 'Guardar', de: 'Speichern', hi: 'छूट सहेजें' })}
                         </button>
                         {c.customDiscountMAD > 0 && (
                           <button
@@ -3661,7 +4459,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                             onClick={() => handleSaveCustomDiscount(c, 0)}
                             className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 font-bold text-[11px] cursor-pointer"
                           >
-                            {pickLang(lang, { ar: 'إلغاء التخفيض', fr: 'Effacer', amz: 'ⴽⴽⵙ', en: 'Clear', es: 'Quitar' })}
+                            {pickLang(lang, { ar: 'إلغاء التخفيض', fr: 'Effacer', amz: 'ⴽⴽⵙ', en: 'Clear', es: 'Quitar', zh: '清除折扣', pt: 'Limpar', de: 'Löschen', hi: 'हटाएं' })}
                           </button>
                         )}
                         <button
@@ -3669,7 +4467,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                           onClick={() => setIsDiscountEditorOpen(false)}
                           className="px-2 py-1.5 rounded-lg text-stone-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white text-[11px] cursor-pointer"
                         >
-                          {pickLang(lang, { ar: 'إغلاق', fr: 'Fermer', amz: 'ⵇⵇⵏ', en: 'Close', es: 'Cerrar' })}
+                          {pickLang(lang, { ar: 'إغلاق', fr: 'Fermer', amz: 'ⵇⵇⵏ', en: 'Close', es: 'Cerrar', zh: '关闭', pt: 'Fechar', de: 'Schließen', hi: 'बंद करें' })}
                         </button>
                       </div>
                     </div>
@@ -3816,6 +4614,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                           amz: 'ⴽⴽⵙ...',
                           en: 'Delete...',
                           es: 'Eliminar...',
+                          zh: '选择删除...',
+                          pt: 'Eliminar...',
+                          de: 'Löschen...',
+                          hi: 'हटाएं...',
                         })}
                       </span>
                     </button>
@@ -3860,7 +4662,19 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                   <div>
                     <h4 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
                       <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                      <span>حذف انتقائي لسجلات الزبون</span>
+                      <span>
+                        {pickLang(lang, {
+                          ar: 'حذف انتقائي لسجلات الزبون',
+                          fr: 'Suppression sélective des dossiers client',
+                          amz: 'ⴰⴽⴽⴰⵙ ⵓⴼⵔⵉⵏ ⵏ ⵉⵙⴷⴰⵡⵏ ⵏ ⵓⵎⵙⴰⵖ',
+                          en: 'Selective Client Record Deletion',
+                          es: 'Eliminación selectiva de registros',
+                          zh: '选择性删除顾客记录',
+                          pt: 'Eliminação seletiva de registos',
+                          de: 'Ausgewählte Kundendaten löschen',
+                          hi: 'ग्राहक रिकॉर्ड चयनात्मक विलोपन',
+                        })}
+                      </span>
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
                       {deleteModalClient.clientName} ·{' '}
@@ -3887,7 +4701,17 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                         <AlertTriangle className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0 mt-0.5" />
                         <div className="space-y-1">
                           <div className="font-black text-orange-700 dark:text-orange-300">
-                            ⚠️ تحذير حماية الكريدي: هذا الرقم عليه كريدي غير مدفوع (
+                            {pickLang(lang, {
+                              ar: '⚠️ تحذير حماية الكريدي: هذا الرقم عليه كريدي غير مدفوع (',
+                              fr: '⚠️ Protection crédit : ce numéro a un crédit impayé (',
+                              amz: '⚠️ ⴰⵃⵟⵟⵓ ⵏ ⵓⴽⵔⵉⴷⵉ : ⵓⵟⵟⵓⵏ ⴰⴷ ⵉⵍⴰ ⴰⴽⵔⵉⴷⵉ (',
+                              en: '⚠️ Credit Protection: unpaid credit exists on this number (',
+                              es: '⚠️ Protección de crédito: este número tiene deuda pendiente (',
+                              zh: '⚠️ 欠款保护警告：此号码存在未结赊账 (',
+                              pt: '⚠️ Proteção de crédito: este número tem crédito em aberto (',
+                              de: '⚠️ Kreditschutz: offener Kredit für diese Nummer (',
+                              hi: '⚠️ क्रेडिट सुरक्षा चेतावनी: इस नंबर पर बकाया उधार है (',
+                            })}
                             <span dir="ltr" className="font-mono">
                               {modalCredit.totalOwedMAD} MAD
                             </span>
@@ -3904,8 +4728,17 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                             ))}
                           </ul>
                           <p className="text-[11px] text-rose-700 dark:text-rose-200/90 leading-relaxed pt-1">
-                            مبالغ الكريدي المسجلة في لاكيس وسجل الناس لي كانتسالهم محمية ولن تُحذف،
-                            وستبقى مرتبطة برقم الهاتف حتى الأداء.
+                            {pickLang(lang, {
+                              ar: 'مبالغ الكريدي المسجلة في لاكيس وسجل الناس لي كانتسالهم محمية ولن تُحذف، وستبقى مرتبطة برقم الهاتف حتى الأداء.',
+                              fr: 'Les crédits en Caisse et dans le grand livre sont protégés et resteront liés au numéro jusqu’au règlement.',
+                              amz: 'ⵉⴽⵔⵉⴷⵉⵢⵏ ⵏ ⵍⴰⴽⵉⵙ ⵜⵜⵓⵃⵟⴰⵏ, ⵓⵔ ⵜⵜⵓⴽⴽⵙⵏ ⴰⵔ ⴰⴼⵔⴰ.',
+                              en: 'Credit balances recorded in Caisse and the credit ledger are protected and remain tied to this phone until settled.',
+                              es: 'Los créditos registrados en Caja y el libro mayor están protegidos y seguirán vinculados al número hasta pagarse.',
+                              zh: '收银台和赊账账本中的欠款记录受保护不会被删除，结清前将继续关联此号码。',
+                              pt: 'Os saldos de crédito na Caixa e no registo estão protegidos e permanecem ligados ao número até serem pagos.',
+                              de: 'Kreditbeträge in Kasse und Kreditbuch sind geschützt und bleiben bis zur Begleichung verknüpft.',
+                              hi: 'कैश और उधार बही में दर्ज राशि सुरक्षित है, भुगतान होने तक नंबर से जुड़ी रहेगी।',
+                            })}
                           </p>
                         </div>
                       </div>
@@ -3918,15 +4751,36 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                           className="mt-0.5 w-4 h-4 accent-orange-500 shrink-0 cursor-pointer"
                         />
                         <span className="text-[11px] font-bold text-amber-800 dark:text-amber-200">
-                          أؤكد أنني اطلعت على وجود الكريدي المفتوح ({modalCredit.totalOwedMAD} MAD)
-                          وأريد تنفيذ الحذف المحدد أسفله فقط.
+                          {pickLang(lang, {
+                            ar: `أؤكد أنني اطلعت على وجود الكريدي المفتوح (${modalCredit.totalOwedMAD} MAD) وأريد تنفيذ الحذف المحدد أسفله فقط.`,
+                            fr: `Je confirme avoir noté le crédit ouvert (${modalCredit.totalOwedMAD} MAD) et souhaite supprimer uniquement la sélection ci-dessous.`,
+                            amz: `ⵙⵏⵜⵎⵖ ⴰⴽⵔⵉⴷⵉ (${modalCredit.totalOwedMAD} MAD) ⵔⵉⵖ ⴰⴽⴽⴰⵙ ⵓⴼⵔⵉⵏ ⵖⴰⵙ.`,
+                            en: `I acknowledge the open credit (${modalCredit.totalOwedMAD} MAD) and wish to delete only the records selected below.`,
+                            es: `Confirmo el crédito pendiente (${modalCredit.totalOwedMAD} MAD) y quiero eliminar solo lo seleccionado abajo.`,
+                            zh: `我已确认存在未结欠款 (${modalCredit.totalOwedMAD} MAD)，仅删除下方勾选记录。`,
+                            pt: `Confirmo o crédito em aberto (${modalCredit.totalOwedMAD} MAD) e pretendo eliminar apenas a seleção abaixo.`,
+                            de: `Ich bestätige den offenen Kredit (${modalCredit.totalOwedMAD} MAD) und möchte nur die unten gewählten Einträge löschen.`,
+                            hi: `मैं बकाया उधार (${modalCredit.totalOwedMAD} MAD) की पुष्टि करता हूँ और केवल नीचे चुने रिकॉर्ड हटाना चाहता हूँ।`,
+                          })}
                         </span>
                       </label>
                     </div>
                   ) : (
                     <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>لا يوجد أي كريدي مفتوح مسجل على رقم هذا الزبون.</span>
+                      <span>
+                        {pickLang(lang, {
+                          ar: 'لا يوجد أي كريدي مفتوح مسجل على رقم هذا الزبون.',
+                          fr: 'Aucun crédit impayé enregistré sur ce numéro.',
+                          amz: 'ⵓⵔ ⵉⵍⵍⵉ ⵓⴽⵔⵉⴷⵉ ⵖⴼ ⵓⵟⵟⵓⵏ ⴰⴷ.',
+                          en: 'No open credit is recorded on this client phone number.',
+                          es: 'No hay crédito pendiente registrado en este número.',
+                          zh: '该顾客手机号下无未结欠款。',
+                          pt: 'Sem crédito em aberto registado neste número.',
+                          de: 'Kein offener Kredit für diese Nummer erfasst.',
+                          hi: 'इस ग्राहक के नंबर पर कोई बकाया उधार नहीं है।',
+                        })}
+                      </span>
                     </div>
                   )}
 
@@ -3934,7 +4788,17 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-black text-slate-900 dark:text-white">
-                        1. اختر الحجوزات / التذاكر المراد حذفها ({deleteModalClient.bookings.length}):
+                        {pickLang(lang, {
+                          ar: `1. اختر الحجوزات / التذاكر المراد حذفها (${deleteModalClient.bookings.length}):`,
+                          fr: `1. Sélectionnez les rendez-vous / tickets à supprimer (${deleteModalClient.bookings.length}) :`,
+                          amz: `1. ⴼⵔⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉ ⵓⴽⴽⴰⵙ (${deleteModalClient.bookings.length}) :`,
+                          en: `1. Select appointments / tickets to delete (${deleteModalClient.bookings.length}):`,
+                          es: `1. Selecciona las citas / tickets a eliminar (${deleteModalClient.bookings.length}):`,
+                          zh: `1. 选择要删除的预约 / 票据 (${deleteModalClient.bookings.length})：`,
+                          pt: `1. Selecione as marcações / bilhetes a eliminar (${deleteModalClient.bookings.length}):`,
+                          de: `1. Zu löschende Termine / Tickets wählen (${deleteModalClient.bookings.length}):`,
+                          hi: `1. हटाने के लिए बुकिंग / टिकट चुनें (${deleteModalClient.bookings.length}):`,
+                        })}
                       </span>
                       {deleteModalClient.bookings.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
@@ -3945,7 +4809,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                             }
                             className="px-2 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 hover:bg-stone-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 cursor-pointer border border-stone-200 dark:border-zinc-700"
                           >
-                            تحديد الكل
+                            {pickLang(lang, { ar: 'تحديد الكل', fr: 'Tout cocher', amz: 'ⴼⵔⵏ ⴰⴽⴽⵯ', en: 'Select All', es: 'Todo', zh: '全选', pt: 'Todos', de: 'Alle', hi: 'सभी चुनें' })}
                           </button>
                           <button
                             type="button"
@@ -3962,7 +4826,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                             }
                             className="px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-300 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 cursor-pointer"
                           >
-                            المعلقة / الملغاة فقط
+                            {pickLang(lang, { ar: 'المعلقة / الملغاة فقط', fr: 'En attente / Annulés', amz: 'ⵉⵜⵜⵓⴳⴰⵏⵉⵏ / ⵉⵜⵜⵓⵙⵔⵏ', en: 'Pending / Cancelled Only', es: 'Solo pendientes / canceladas', zh: '仅待处理 / 已取消', pt: 'Pendentes / Canceladas', de: 'Nur ausstehend / storniert', hi: 'केवल लंबित / रद्द' })}
                           </button>
                           {deleteBookingIds.length > 0 && (
                             <button
@@ -3970,7 +4834,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                               onClick={() => setDeleteBookingIds([])}
                               className="px-2 py-1 rounded-lg bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400 cursor-pointer"
                             >
-                              إلغاء التحديد
+                              {pickLang(lang, { ar: 'إلغاء التحديد', fr: 'Décocher', amz: 'ⵙⵔⵓⵙ', en: 'Clear', es: 'Limpiar', zh: '取消全选', pt: 'Limpar', de: 'Leeren', hi: 'हटाएं' })}
                             </button>
                           )}
                         </div>
@@ -3979,7 +4843,17 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
 
                     {deleteModalClient.bookings.length === 0 ? (
                       <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-900/60 border border-stone-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 text-[11px]">
-                        لا توجد حجوزات مسجلة تحت هذا الرقم.
+                        {pickLang(lang, {
+                          ar: 'لا توجد حجوزات مسجلة تحت هذا الرقم.',
+                          fr: 'Aucun rendez-vous enregistré sous ce numéro.',
+                          amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⴷⴷⴰⵡ ⵓⵟⵟⵓⵏ ⴰⴷ.',
+                          en: 'No bookings recorded under this number.',
+                          es: 'No hay reservas registradas con este número.',
+                          zh: '该号码下无预约记录。',
+                          pt: 'Sem marcações registadas neste número.',
+                          de: 'Keine Termine unter dieser Nummer gespeichert.',
+                          hi: 'इस नंबर के तहत कोई बुकिंग दर्ज नहीं है।',
+                        })}
                       </div>
                     ) : (
                       <div className="max-h-48 overflow-y-auto space-y-1.5 pe-1">
@@ -4024,7 +4898,17 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                   {/* CRM Loyalty / Card Deletion Option */}
                   <div className="space-y-1.5 pt-2 border-t border-stone-200 dark:border-zinc-800">
                     <span className="font-black text-slate-900 dark:text-white block">
-                      2. ملف الولاء وبطاقة الزبون (CRM):
+                      {pickLang(lang, {
+                        ar: '2. ملف الولاء وبطاقة الزبون (CRM):',
+                        fr: '2. Fiche fidélité et profil client (CRM) :',
+                        amz: '2. ⴰⴼⵉⵍⴰⵡ ⵏ ⵜⴰⵖⵓⵏⵉ (CRM) :',
+                        en: '2. Loyalty & Client CRM Card:',
+                        es: '2. Tarjeta de fidelidad y cliente (CRM):',
+                        zh: '2. 会员与顾客 CRM 档案：',
+                        pt: '2. Ficha de fidelidade e cliente (CRM):',
+                        de: '2. Treue- & Kunden-CRM-Profil:',
+                        hi: '2. लॉयल्टी और ग्राहक CRM कार्ड:',
+                      })}
                     </span>
                     <label className="p-3 rounded-xl bg-stone-50 dark:bg-[#191D28] border border-stone-200 dark:border-zinc-800 hover:border-rose-300 dark:hover:border-rose-500/40 flex items-start gap-2.5 cursor-pointer">
                       <input
@@ -4035,12 +4919,42 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                       />
                       <div className="space-y-0.5">
                         <div className="font-bold text-rose-700 dark:text-rose-200">
-                          حذف بطاقة الزبون (نقاط الولاء، VIP، وسم التغيب والحظر) من CRM
+                          {pickLang(lang, {
+                            ar: 'حذف بطاقة الزبون (نقاط الولاء، VIP، وسم التغيب والحظر) من CRM',
+                            fr: 'Supprimer la fiche client (points, VIP, absences et blocage) du CRM',
+                            amz: 'ⴽⴽⵙ ⵜⴰⴼⵉⵍⴰⵡⵜ ⵏ ⵓⵎⵙⴰⵖ (ⵜⵉⵏⵇⵇⵉⴹⵉⵏ, VIP, ⴰⵙⵇⵏ) ⵙⴳ CRM',
+                            en: 'Delete client CRM card (loyalty points, VIP, no-show & ban flags)',
+                            es: 'Eliminar tarjeta del cliente (puntos, VIP, ausencias y bloqueo) del CRM',
+                            zh: '从 CRM 中删除顾客档案（积分、VIP、爽约及拉黑标记）',
+                            pt: 'Eliminar ficha do cliente (pontos, VIP, faltas e bloqueio) do CRM',
+                            de: 'Kundenprofil (Punkte, VIP, No-Show & Sperre) aus CRM löschen',
+                            hi: 'CRM से ग्राहक कार्ड (अंक, VIP, अनुपस्थिति और प्रतिबंध) हटाएं',
+                          })}
                         </div>
                         <p className="text-[10px] text-slate-500 dark:text-zinc-400">
                           {deleteModalClient.bookings.length > deleteBookingIds.length
-                            ? 'ملاحظة: الحجوزات غير المحددة أعلاه ستُظهر بطاقة أساسية جديدة ما لم تحذفها أيضاً.'
-                            : 'سيتم إزالة البطاقة والبيانات المحددة نهائياً.'}
+                            ? pickLang(lang, {
+                                ar: 'ملاحظة: الحجوزات غير المحددة أعلاه ستُظهر بطاقة أساسية جديدة ما لم تحذفها أيضاً.',
+                                fr: 'Note : les RDV non sélectionnés ci-dessus recréeront une fiche basique sauf s’ils sont aussi supprimés.',
+                                amz: 'ⵜⴰⵎⵍⴰⵢⵜ : ⵉⵙⵉⵀⴰⵔⵏ ⵓⵔ ⵜⵜⵓⴼⵔⵏⵏ ⴰⴷ ⴼⴽⵏ ⵜⴰⴼⵉⵍⴰⵡⵜ ⵜⴰⵎⴰⵢⵏⵓⵜ.',
+                                en: 'Note: unselected bookings above will still appear as a basic card unless deleted too.',
+                                es: 'Nota: las citas no seleccionadas mostrarán una ficha básica si no se eliminan.',
+                                zh: '注意：上方未勾选的预约仍会生成基础卡片，除非一并删除。',
+                                pt: 'Nota: as marcações não selecionadas continuarão a gerar uma ficha básica.',
+                                de: 'Hinweis: Nicht gewählte Termine erzeugen weiterhin eine Basiskarte.',
+                                hi: 'नोट: ऊपर अचयनित बुकिंग तब तक बेसिक कार्ड दिखाएंगी जब तक उन्हें भी न हटाया जाए।',
+                              })
+                            : pickLang(lang, {
+                                ar: 'سيتم إزالة البطاقة والبيانات المحددة نهائياً.',
+                                fr: 'La fiche et les données sélectionnées seront définitivement supprimées.',
+                                amz: 'ⴰⴷ ⵜⵜⵓⴽⴽⵙⵏ ⵉⵙⴼⴽⴰ ⵉⵜⵜⵓⴼⵔⵏⵏ ⵙ ⵜⵓⵎⴰⵏⵜ.',
+                                en: 'The selected card and data will be permanently removed.',
+                                es: 'La ficha y los datos seleccionados se eliminarán de forma permanente.',
+                                zh: '所选档案及数据将被永久移除。',
+                                pt: 'A ficha e os dados selecionados serão removidos permanentemente.',
+                                de: 'Die ausgewählte Karte und Daten werden dauerhaft entfernt.',
+                                hi: 'चयनित कार्ड और डेटा स्थायी रूप से हटा दिए जाएंगे।',
+                              })}
                         </p>
                       </div>
                     </label>
@@ -4054,7 +4968,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                     onClick={() => setDeleteModalClient(null)}
                     className="px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-800 hover:bg-stone-100 dark:hover:bg-zinc-700 border border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 font-bold cursor-pointer"
                   >
-                    إلغاء
+                    {pickLang(lang, { ar: 'إلغاء', fr: 'Annuler', amz: 'ⵙⵔ', en: 'Cancel', es: 'Cancelar', zh: '取消', pt: 'Cancelar', de: 'Abbrechen', hi: 'रद्द करें' })}
                   </button>
                   <button
                     type="button"
@@ -4065,10 +4979,18 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>
                       {deleteBusy
-                        ? 'جاري الحذف...'
-                        : `تنفيذ الحذف المحدد (${deleteBookingIds.length}${
-                            deleteCrmProfileFlag ? ' + ملف CRM' : ''
-                          })`}
+                        ? pickLang(lang, { ar: 'جاري الحذف...', fr: 'Suppression...', amz: 'ⴰⴽⴽⴰⵙ...', en: 'Deleting...', es: 'Eliminando...', zh: '正在删除...', pt: 'A eliminar...', de: 'Wird gelöscht...', hi: 'हटाया जा रहा है...' })
+                        : pickLang(lang, {
+                            ar: `تنفيذ الحذف المحدد (${deleteBookingIds.length}${deleteCrmProfileFlag ? ' + ملف CRM' : ''})`,
+                            fr: `Confirmer la suppression (${deleteBookingIds.length}${deleteCrmProfileFlag ? ' + CRM' : ''})`,
+                            amz: `ⵙⵏⵜⵎ ⴰⴽⴽⴰⵙ (${deleteBookingIds.length}${deleteCrmProfileFlag ? ' + CRM' : ''})`,
+                            en: `Delete Selected (${deleteBookingIds.length}${deleteCrmProfileFlag ? ' + CRM card' : ''})`,
+                            es: `Eliminar selección (${deleteBookingIds.length}${deleteCrmProfileFlag ? ' + CRM' : ''})`,
+                            zh: `确认删除所选 (${deleteBookingIds.length}${deleteCrmProfileFlag ? ' + CRM档案' : ''})`,
+                            pt: `Eliminar seleção (${deleteBookingIds.length}${deleteCrmProfileFlag ? ' + CRM' : ''})`,
+                            de: `Auswahl löschen (${deleteBookingIds.length}${deleteCrmProfileFlag ? ' + CRM' : ''})`,
+                            hi: `चयनित हटाएं (${deleteBookingIds.length}${deleteCrmProfileFlag ? ' + CRM कार्ड' : ''})`,
+                          })}
                     </span>
                   </button>
                 </div>
@@ -4106,6 +5028,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                         amz: 'ⵙⴽⴰⵏⵉⵔ QR — ⴰⵔⵣⵣⵓ ⴳ CRM',
                         en: 'CRM QR Scanner — Instant Client Lookup',
                         es: 'Escáner QR — Búsqueda en CRM',
+                        zh: 'CRM 二维码扫描 — 即时查找顾客',
+                        pt: 'Scanner QR — Pesquisa Instantânea CRM',
+                        de: 'CRM QR-Scanner — Sofortige Kundensuche',
+                        hi: 'CRM QR स्कैनर — तुरंत ग्राहक खोज',
                       })}
                     </span>
                   </h4>
@@ -4116,6 +5042,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                       amz: 'ⵙⴽⴰⵏⵉ QR ⵏ ⵓⵎⵙⴰⵖ ⵏⵖ ⵜⵉⴽⵉ ⵉ ⵓⵔⵥⴰⵎ ⵏ ⵓⴼⵉⵍⴰⵡ.',
                       en: 'Scan client QR pass or booking ticket to open profile.',
                       es: 'Escanea el QR del cliente o ticket para abrir su perfil.',
+                      zh: '扫描顾客会员码或预约票据以立即打开档案。',
+                      pt: 'Digitalize o QR do cliente ou bilhete para abrir a ficha.',
+                      de: 'Kunden-QR-Code oder Ticket scannen, um Profil zu öffnen.',
+                      hi: 'प्रोफ़ाइल खोलने के लिए ग्राहक QR पास या बुकिंग टिकट स्कैन करें।',
                     })}
                   </p>
                 </div>
@@ -4152,6 +5082,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                         amz: 'ⵙⵏⴼⵍ ⵜⴰⴽⴰⵎⵉⵕⴰ',
                         en: 'Switch Camera',
                         es: 'Cambiar cámara',
+                        zh: '切换摄像头',
+                        pt: 'Trocar câmara',
+                        de: 'Kamera wechseln',
+                        hi: 'कैमरा बदलें',
                       })}
                     </span>
                   </button>
@@ -4165,6 +5099,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                         amz: 'ⴰⵙⴽⵛⵎ ⵏ QR',
                         en: 'Upload QR Image',
                         es: 'Subir imagen QR',
+                        zh: '上传二维码图片',
+                        pt: 'Carregar imagem QR',
+                        de: 'QR-Bild hochladen',
+                        hi: 'QR छवि अपलोड करें',
                       })}
                     </span>
                     <input
@@ -4198,6 +5136,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                       amz: 'ⴰⵙⴽⵛⵎ ⵙ ⵓⴼⵓⵙ: ⵓⵟⵟⵓⵏ ⵏⵖ #SB-... :',
                       en: 'Fallback: paste QR link, phone number, or ticket (#SB-...):',
                       es: 'Alternativa: pega el QR, teléfono o ticket (#SB-...):',
+                      zh: '备选方式：粘贴二维码链接、手机号或票号 (#SB-...)：',
+                      pt: 'Alternativa: cole o link QR, telefone ou bilhete (#SB-...):',
+                      de: 'Alternative: QR-Link, Telefonnummer oder Ticket (#SB-...) einfügen:',
+                      hi: 'वैकल्पिक: QR लिंक, फ़ोन नंबर या टिकट (#SB-...) पेस्ट करें:',
                     })}
                   </label>
                   <div className="flex items-center gap-2">
@@ -4219,6 +5161,10 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                         amz: 'ⵕⵥⵎ',
                         en: 'Open',
                         es: 'Abrir',
+                        zh: '打开',
+                        pt: 'Abrir',
+                        de: 'Öffnen',
+                        hi: 'खोलें',
                       })}
                     </button>
                   </div>
@@ -4262,6 +5208,10 @@ export const WaitlistManagementPanel: React.FC<{
       amz: 'ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⴳⴰⵏⵉ ⵜⴰⵎⵉⵖⵉⵙⵜ',
       en: 'Smart Waitlist Queue',
       es: 'Lista de Espera Inteligente',
+      zh: '智能候补队列 (Waitlist)',
+      pt: 'Lista de Espera Inteligente',
+      de: 'Intelligente Warteliste',
+      hi: 'स्मार्ट प्रतीक्षा सूची',
     }),
     subtitle: pickLang(lang, {
       ar: 'الزبناء المسجلون عند امتلاء المواعيد. راسلهم عبر واتساب فور إلغاء أو شغور أي مقعد!',
@@ -4269,6 +5219,10 @@ export const WaitlistManagementPanel: React.FC<{
       amz: 'ⵉⵎⵙⴰⵖⵏ ⵉⵣⵎⵎⴻⵎⵏ ⵎⴰ ⵉⵜⵜⵓⵃⵊⵣ ⵓⵙⴰⵍⵓⵏ. ⴰⵣⵏ ⴰⵙⵏ ⴳ ⵡⴰⵜⵙⴰⴱ.',
       en: 'Clients queued when slots are full. Message them via WhatsApp when a seat opens!',
       es: 'Clientes en espera cuando los horarios están llenos. Contáctalos por WhatsApp si queda hueco.',
+      zh: '时段满额时登记候补的顾客。有空位取消或释放时，立即通过 WhatsApp 通知他们！',
+      pt: 'Clientes inscritos quando a agenda está cheia. Envie WhatsApp assim que abrir uma vaga!',
+      de: 'Kunden auf der Warteliste bei ausgebuchten Zeiten. Schreiben Sie per WhatsApp, sobald ein Platz frei wird!',
+      hi: 'स्लॉट भर जाने पर प्रतीक्षा में जुड़े ग्राहक। सीट खाली होते ही उन्हें WhatsApp पर संदेश भेजें!',
     }),
     waitingBadge: (n: number) =>
       pickLang(lang, {
@@ -4277,6 +5231,10 @@ export const WaitlistManagementPanel: React.FC<{
         amz: `${n} ⴳ ⵓⴳⴰⵏⵉ`,
         en: `${n} waiting`,
         es: `${n} en espera`,
+        zh: `${n} 人候补`,
+        pt: `${n} em espera`,
+        de: `${n} wartend`,
+        hi: `${n} प्रतीक्षारत`,
       }),
     empty: pickLang(lang, {
       ar: 'لا يوجد أي زبناء في قائمة الانتظار حالياً.',
@@ -4284,14 +5242,18 @@ export const WaitlistManagementPanel: React.FC<{
       amz: 'ⵓⵔ ⵉⵍⵍⵉ ⵓⵎⵙⴰⵖ ⴳ ⵓⴳⴰⵏⵉ.',
       en: 'No clients currently on the waitlist.',
       es: 'No hay clientes en la lista de espera.',
+      zh: '当前候补队列中暂无顾客。',
+      pt: 'Sem clientes na lista de espera de momento.',
+      de: 'Derzeit keine Kunden auf der Warteliste.',
+      hi: 'फ़िलहाल प्रतीक्षा सूची में कोई ग्राहक नहीं है।',
     }),
-    statusWaiting: pickLang(lang, { ar: 'في الانتظار', fr: 'En attente', amz: 'ⴳ ⵓⴳⴰⵏⵉ', en: 'Waiting', es: 'En espera' }),
-    statusNotified: pickLang(lang, { ar: 'تم التواصل معه', fr: 'Contacté', amz: 'ⵉⵜⵜⵓⵙⵉⵡⵍ', en: 'Contacted', es: 'Contactado' }),
-    statusConverted: pickLang(lang, { ar: 'تم الحجز ✓', fr: 'Converti ✓', amz: 'ⵉⵜⵜⵓⵃⵊⵣ ✓', en: 'Booked ✓', es: 'Reservado ✓' }),
-    statusCancelled: pickLang(lang, { ar: 'ملغى', fr: 'Annulé', amz: 'ⵉⵜⵜⵓⵙⵔ', en: 'Cancelled', es: 'Cancelado' }),
-    waBtn: pickLang(lang, { ar: 'إخبار عبر واتساب', fr: 'Notifier WhatsApp', amz: 'ⴰⵣⵏ ⴳ ⵡⴰⵜⵙⴰⴱ', en: 'Notify WhatsApp', es: 'Avisar WhatsApp' }),
-    convertedBtn: pickLang(lang, { ar: 'تم التحويل لحجز', fr: 'Marquer réservé', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ ⵓⵙⵉⵀⵍ', en: 'Mark Booked', es: 'Convertido a cita' }),
-    deleteTitle: pickLang(lang, { ar: 'حذف', fr: 'Supprimer', amz: 'ⴽⴽⵙ', en: 'Delete', es: 'Eliminar' }),
+    statusWaiting: pickLang(lang, { ar: 'في الانتظار', fr: 'En attente', amz: 'ⴳ ⵓⴳⴰⵏⵉ', en: 'Waiting', es: 'En espera', zh: '候补中', pt: 'Em espera', de: 'Wartend', hi: 'प्रतीक्षा में' }),
+    statusNotified: pickLang(lang, { ar: 'تم التواصل معه', fr: 'Contacté', amz: 'ⵉⵜⵜⵓⵙⵉⵡⵍ', en: 'Contacted', es: 'Contactado', zh: '已联系', pt: 'Contactado', de: 'Kontaktiert', hi: 'संपर्क किया गया' }),
+    statusConverted: pickLang(lang, { ar: 'تم الحجز ✓', fr: 'Converti ✓', amz: 'ⵉⵜⵜⵓⵃⵊⵣ ✓', en: 'Booked ✓', es: 'Reservado ✓', zh: '已预约 ✓', pt: 'Marcado ✓', de: 'Gebucht ✓', hi: 'बुक किया गया ✓' }),
+    statusCancelled: pickLang(lang, { ar: 'ملغى', fr: 'Annulé', amz: 'ⵉⵜⵜⵓⵙⵔ', en: 'Cancelled', es: 'Cancelado', zh: '已取消', pt: 'Cancelado', de: 'Storniert', hi: 'रद्द' }),
+    waBtn: pickLang(lang, { ar: 'إخبار عبر واتساب', fr: 'Notifier WhatsApp', amz: 'ⴰⵣⵏ ⴳ ⵡⴰⵜⵙⴰⴱ', en: 'Notify WhatsApp', es: 'Avisar WhatsApp', zh: 'WhatsApp 通知', pt: 'Avisar WhatsApp', de: 'Per WhatsApp melden', hi: 'WhatsApp सूचित करें' }),
+    convertedBtn: pickLang(lang, { ar: 'تم التحويل لحجز', fr: 'Marquer réservé', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ ⵓⵙⵉⵀⵍ', en: 'Mark Booked', es: 'Convertido a cita', zh: '标记为已预约', pt: 'Marcar reservado', de: 'Als gebucht markieren', hi: 'बुक चिह्नित करें' }),
+    deleteTitle: pickLang(lang, { ar: 'حذف', fr: 'Supprimer', amz: 'ⴽⴽⵙ', en: 'Delete', es: 'Eliminar', zh: '删除', pt: 'Eliminar', de: 'Löschen', hi: 'हटाएं' }),
   };
 
   return (
@@ -4319,6 +5281,10 @@ export const WaitlistManagementPanel: React.FC<{
             amz: 'ⴰⵔⵣⵣⵓ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
             en: 'Search by name, phone or barber...',
             es: 'Buscar por nombre, teléfono o barbero...',
+            zh: '按姓名、手机号或理发师搜索...',
+            pt: 'Pesquisar por nome, telefone ou barbeiro...',
+            de: 'Nach Name, Telefon oder Barbier suchen...',
+            hi: 'नाम, फ़ोन या नाई से खोजें...',
           })}
           className="w-full sm:w-80"
           inputClassName="w-full bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-800 rounded-xl ps-9 pe-9 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
@@ -4335,6 +5301,10 @@ export const WaitlistManagementPanel: React.FC<{
                   amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵎⵙⴰⵖⵏ ⵉⵎⵙⴰⵙⴰⵏ.',
                   en: `No waitlist entries matching "${waitlistSearch.trim()}".`,
                   es: `Sin resultados para "${waitlistSearch.trim()}".`,
+                  zh: `没有匹配 "${waitlistSearch.trim()}" 的候补记录。`,
+                  pt: `Sem resultados para "${waitlistSearch.trim()}".`,
+                  de: `Keine Wartelisteneinträge für "${waitlistSearch.trim()}".`,
+                  hi: `"${waitlistSearch.trim()}" के लिए कोई प्रतीक्षा परिणाम नहीं।`,
                 })
               : ui.empty}
           </p>
@@ -4344,7 +5314,7 @@ export const WaitlistManagementPanel: React.FC<{
               onClick={() => setWaitlistSearch('')}
               className="px-3 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
             >
-              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo', zh: '显示全部', pt: 'Mostrar tudo', de: 'Alle anzeigen', hi: 'सभी दिखाएं' })}
             </button>
           )}
         </div>
@@ -4358,6 +5328,10 @@ export const WaitlistManagementPanel: React.FC<{
               amz: `Azul ${entry.clientName}, ⵙⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ! ⵉⵍⵍⴰ ⵓⵎⴽⴰⵏ ⴰⵙⵙ ⵏ ${entry.date} ⴷ ${entry.barberName} (${entry.preferredTime}). ⵉⵙ ⵜⵔⵉⴷ ⴰⴷ ⵜⵙⴷⵓⴷ ⴰⵙⵉⵀⵍ ?`,
               en: `Hello ${entry.clientName}, this is Salon Boumlik! A spot just opened on ${entry.date} with ${entry.barberName} (preferred time: ${entry.preferredTime}). Would you like to confirm now?`,
               es: `Hola ${entry.clientName}, te contactamos de Salon Boumlik. Quedó libre una cita el ${entry.date} con ${entry.barberName} (hora: ${entry.preferredTime}). ¿Quieres confirmarla?`,
+              zh: `您好 ${entry.clientName}，这里是 Salon Boumlik！${entry.date} 与 ${entry.barberName} 刚空出一个预约名额（偏好时间：${entry.preferredTime}）。您现在要确认预约吗？`,
+              pt: `Olá ${entry.clientName}, daqui Salon Boumlik! Abriu uma vaga no dia ${entry.date} com ${entry.barberName} (hora preferida: ${entry.preferredTime}). Gostaria de confirmar agora?`,
+              de: `Hallo ${entry.clientName}, hier ist Salon Boumlik! Am ${entry.date} ist bei ${entry.barberName} ein Termin frei geworden (Wunschzeit: ${entry.preferredTime}). Möchten Sie jetzt bestätigen?`,
+              hi: `नमस्ते ${entry.clientName}, सैलून बूमलिक से संपर्क! ${entry.date} को ${entry.barberName} के साथ स्लॉट खाली हुआ है (पसंदीदा समय: ${entry.preferredTime})। क्या आप अभी पुष्टि करना चाहेंगे?`,
             });
             return (
               <div
@@ -4476,6 +5450,10 @@ function formatQueueDelta(slotMinutes: number, nowMinutes: number, lang: Languag
         amz: 'ⴷⵖⵉ · ⵉⵀⵢⵢⴰ',
         en: 'Now · Ready',
         es: 'Ahora · Listo',
+        zh: '当前 · 就绪',
+        pt: 'Agora · Pronto',
+        de: 'Jetzt · Bereit',
+        hi: 'अभी · तैयार',
       }),
       tone: 'now',
     };
@@ -4491,6 +5469,10 @@ function formatQueueDelta(slotMinutes: number, nowMinutes: number, lang: Languag
             amz: `ⴷⴼⴼⵉⵔ ${hrs}h ${mins > 0 ? `${mins}m` : ''}`,
             en: `In ${hrs}h ${mins > 0 ? `${mins}m` : ''}`,
             es: `En ${hrs}h ${mins > 0 ? `${mins}m` : ''}`,
+            zh: `${hrs}小时${mins > 0 ? `${mins}分` : ''}后`,
+            pt: `Em ${hrs}h ${mins > 0 ? `${mins}m` : ''}`,
+            de: `In ${hrs}h ${mins > 0 ? `${mins}m` : ''}`,
+            hi: `${hrs}घं ${mins > 0 ? `${mins}मि` : ''} में`,
           })
         : pickLang(lang, {
             ar: `بعد ${mins} دقيقة`,
@@ -4498,6 +5480,10 @@ function formatQueueDelta(slotMinutes: number, nowMinutes: number, lang: Languag
             amz: `ⴷⴼⴼⵉⵔ ${mins} min`,
             en: `In ${mins} min`,
             es: `En ${mins} min`,
+            zh: `${mins} 分钟后`,
+            pt: `Em ${mins} min`,
+            de: `In ${mins} Min.`,
+            hi: `${mins} मिनट में`,
           });
     return { label: text.trim(), tone: 'upcoming' };
   }
@@ -4512,6 +5498,10 @@ function formatQueueDelta(slotMinutes: number, nowMinutes: number, lang: Languag
           amz: `ⵉⵣⵔⵉ ${hrs}h ${mins > 0 ? `${mins}m` : ''}`,
           en: `${hrs}h ${mins > 0 ? `${mins}m ` : ''}overdue`,
           es: `Retraso ${hrs}h ${mins > 0 ? `${mins}m` : ''}`,
+          zh: `已超时 ${hrs}小时${mins > 0 ? `${mins}分` : ''}`,
+          pt: `${hrs}h ${mins > 0 ? `${mins}m ` : ''}em atraso`,
+          de: `${hrs}h ${mins > 0 ? `${mins}m ` : ''}überfällig`,
+          hi: `${hrs}घं ${mins > 0 ? `${mins}मि ` : ''}देरी से`,
         })
       : pickLang(lang, {
           ar: `منذ ${lateMins} دقيقة`,
@@ -4519,6 +5509,10 @@ function formatQueueDelta(slotMinutes: number, nowMinutes: number, lang: Languag
           amz: `ⵣⵉ ${lateMins} min`,
           en: `${lateMins}m ago`,
           es: `Hace ${lateMins} min`,
+          zh: `${lateMins} 分钟前`,
+          pt: `Há ${lateMins} min`,
+          de: `Vor ${lateMins} Min.`,
+          hi: `${lateMins} मिनट पहले`,
         });
   return { label: text.trim(), tone: 'overdue' };
 }
@@ -4687,6 +5681,10 @@ export const LiveQueuePanel: React.FC<{
       amz: 'ⵜⴰⵍⴳⴰⵎⵜ ⵜⵓⵙⵔⵉⴷⵜ ⵏ ⴰⵙⵙ ⴰ',
       en: "Today's Live Queue",
       es: 'Cola en Vivo de Hoy',
+      zh: '今日实时队列 (Live Queue)',
+      pt: 'Fila em Direto de Hoje',
+      de: 'Heutige Live-Warteschlange',
+      hi: 'आज की लाइव कतार',
     }),
     subtitle: pickLang(lang, {
       ar: 'قائمة فورية مرتبة زمنياً لجميع المواعيد النشطة اليوم لمعرفة الزبون التالي في الدور بنظرة واحدة.',
@@ -4694,25 +5692,33 @@ export const LiveQueuePanel: React.FC<{
       amz: 'ⵜⴰⵍⴳⴰⵎⵜ ⵉⵜⵜⵓⵙⵎⴰⵢⵏⵓⵏ ⵉ ⵎⴰⵕⵕⴰ ⵉⵙⵉⵀⴰⵍ ⵏ ⴰⵙⵙ ⴰ.',
       en: 'Chronological real-time list of active appointments today to spot who is next.',
       es: 'Lista en tiempo real de todas las citas activas de hoy por orden horario.',
+      zh: '按时间顺序实时排列今日所有活跃预约，一眼查看下一位顾客。',
+      pt: 'Lista cronológica em tempo real de todas as marcações ativas de hoje.',
+      de: 'Chronologische Echtzeitliste aller aktiven heutigen Termine auf einen Blick.',
+      hi: 'आज की सभी सक्रिय बुकिंग की समय-क्रम में रीयल-टाइम सूची।',
     }),
-    currTime: pickLang(lang, { ar: 'الوقت الحالي:', fr: 'Heure actuelle :', amz: 'ⵜⴰⵙⵔⴰⴳⵜ:', en: 'Current time:', es: 'Hora actual:' }),
-    waitingLbl: pickLang(lang, { ar: 'في الانتظار:', fr: 'En attente :', amz: 'ⴳ ⵓⴳⴰⵏⵉ:', en: 'Waiting:', es: 'En espera:' }),
-    doneTodayLbl: pickLang(lang, { ar: 'منجز اليوم:', fr: 'Terminés auj. :', amz: 'ⵉⵜⵜⵓⴳⴰⵏ ⴰⵙⵙ ⴰ:', en: 'Done today:', es: 'Hechos hoy:' }),
-    allBarbers: pickLang(lang, { ar: 'جميع الحلاقين', fr: 'Tous les barbiers', amz: 'ⵎⴰⵕⵕⴰ ⵉⵎⴽⵔⴰⴹⵏ', en: 'All Barbers', es: 'Todos' }),
-    nextInLineBadge: pickLang(lang, { ar: 'التالي في الدور · Next in Line', fr: 'Client suivant · Next in Line', amz: 'ⴰⵎⵙⴰⵖ ⴷ ⵉⴷⴷⴰⵏ', en: 'Next in Line', es: 'Siguiente en turno' }),
-    priorityFull: pickLang(lang, { ar: '· أولوية تفادي الانتظار', fr: '· Priorité Coupe-File', amz: '· ⴰⵣⵡⴰⵔ ⵡⴰⵔ ⴰⴳⴰⵏⵉ', en: '· Queue Priority', es: '· Prioridad' }),
-    priorityShort: pickLang(lang, { ar: '· أولوية', fr: '· Priorité', amz: '· ⴰⵣⵡⴰⵔ', en: '· Priority', es: '· Prioridad' }),
-    defaultService: pickLang(lang, { ar: 'حلاقة وعناية', fr: 'Coiffure & soins', amz: 'ⴰⵙⵙⴼⵔⵓ ⴷ ⵓⵎⴽⵔⴰⴹ', en: 'Haircut & Grooming', es: 'Corte y cuidado' }),
-    confirmBtn: pickLang(lang, { ar: 'تأكيد', fr: 'Confirmer', amz: 'ⵙⵙⴷⵓ', en: 'Confirm', es: 'Confirmar' }),
-    attendanceBtn: pickLang(lang, { ar: 'تأكيد الحضور', fr: 'Valider présence', amz: 'ⵙⵙⴷⵓ ⴰⵡⵡⴰⴹ', en: 'Confirm Arrival', es: 'Confirmar llegada' }),
-    presentBtn: pickLang(lang, { ar: 'حضر', fr: 'Présent', amz: 'ⵉⵡⵡⴹ', en: 'Attended', es: 'Asistió' }),
-    cancelBtn: pickLang(lang, { ar: 'إلغاء', fr: 'Annuler', amz: 'ⵙⵔ', en: 'Cancel', es: 'Cancelar' }),
+    currTime: pickLang(lang, { ar: 'الوقت الحالي:', fr: 'Heure actuelle :', amz: 'ⵜⴰⵙⵔⴰⴳⵜ:', en: 'Current time:', es: 'Hora actual:', zh: '当前时间：', pt: 'Hora atual:', de: 'Aktuelle Uhrzeit:', hi: 'वर्तमान समय:' }),
+    waitingLbl: pickLang(lang, { ar: 'في الانتظار:', fr: 'En attente :', amz: 'ⴳ ⵓⴳⴰⵏⵉ:', en: 'Waiting:', es: 'En espera:', zh: '等待中：', pt: 'Em espera:', de: 'Wartend:', hi: 'प्रतीक्षारत:' }),
+    doneTodayLbl: pickLang(lang, { ar: 'منجز اليوم:', fr: 'Terminés auj. :', amz: 'ⵉⵜⵜⵓⴳⴰⵏ ⴰⵙⵙ ⴰ:', en: 'Done today:', es: 'Hechos hoy:', zh: '今日已完成：', pt: 'Concluídos hoje:', de: 'Heute erledigt:', hi: 'आज पूर्ण:' }),
+    allBarbers: pickLang(lang, { ar: 'جميع الحلاقين', fr: 'Tous les barbiers', amz: 'ⵎⴰⵕⵕⴰ ⵉⵎⴽⵔⴰⴹⵏ', en: 'All Barbers', es: 'Todos', zh: '所有理发师', pt: 'Todos os barbeiros', de: 'Alle Barbiere', hi: 'सभी नाई' }),
+    nextInLineBadge: pickLang(lang, { ar: 'التالي في الدور · Next in Line', fr: 'Client suivant · Next in Line', amz: 'ⴰⵎⵙⴰⵖ ⴷ ⵉⴷⴷⴰⵏ', en: 'Next in Line', es: 'Siguiente en turno', zh: '下一位顾客', pt: 'Próximo na fila', de: 'Nächster Kunde', hi: 'कतार में अगला' }),
+    priorityFull: pickLang(lang, { ar: '· أولوية تفادي الانتظار', fr: '· Priorité Coupe-File', amz: '· ⴰⵣⵡⴰⵔ ⵡⴰⵔ ⴰⴳⴰⵏⵉ', en: '· Queue Priority', es: '· Prioridad', zh: '· 免排队优先', pt: '· Prioridade Sem Espera', de: '· Warteschlangen-Priorität', hi: '· कतार प्राथमिकता' }),
+    priorityShort: pickLang(lang, { ar: '· أولوية', fr: '· Priorité', amz: '· ⴰⵣⵡⴰⵔ', en: '· Priority', es: '· Prioridad', zh: '· 优先', pt: '· Prioridade', de: '· Priorität', hi: '· प्राथमिकता' }),
+    defaultService: pickLang(lang, { ar: 'حلاقة وعناية', fr: 'Coiffure & soins', amz: 'ⴰⵙⵙⴼⵔⵓ ⴷ ⵓⵎⴽⵔⴰⴹ', en: 'Haircut & Grooming', es: 'Corte y cuidado', zh: '理发与护理', pt: 'Corte & Cuidados', de: 'Haarschnitt & Pflege', hi: 'हेयरकट व ग्रूमिंग' }),
+    confirmBtn: pickLang(lang, { ar: 'تأكيد', fr: 'Confirmer', amz: 'ⵙⵙⴷⵓ', en: 'Confirm', es: 'Confirmar', zh: '确认', pt: 'Confirmar', de: 'Bestätigen', hi: 'पुष्टि करें' }),
+    attendanceBtn: pickLang(lang, { ar: 'تأكيد الحضور', fr: 'Valider présence', amz: 'ⵙⵙⴷⵓ ⴰⵡⵡⴰⴹ', en: 'Confirm Arrival', es: 'Confirmar llegada', zh: '确认到店', pt: 'Confirmar chegada', de: 'Ankunft bestätigen', hi: 'आगमन की पुष्टि करें' }),
+    presentBtn: pickLang(lang, { ar: 'حضر', fr: 'Présent', amz: 'ⵉⵡⵡⴹ', en: 'Attended', es: 'Asistió', zh: '已到店', pt: 'Presente', de: 'Erschienen', hi: 'उपस्थित' }),
+    cancelBtn: pickLang(lang, { ar: 'إلغاء', fr: 'Annuler', amz: 'ⵙⵔ', en: 'Cancel', es: 'Cancelar', zh: '取消', pt: 'Cancelar', de: 'Abbrechen', hi: 'रद्द करें' }),
     nearestSlotBtn: pickLang(lang, {
       ar: 'تأجيل لأقرب وقت متاح',
       fr: 'Décaler au plus tôt',
       amz: 'ⵙⵏⴼⵍ ⵉ ⵡⴰⴽⵓⴷ ⴰⵎⵣⵡⴰⵔⵓ',
       en: 'Move to Nearest Slot',
       es: 'Mover al hueco más cercano',
+      zh: '顺延至最近空位',
+      pt: 'Mover para vaga mais próxima',
+      de: 'Auf nächsten freien Termin schieben',
+      hi: 'निकटतम उपलब्ध समय पर ले जाएं',
     }),
     moveToWaitlistBtn: pickLang(lang, {
       ar: 'تحويل للطابور',
@@ -4720,14 +5726,22 @@ export const LiveQueuePanel: React.FC<{
       amz: 'ⵙⵙⵉⴷ ⵉ ⵜⴰⵍⴳⴰⵎⵜ',
       en: 'Move to Queue',
       es: 'Pasar a espera',
+      zh: '转入候补队列',
+      pt: 'Mover para fila de espera',
+      de: 'Auf Warteliste setzen',
+      hi: 'प्रतीक्षा कतार में भेजें',
     }),
-    trackBtn: pickLang(lang, { ar: 'تتبع', fr: 'Suivre', amz: 'ⴹⴼⵕ', en: 'Track', es: 'Seguir' }),
+    trackBtn: pickLang(lang, { ar: 'تتبع', fr: 'Suivre', amz: 'ⴹⴼⵕ', en: 'Track', es: 'Seguir', zh: '追踪', pt: 'Seguir', de: 'Verfolgen', hi: 'ट्रैक' }),
     emptyTitle: pickLang(lang, {
       ar: `لا توجد مواعيد نشطة في الطابور المباشر لليوم (${todayStr})`,
       fr: `Aucun rendez-vous actif dans la file d’aujourd’hui (${todayStr})`,
       amz: `ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵍ ⴰⵙⵙ ⴰ (${todayStr})`,
       en: `No active appointments in today's queue (${todayStr})`,
       es: `No hay citas activas en la cola de hoy (${todayStr})`,
+      zh: `今日实时队列暂无活跃预约 (${todayStr})`,
+      pt: `Sem marcações ativas na fila de hoje (${todayStr})`,
+      de: `Keine aktiven Termine in der heutigen Warteschlange (${todayStr})`,
+      hi: `आज की कतार में कोई सक्रिय बुकिंग नहीं (${todayStr})`,
     }),
     emptySub: pickLang(lang, {
       ar: 'ستظهر أي حجوزات جديدة أو قادمة لهذا اليوم هنا تلقائياً ومباشرة.',
@@ -4735,10 +5749,14 @@ export const LiveQueuePanel: React.FC<{
       amz: 'ⴽⵓ ⴰⵙⵉⵀⵍ ⴰⵎⴰⵢⵏⵓ ⵉ ⴰⵙⵙ ⴰ ⵔⴰⴷ ⵉⴱⴰⵏ ⴷⴰ.',
       en: 'Any new or upcoming appointments for today will appear here automatically.',
       es: 'Las nuevas reservas para hoy aparecerán aquí automáticamente.',
+      zh: '今天的新预约或即将到来的预约将自动实时显示在此处。',
+      pt: 'Novas marcações para hoje aparecerão aqui automaticamente.',
+      de: 'Neue oder bevorstehende Termine für heute erscheinen hier automatisch.',
+      hi: 'आज की कोई भी नई या आगामी बुकिंग यहाँ स्वतः दिखाई देगी।',
     }),
-    statusConfirmed: pickLang(lang, { ar: 'مؤكد', fr: 'Confirmé', amz: 'ⵉⵜⵜⵓⵙⴷⵓ', en: 'Confirmed', es: 'Confirmada' }),
-    statusRescheduled: pickLang(lang, { ar: 'معدل', fr: 'Reporté', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍ', en: 'Rescheduled', es: 'Reprogramada' }),
-    statusPending: pickLang(lang, { ar: 'معلق', fr: 'En attente', amz: 'ⵉⵜⵜⵓⴳⴰⵏⵉ', en: 'Pending', es: 'Pendiente' }),
+    statusConfirmed: pickLang(lang, { ar: 'مؤكد', fr: 'Confirmé', amz: 'ⵉⵜⵜⵓⵙⴷⵓ', en: 'Confirmed', es: 'Confirmada', zh: '已确认', pt: 'Confirmada', de: 'Bestätigt', hi: 'पुष्ट' }),
+    statusRescheduled: pickLang(lang, { ar: 'معدل', fr: 'Reporté', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍ', en: 'Rescheduled', es: 'Reprogramada', zh: '已改期', pt: 'Reagendada', de: 'Verschoben', hi: 'पुनर्निर्धारित' }),
+    statusPending: pickLang(lang, { ar: 'معلق', fr: 'En attente', amz: 'ⵉⵜⵜⵓⴳⴰⵏⵉ', en: 'Pending', es: 'Pendiente', zh: '待确认', pt: 'Pendente', de: 'Ausstehend', hi: 'लंबित' }),
   };
 
   return (
@@ -4828,6 +5846,10 @@ export const LiveQueuePanel: React.FC<{
             amz: 'ⴰⵔⵣⵣⵓ ⴳ ⵜⴰⵍⴳⴰⵎⵜ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
             en: 'Search queue by name, phone or #SB...',
             es: 'Buscar en la cola por nombre, teléfono o #SB...',
+            zh: '按姓名、电话或票号 #SB 搜索队列...',
+            pt: 'Pesquisar na fila por nome, telefone ou #SB...',
+            de: 'Warteschlange nach Name, Telefon oder #SB durchsuchen...',
+            hi: 'नाम, फ़ोन या टिकट #SB से कतार खोजें...',
           })}
           className="w-full sm:w-80"
           inputClassName="w-full bg-stone-50 dark:bg-zinc-950 border border-stone-300 dark:border-zinc-800 rounded-xl ps-9 pe-9 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
@@ -4946,6 +5968,10 @@ export const LiveQueuePanel: React.FC<{
                   amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉⵎⵙⴰⵙⴰⵏ.',
                   en: `No queue entries matching "${queueSearch.trim()}".`,
                   es: `Sin citas que coincidan con "${queueSearch.trim()}".`,
+                  zh: `没有匹配 "${queueSearch.trim()}" 的队列预约。`,
+                  pt: `Sem marcações na fila para "${queueSearch.trim()}".`,
+                  de: `Keine Warteschlangeneinträge für "${queueSearch.trim()}".`,
+                  hi: `"${queueSearch.trim()}" से मेल खाने वाली कोई कतार बुकिंग नहीं।`,
                 })
               : ui.emptyTitle}
           </p>
@@ -4955,7 +5981,7 @@ export const LiveQueuePanel: React.FC<{
               onClick={() => setQueueSearch('')}
               className="px-3 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
             >
-              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo' })}
+              {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo', zh: '显示全部', pt: 'Mostrar tudo', de: 'Alle anzeigen', hi: 'सभी दिखाएं' })}
             </button>
           ) : (
             <p className="text-[11px] text-slate-500 dark:text-zinc-500">{ui.emptySub}</p>

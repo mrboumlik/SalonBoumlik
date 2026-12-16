@@ -78,6 +78,10 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
     amz: `ⴰⵣⵓⵍ ${client.clientName}, ⵡⴰⴷ ⵉⴳⴰ ⵓⵙⵖⵡⵏ ⵏ ⵓⴼⴰⵢⵍⵓ ⵏⵏⴽ ⴷ ⵜⴽⴰⵕⴹⴰ ⵏ ⵜⵏⵎⵎⵉⵔⵜ ⴳ Salon Boumlik:\n${deepLinkUrl}`,
     en: `Hello ${client.clientName}, here is your Salon Boumlik profile & loyalty card link to track your appointments and visits:\n${deepLinkUrl}`,
     es: `Hola ${client.clientName}, aquí tienes el enlace de tu perfil y tarjeta de fidelidad en Salon Boumlik:\n${deepLinkUrl}`,
+    zh: `您好 ${client.clientName}，这是您在 Salon Boumlik 的个人档案与积分卡链接，可实时查看您的预约与到店记录：\n${deepLinkUrl}`,
+    pt: `Olá ${client.clientName}, aqui está o link do seu perfil e cartão de fidelidade Salon Boumlik para acompanhar as suas marcações e visitas:\n${deepLinkUrl}`,
+    de: `Hallo ${client.clientName}, hier ist der Link zu Ihrem Salon Boumlik Profil und Ihrer Treuekarte für Termine und Besuche:\n${deepLinkUrl}`,
+    hi: `नमस्ते ${client.clientName}, यह Salon Boumlik में आपकी प्रोफ़ाइल और लॉयल्टी कार्ड का लिंक है जिससे आप अपनी बुकिंग और विज़िट देख सकते हैं:\n${deepLinkUrl}`,
   });
 
   const handleCopyLink = () => {
@@ -120,6 +124,10 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
                     amz: 'ⴰⵏⴳⴰⵍ QR ⵏ ⵓⴼⴰⵢⵍⵓ ⵏ ⵓⵎⵙⴰⵖ',
                     en: 'Client Profile QR Code',
                     es: 'Código QR del perfil del cliente',
+                    zh: '客户档案二维码',
+                    pt: 'QR Code do perfil de cliente',
+                    de: 'Kundenprofil-QR-Code',
+                    hi: 'ग्राहक प्रोफ़ाइल QR कोड',
                   })}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono truncate">
@@ -129,6 +137,10 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
                     amz: 'ⴰⴼⴰⵢⵍⵓ',
                     en: 'Client Profile QR',
                     es: 'Perfil QR',
+                    zh: '客户档案',
+                    pt: 'Perfil de cliente',
+                    de: 'Kundenprofil',
+                    hi: 'ग्राहक प्रोफ़ाइल',
                   })}{' '}
                   · ID: {normalizePhoneForQrId(client.phoneDisplay || client.normalizedPhone) || client.id}
                 </p>
@@ -139,7 +151,7 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
               type="button"
               onClick={onClose}
               className="p-2 rounded-xl text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-stone-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              aria-label={pickLang(lang, { ar: 'إغلاق', fr: 'Fermer', amz: 'ⵇⵇⵏ', en: 'Close', es: 'Cerrar' })}
+              aria-label={pickLang(lang, { ar: 'إغلاق', fr: 'Fermer', amz: 'ⵇⵇⵏ', en: 'Close', es: 'Cerrar', zh: '关闭', pt: 'Fechar', de: 'Schließen', hi: 'बंद करें' })}
             >
               <X className="w-4 h-4" />
             </button>
@@ -167,6 +179,10 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
                         amz: `ⵜⵉⵔⵣⴰ ⵉⵜⵜⵓⵙⵏⵜⵎⵏ: ${client.verifiedVisits}`,
                         en: `Verified visits: ${client.verifiedVisits}`,
                         es: `Visitas confirmadas: ${client.verifiedVisits}`,
+                        zh: `已确认到店：${client.verifiedVisits} 次`,
+                        pt: `Visitas confirmadas: ${client.verifiedVisits}`,
+                        de: `Bestätigte Besuche: ${client.verifiedVisits}`,
+                        hi: `सत्यापित विज़िट: ${client.verifiedVisits}`,
                       })}
                     </span>
                   </>
@@ -186,6 +202,10 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
                       amz: 'ⴰⵙⵏⴼⵍⵓⵍ ⵏ ⵓⵏⴳⴰⵍ...',
                       en: 'Generating code...',
                       es: 'Generando código...',
+                      zh: '正在生成二维码...',
+                      pt: 'A gerar código...',
+                      de: 'Code wird erstellt...',
+                      hi: 'कोड बनाया जा रहा है...',
                     })}
                   </span>
                 </div>
@@ -205,6 +225,10 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
                 amz: 'ⵙⴽⴰⵏⵉ ⴰⵏⴳⴰⵍ ⴰⴷ ⵙ ⵓⵎⵙⵙⴼⵔⵓ ⵏ ⵜⵜⵉⴽⵉⵜⵉⵏ ⵉ ⵓⵕⵥⴰⵎ ⵏ ⵓⴹⴼⴰⵕ ⵏ ⵓⵎⵙⴰⵖ ⴷ ⵜⵏⵎⵎⵉⵔⵜ.',
                 en: 'Scan this code using the Ticket & Client Scanner on arrival to open the client tracking & loyalty profile directly.',
                 es: 'Escanea este código con el escáner de tickets al llegar para abrir directamente el seguimiento y la fidelidad.',
+                zh: '到店时通过票据与客户扫描器扫描此码，即可直接打开客户追踪与积分档案。',
+                pt: 'Digitalize este código no scanner à chegada para abrir diretamente o acompanhamento e fidelidade.',
+                de: 'Scannen Sie diesen Code beim Eintreffen, um Kunden-Tracking & Treueprofil direkt zu öffnen.',
+                hi: 'आगमन पर टिकट और ग्राहक स्कैनर से इसे स्कैन करके सीधे ग्राहक ट्रैकिंग और लॉयल्टी प्रोफ़ाइल खोलें।',
               })}
             </p>
 
@@ -224,6 +248,10 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
                       amz: 'ⵕⵥⵎ ⴰⴹⴼⴰⵕ ⵏ ⵓⵎⵙⴰⵖ ⴷⵖⵉ',
                       en: 'Open Client Tracking Modal Now',
                       es: 'Abrir seguimiento del cliente ahora',
+                      zh: '立即打开客户追踪弹窗',
+                      pt: 'Abrir acompanhamento do cliente agora',
+                      de: 'Kunden-Tracking jetzt öffnen',
+                      hi: 'ग्राहक ट्रैकिंग अभी खोलें',
                     })}
                   </span>
                 </button>
@@ -239,8 +267,8 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
                   <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                   <span>
                     {isDownloading
-                      ? pickLang(lang, { ar: 'جاري التحميل...', fr: 'Téléchargement...', amz: 'ⴰⵣⴷⴰⵎ...', en: 'Downloading...', es: 'Descargando...' })
-                      : pickLang(lang, { ar: 'تحميل بطاقة QR', fr: 'Télécharger carte QR', amz: 'ⵣⴷⵎ ⵜⴰⴽⴰⵕⴹⴰ QR', en: 'Download QR Pass', es: 'Descargar tarjeta QR' })}
+                      ? pickLang(lang, { ar: 'جاري التحميل...', fr: 'Téléchargement...', amz: 'ⴰⵣⴷⴰⵎ...', en: 'Downloading...', es: 'Descargando...', zh: '下载中...', pt: 'A transferir...', de: 'Wird heruntergeladen...', hi: 'डाउनलोड हो रहा है...' })
+                      : pickLang(lang, { ar: 'تحميل بطاقة QR', fr: 'Télécharger carte QR', amz: 'ⵣⴷⵎ ⵜⴰⴽⴰⵕⴹⴰ QR', en: 'Download QR Pass', es: 'Descargar tarjeta QR', zh: '下载 QR 通行卡', pt: 'Descarregar cartão QR', de: 'QR-Pass herunterladen', hi: 'QR पास डाउनलोड करें' })}
                   </span>
                 </button>
 
@@ -253,14 +281,14 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
                     <>
                       <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                       <span className="text-emerald-700 dark:text-emerald-300">
-                        {pickLang(lang, { ar: 'تم نسخ الرابط ✓', fr: 'Lien copié ✓', amz: 'ⵉⵜⵜⵓⵏⵖⵍ ⵓⵙⵖⵡⵏ ✓', en: 'Link copied ✓', es: 'Enlace copiado ✓' })}
+                        {pickLang(lang, { ar: 'تم نسخ الرابط ✓', fr: 'Lien copié ✓', amz: 'ⵉⵜⵜⵓⵏⵖⵍ ⵓⵙⵖⵡⵏ ✓', en: 'Link copied ✓', es: 'Enlace copiado ✓', zh: '链接已复制 ✓', pt: 'Ligação copiada ✓', de: 'Link kopiert ✓', hi: 'लिंक कॉपी हो गया ✓' })}
                       </span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
                       <span>
-                        {pickLang(lang, { ar: 'نسخ رابط التتبع', fr: 'Copier le lien', amz: 'ⵏⵖⵍ ⴰⵙⵖⵡⵏ', en: 'Copy Tracking Link', es: 'Copiar enlace' })}
+                        {pickLang(lang, { ar: 'نسخ رابط التتبع', fr: 'Copier le lien', amz: 'ⵏⵖⵍ ⴰⵙⵖⵡⵏ', en: 'Copy Tracking Link', es: 'Copiar enlace', zh: '复制追踪链接', pt: 'Copiar ligação', de: 'Tracking-Link kopieren', hi: 'ट्रैकिंग लिंक कॉपी करें' })}
                       </span>
                     </>
                   )}
@@ -281,6 +309,10 @@ export const ClientQrModal: React.FC<ClientQrModalProps> = ({
                     amz: 'ⴰⵣⵏ ⴰⵙⵖⵡⵏ ⵉ ⵓⵎⵙⴰⵖ ⵙ WhatsApp',
                     en: 'Send Tracking Link via WhatsApp',
                     es: 'Enviar enlace por WhatsApp',
+                    zh: '通过 WhatsApp 发送追踪链接给客户',
+                    pt: 'Enviar ligação ao cliente por WhatsApp',
+                    de: 'Tracking-Link per WhatsApp senden',
+                    hi: 'WhatsApp से ग्राहक को ट्रैकिंग लिंक भेजें',
                   })}
                 </span>
               </a>

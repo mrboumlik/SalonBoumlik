@@ -30,6 +30,10 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
       amz: 'ⵉⵎⵉⵔⵏ ⵏ ⵜⵡⵓⵔⵉ',
       en: 'Weekly Opening Hours',
       es: 'Horario semanal',
+      zh: '每周营业时间',
+      pt: 'Horário de Funcionamento',
+      de: 'Öffnungszeiten',
+      hi: 'साप्ताहिक खुलने का समय',
     }),
     regularHours: pickLang(lang, {
       ar: 'الثلاثاء – الأحد: 11:00 – 13:00 · 16:00 – 22:00',
@@ -37,6 +41,10 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
       amz: 'ⴰⵙⵉⵏⴰⵙ – ⴰⵙⴰⵎⴰⵙ : 11:00 – 13:00 · 16:00 – 22:00',
       en: 'Tue – Sun: 11:00 – 13:00 · 16:00 – 22:00',
       es: 'Mar – Dom: 11:00 – 13:00 · 16:00 – 22:00',
+      zh: '周二至周日：11:00 – 13:00 · 16:00 – 22:00',
+      pt: 'Ter – Dom: 11:00 – 13:00 · 16:00 – 22:00',
+      de: 'Di – So: 11:00 – 13:00 · 16:00 – 22:00',
+      hi: 'मंगल – रवि: 11:00 – 13:00 · 16:00 – 22:00',
     }),
     fridayMondayHours: pickLang(lang, {
       ar: 'الجمعة: 15:00 – 22:00 · الإثنين: عطلة أسبوعية',
@@ -44,6 +52,10 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
       amz: 'ⵙⵉⵎⵡⴰⵙ : 15:00 – 22:00 · ⴰⵢⵏⴰⵙ : ⵉⵇⵇⵏ',
       en: 'Friday: 15:00 – 22:00 · Monday: Closed',
       es: 'Viernes: 15:00 – 22:00 · Lunes: Cerrado',
+      zh: '周五：15:00 – 22:00 · 周一：休息',
+      pt: 'Sexta: 15:00 – 22:00 · Segunda: Fechado',
+      de: 'Freitag: 15:00 – 22:00 · Montag: Geschlossen',
+      hi: 'शुक्रवार: 15:00 – 22:00 · सोमवार: बंद',
     }),
     bookAction: pickLang(lang, {
       ar: 'احجز موعدك الآن',
@@ -51,13 +63,21 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
       amz: 'ⵃⵊⵣ ⴰⵙⵉⵀⵍ',
       en: 'Book a slot',
       es: 'Reservar cita',
+      zh: '立即预约时段',
+      pt: 'Agendar horário',
+      de: 'Termin buchen',
+      hi: 'स्लॉट बुक करें',
     }),
     loyaltyTitle: pickLang(lang, {
-      ar: 'الولاء والطابور الذكي',
-      fr: 'Fidélité & File intelligente',
+      ar: 'برنامج الولاء وتتبع الحجز',
+      fr: 'Fidélité & Suivi ticket',
       amz: 'ⵜⴰⵖⵓⵏⵉ ⴷ ⵓⴹⴼⴰⵕ',
-      en: 'Loyalty & Smart Queue',
-      es: 'Fidelidad y Cola inteligente',
+      en: 'Loyalty & Ticket Tracking',
+      es: 'Fidelidad y Seguimiento',
+      zh: '会员积分与预约追踪',
+      pt: 'Fidelidade e Acompanhamento',
+      de: 'Treueprogramm & Status',
+      hi: 'लॉयल्टी और टिकट ट्रैकिंग',
     }),
     loyaltyDesc: pickLang(lang, {
       ar: 'نقاط ولاء حسب الخدمة (+3 إلى +22 نقطة/زيارة) ومكافآت متدرجة تبدأ بعد 5 زيارات مؤكدة.',
@@ -65,6 +85,10 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
       amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵙ ⵜⵡⵓⵔⵉ (+3–22 pts/ⵜⵉⵔⵣⵉ) ⴷ ⵜⵙⵎⵖⵓⵔⵉⵏ ⵙⴳ 5 ⵏ ⵜⵉⵔⵣⴰ.',
       en: 'Service-based points (+3 to +22 pts/visit) with progressive rewards starting after 5 confirmed visits.',
       es: 'Puntos según servicio (+3 a +22 pts/visita) con premios desde las 5 visitas confirmadas.',
+      zh: '按服务项目累积积分（每次 +3 至 +22 分），确认满 5 次即可享递增奖励。',
+      pt: 'Pontos por serviço (+3 a +22 pts/visita) com prêmios progressivos após 5 visitas.',
+      de: 'Punkte je Leistung (+3 bis +22 Pkt./Besuch) und Prämien ab 5 bestätigten Besuchen.',
+      hi: 'सेवा के अनुसार पॉइंट्स (+3 से +22/विज़िट), 5 पक्की विज़िट के बाद इनाम।',
     }),
     viewLoyaltyAction: pickLang(lang, {
       ar: 'برنامج الولاء',
@@ -72,6 +96,10 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
       amz: 'ⵜⵉⵙⵎⵖⵓⵔⵉⵏ',
       en: 'View rewards',
       es: 'Ver premios',
+      zh: '查看会员奖励',
+      pt: 'Ver benefícios',
+      de: 'Prämien ansehen',
+      hi: 'इनाम देखें',
     }),
     trackAction: pickLang(lang, {
       ar: 'تتبع التذكرة',
@@ -79,6 +107,10 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
       amz: 'ⴹⴼⵕ ⵜⴰⵡⵔⵉⵇⵜ',
       en: 'Track ticket',
       es: 'Seguir ticket',
+      zh: '查询预约单',
+      pt: 'Rastrear ticket',
+      de: 'Ticket verfolgen',
+      hi: 'टिकट ट्रैक करें',
     }),
     locationTitle: pickLang(lang, {
       ar: 'موقع الصالون بتارودانت',
@@ -86,6 +118,10 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
       amz: 'ⴰⴷⵖⴰⵔ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ',
       en: 'Taroudant Location',
       es: 'Ubicación en Taroudant',
+      zh: '塔鲁丹特门店地址',
+      pt: 'Localização em Taroudant',
+      de: 'Standort in Taroudant',
+      hi: 'तारूदांत में स्थान',
     }),
     mapsAction: pickLang(lang, {
       ar: 'فتح الاتجاهات على Maps',
@@ -93,6 +129,10 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
       amz: 'ⵕⵥⵎ ⴳ Google Maps',
       en: 'Open in Google Maps',
       es: 'Abrir en Google Maps',
+      zh: '在 Google 地图中打开',
+      pt: 'Abrir no Google Maps',
+      de: 'In Google Maps öffnen',
+      hi: 'Google Maps में खोलें',
     }),
   };
 
@@ -131,7 +171,7 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
           </div>
         </div>
 
-        {/* 2. Loyalty & Smart Queue Overview */}
+        {/* 2. Loyalty & Ticket Tracking Overview */}
         <div className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
           <div className="space-y-1.5">
             <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">

@@ -32,37 +32,48 @@ export const NotificationStatusBanner: React.FC<NotificationStatusBannerProps> =
   const isGranted =
     Boolean(notifResult?.granted) || env.permission === 'granted';
 
-  const getTipText = (): string => {
-    if (env.isIos && !env.isStandalonePwa) {
+  const isDefault = env.supported && env.isSecureContext && env.permission === 'default';
+  const canRetry = env.supported && env.isSecureContext;
+
+  const getCalmTipText = (): string => {
+    if (isDefault) {
       return pickLang(lang, {
-        ar: 'على آيفون: اضغط زر المشاركة (Share) ← «إضافة إلى الشاشة الرئيسية» (Add to Home Screen) لتفعيل الإشعارات. متابعة التذكرة المباشرة تبقى شغالة داخل الصفحة.',
-        fr: 'Sur iPhone : touchez Partager ← « Sur l’écran d’accueil » pour activer les alertes. Le suivi en direct reste actif sur cette page.',
-        amz: 'ⴳ iPhone : ⴰⴷⵔ ⵖⴼ Share ← «Add to Home Screen» ⴰⴼⴰⴷ ⴰⴷ ⵕⵥⵎⵏ ⵉⵏⵖⵎⵉⵙⵏ. ⴰⴹⴼⴼⵓⵕ ⵓⵙⵔⵉⴷ ⵉⵅⴷⴷⵎ ⴷⴰ.',
-        en: 'On iPhone: tap Share → "Add to Home Screen" to enable alerts. Live ticket status remains active inside this page.',
-        es: 'En iPhone: pulsa Compartir → "Añadir a pantalla de inicio" para activar alertas. El seguimiento en vivo sigue activo aquí.',
+        ar: 'فعّل الإشعارات ليصلك تنبيه فوري عند موافقة الحلاق. التتبع المباشر شغال هنا.',
+        fr: 'Activez les alertes pour être informé dès l’accord du barbier. Le suivi en direct reste actif ici.',
+        amz: 'ⵕⵥⵎ ⵉⵏⵖⵎⵉⵙⵏ ⴰⴼⴰⴷ ⴰⴷ ⵜⴰⵎⵥⴷ ⴰⵙⵏⵜⵎ ⵏ ⵓⵎⴽⵕⴰⴹ. ⴰⴹⴼⴼⵓⵕ ⵓⵙⵔⵉⴷ ⵉⵅⴷⴷⵎ ⴷⴰ.',
+        en: 'Enable alerts to get notified as soon as the barber approves. Live tracking stays active here.',
+        es: 'Activa las alertas para recibir aviso al aprobar el barbero. El seguimiento en vivo sigue activo aquí.',
+        zh: '开启通知以在理发师确认时立即收到提醒。页面内实时跟踪始终开启。',
+        pt: 'Ative os alertas para ser avisado assim que o barbeiro aprovar. O acompanhamento ao vivo continua ativo aqui.',
+        de: 'Aktivieren Sie Hinweise für sofortige Infos nach Bestätigung. Live-Tracking bleibt hier aktiv.',
+        hi: 'नाई के स्वीकृत करते ही तुरंत अलर्ट पाने के लिए सूचनाएं चालू करें। लाइव ट्रैकिंग यहाँ सक्रिय है।',
       });
     }
 
-    if (
-      env.isAndroid ||
-      notifResult?.reason === 'overlay_or_blocked' ||
-      env.reason === 'overlay_or_blocked'
-    ) {
+    if (env.isIos && !env.isStandalonePwa) {
       return pickLang(lang, {
-        ar: 'على أندرويد: أغلق الفقاعات العائمة فوق الشاشة (Screen Overlay / فقاعات المحادثة) أو اسمح بالإشعارات من إعدادات المتصفح ثم أعد المحاولة. متابعة التذكرة الحية تبقى شغالة داخل الصفحة.',
-        fr: 'Sur Android : fermez les bulles flottantes / superpositions d’écran ou autorisez les notifications dans Chrome puis réessayez. Le suivi en direct reste actif ici.',
-        amz: 'ⴳ Android : ⵇⵇⵏ ⵜⵉⴼⵍⵡⵉⵏ ⵏ ⵓⴼⵍⵍⴰ (Screen Overlay) ⵏⵖ ⵙⵙⵉⵔⴳ ⵉⵏⵖⵎⵉⵙⵏ ⴳ ⵉⵙⵖⴰⵍⵏ ⵏ ⵓⵎⵙⵙⵓⴳⵓⵔ. ⴰⴹⴼⴼⵓⵕ ⵓⵙⵔⵉⴷ ⵉⵅⴷⴷⵎ ⴷⴰ.',
-        en: 'On Android: close floating chat bubbles / screen overlays or allow alerts in Chrome site settings, then retry. Live in-page ticket updates remain active.',
-        es: 'En Android: cierra las burbujas flotantes / superposición de pantalla o permite notificaciones en Chrome y reintenta. El seguimiento en vivo sigue activo.',
+        ar: 'أضف الموقع للشاشة الرئيسية للإشعارات — المتابعة المباشرة شغالة تلقائياً هنا.',
+        fr: 'Ajoutez le site à l’écran d’accueil pour les alertes — le suivi en direct reste actif ici.',
+        amz: 'ⵔⵏⵓ ⴰⵙⵉⵜ ⵉ ⵜⴼⵍⵡⵉⵜ ⵜⴰⵎⵣⵡⴰⵔⵓⵜ — ⴰⴹⴼⴼⵓⵕ ⵓⵙⵔⵉⴷ ⵉⵅⴷⴷⵎ ⴷⴰ.',
+        en: 'Add to Home Screen for push alerts — live in-page tracking remains active here.',
+        es: 'Añade a la pantalla de inicio para alertas — el seguimiento en vivo sigue activo aquí.',
+        zh: '添加到主屏幕即可接收推送通知 — 页面内实时跟踪仍将自动运行。',
+        pt: 'Adicione ao ecrã inicial para alertas — o acompanhamento ao vivo continua ativo aqui.',
+        de: 'Für Push-Hinweise zum Startbildschirm hinzufügen — Live-Tracking bleibt hier aktiv.',
+        hi: 'पुश अलर्ट के लिए होम स्क्रीन पर जोड़ें — पेज पर लाइव ट्रैकिंग सक्रिय रहेगी।',
       });
     }
 
     return pickLang(lang, {
-      ar: 'تأكد من السماح بالإشعارات من إعدادات الموقع في المتصفح ثم أعد المحاولة. متابعة حالة تذكرتك المباشرة تبقى شغالة تلقائياً داخل هذه الصفحة.',
-      fr: 'Autorisez les notifications dans les paramètres du site de votre navigateur puis réessayez. Le suivi en direct du ticket reste actif sur cette page.',
-      amz: 'ⵙⵙⵉⵔⴳ ⵉⵏⵖⵎⵉⵙⵏ ⵙⴳ ⵉⵙⵖⴰⵍⵏ ⵏ ⵓⵎⵙⵙⵓⴳⵓⵔ ⵉⵍⵎⵎⴰ ⴰⵍⵙ ⵜⵉⵔⵎⵉⵜ. ⴰⴹⴼⴼⵓⵕ ⵏ ⵜⵉⴽⵉ ⵉⵅⴷⴷⵎ ⴷⴰ.',
-      en: 'Allow notifications in your browser site settings and retry. Live ticket updates continue automatically on this page.',
-      es: 'Permite las notificaciones en la configuración del navegador y reintenta. Las actualizaciones en vivo siguen activas aquí.',
+      ar: 'متابعة حالة حجزك مباشرة متوفرة تلقائياً داخل هذه الصفحة.',
+      fr: 'Le suivi en direct de votre réservation reste actif automatiquement sur cette page.',
+      amz: 'ⴰⴹⴼⴼⵓⵕ ⵓⵙⵔⵉⴷ ⵏ ⵓⵙⵉⵀⵍ ⵏⵏⴽ ⵉⵅⴷⴷⵎ ⵜⴰⵖⴰⵡⵙⴰ ⴰⴷ ⴷⴰ.',
+      en: 'Live booking status updates continue automatically inside this page.',
+      es: 'Las actualizaciones en vivo de tu cita siguen activas aquí.',
+      zh: '页面内将自动为您实时更新预约状态。',
+      pt: 'As atualizações ao vivo da sua reserva continuam automaticamente nesta página.',
+      de: 'Live-Statusaktualisierungen laufen automatisch auf dieser Seite weiter.',
+      hi: 'इस पेज पर आपकी बुकिंग के लाइव अपडेट अपने आप जारी रहेंगे।',
     });
   };
 
@@ -87,27 +98,39 @@ export const NotificationStatusBanner: React.FC<NotificationStatusBannerProps> =
             amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵕⵥⵎⵏ ✓',
             en: 'Notifications Enabled ✓',
             es: 'Notificaciones activadas ✓',
+            zh: '通知已开启 ✓',
+            pt: 'Notificações ativadas ✓',
+            de: 'Benachrichtigungen aktiv ✓',
+            hi: 'सूचनाएं चालू ✓',
           }),
           pickLang(lang, {
-            ar: 'ستصلك التنبيهات المباشرة عند تأكيد الموعد وتحديث التوقيت ونقاط الولاء.',
-            fr: 'Vous recevrez les alertes en temps réel pour votre ticket.',
-            amz: 'ⴰⴷ ⵜⴰⵎⵥⴷ ⵉⵏⵖⵎⵉⵙⵏ ⵓⵙⵔⵉⴷⵏ ⵏ ⵓⵙⵉⵀⵍ ⵏⵏⴽ.',
-            en: 'You will receive live updates for your appointment and loyalty points.',
-            es: 'Recibirás alertas en vivo de tu cita y puntos.',
+            ar: 'سيصلك إشعار فوري عند موافقة الحلاق على موعدك.',
+            fr: 'Vous recevrez une alerte dès la validation du barbier.',
+            amz: 'ⴰⴷ ⵜⴰⵎⵥⴷ ⴰⵏⵖⵎⵉⵙ ⵓⵙⵔⵉⴷ ⵖⴼ ⵓⵙⵏⵜⵎ ⵏ ⵓⵎⴽⵕⴰⴹ.',
+            en: 'You will receive an instant alert once the barber approves your booking.',
+            es: 'Recibirás un aviso instantáneo cuando el barbero apruebe tu cita.',
+            zh: '理发师确认您的预约后，您将立即收到提醒。',
+            pt: 'Receberá um alerta assim que o barbeiro aprovar a sua reserva.',
+            de: 'Sie erhalten sofort eine Nachricht, sobald Ihr Termin bestätigt wird.',
+            hi: 'नाई द्वारा आपकी बुकिंग स्वीकृत होते ही आपको तुरंत सूचना मिलेगी।',
           }),
           'success'
         );
       } else {
         showToast(
           pickLang(lang, {
-            ar: 'الإشعارات مبلوكية / غير مفعّلة',
-            fr: 'Notifications bloquées / désactivées',
-            amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵜⵜⵓⴳⴷⴰⵍⵏ',
-            en: 'Notifications Blocked / Disabled',
-            es: 'Notificaciones bloqueadas',
+            ar: 'التتبع المباشر شغال داخل الصفحة',
+            fr: 'Suivi en direct actif ici',
+            amz: 'ⴰⴹⴼⴼⵓⵕ ⵓⵙⵔⵉⴷ ⵉⵅⴷⴷⵎ ⴷⴰ',
+            en: 'Live Tracking Active Here',
+            es: 'Seguimiento en vivo activo',
+            zh: '页面内实时跟踪运行中',
+            pt: 'Acompanhamento ativo aqui',
+            de: 'Live-Tracking hier aktiv',
+            hi: 'लाइव ट्रैकिंग यहाँ सक्रिय है',
           }),
-          getTipText(),
-          'warning'
+          getCalmTipText(),
+          'info'
         );
       }
     } finally {
@@ -126,22 +149,30 @@ export const NotificationStatusBanner: React.FC<NotificationStatusBannerProps> =
           <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>
             {pickLang(lang, {
-              ar: 'الإشعارات مفعّلة ✓',
-              fr: 'Notifications activées ✓',
-              amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵕⵥⵎⵏ ✓',
-              en: 'Notifications Enabled ✓',
-              es: 'Notificaciones activadas ✓',
+              ar: 'إشعارات موافقة الحلاق مفعّلة ✓',
+              fr: 'Alertes d’approbation activées ✓',
+              amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵓⵙⵏⵜⵎ ⵕⵥⵎⵏ ✓',
+              en: 'Approval Alerts Enabled ✓',
+              es: 'Alertas de aprobación activadas ✓',
+              zh: '理发师确认通知已开启 ✓',
+              pt: 'Alertas de aprovação ativados ✓',
+              de: 'Bestätigungshinweise aktiv ✓',
+              hi: 'स्वीकृति अलर्ट चालू ✓',
             })}
           </span>
         </div>
         {!compact && (
           <p className="text-[10px] font-medium text-emerald-700/90 dark:text-emerald-300/90 leading-relaxed">
             {pickLang(lang, {
-              ar: 'ستصلك تنبيهات فورية عند تأكيد الموعد، تعديل التوقيت، أو تحديث نقاط الولاء.',
-              fr: 'Alertes en temps réel activées pour vos confirmations, horaires et points.',
-              amz: 'ⴰⴷ ⵜⴰⵎⵥⴷ ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵓⵙⵏⵜⵎ ⴷ ⵜⵏⵇⵇⵉⴹⵉⵏ ⵏ ⵜⵖⵓⵏⵉ.',
-              en: 'Real-time alerts are active for confirmations, reschedules, and loyalty points.',
-              es: 'Alertas en tiempo real activas para confirmaciones, horarios y puntos.',
+              ar: 'ستصلك إشعارات فورية فور موافقة الحلاق أو تعديل الموعد.',
+              fr: 'Alertes en temps réel actives pour la validation du barbier et les mises à jour.',
+              amz: 'ⴰⴷ ⵜⴰⵎⵥⴷ ⵉⵏⵖⵎⵉⵙⵏ ⵓⵙⵔⵉⴷⵏ ⵏ ⵓⵙⵏⵜⵎ ⵏ ⵓⵎⴽⵕⴰⴹ.',
+              en: 'Real-time alerts are active for barber approval and schedule updates.',
+              es: 'Alertas en tiempo real activas para aprobación del barbero y cambios.',
+              zh: '理发师确认及日程变动将实时推送通知。',
+              pt: 'Alertas em tempo real ativos para aprovação do barbeiro e alterações.',
+              de: 'Echtzeithinweise für Terminbestätigung und Änderungen sind aktiv.',
+              hi: 'नाई की स्वीकृति और समय अपडेट के लिए रीयल-टाइम अलर्ट सक्रिय हैं।',
             })}
           </p>
         )}
@@ -151,50 +182,88 @@ export const NotificationStatusBanner: React.FC<NotificationStatusBannerProps> =
 
   return (
     <div
-      className={`rounded-xl bg-amber-50/90 dark:bg-amber-950/25 border border-amber-300 dark:border-amber-500/40 text-amber-950 dark:text-amber-100 text-start ${
-        compact ? 'p-2.5 space-y-2' : 'p-3 space-y-2'
+      className={`rounded-xl bg-amber-50/85 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/35 text-amber-950 dark:text-amber-100 text-start ${
+        compact ? 'p-2.5 space-y-1.5' : 'p-3 space-y-1.5'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-rose-700 dark:text-rose-300">
-          <BellOff className="w-3.5 h-3.5 shrink-0" />
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+          {isDefault ? (
+            <BellRing className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+          ) : (
+            <BellOff className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400 shrink-0" />
+          )}
           <span>
-            {pickLang(lang, {
-              ar: 'الإشعارات مبلوكية / غير مفعّلة',
-              fr: 'Notifications bloquées / désactivées',
-              amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵜⵜⵓⴳⴷⴰⵍⵏ / ⵓⵔ ⵕⵥⵉⵎⵏ',
-              en: 'Notifications Blocked / Disabled',
-              es: 'Notificaciones bloqueadas / desactivadas',
-            })}
+            {isDefault
+              ? pickLang(lang, {
+                  ar: 'تنبيهات موافقة الحلاق',
+                  fr: 'Alertes de validation du barbier',
+                  amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵓⵎⴽⵕⴰⴹ',
+                  en: 'Barber Approval Alerts',
+                  es: 'Alertas de aprobación',
+                  zh: '理发师确认通知',
+                  pt: 'Alertas de aprovação',
+                  de: 'Bestätigungshinweise',
+                  hi: 'नाई की स्वीकृति अलर्ट',
+                })
+              : pickLang(lang, {
+                  ar: 'الإشعارات غير مفعّلة',
+                  fr: 'Notifications désactivées',
+                  amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵓⵔ ⵕⵥⵉⵎⵏ',
+                  en: 'Notifications Off',
+                  es: 'Notificaciones desactivadas',
+                  zh: '通知未开启',
+                  pt: 'Notificações desativadas',
+                  de: 'Benachrichtigungen aus',
+                  hi: 'सूचनाएं बंद हैं',
+                })}
           </span>
         </span>
 
-        <button
-          type="button"
-          onClick={handleRetry}
-          disabled={retrying}
-          className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black text-[10px] inline-flex items-center gap-1 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
-        >
-          {retrying ? (
-            <RefreshCw className="w-3 h-3 animate-spin" />
-          ) : (
-            <BellRing className="w-3 h-3" />
-          )}
-          <span>
-            {pickLang(lang, {
-              ar: 'إعادة المحاولة / تفعيل الإشعارات',
-              fr: 'Réessayer / Activer',
-              amz: 'ⴰⵍⵙ ⵜⵉⵔⵎⵉⵜ / ⵕⵥⵎ',
-              en: 'Retry / Enable Alerts',
-              es: 'Reintentar / Activar',
-            })}
-          </span>
-        </button>
+        {canRetry && (
+          <button
+            type="button"
+            onClick={handleRetry}
+            disabled={retrying}
+            className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black text-[10px] inline-flex items-center gap-1 shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+          >
+            {retrying ? (
+              <RefreshCw className="w-3 h-3 animate-spin" />
+            ) : (
+              <BellRing className="w-3 h-3" />
+            )}
+            <span>
+              {isDefault
+                ? pickLang(lang, {
+                    ar: 'تفعيل الإشعارات',
+                    fr: 'Activer',
+                    amz: 'ⵕⵥⵎ',
+                    en: 'Enable Alerts',
+                    es: 'Activar',
+                    zh: '开启通知',
+                    pt: 'Ativar alertas',
+                    de: 'Aktivieren',
+                    hi: 'अलर्ट चालू करें',
+                  })
+                : pickLang(lang, {
+                    ar: 'إعادة المحاولة',
+                    fr: 'Réessayer',
+                    amz: 'ⴰⵍⵙ ⵜⵉⵔⵎⵉⵜ',
+                    en: 'Retry',
+                    es: 'Reintentar',
+                    zh: '重试',
+                    pt: 'Tentar novamente',
+                    de: 'Erneut versuchen',
+                    hi: 'पुनः प्रयास करें',
+                  })}
+            </span>
+          </button>
+        )}
       </div>
 
-      <p className="text-[10px] leading-relaxed text-amber-900/90 dark:text-amber-200/90 flex items-start gap-1.5">
-        <Smartphone className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-        <span>{getTipText()}</span>
+      <p className="text-[10px] leading-relaxed text-stone-600 dark:text-zinc-300 flex items-center gap-1.5">
+        <Smartphone className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+        <span>{getCalmTipText()}</span>
       </p>
     </div>
   );

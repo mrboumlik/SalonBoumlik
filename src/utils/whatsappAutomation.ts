@@ -1,5 +1,6 @@
 import { AppointmentBooking, Language } from '../types';
 import { safeStorageGet, safeStorageSet } from './safeBrowser';
+import { pickLang } from './i18n';
 
 export type WhatsAppProvider = 'green-api' | 'ultramsg';
 
@@ -49,8 +50,16 @@ export function saveWhatsAppAutomationConfig(config: WhatsAppAutomationConfig): 
 }
 
 export function formatMoroccanWhatsAppNumber(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
+  const trimmed = String(phone || '').trim();
+  const digits = trimmed.replace(/\D/g, '');
   if (!digits) return '212635392503';
+  if (trimmed.startsWith('+') && !digits.startsWith('212')) {
+    return digits;
+  }
+  if (trimmed.startsWith('00') && !digits.startsWith('00212') && digits.length >= 10) {
+    return digits.slice(2);
+  }
+  if (digits.startsWith('00212') && digits.length >= 13) return digits.slice(2);
   if (digits.startsWith('212')) return digits;
   if (digits.startsWith('0')) return `212${digits.slice(1)}`;
   return `212${digits}`;
@@ -78,12 +87,18 @@ export function buildCreditWhatsAppReminderUrl(params: {
   const amount = Math.max(0, Math.round(Number(params.amountOwedMAD) || 0));
   const cleanDate = params.creditDate?.trim() || '';
 
-  const text =
-    params.lang === 'fr'
-      ? `Bonjour, petit rappel amical de Salon Boumlik (${creditor}) concernant votre reste à payer de ${amount} MAD.${cleanDate ? `\nDate du crédit : ${cleanDate}` : ''}\nMerci et à bientôt !`
-      : params.lang === 'en'
-      ? `Hello, friendly reminder from Salon Boumlik (${creditor}) regarding your remaining balance of ${amount} MAD.${cleanDate ? `\nCredit date: ${cleanDate}` : ''}\nThank you!`
-      : `السلام عليكم، تذكير ودي من صالون بومليك (${creditor}) بخصوص المبلغ المستحق (الكريدي): ${amount} درهم.${cleanDate ? `\nتاريخ الكريدي: ${cleanDate}` : ''}\nمرحباً بك في أي وقت!`;
+  const targetLang: Language = params.lang || 'ar';
+  const text = pickLang(targetLang, {
+    fr: `Bonjour, petit rappel amical de Salon Boumlik (${creditor}) concernant votre reste à payer de ${amount} MAD.${cleanDate ? `\nDate du crédit : ${cleanDate}` : ''}\nMerci et à bientôt !`,
+    en: `Hello, friendly reminder from Salon Boumlik (${creditor}) regarding your remaining balance of ${amount} MAD.${cleanDate ? `\nCredit date: ${cleanDate}` : ''}\nThank you!`,
+    es: `Hola, recordatorio cordial de Salon Boumlik (${creditor}) sobre su saldo pendiente de ${amount} MAD.${cleanDate ? `\nFecha del crédito: ${cleanDate}` : ''}\n¡Gracias!`,
+    amz: `ⴰⵣⵓⵍ، ⴰⵙⴽⵜⵉ ⵙⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ (${creditor}) ⵖⴼ ⵜⵎⵔⵡⴰⵙⵜ ⵏ ${amount} MAD.${cleanDate ? `\nⴰⵙⴰⴽⵓⴷ : ${cleanDate}` : ''}\nⵜⴰⵏⵎⵎⵉⵔⵜ!`,
+    zh: `您好，来自 Salon Boumlik (${creditor}) 的友好提醒：您当前尚有待结余款 ${amount} MAD。${cleanDate ? `\n赊账日期：${cleanDate}` : ''}\n感谢您的光临！`,
+    pt: `Olá, lembrete amigável do Salon Boumlik (${creditor}) referente ao valor em aberto de ${amount} MAD.${cleanDate ? `\nData do crédito: ${cleanDate}` : ''}\nObrigado!`,
+    de: `Hallo, freundliche Erinnerung von Salon Boumlik (${creditor}) zu Ihrem offenen Betrag von ${amount} MAD.${cleanDate ? `\nKreditdatum: ${cleanDate}` : ''}\nVielen Dank!`,
+    hi: `नमस्ते, Salon Boumlik (${creditor}) की ओर से आपकी बकाया राशि ${amount} MAD के लिए विनम्र अनुस्मारक।${cleanDate ? `\nक्रेडिट तिथि: ${cleanDate}` : ''}\nधन्यवाद!`,
+    ar: `السلام عليكم، تذكير ودي من صالون بومليك (${creditor}) بخصوص المبلغ المستحق (الكريدي): ${amount} درهم.${cleanDate ? `\nتاريخ الكريدي: ${cleanDate}` : ''}\nمرحباً بك في أي وقت!`,
+  });
 
   return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
 }
@@ -125,189 +140,212 @@ export function buildWhatsAppInquiryMessage(params: WhatsAppInquiryMessageParams
     includeMessagePrompt = false,
   } = params;
 
-  const greeting =
-    lang === 'ar'
-      ? 'السلام عليكم،'
-      : lang === 'amz'
-      ? 'ⴰⵣⵓⵍ ⴼⵍⵍⴰⵡⵏ،'
-      : lang === 'en'
-      ? 'Hello,'
-      : lang === 'es'
-      ? 'Hola,'
-      : 'Bonjour,';
+  const greeting = pickLang(lang, {
+    ar: 'السلام عليكم،',
+    amz: 'ⴰⵣⵓⵍ ⴼⵍⵍⴰⵡⵏ،',
+    en: 'Hello,',
+    es: 'Hola,',
+    fr: 'Bonjour,',
+    zh: '您好，',
+    pt: 'Olá,',
+    de: 'Hallo,',
+    hi: 'नमस्ते,',
+  });
 
-  const salonHeader =
-    lang === 'ar'
-      ? 'صالون بومليك — تارودانت'
-      : lang === 'amz'
-      ? 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ — ⵜⴰⵔⵓⴷⴰⵏⵜ'
-      : 'Salon Boumlik — Taroudant';
+  const salonHeader = pickLang(lang, {
+    ar: 'صالون بومليك — تارودانت',
+    amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ — ⵜⴰⵔⵓⴷⴰⵏⵜ',
+    fr: 'Salon Boumlik — Taroudant',
+    en: 'Salon Boumlik — Taroudant',
+    es: 'Salon Boumlik — Taroudant',
+    zh: 'Salon Boumlik — 塔鲁丹特',
+    pt: 'Salon Boumlik — Taroudant',
+    de: 'Salon Boumlik — Taroudant',
+    hi: 'Salon Boumlik — तारूदांत',
+  });
 
-  const requestTypeLabel =
-    lang === 'ar'
-      ? 'نوع الطلب'
-      : lang === 'amz'
-      ? 'ⴰⵏⴰⵡ ⵏ ⵜⵓⵜⵜⵔⴰ'
-      : lang === 'en'
-      ? 'Request Type'
-      : lang === 'es'
-      ? 'Tipo de solicitud'
-      : 'Type de demande';
+  const requestTypeLabel = pickLang(lang, {
+    ar: 'نوع الطلب',
+    amz: 'ⴰⵏⴰⵡ ⵏ ⵜⵓⵜⵜⵔⴰ',
+    en: 'Request Type',
+    es: 'Tipo de solicitud',
+    fr: 'Type de demande',
+    zh: '请求类型',
+    pt: 'Tipo de pedido',
+    de: 'Anfragetyp',
+    hi: 'अनुरोध प्रकार',
+  });
 
   const requestTypeValue =
     requestType === 'booking'
-      ? lang === 'ar'
-        ? 'حجز موعد'
-        : lang === 'amz'
-        ? 'ⴰⵙⵔⵓⵙ ⵏ ⵓⵙⵉⵀⵍ'
-        : lang === 'en'
-        ? 'Appointment Booking'
-        : lang === 'es'
-        ? 'Reserva de cita'
-        : 'Demande de rendez-vous'
+      ? pickLang(lang, {
+          ar: 'حجز موعد',
+          amz: 'ⴰⵙⵔⵓⵙ ⵏ ⵓⵙⵉⵀⵍ',
+          en: 'Appointment Booking',
+          es: 'Reserva de cita',
+          fr: 'Demande de rendez-vous',
+          zh: '预约理发',
+          pt: 'Agendamento',
+          de: 'Terminbuchung',
+          hi: 'अपॉइंटमेंट बुकिंग',
+        })
       : requestType === 'quote'
-      ? lang === 'ar'
-        ? 'حجز موعد واستفسار عن السعر'
-        : lang === 'amz'
-        ? 'ⴰⵙⵔⵓⵙ ⴷ ⵓⵜⵉⴳ'
-        : lang === 'en'
-        ? 'Booking & Price Inquiry'
-        : lang === 'es'
-        ? 'Reserva y presupuesto'
-        : 'Rendez-vous & devis'
+      ? pickLang(lang, {
+          ar: 'حجز موعد واستفسار عن السعر',
+          amz: 'ⴰⵙⵔⵓⵙ ⴷ ⵓⵜⵉⴳ',
+          en: 'Booking & Price Inquiry',
+          es: 'Reserva y presupuesto',
+          fr: 'Rendez-vous & devis',
+          zh: '预约及价格咨询',
+          pt: 'Marcação e Orçamento',
+          de: 'Termin & Preisanfrage',
+          hi: 'बुकिंग और कीमत जानकारी',
+        })
       : requestType === 'cih'
-      ? lang === 'ar'
-        ? 'إرسال إيصال التحويل البنكي CIH لتأكيد الحجز'
-        : lang === 'amz'
-        ? 'ⵜⴰⵏⴼⵓⵍⵜ ⵏ CIH ⵉ ⵓⵙⵏⵜⵎ'
-        : lang === 'en'
-        ? 'CIH Bank Transfer Receipt Confirmation'
-        : lang === 'es'
-        ? 'Confirmación de transferencia CIH'
-        : 'Confirmation de virement CIH'
-      : lang === 'ar'
-      ? 'استفسار عام'
-      : lang === 'amz'
-      ? 'ⴰⵙⵇⵙⵉ'
-      : lang === 'en'
-      ? 'General Inquiry'
-      : lang === 'es'
-      ? 'Consulta general'
-      : 'Demande de renseignements';
+      ? pickLang(lang, {
+          ar: 'إرسال إيصال التحويل البنكي CIH لتأكيد الحجز',
+          amz: 'ⵜⴰⵏⴼⵓⵍⵜ ⵏ CIH ⵉ ⵓⵙⵏⵜⵎ',
+          en: 'CIH Bank Transfer Receipt Confirmation',
+          es: 'Confirmación de transferencia CIH',
+          fr: 'Confirmation de virement CIH',
+          zh: 'CIH 银行转账凭证确认',
+          pt: 'Confirmação de transferência CIH',
+          de: 'CIH-Überweisungsbestätigung',
+          hi: 'CIH बैंक ट्रांसफर रसीद पुष्टि',
+        })
+      : pickLang(lang, {
+          ar: 'استفسار عام',
+          amz: 'ⴰⵙⵇⵙⵉ',
+          en: 'General Inquiry',
+          es: 'Consulta general',
+          fr: 'Demande de renseignements',
+          zh: '一般咨询',
+          pt: 'Consulta geral',
+          de: 'Allgemeine Anfrage',
+          hi: 'सामान्य पूछताछ',
+        });
 
   const headerLines = [salonHeader, `${requestTypeLabel}: ${requestTypeValue}`];
   if (ticketNumber) {
-    const ticketLabel =
-      lang === 'ar'
-        ? 'رقم التذكرة'
-        : lang === 'amz'
-        ? 'ⵜⵉⴽⵉ'
-        : lang === 'en'
-        ? 'Ticket'
-        : lang === 'es'
-        ? 'Ticket'
-        : 'Ticket';
+    const ticketLabel = pickLang(lang, {
+      ar: 'رقم التذكرة',
+      amz: 'ⵜⵉⴽⵉ',
+      en: 'Ticket',
+      es: 'Ticket',
+      fr: 'Ticket',
+      zh: '预约编号',
+      pt: 'Bilhete',
+      de: 'Ticket',
+      hi: 'टिकट नंबर',
+    });
     headerLines.push(`${ticketLabel}: #${ticketNumber.replace(/^#+/, '')}`);
   }
 
   const detailLines: string[] = [];
 
   if (servicesText && servicesText.trim()) {
-    const label =
-      lang === 'ar'
-        ? 'الخدمة / الباقة المختارة'
-        : lang === 'amz'
-        ? 'ⵜⴰⵡⵓⵔⵉ ⵉⵜⵜⵓⵙⵜⵢⵏ'
-        : lang === 'en'
-        ? 'Selected Service / Pack'
-        : lang === 'es'
-        ? 'Servicio / Pack seleccionado'
-        : 'Service / Pack sélectionné';
+    const label = pickLang(lang, {
+      ar: 'الخدمة / الباقة المختارة',
+      amz: 'ⵜⴰⵡⵓⵔⵉ ⵉⵜⵜⵓⵙⵜⵢⵏ',
+      en: 'Selected Service / Pack',
+      es: 'Servicio / Pack seleccionado',
+      fr: 'Service / Pack sélectionné',
+      zh: '所选项目 / 套餐',
+      pt: 'Serviço / Pack selecionado',
+      de: 'Ausgewählte Leistung / Paket',
+      hi: 'चयनित सेवा / पैक',
+    });
     detailLines.push(`${label}: ${servicesText.trim()}`);
   }
 
   if (typeof estimatedPriceMAD === 'number' && Number.isFinite(estimatedPriceMAD) && estimatedPriceMAD > 0) {
-    const label =
-      lang === 'ar'
-        ? 'السعر التقديري'
-        : lang === 'amz'
-        ? 'ⴰⵜⵉⴳ'
-        : lang === 'en'
-        ? 'Estimated Price'
-        : lang === 'es'
-        ? 'Precio estimado'
-        : 'Prix estimé';
+    const label = pickLang(lang, {
+      ar: 'السعر التقديري',
+      amz: 'ⴰⵜⵉⴳ',
+      en: 'Estimated Price',
+      es: 'Precio estimado',
+      fr: 'Prix estimé',
+      zh: '预估金额',
+      pt: 'Preço estimado',
+      de: 'Geschätzter Preis',
+      hi: 'अनुमानित शुल्क',
+    });
     detailLines.push(`${label}: ${Math.round(estimatedPriceMAD)} MAD`);
   }
 
   if (barberName && barberName.trim()) {
-    const label =
-      lang === 'ar'
-        ? 'الحلاق المفضل'
-        : lang === 'amz'
-        ? 'ⴰⵎⴽⵔⴰⴹ'
-        : lang === 'en'
-        ? 'Preferred Barber'
-        : lang === 'es'
-        ? 'Barbero preferido'
-        : 'Barbier souhaité';
+    const label = pickLang(lang, {
+      ar: 'الحلاق المفضل',
+      amz: 'ⴰⵎⴽⵔⴰⴹ',
+      en: 'Preferred Barber',
+      es: 'Barbero preferido',
+      fr: 'Barbier souhaité',
+      zh: '指定理发师',
+      pt: 'Barbeiro preferido',
+      de: 'Gewünschter Barbier',
+      hi: 'पसंदीदा नाई',
+    });
     detailLines.push(`${label}: ${barberName.trim()}`);
   }
 
   if (date && date.trim()) {
-    const label =
-      lang === 'ar'
-        ? 'التاريخ'
-        : lang === 'amz'
-        ? 'ⴰⵙⴰⴽⵓⴷ'
-        : lang === 'en'
-        ? 'Date'
-        : lang === 'es'
-        ? 'Fecha'
-        : 'Date';
+    const label = pickLang(lang, {
+      ar: 'التاريخ',
+      amz: 'ⴰⵙⴰⴽⵓⴷ',
+      en: 'Date',
+      es: 'Fecha',
+      fr: 'Date',
+      zh: '日期',
+      pt: 'Data',
+      de: 'Datum',
+      hi: 'तारीख',
+    });
     detailLines.push(`${label}: ${date.trim()}`);
   }
 
   if (timeSlot && timeSlot.trim()) {
-    const label =
-      lang === 'ar'
-        ? 'التوقيت'
-        : lang === 'amz'
-        ? 'ⴰⴽⵓⴷ'
-        : lang === 'en'
-        ? 'Time'
-        : lang === 'es'
-        ? 'Hora'
-        : 'Horaire';
+    const label = pickLang(lang, {
+      ar: 'التوقيت',
+      amz: 'ⴰⴽⵓⴷ',
+      en: 'Time',
+      es: 'Hora',
+      fr: 'Horaire',
+      zh: '时间',
+      pt: 'Horário',
+      de: 'Uhrzeit',
+      hi: 'समय',
+    });
     detailLines.push(`${label}: ${timeSlot.trim()}`);
   }
 
   const clientLines: string[] = [];
   if (clientName && clientName.trim()) {
-    const label =
-      lang === 'ar'
-        ? 'الاسم'
-        : lang === 'amz'
-        ? 'ⵉⵙⵎ'
-        : lang === 'en'
-        ? 'Name'
-        : lang === 'es'
-        ? 'Nombre'
-        : 'Nom';
+    const label = pickLang(lang, {
+      ar: 'الاسم',
+      amz: 'ⵉⵙⵎ',
+      en: 'Name',
+      es: 'Nombre',
+      fr: 'Nom',
+      zh: '姓名',
+      pt: 'Nome',
+      de: 'Name',
+      hi: 'नाम',
+    });
     clientLines.push(`${label}: ${clientName.trim()}`);
   }
 
   if (clientPhone && clientPhone.trim()) {
-    const label =
-      lang === 'ar'
-        ? 'الهاتف'
-        : lang === 'amz'
-        ? 'ⵜⵉⵍⵉⴼⵓⵏ'
-        : lang === 'en'
-        ? 'Phone'
-        : lang === 'es'
-        ? 'Teléfono'
-        : 'Téléphone';
+    const label = pickLang(lang, {
+      ar: 'الهاتف',
+      amz: 'ⵜⵉⵍⵉⴼⵓⵏ',
+      en: 'Phone',
+      es: 'Teléfono',
+      fr: 'Téléphone',
+      zh: '电话',
+      pt: 'Telefone',
+      de: 'Telefon',
+      hi: 'फ़ोन',
+    });
     clientLines.push(`${label}: ${clientPhone.trim()}`);
   }
 
@@ -316,28 +354,30 @@ export function buildWhatsAppInquiryMessage(params: WhatsAppInquiryMessageParams
   if (clientLines.length > 0) sections.push(clientLines.join('\n'));
 
   if (notes && notes.trim()) {
-    const msgLabel =
-      lang === 'ar'
-        ? 'الرسالة'
-        : lang === 'amz'
-        ? 'ⵜⴰⴱⵔⴰⵜ'
-        : lang === 'en'
-        ? 'Message'
-        : lang === 'es'
-        ? 'Mensaje'
-        : 'Message';
+    const msgLabel = pickLang(lang, {
+      ar: 'الرسالة',
+      amz: 'ⵜⴰⴱⵔⴰⵜ',
+      en: 'Message',
+      es: 'Mensaje',
+      fr: 'Message',
+      zh: '留言',
+      pt: 'Mensagem',
+      de: 'Nachricht',
+      hi: 'संदेश',
+    });
     sections.push(`${msgLabel}:\n${notes.trim()}`);
   } else if (includeMessagePrompt) {
-    const promptLabel =
-      lang === 'ar'
-        ? 'استفساري:'
-        : lang === 'amz'
-        ? 'ⴰⵙⵇⵙⵉ ⵉⵏⵓ:'
-        : lang === 'en'
-        ? 'My message:'
-        : lang === 'es'
-        ? 'Mi consulta:'
-        : 'Mon message :';
+    const promptLabel = pickLang(lang, {
+      ar: 'استفساري:',
+      amz: 'ⴰⵙⵇⵙⵉ ⵉⵏⵓ:',
+      en: 'My message:',
+      es: 'Mi consulta:',
+      fr: 'Mon message :',
+      zh: '我的咨询内容：',
+      pt: 'A minha mensagem:',
+      de: 'Meine Nachricht:',
+      hi: 'मेरा संदेश:',
+    });
     sections.push(`${promptLabel}\n`);
   }
 
@@ -356,203 +396,237 @@ export function buildClientTicketWhatsAppMessage(
   const cleanTicket = `#${booking.ticketNumber.replace(/^#+/, '')}`;
   const servicesList =
     (booking.cartItemsSummary || []).map((s) => s.name).join(' + ') ||
-    (booking.services || []).map((s) => s.name[targetLang] || s.name.fr).join(' + ') ||
+    (booking.services || []).map((s) => pickLang(targetLang, s.name)).join(' + ') ||
     'Salon Boumlik';
   const barber = booking.barberName;
   const total = booking.finalTotalMAD ?? 0;
 
   let statusText = '';
   if (booking.status === 'confirmed') {
-    statusText =
-      targetLang === 'ar'
-        ? 'تم تأكيد وقبول الموعد'
-        : targetLang === 'amz'
-        ? 'ⵉⵜⵜⵓⵙⵙⴷⴰ ⵓⵙⵔⵓⵙ'
-        : targetLang === 'es'
-        ? 'Cita confirmada'
-        : targetLang === 'en'
-        ? 'Appointment Confirmed'
-        : 'Rendez-vous confirmé';
+    statusText = pickLang(targetLang, {
+      ar: 'تم تأكيد وقبول الموعد',
+      amz: 'ⵉⵜⵜⵓⵙⵙⴷⴰ ⵓⵙⵔⵓⵙ',
+      es: 'Cita confirmada',
+      en: 'Appointment Confirmed',
+      fr: 'Rendez-vous confirmé',
+      zh: '预约已确认',
+      pt: 'Agendamento Confirmado',
+      de: 'Termin bestätigt',
+      hi: 'अपॉइंटमेंट की पुष्टि हुई',
+    });
   } else if (booking.status === 'rescheduled' && booking.rescheduledTo) {
-    statusText =
-      targetLang === 'ar'
-        ? `تم اقتراح موعد جديد: ${booking.rescheduledTo.date} — ${booking.rescheduledTo.time}`
-        : targetLang === 'es'
-        ? `Nuevo horario propuesto: ${booking.rescheduledTo.date} — ${booking.rescheduledTo.time}`
-        : targetLang === 'en'
-        ? `New time proposed: ${booking.rescheduledTo.date} — ${booking.rescheduledTo.time}`
-        : `Nouvel horaire proposé : ${booking.rescheduledTo.date} — ${booking.rescheduledTo.time}`;
+    const slotTxt = `${booking.rescheduledTo.date} — ${booking.rescheduledTo.time}`;
+    statusText = pickLang(targetLang, {
+      ar: `تم اقتراح موعد جديد: ${slotTxt}`,
+      amz: `ⴰⴽⵓⴷ ⴰⵎⴰⵢⵏⵓ : ${slotTxt}`,
+      es: `Nuevo horario propuesto: ${slotTxt}`,
+      en: `New time proposed: ${slotTxt}`,
+      fr: `Nouvel horaire proposé : ${slotTxt}`,
+      zh: `建议的新时间：${slotTxt}`,
+      pt: `Novo horário proposto: ${slotTxt}`,
+      de: `Neuer Terminvorschlag: ${slotTxt}`,
+      hi: `नया प्रस्तावित समय: ${slotTxt}`,
+    });
   } else if (booking.status === 'cancelled') {
-    statusText =
-      targetLang === 'ar'
-        ? 'تم إلغاء الموعد'
-        : targetLang === 'es'
-        ? 'Cita cancelada'
-        : targetLang === 'en'
-        ? 'Appointment Cancelled'
-        : 'Rendez-vous annulé';
+    statusText = pickLang(targetLang, {
+      ar: 'تم إلغاء الموعد',
+      amz: 'ⵉⵜⵜⵓⵙⵔ ⵓⵙⵉⵀⵍ',
+      es: 'Cita cancelada',
+      en: 'Appointment Cancelled',
+      fr: 'Rendez-vous annulé',
+      zh: '预约已取消',
+      pt: 'Agendamento Cancelado',
+      de: 'Termin storniert',
+      hi: 'अपॉइंटमेंट रद्द',
+    });
   } else if (booking.status === 'flexible_pending') {
-    statusText =
-      targetLang === 'ar'
-        ? 'طلب مرن (في انتظار تحديد التوقيت)'
-        : targetLang === 'es'
-        ? 'Horario flexible (por asignar)'
-        : targetLang === 'en'
-        ? 'Flexible queue (time pending)'
-        : 'File intelligente (créneau à confirmer)';
+    statusText = pickLang(targetLang, {
+      ar: 'طلب مرن (في انتظار تحديد التوقيت)',
+      amz: 'ⵜⵓⵜⵜⵔⴰ ⵉⵔⵓⵅⴰⵏ',
+      es: 'Horario flexible (por asignar)',
+      en: 'Flexible queue (time pending)',
+      fr: 'Demande flexible (créneau à confirmer)',
+      zh: '灵活排队（待定时间）',
+      pt: 'Horário flexível (a confirmar)',
+      de: 'Flexible Anfrage (Uhrzeit folgt)',
+      hi: 'लचीला समय (निर्धारण लंबित)',
+    });
   } else if (booking.status === 'rejected') {
-    statusText =
-      targetLang === 'ar'
-        ? 'التوقيت غير متاح'
-        : targetLang === 'es'
-        ? 'Horario no disponible'
-        : targetLang === 'en'
-        ? 'Time slot unavailable'
-        : 'Créneau indisponible';
+    statusText = pickLang(targetLang, {
+      ar: 'التوقيت غير متاح',
+      amz: 'ⴰⴽⵓⴷ ⵓⵔ ⵉⵍⵍⵉ',
+      es: 'Horario no disponible',
+      en: 'Time slot unavailable',
+      fr: 'Créneau indisponible',
+      zh: '该时段不可用',
+      pt: 'Horário indisponível',
+      de: 'Zeitfenster nicht verfügbar',
+      hi: 'समय उपलब्ध नहीं है',
+    });
   } else {
-    statusText =
-      targetLang === 'ar'
-        ? 'الطلب قيد المراجعة'
-        : targetLang === 'es'
-        ? 'Pendiente de confirmación'
-        : targetLang === 'en'
-        ? 'Pending Confirmation'
-        : 'En attente de validation';
+    statusText = pickLang(targetLang, {
+      ar: 'بانتظار موافقة الحلاق',
+      es: 'Pendiente de aprobación del barbero',
+      en: 'Pending Barber Approval',
+      amz: 'ⵉⵜⵜⵔⴰⵊⵓ ⴰⵙⵏⵜⵎ ⵏ ⵓⵎⴽⵕⴰⴹ',
+      fr: 'En attente d’approbation du barbier',
+      zh: '等待理发师确认',
+      pt: 'A aguardar aprovação do barbeiro',
+      de: 'Wartet auf Barbier-Bestätigung',
+      hi: 'नाई की स्वीकृति लंबित',
+    });
   }
 
   const displayTime =
     booking.timeSlot === 'FLEXIBLE'
-      ? targetLang === 'ar'
-        ? 'الطابور الذكي (مرن)'
-        : targetLang === 'en'
-        ? 'Smart Queue (Flexible)'
-        : targetLang === 'es'
-        ? 'Cola Inteligente (Flexible)'
-        : targetLang === 'amz'
-        ? 'ⴰⵙⵉⵀⵍ ⵉⵣⵎⵣⴰⵏ'
-        : 'File intelligente (Flexible)'
+      ? pickLang(targetLang, {
+          ar: 'أقرب وقت متاح',
+          en: 'Earliest Available',
+          es: 'Próxima hora disponible',
+          amz: 'ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ',
+          fr: 'Premier créneau disponible',
+          zh: '最早可用时段',
+          pt: 'Primeiro horário disponível',
+          de: 'Nächstmöglicher Termin',
+          hi: 'निकटतम उपलब्ध समय',
+        })
       : booking.timeSlot;
 
   const cihLine = booking.cihReceiptName
-    ? targetLang === 'ar'
-      ? `إيصال CIH المرفق: ${booking.cihReceiptName}`
-      : `Reçu CIH joint : ${booking.cihReceiptName}`
+    ? `${pickLang(targetLang, {
+        ar: 'إيصال CIH المرفق',
+        fr: 'Reçu CIH joint',
+        amz: 'ⵜⴰⵏⴼⵓⵍⵜ CIH',
+        en: 'Attached CIH Receipt',
+        es: 'Comprobante CIH adjunto',
+        zh: '已附 CIH 转账凭证',
+        pt: 'Comprovativo CIH anexado',
+        de: 'CIH-Beleg beigefügt',
+        hi: 'संलग्न CIH रसीद',
+      })}: ${booking.cihReceiptName}`
     : '';
 
-  if (targetLang === 'ar') {
-    return [
-      'السلام عليكم،',
-      [
-        'صالون بومليك — تارودانت',
-        'نوع الطلب: متابعة / حجز موعد',
-        `رقم التذكرة: ${cleanTicket}`,
-      ].join('\n'),
-      [
-        `الخدمة / الباقة: ${servicesList}`,
-        `السعر التقديري: ${total} MAD`,
-        `الحلاق: ${barber}`,
-        `التاريخ والتوقيت: ${booking.date} — ${displayTime}`,
-      ].join('\n'),
-      [
-        `الزبون: ${booking.clientName}`,
-        `الحالة: ${statusText}`,
-        cihLine,
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    ].join('\n\n');
-  }
-
-  if (targetLang === 'amz') {
-    return [
-      'ⴰⵣⵓⵍ ⴼⵍⵍⴰⵡⵏ،',
-      [
-        'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ — ⵜⴰⵔⵓⴷⴰⵏⵜ',
-        'ⴰⵏⴰⵡ ⵏ ⵜⵓⵜⵜⵔⴰ: ⴰⵙⵔⵓⵙ',
-        `ⵜⵉⴽⵉ: ${cleanTicket}`,
-      ].join('\n'),
-      [
-        `ⵜⵉⵡⵓⵔⵉⵡⵉⵏ: ${servicesList}`,
-        `ⴰⵜⵉⴳ: ${total} MAD`,
-        `ⴰⵎⴽⵔⴰⴹ: ${barber}`,
-        `ⴰⵙⴰⴽⵓⴷ: ${booking.date} — ${displayTime}`,
-      ].join('\n'),
-      [
-        `ⴰⵎⵙⴰⵖ: ${booking.clientName}`,
-        `ⴰⴷⴷⴰⴷ: ${statusText}`,
-        cihLine,
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    ].join('\n\n');
-  }
-
-  if (targetLang === 'en') {
-    return [
-      'Hello,',
-      [
-        'Salon Boumlik — Taroudant',
-        'Request Type: Appointment Booking',
-        `Ticket: ${cleanTicket}`,
-      ].join('\n'),
-      [
-        `Selected Service / Pack: ${servicesList}`,
-        `Estimated Price: ${total} MAD`,
-        `Barber: ${barber}`,
-        `Date & Time: ${booking.date} — ${displayTime}`,
-      ].join('\n'),
-      [
-        `Client: ${booking.clientName}`,
-        `Status: ${statusText}`,
-        cihLine,
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    ].join('\n\n');
-  }
-
-  if (targetLang === 'es') {
-    return [
-      'Hola,',
-      [
-        'Salon Boumlik — Taroudant',
-        'Tipo de solicitud: Reserva de cita',
-        `Ticket: ${cleanTicket}`,
-      ].join('\n'),
-      [
-        `Servicio / Pack: ${servicesList}`,
-        `Precio estimado: ${total} MAD`,
-        `Barbero: ${barber}`,
-        `Fecha y hora: ${booking.date} — ${displayTime}`,
-      ].join('\n'),
-      [
-        `Cliente: ${booking.clientName}`,
-        `Estado: ${statusText}`,
-        cihLine,
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    ].join('\n\n');
-  }
+  const greetingLine = pickLang(targetLang, {
+    ar: 'السلام عليكم،',
+    amz: 'ⴰⵣⵓⵍ ⴼⵍⵍⴰⵡⵏ،',
+    en: 'Hello,',
+    es: 'Hola,',
+    fr: 'Bonjour,',
+    zh: '您好，',
+    pt: 'Olá,',
+    de: 'Hallo,',
+    hi: 'नमस्ते,',
+  });
+  const headerLine = pickLang(targetLang, {
+    ar: 'صالون بومليك — تارودانت',
+    amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ — ⵜⴰⵔⵓⴷⴰⵏⵜ',
+    fr: 'Salon Boumlik — Taroudant',
+    en: 'Salon Boumlik — Taroudant',
+    es: 'Salon Boumlik — Taroudant',
+    zh: 'Salon Boumlik — 塔鲁丹特',
+    pt: 'Salon Boumlik — Taroudant',
+    de: 'Salon Boumlik — Taroudant',
+    hi: 'Salon Boumlik — तारूदांत',
+  });
+  const kindLine = pickLang(targetLang, {
+    ar: 'نوع الطلب: متابعة / حجز موعد',
+    amz: 'ⴰⵏⴰⵡ ⵏ ⵜⵓⵜⵜⵔⴰ: ⴰⵙⵔⵓⵙ',
+    en: 'Request Type: Appointment Booking',
+    es: 'Tipo de solicitud: Reserva de cita',
+    fr: 'Type de demande : Suivi de rendez-vous',
+    zh: '请求类型：预约跟进',
+    pt: 'Tipo de pedido: Acompanhamento de marcação',
+    de: 'Anfrage: Terminverfolgung',
+    hi: 'अनुरोध प्रकार: अपॉइंटमेंट विवरण',
+  });
+  const ticketLbl = pickLang(targetLang, {
+    ar: 'رقم التذكرة',
+    amz: 'ⵜⵉⴽⵉ',
+    en: 'Ticket',
+    es: 'Ticket',
+    fr: 'Ticket',
+    zh: '预约编号',
+    pt: 'Bilhete',
+    de: 'Ticket',
+    hi: 'टिकट',
+  });
+  const srvLbl = pickLang(targetLang, {
+    ar: 'الخدمة / الباقة',
+    amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ',
+    en: 'Selected Service / Pack',
+    es: 'Servicio / Pack',
+    fr: 'Service / Pack',
+    zh: '项目 / 套餐',
+    pt: 'Serviço / Pack',
+    de: 'Leistung / Paket',
+    hi: 'सेवा / पैक',
+  });
+  const priceLbl = pickLang(targetLang, {
+    ar: 'السعر التقديري',
+    amz: 'ⴰⵜⵉⴳ',
+    en: 'Estimated Price',
+    es: 'Precio estimado',
+    fr: 'Prix estimé',
+    zh: '预估费用',
+    pt: 'Preço estimado',
+    de: 'Geschätzter Preis',
+    hi: 'अनुमानित शुल्क',
+  });
+  const barberLbl = pickLang(targetLang, {
+    ar: 'الحلاق',
+    amz: 'ⴰⵎⴽⵔⴰⴹ',
+    en: 'Barber',
+    es: 'Barbero',
+    fr: 'Barbier',
+    zh: '理发师',
+    pt: 'Barbeiro',
+    de: 'Barbier',
+    hi: 'नाई',
+  });
+  const dateTimeLbl = pickLang(targetLang, {
+    ar: 'التاريخ والتوقيت',
+    amz: 'ⴰⵙⴰⴽⵓⴷ',
+    en: 'Date & Time',
+    es: 'Fecha y hora',
+    fr: 'Date & créneau',
+    zh: '日期与时间',
+    pt: 'Data e hora',
+    de: 'Datum & Uhrzeit',
+    hi: 'तारीख व समय',
+  });
+  const clientLbl = pickLang(targetLang, {
+    ar: 'الزبون',
+    amz: 'ⴰⵎⵙⴰⵖ',
+    en: 'Client',
+    es: 'Cliente',
+    fr: 'Client',
+    zh: '顾客',
+    pt: 'Cliente',
+    de: 'Kunde',
+    hi: 'ग्राहक',
+  });
+  const statusLbl = pickLang(targetLang, {
+    ar: 'الحالة',
+    amz: 'ⴰⴷⴷⴰⴷ',
+    en: 'Status',
+    es: 'Estado',
+    fr: 'Statut',
+    zh: '状态',
+    pt: 'Estado',
+    de: 'Status',
+    hi: 'स्थिति',
+  });
 
   return [
-    'Bonjour,',
+    greetingLine,
+    [headerLine, kindLine, `${ticketLbl}: ${cleanTicket}`].join('\n'),
     [
-      'Salon Boumlik — Taroudant',
-      'Type de demande : Suivi de rendez-vous',
-      `Ticket : ${cleanTicket}`,
+      `${srvLbl}: ${servicesList}`,
+      `${priceLbl}: ${total} MAD`,
+      `${barberLbl}: ${barber}`,
+      `${dateTimeLbl}: ${booking.date} — ${displayTime}`,
     ].join('\n'),
-    [
-      `Service / Pack : ${servicesList}`,
-      `Prix estimé : ${total} MAD`,
-      `Barbier : ${barber}`,
-      `Date & créneau : ${booking.date} — ${displayTime}`,
-    ].join('\n'),
-    [
-      `Client : ${booking.clientName}`,
-      `Statut : ${statusText}`,
-      cihLine,
-    ]
+    [`${clientLbl}: ${booking.clientName}`, `${statusLbl}: ${statusText}`, cihLine]
       .filter(Boolean)
       .join('\n'),
   ].join('\n\n');
@@ -567,16 +641,17 @@ export function buildAutomatedReminderMessage(
   const baseDetails = buildClientTicketWhatsAppMessage(booking, booking.clientLanguage || 'ar');
   if (trigger === 'reminder_1h') {
     const lang = booking.clientLanguage || 'ar';
-    const prefix =
-      lang === 'ar'
-        ? 'تذكير تلقائي باقتراب موعدك في صالون بومليك:'
-        : lang === 'en'
-        ? 'Automatic reminder for your upcoming Salon Boumlik appointment:'
-        : lang === 'es'
-        ? 'Recordatorio automático de tu próxima cita en Salon Boumlik:'
-        : lang === 'amz'
-        ? 'ⴰⵙⴽⵜⵉ ⵏ ⵓⵙⵉⵀⵍ ⵏⵏⴽ ⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ:'
-        : 'Rappel automatique pour votre rendez-vous au Salon Boumlik :';
+    const prefix = pickLang(lang, {
+      ar: 'تذكير تلقائي باقتراب موعدك في صالون بومليك:',
+      en: 'Automatic reminder for your upcoming Salon Boumlik appointment:',
+      es: 'Recordatorio automático de tu próxima cita en Salon Boumlik:',
+      amz: 'ⴰⵙⴽⵜⵉ ⵏ ⵓⵙⵉⵀⵍ ⵏⵏⴽ ⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ:',
+      fr: 'Rappel automatique pour votre rendez-vous au Salon Boumlik :',
+      zh: 'Salon Boumlik 预约临近自动提醒：',
+      pt: 'Lembrete automático do seu próximo horário no Salon Boumlik:',
+      de: 'Automatische Erinnerung an Ihren Termin bei Salon Boumlik:',
+      hi: 'Salon Boumlik में आपके आगामी अपॉइंटमेंट का स्वचालित अनुस्मारक:',
+    });
     return `${prefix}\n\n${baseDetails}`;
   }
   return baseDetails;
@@ -653,3 +728,102 @@ export async function dispatchAutomatedWhatsAppMessage(
     };
   }
 }
+
+/**
+ * Generates a short human-readable verification code (e.g. SB-4829)
+ * for external WhatsApp confirmation and unified ticket lookup.
+ */
+export function generateBookingVerificationCode(): string {
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `SB-${num}`;
+}
+
+export interface ExternalBookingWhatsAppConfirmParams {
+  lang: Language;
+  verificationCode: string;
+  clientName: string;
+  clientPhone: string;
+  barberName: string;
+  servicesText: string;
+  date: string;
+  timeSlot: string;
+  totalPriceMAD: number;
+}
+
+/**
+ * Builds the pre-filled WhatsApp message containing client name, barber,
+ * services, date/time, price, and the verification code SB-XXXX.
+ */
+export function buildBookingWhatsAppConfirmMessage(
+  params: ExternalBookingWhatsAppConfirmParams
+): string {
+  const { lang } = params;
+  const cleanCode = params.verificationCode.replace(/^#+/, '');
+  const displayTime =
+    params.timeSlot === 'FLEXIBLE'
+      ? pickLang(lang, {
+          ar: 'أقرب وقت متاح',
+          en: 'Earliest Available',
+          es: 'Próxima hora disponible',
+          amz: 'ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ',
+          fr: 'Premier créneau disponible',
+          zh: '最早可用时段',
+          pt: 'Primeiro horário disponível',
+          de: 'Nächstmöglicher Termin',
+          hi: 'निकटतम उपलब्ध समय',
+        })
+      : params.timeSlot;
+
+  const fallbackService = pickLang(lang, {
+    ar: 'حلاقة',
+    en: 'Haircut',
+    es: 'Corte',
+    amz: 'ⵜⴰⴽⵔⴹⴰ',
+    fr: 'Coupe',
+    zh: '理发',
+    pt: 'Corte',
+    de: 'Haarschnitt',
+    hi: 'हेयरकट',
+  });
+
+  return [
+    pickLang(lang, {
+      ar: 'السلام عليكم صالون بومليك،',
+      en: 'Hello Salon Boumlik,',
+      es: 'Hola Salon Boumlik,',
+      amz: 'ⴰⵣⵓⵍ Salon Boumlik,',
+      fr: 'Bonjour Salon Boumlik,',
+      zh: '您好 Salon Boumlik，',
+      pt: 'Olá Salon Boumlik,',
+      de: 'Hallo Salon Boumlik,',
+      hi: 'नमस्ते Salon Boumlik,',
+    }),
+    pickLang(lang, {
+      ar: `طلب حجز موعد — رمز التذكرة: ${cleanCode} (بانتظار موافقة الحلاق)`,
+      en: `Appointment Request — Ticket Code: ${cleanCode} (Pending Barber Approval)`,
+      es: `Solicitud de cita — Código: ${cleanCode} (Pendiente de aprobación del barbero)`,
+      amz: `ⴰⵙⵓⵜⵔ ⵏ ⵓⵙⵉⵀⴰⵔ — ⴰⵙⵏⵉ: ${cleanCode} (ⵉⵜⵜⵔⴰⵊⵓ ⴰⵙⵏⵜⵎ ⵏ ⵓⵎⴽⵕⴰⴹ)`,
+      fr: `Demande de rendez-vous — Code : ${cleanCode} (En attente d’approbation du barbier)`,
+      zh: `预约申请 — 编号：${cleanCode}（等待理发师确认）`,
+      pt: `Pedido de Marcação — Código: ${cleanCode} (A aguardar aprovação do barbeiro)`,
+      de: `Terminanfrage — Code: ${cleanCode} (Wartet auf Bestätigung)`,
+      hi: `अपॉइंटमेंट अनुरोध — कोड: ${cleanCode} (नाई की स्वीकृति लंबित)`,
+    }),
+    `${pickLang(lang, { ar: 'الاسم', en: 'Client', es: 'Cliente', amz: 'ⵉⵙⵎ', fr: 'Client', zh: '姓名', pt: 'Cliente', de: 'Kunde', hi: 'नाम' })}: ${params.clientName.trim()}`,
+    `${pickLang(lang, { ar: 'الهاتف', en: 'Phone', es: 'Teléfono', amz: 'ⵜⵉⵍⵉⴼⵓⵏ', fr: 'Téléphone', zh: '电话', pt: 'Telefone', de: 'Telefon', hi: 'फ़ोन' })}: ${params.clientPhone.trim()}`,
+    `${pickLang(lang, { ar: 'الحلاق', en: 'Barber', es: 'Barbero', amz: 'ⴰⵎⴽⵕⴰⴹ', fr: 'Barbier', zh: '理发师', pt: 'Barbeiro', de: 'Barbier', hi: 'नाई' })}: ${params.barberName}`,
+    `${pickLang(lang, { ar: 'الخدمات', en: 'Services', es: 'Servicios', amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ', fr: 'Services', zh: '项目', pt: 'Serviços', de: 'Leistungen', hi: 'सेवाएं' })}: ${params.servicesText || fallbackService}`,
+    `${pickLang(lang, { ar: 'التاريخ والوقت', en: 'Date & Time', es: 'Fecha y hora', amz: 'ⴰⵙⴰⴽⵓⴷ ⴷ ⵓⴽⵓⴷ', fr: 'Date & Heure', zh: '日期与时间', pt: 'Data e Hora', de: 'Datum & Uhrzeit', hi: 'तारीख व समय' })}: ${params.date} — ${displayTime}`,
+    `${pickLang(lang, { ar: 'المجموع', en: 'Total', es: 'Total', amz: 'ⴰⵖⵔⵓⴷ', fr: 'Total', zh: '总计', pt: 'Total', de: 'Gesamt', hi: 'कुल' })}: ${params.totalPriceMAD} MAD`,
+  ].join('\n');
+}
+
+export function buildBookingWhatsAppConfirmUrl(
+  salonWhatsappDigits: string,
+  params: ExternalBookingWhatsAppConfirmParams
+): string {
+  const digits = formatMoroccanWhatsAppNumber(salonWhatsappDigits || '212635392503');
+  const message = buildBookingWhatsAppConfirmMessage(params);
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+

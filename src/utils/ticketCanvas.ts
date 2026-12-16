@@ -4,6 +4,7 @@ import { SALON_INFO, TEAM_MEMBERS } from '../data/barbershopData';
 import { getBarberIdentityTokens } from './barberIdentity';
 import { buildBookingCheckInQrPayload } from './clientQr';
 import { pickLang } from './i18n';
+import { formatServerTimestampCasablanca } from './trustedTime';
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -122,6 +123,10 @@ export async function downloadTicketAsPng(
         amz: '• ⵜⴰⴽⵔⴹⴰ ⴷ ⵓⴼⵓⵍⴽⵉ — ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
         en: '• Grooming & Care — Salon Boumlik',
         es: '• Corte y cuidado — Salon Boumlik',
+        zh: '• 理发与护理 — Salon Boumlik',
+        pt: '• Corte & Cuidados — Salon Boumlik',
+        de: '• Haarschnitt & Pflege — Salon Boumlik',
+        hi: '• ग्रूमिंग व देखभाल — Salon Boumlik',
       }),
       amount: `${Math.max(0, (booking.finalTotalMAD ?? 0) - queueFee)} MAD`,
       labelColor: '#E4E4E7',
@@ -146,6 +151,10 @@ export async function downloadTicketAsPng(
         amz: '⚡ ⵜⴰⵏⴰⴼⵓⵜ ⵏ ⵓⵣⵔⴰⵢ',
         en: '⚡ Queue Avoidance Service',
         es: '⚡ Servicio Sin Espera',
+        zh: '⚡ 免排队优先服务',
+        pt: '⚡ Serviço Sem Espera',
+        de: '⚡ Ohne-Warten-Service',
+        hi: '⚡ बिना प्रतीक्षा प्राथमिकता सेवा',
       }),
       amount: '\u200E+10 MAD',
       labelColor: '#FCD34D',
@@ -161,6 +170,10 @@ export async function downloadTicketAsPng(
         amz: '🎁 ⴰⵙⵙⵏⵇⵙ ⵏ ⵓⵙⵎⵓⵏ',
         en: '🎁 Bundle Discount Applied',
         es: '🎁 Descuento de paquete',
+        zh: '🎁 已享套餐组合优惠',
+        pt: '🎁 Desconto do pacote aplicado',
+        de: '🎁 Paket-Rabatt angewendet',
+        hi: '🎁 कॉम्बो पैक छूट लागू',
       }),
       amount: `\u200E-${bundleSavings} MAD`,
       labelColor: '#6EE7B7',
@@ -178,6 +191,10 @@ export async function downloadTicketAsPng(
           amz: '🎁 ⴰⵙⵙⵏⵇⵙ ⵏ ⵜⵖⵓⵏⵉ / VIP',
           en: '🎁 Loyalty / VIP Discount',
           es: '🎁 Descuento Fidelidad / VIP',
+          zh: '🎁 会员 / VIP 专享折扣',
+          pt: '🎁 Desconto Fidelidade / VIP',
+          de: '🎁 Treue- / VIP-Rabatt',
+          hi: '🎁 लॉयल्टी / VIP छूट',
         }),
       amount: `\u200E-${impliedLoyaltyDiscount} MAD`,
       labelColor: '#6EE7B7',
@@ -191,6 +208,10 @@ export async function downloadTicketAsPng(
         amz: '🎁 ⵜⵉⵙⵏⴼⴰⵍ ⵎⴰⵕⵕⴰ',
         en: '🎁 Total Savings Applied',
         es: '🎁 Ahorro total aplicado',
+        zh: '🎁 累计已省金额',
+        pt: '🎁 Economia total aplicada',
+        de: '🎁 Gesamtersparnis',
+        hi: '🎁 कुल लागू बचत',
       }),
       amount: `\u200E-${fallbackSavings} MAD`,
       labelColor: '#6EE7B7',
@@ -218,7 +239,7 @@ export async function downloadTicketAsPng(
   const qrBoxY = bottomAreaY + cihGap + 10;
   const qrSize = 180;
   const qrPad = 14;
-  const neededHeight = qrBoxY + qrSize + qrPad * 2 + 46 + 36;
+  const neededHeight = qrBoxY + qrSize + qrPad * 2 + 64 + 36;
 
   const width = 900;
   const height = Math.max(1280, neededHeight);
@@ -294,9 +315,23 @@ export async function downloadTicketAsPng(
   ctx.font = '700 15px sans-serif';
   ctx.fillText('MORE THAN BARBER SHOP • TAROUDANT', logoBoxX + logoBoxW + 22, headerY + 66);
 
-  ctx.fillStyle = '#A1A1AA';
-  ctx.font = '700 13px sans-serif';
-  ctx.fillText('OFFICIAL APPOINTMENT TICKET', logoBoxX + logoBoxW + 22, headerY + 88);
+  const isPendingTicket =
+    booking.status === 'pending' ||
+    booking.status === 'pending_quote' ||
+    booking.status === 'flexible_pending';
+  const isRejectedOrCancelled = booking.status === 'rejected' || booking.status === 'cancelled';
+
+  ctx.fillStyle = isPendingTicket ? '#FBBF24' : isRejectedOrCancelled ? '#FB7185' : '#34D399';
+  ctx.font = '800 13px sans-serif';
+  ctx.fillText(
+    isPendingTicket
+      ? 'PENDING APPROVAL • EN ATTENTE DE VALIDATION'
+      : isRejectedOrCancelled
+      ? 'CANCELLED / UNAVAILABLE'
+      : 'CONFIRMED APPOINTMENT TICKET',
+    logoBoxX + logoBoxW + 22,
+    headerY + 88
+  );
 
   // Ticket Number Badge (top right)
   const cleanTicket = booking.ticketNumber.startsWith('#')
@@ -346,6 +381,10 @@ export async function downloadTicketAsPng(
       amz: 'ⴰⵎⴽⵕⴰⴹ • BARBIER',
       en: 'ASSIGNED BARBER',
       es: 'BARBERO ASIGNADO',
+      zh: '指定理发师 • BARBER',
+      pt: 'BARBEIRO DESIGNADO',
+      de: 'ZUGEWIESENER BARBIER',
+      hi: 'निर्धारित नाई • BARBER',
     }),
     cardX + 108,
     barberBoxY + 32
@@ -372,6 +411,10 @@ export async function downloadTicketAsPng(
         amz: 'ⴰⵎⵙⴰⵖ • CLIENT',
         en: 'CLIENT',
         es: 'CLIENTE',
+        zh: '客户 • CLIENT',
+        pt: 'CLIENTE',
+        de: 'KUNDE',
+        hi: 'ग्राहक • CLIENT',
       }),
       value: booking.clientName,
       color: '#FFFFFF',
@@ -385,6 +428,10 @@ export async function downloadTicketAsPng(
         amz: 'ⵜⵉⵍⵉⴼⵓⵏ • PHONE',
         en: 'PHONE',
         es: 'TELÉFONO',
+        zh: '电话 • PHONE',
+        pt: 'TELEFONE',
+        de: 'TELEFON',
+        hi: 'फ़ोन • PHONE',
       }),
       value: booking.clientPhone,
       color: '#34D399',
@@ -398,6 +445,10 @@ export async function downloadTicketAsPng(
         amz: 'ⴰⵙⴰⴽⵓⴷ • DATE',
         en: 'DATE',
         es: 'FECHA',
+        zh: '日期 • DATE',
+        pt: 'DATA',
+        de: 'DATUM',
+        hi: 'तारीख • DATE',
       }),
       value: booking.date,
       color: '#FBBF24',
@@ -411,6 +462,10 @@ export async function downloadTicketAsPng(
         amz: 'ⴰⴽⵓⴷ • TIME',
         en: 'TIME',
         es: 'HORARIO',
+        zh: '时间 • TIME',
+        pt: 'HORÁRIO',
+        de: 'UHRZEIT',
+        hi: 'समय • TIME',
       }),
       value:
         booking.timeSlot === 'FLEXIBLE'
@@ -420,6 +475,10 @@ export async function downloadTicketAsPng(
               amz: 'ⴰⴽⵓⴷ ⴰⵍⵡⵡⴰⵖ',
               en: 'Barber Choice',
               es: 'Elige el barbero',
+              zh: '理发师灵活安排',
+              pt: 'Escolha do barbeiro',
+              de: 'Wahl des Barbiers',
+              hi: 'नाई की पसंद (लचीला)',
             })
           : booking.timeSlot,
       color: '#60A5FA',
@@ -462,6 +521,10 @@ export async function downloadTicketAsPng(
       amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ • SERVICES',
       en: 'SELECTED SERVICES & FEES',
       es: 'SERVICIOS Y TARIFAS',
+      zh: '所选服务与费用 • SERVICES',
+      pt: 'SERVIÇOS E TAXAS',
+      de: 'GEWÄHLTE LEISTUNGEN & GEBÜHREN',
+      hi: 'चयनित सेवाएँ व शुल्क • SERVICES',
     }),
     cardX + 66,
     srvY + 34
@@ -504,6 +567,10 @@ export async function downloadTicketAsPng(
       amz: 'ⵜⵉⵖⵔⴰⴷ ⵎⴰⵕⵕⴰ (ⴰⵙⴰⵍⵓⵏ)',
       en: 'FINAL TOTAL (PAY AT SALON)',
       es: 'TOTAL FINAL (PAGO EN SALÓN)',
+      zh: '最终总计（到店付款）',
+      pt: 'TOTAL FINAL (PAGAR NO SALÃO)',
+      de: 'GESAMTBETRAG (ZAHLUNG IM SALON)',
+      hi: 'अंतिम कुल (सैलून में भुगतान)',
     }),
     cardX + 66,
     totalDivY + 48
@@ -546,16 +613,48 @@ export async function downloadTicketAsPng(
 
   const infoX = qrFrameX + qrSize + qrPad * 2 + 28;
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 22px sans-serif';
+  ctx.fillStyle = isPendingTicket ? '#FBBF24' : isRejectedOrCancelled ? '#FB7185' : '#34D399';
+  ctx.font = '800 20px sans-serif';
   ctx.fillText(
-    pickLang(lang, {
-      ar: 'تذكرة إلكترونية رسمية',
-      fr: 'BILLET ÉLECTRONIQUE OFFICIEL',
-      amz: 'ⵜⴰⴼⵔⴽⵉⵜ ⵜⴰⵎⴰⴷⴷⵓⴷⵜ',
-      en: 'OFFICIAL DIGITAL TICKET',
-      es: 'TICKET DIGITAL OFICIAL',
-    }),
+    truncateText(
+      ctx,
+      isPendingTicket
+        ? pickLang(lang, {
+            ar: 'بانتظار موافقة الحلاق',
+            fr: 'EN ATTENTE DU BARBIER',
+            amz: 'ⴳ ⵓⵎⵏⵉⴷ ⵏ ⵓⵎⴽⵕⴰⴹ',
+            en: 'PENDING BARBER APPROVAL',
+            es: 'PENDIENTE DEL BARBERO',
+            zh: '等待理发师确认',
+            pt: 'AGUARDANDO BARBEIRO',
+            de: 'WARTET AUF BARBIER-FREIGABE',
+            hi: 'नाई की स्वीकृति लंबित',
+          })
+        : isRejectedOrCancelled
+        ? pickLang(lang, {
+            ar: 'موعد ملغى / غير متاح',
+            fr: 'RENDEZ-VOUS ANNULÉ',
+            amz: 'ⵉⵜⵜⵓⵙⵔ',
+            en: 'CANCELLED APPOINTMENT',
+            es: 'CITA CANCELADA',
+            zh: '预约已取消',
+            pt: 'RESERVA CANCELADA',
+            de: 'TERMIN STORNIERT',
+            hi: 'अपॉइंटमेंट रद्द',
+          })
+        : pickLang(lang, {
+            ar: 'تذكرة حجز مؤكدة ✓',
+            fr: 'BILLET CONFIRMÉ OFFICIEL ✓',
+            amz: 'ⵜⴰⴼⵔⴽⵉⵜ ⵜⴰⵎⴰⴷⴷⵓⴷⵜ ✓',
+            en: 'CONFIRMED DIGITAL TICKET ✓',
+            es: 'TICKET DIGITAL CONFIRMADO ✓',
+            zh: '官方已确认电子预约券 ✓',
+            pt: 'TICKET DIGITAL CONFIRMADO ✓',
+            de: 'BESTÄTIGTES DIGITALES TICKET ✓',
+            hi: 'पुष्ट डिजिटल टिकट ✓',
+          }),
+      480
+    ),
     infoX,
     qrBoxY + 44
   );
@@ -590,6 +689,28 @@ export async function downloadTicketAsPng(
     infoX,
     qrBoxY + 184
   );
+
+  const serverCreatedFormatted = formatServerTimestampCasablanca(booking.firestoreServerCreatedAt);
+  if (serverCreatedFormatted) {
+    const bookedAtLabel = pickLang(lang, {
+      ar: 'وقت تسجيل الحجز',
+      fr: 'Enregistré le',
+      amz: 'ⴰⴽⵓⴷ ⵏ ⵓⵣⵎⵎⴻⵎ',
+      en: 'Booked at',
+      es: 'Registrado el',
+      zh: '下单时间',
+      pt: 'Registrado em',
+      de: 'Gebucht am',
+      hi: 'बुक किया गया',
+    });
+    ctx.fillStyle = '#9CA3AF';
+    ctx.font = '600 14px sans-serif';
+    ctx.fillText(
+      truncateText(ctx, `${bookedAtLabel}: ${serverCreatedFormatted}`, 480),
+      infoX,
+      qrBoxY + 214
+    );
+  }
 
   ctx.restore();
 

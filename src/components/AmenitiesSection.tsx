@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SALON_INFO } from '../data/barbershopData';
 import { useLanguage } from '../context/LanguageContext';
+import { pickLang } from '../utils/i18n';
 import {
   SALON_WIFI_CONFIG,
   buildSalonWifiUri,
@@ -21,7 +22,7 @@ import {
 } from '../utils/wifiConnect';
 
 export const AmenitiesSection: React.FC = () => {
-  const { lang, t, isRtl } = useLanguage();
+  const { lang, t } = useLanguage();
   const [wifiModalOpen, setWifiModalOpen] = useState(false);
   const [copiedWifi, setCopiedWifi] = useState(false);
 
@@ -39,18 +40,33 @@ export const AmenitiesSection: React.FC = () => {
         ar: 'إنترنت ويفي فائق السرعة للزبائن',
         en: 'High-Speed Fiber Wi-Fi Lounge',
         amz: 'ⵡⴰⵢ-ⴼⴰⵢ ⵉⵖⵓⴷⴰⵏ ⵉ ⵉⵎⵣⴷⴰⵖ',
+        es: 'Wi-Fi Fibra para Clientes',
+        zh: '顾客专属高速光纤 Wi-Fi',
+        pt: 'Wi-Fi Fibra para Clientes',
+        de: 'Glasfaser-WLAN für Gäste',
+        hi: 'ग्राहकों के लिए हाई-स्पीड फाइबर Wi-Fi',
       },
       desc: {
         fr: 'Connexion instantanée par simple scan du QR code ou via le mot de passe @SalonBoumlik pour naviguer en toute tranquillité pendant votre attente.',
         ar: 'اتصال فوري ومباشر بمسح رمز الباركود بالهاتف أو إدخال كلمة السر @SalonBoumlik لتصفح الإنترنت ومتابعة أعمالكم.',
         en: 'Instant connection by scanning our QR code or entering @SalonBoumlik password for seamless browsing while you wait.',
         amz: 'ⴰⵎⵢⴰⵡⴰⴹ ⵙ ⵡⴰⵢ-ⴼⴰⵢ ⵙ ⵓⵙⴽⴰⵏ ⵏ ⴱⴰⵔⴽⵓⴷ ⵏⵉⵖ ⵜⴰⴳⵓⵔⵉ @SalonBoumlik.',
+        es: 'Conexión instantánea escaneando el código QR o usando la contraseña @SalonBoumlik mientras esperas.',
+        zh: '扫描二维码或输入密码 @SalonBoumlik 即可高速上网，等待期间畅享轻松体验。',
+        pt: 'Ligação instantânea por QR code ou com a palavra-passe @SalonBoumlik enquanto aguarda.',
+        de: 'Sofortige Verbindung per QR-Scan oder Passwort @SalonBoumlik während der Wartezeit.',
+        hi: 'QR कोड स्कैन करें या पासवर्ड @SalonBoumlik डालकर प्रतीक्षा के दौरान तेज़ इंटरनेट का आनंद लें।',
       },
       badge: {
         fr: 'Fibre Optique',
         ar: 'ألياف بصرية',
         en: 'High-Speed',
         amz: 'ⵜⴰⵥⴹⵓⵕⵜ',
+        es: 'Fibra Óptica',
+        zh: '光纤高速',
+        pt: 'Fibra Ótica',
+        de: 'Glasfaser',
+        hi: 'फाइबर स्पीड',
       },
       action: () => setWifiModalOpen(true),
       actionText: {
@@ -58,6 +74,11 @@ export const AmenitiesSection: React.FC = () => {
         ar: 'عرض باركود الويفي',
         en: 'Display Wi-Fi QR',
         amz: 'ⵙⴽⴰⵏ ⵡⴰⵢ-ⴼⴰⵢ',
+        es: 'Ver QR del Wi-Fi',
+        zh: '显示 Wi-Fi 二维码',
+        pt: 'Ver QR do Wi-Fi',
+        de: 'WLAN-QR anzeigen',
+        hi: 'Wi-Fi QR दिखाएं',
       },
       isWifiCard: true,
     },
@@ -68,18 +89,33 @@ export const AmenitiesSection: React.FC = () => {
         ar: 'شاشات تلفاز ومتابعة البرامج والرياضة',
         en: 'HD TV Entertainment & Sports Lounge',
         amz: 'ⴰⵎⵎⴰⵙ ⵏ ⵜⵉⵍⵉⴼⵉⵣⵢⵓⵏ ⴷ ⵉⵏⵖⵎⵉⵙⵏ',
+        es: 'TV HD y Deportes en Vivo',
+        zh: '高清电视与体育赛事',
+        pt: 'Espaço TV HD & Desporto',
+        de: 'HD-TV & Sport-Lounge',
+        hi: 'HD टीवी और स्पोर्ट्स लाउंज',
       },
       desc: {
         fr: 'Grand écran haute définition diffusant les actualités, documentaires et événements sportifs pour rendre l’attente agréable.',
         ar: 'شاشات عرض عالية الجودة تتابع الأخبار والبرامج والمباريات الرياضية في أجواء مريحة تكسر ملل الانتظار.',
         en: 'Large HD display broadcasting news, documentaries, and live sports in a relaxing gentleman’s environment.',
         amz: 'ⵜⵉⵍⵉⴼⵉⵣⵢⵓⵏ ⵉⵎⵇⵇⵓⵔⵏ ⵉ ⵓⴹⴼⴰⵕ ⵏ ⵉⵏⵖⵎⵉⵙⵏ ⴷ ⵜⵓⵏⵏⵓⵏⵜ ⴳ ⵓⵔⴰⵊⴰ.',
+        es: 'Gran pantalla HD con noticias, documentales y deportes en directo para una espera agradable.',
+        zh: '高清大屏播放新闻、纪录片与精彩体育赛事，让等待时光更惬意。',
+        pt: 'Ecrã HD com notícias, documentários e desporto em direto para uma espera agradável.',
+        de: 'Großer HD-Bildschirm mit Nachrichten, Dokus und Live-Sport für angenehmes Warten.',
+        hi: 'आरामदायक माहौल में समाचार, डॉक्यूमेंट्री और लाइव स्पोर्ट्स देखने के लिए बड़ा HD स्क्रीन।',
       },
       badge: {
         fr: 'Confort Visuel',
         ar: 'متابعة مريحة',
         en: 'Relaxing Ambience',
         amz: 'ⴰⵙⵓⵏⴼⵓ',
+        es: 'Ambiente Relax',
+        zh: '休闲视听',
+        pt: 'Conforto Visual',
+        de: 'Entspannung',
+        hi: 'आरामदायक माहौल',
       },
     },
     {
@@ -89,18 +125,33 @@ export const AmenitiesSection: React.FC = () => {
         ar: 'ضيافة المشروبات الساخنة (أتاي أو قهوة)',
         en: 'Warm Drinks Service: Coffee & Tea',
         amz: 'ⵜⵉⵙⵉⵜ ⵉⵔⵖⴰⵏ : ⵜⴰⴽⴰⴼⵉⵜ ⴷ ⵡⴰⵜⴰⵢ',
+        es: 'Bebidas Calientes: Café y Té',
+        zh: '热饮招待：现磨咖啡与摩洛哥薄荷茶',
+        pt: 'Bebidas Quentes: Café & Chá',
+        de: 'Heißgetränke: Kaffee & Tee',
+        hi: 'गर्म पेय सेवा: कॉफ़ी और चाय',
       },
       desc: {
         fr: 'Précisez votre préférence lors de votre réservation : Café noir expresso, Thé à la menthe marocain, ou rien pour passer directement.',
         ar: 'حدد اختيارك ببساطة أثناء الحجز: قهوة مقطرة، أتاي مغربي، أو تحديد خيار والو لبدء الحلاقة مباشرة.',
         en: 'Specify your drink choice when reserving: Espresso coffee, authentic Moroccan tea, or None to jump straight to grooming.',
         amz: 'ⵙⵜⵢ ⵜⵉⵙⵉⵜ ⵏⵏⴽ ⴳ ⵓⵙⵔⵓⵙ: ⵜⴰⴽⴰⴼⵉⵜ, ⴰⵜⴰⵢ, ⵏⵖ ⵡⴰⵍⵓ.',
+        es: 'Elige tu bebida al reservar: café espresso, té marroquí a la menta o nada para pasar directo.',
+        zh: '预约时即可选择饮品偏好：意式浓缩咖啡、传统摩洛哥薄荷茶，或无需饮品直接理发。',
+        pt: 'Indique a sua preferência ao reservar: café espresso, chá marroquino de menta ou nenhum.',
+        de: 'Wählen Sie bei der Buchung: Espresso, marokkanischer Minztee oder kein Getränk.',
+        hi: 'बुकिंग करते समय चुनें: एस्प्रेसो कॉफ़ी, मोरक्कन मिंट चाय या बिना पेय सीधे सेवा।',
       },
       badge: {
         fr: 'Hospitalité',
         ar: 'كرم الضيافة',
         en: 'Hospitality',
         amz: 'ⴰⵙⵏⵓⴱⴳ',
+        es: 'Hospitalidad',
+        zh: '热情款待',
+        pt: 'Hospitalidade',
+        de: 'Gastfreundschaft',
+        hi: 'मेहमाननवाज़ी',
       },
     },
     {
@@ -110,18 +161,33 @@ export const AmenitiesSection: React.FC = () => {
         ar: 'فضاء مكيف وتعقيم طبي مستمر',
         en: 'Air-Conditioned & Medical Hygiene',
         amz: 'ⴰⵙⵎⵎⴰⴹ ⴷ ⵓⵙⵉⵣⴷⴳ ⴰⵎⴰⵜⵜⴰⵢ',
+        es: 'Climatización e Higiene Médica',
+        zh: '恒温空调与医疗级消毒',
+        pt: 'Espaço Climatizado & Higiene Médica',
+        de: 'Klimatisiert & Medizinische Hygiene',
+        hi: 'एयर-कंडीशन्ड और मेडिकल हाइजीन',
       },
       desc: {
         fr: 'Climatisation continue été comme hiver, fauteuils grand confort et stérilisation systématique des outils entre chaque client.',
         ar: 'تكييف هوائي مريح صيفاً وشتاءً، كراسي مريحة وتعقيم صارم لجميع الأدوات والشفرات لضمان سلامتكم التامة.',
         en: 'Climate-controlled air conditioning, plush ergonomic barber chairs, and surgical-grade tool sterilization.',
         amz: 'ⴰⵙⵎⵎⴰⴹ ⴳ ⵓⵏⴱⴷⵓ ⴷ ⵜⴳⵔⵙⵜ, ⵉⵙⵖⵉⵎⵏ ⵉⴼⵓⵍⴽⵉⵏ ⴷ ⵓⵙⵉⵣⴷⴳ ⵏ ⵉⵎⴰⵙⵙⵏ.',
+        es: 'Aire acondicionado todo el año, sillones ergonómicos y esterilización médica entre cada cliente.',
+        zh: '冬暖夏凉恒温空调、人体工学舒适理发椅，每位顾客之间严格消毒器械。',
+        pt: 'Ar condicionado todo o ano, cadeiras ergonómicas e esterilização rigorosa entre clientes.',
+        de: 'Ganzjährige Klimatisierung, bequeme Stühle und konsequente Desinfektion nach jedem Gast.',
+        hi: 'हर मौसम में एयर कंडीशनिंग, आरामदायक कुर्सियाँ और हर ग्राहक के बाद उपकरणों का पूर्ण स्टेरिलाइज़ेशन।',
       },
       badge: {
         fr: 'Sécurité & Soin',
         ar: 'نظافة تامة',
         en: 'Clean & Safe',
         amz: 'ⵜⴰⵏⴼⵔⵓⵜ',
+        es: 'Higiene Total',
+        zh: '安全洁净',
+        pt: 'Higiene & Cuidado',
+        de: 'Sauber & Sicher',
+        hi: 'स्वच्छ और सुरक्षित',
       },
     },
   ];
@@ -132,7 +198,7 @@ export const AmenitiesSection: React.FC = () => {
       {/* Subtle ambient lighting */}
       <div className="absolute top-1/2 left-1/3 w-[500px] h-[350px] bg-amber-500/10 blur-[140px] rounded-full pointer-events-none" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto space-y-3 mb-14">
@@ -142,15 +208,17 @@ export const AmenitiesSection: React.FC = () => {
           </div>
 
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white font-display tracking-tight">
-            {lang === 'ar' ? (
-              <span>فضاء الراحة و <span className="text-gold-gradient">حسن الضيافة</span></span>
-            ) : lang === 'amz' ? (
-              <span>ⴰⵎⵎⴰⵙ ⵏ ⵓⵙⵓⵏⴼⵓ ⴷ <span className="text-gold-gradient">ⵜⵏⴼⵔⵓⵜ</span></span>
-            ) : lang === 'en' ? (
-              <span>COMFORT & <span className="text-gold-gradient">WAITING LOUNGE</span></span>
-            ) : (
-              <span>CONFORT & <span className="text-gold-gradient">EXPÉRIENCE D'ATTENTE</span></span>
-            )}
+            {pickLang(lang, {
+              ar: 'فضاء الراحة وحسن الضيافة',
+              amz: 'ⴰⵎⵎⴰⵙ ⵏ ⵓⵙⵓⵏⴼⵓ ⴷ ⵜⵏⴼⵔⵓⵜ',
+              en: 'COMFORT & WAITING LOUNGE',
+              fr: "CONFORT & EXPÉRIENCE D'ATTENTE",
+              es: 'CONFORT Y SALA DE ESPERA',
+              zh: '舒适候客空间与礼宾服务',
+              pt: 'CONFORTO & SALA DE ESPERA',
+              de: 'KOMFORT & WARTEBEREICH',
+              hi: 'आरामदायक वेटिंग लाउंज और आतिथ्य',
+            })}
           </h2>
 
           <p className="text-sm sm:text-base text-zinc-300 font-body">
@@ -176,16 +244,16 @@ export const AmenitiesSection: React.FC = () => {
                     </div>
 
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">
-                      {(item.badge as any)[lang] || item.badge.fr}
+                      {pickLang(lang, item.badge)}
                     </span>
                   </div>
 
                   <h3 className="text-base font-bold text-white mb-2 group-hover:text-amber-300 transition-colors">
-                    {(item.title as any)[lang] || item.title.fr}
+                    {pickLang(lang, item.title)}
                   </h3>
 
                   <p className="text-xs text-zinc-400 leading-relaxed mb-3">
-                    {(item.desc as any)[lang] || item.desc.fr}
+                    {pickLang(lang, item.desc)}
                   </p>
 
                   {/* Explicit Wi-Fi Credentials Card */}
@@ -196,7 +264,19 @@ export const AmenitiesSection: React.FC = () => {
                         <span className="font-mono font-bold text-amber-300" dir="ltr">{SALON_WIFI_CONFIG.ssid}</span>
                       </div>
                       <div className="flex items-center justify-between text-[11px] border-t border-zinc-800/80 pt-1.5">
-                        <span className="text-zinc-400">{lang === 'ar' ? 'الحماية:' : 'WPA/WPA2:'}</span>
+                        <span className="text-zinc-400">
+                          {pickLang(lang, {
+                            ar: 'الحماية:',
+                            fr: 'Sécurité :',
+                            amz: 'ⵜⴰⵏⴼⵔⵓⵜ:',
+                            en: 'Security:',
+                            es: 'Seguridad:',
+                            zh: '加密:',
+                            pt: 'Segurança:',
+                            de: 'Schutz:',
+                            hi: 'सुरक्षा:',
+                          })}
+                        </span>
                         <span className="font-mono font-bold text-emerald-400" dir="ltr">{SALON_WIFI_CONFIG.security}</span>
                       </div>
                       <div className="flex items-center justify-between text-[11px] border-t border-zinc-800/80 pt-1.5">
@@ -210,7 +290,19 @@ export const AmenitiesSection: React.FC = () => {
                           className="py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                         >
                           <Wifi className="w-3 h-3" />
-                          <span>{lang === 'ar' ? 'اتصال سريع' : 'Quick Connect'}</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'اتصال سريع',
+                              fr: 'Connexion rapide',
+                              amz: 'ⴰⵎⵢⴰⵡⴰⴹ ⵓⵙⵔⵉⴷ',
+                              en: 'Quick Connect',
+                              es: 'Conexión rápida',
+                              zh: '一键连接',
+                              pt: 'Ligação rápida',
+                              de: 'Schnell verbinden',
+                              hi: 'त्वरित कनेक्ट',
+                            })}
+                          </span>
                         </a>
                         <button
                           type="button"
@@ -241,7 +333,7 @@ export const AmenitiesSection: React.FC = () => {
                       className="w-full py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-zinc-700"
                     >
                       <QrCode className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{item.actionText ? ((item.actionText as any)[lang] || item.actionText.fr) : 'QR Code'}</span>
+                      <span>{item.actionText ? pickLang(lang, item.actionText) : 'QR Code'}</span>
                     </button>
                   </div>
                 )}
@@ -261,11 +353,17 @@ export const AmenitiesSection: React.FC = () => {
                 {t.drinkSelectionTitle}
               </h4>
               <p className="text-xs text-zinc-400 max-w-xl">
-                {lang === 'ar'
-                  ? 'اختر مشروبك المفضل ببساطة أثناء حجز موعدك: شاي (أتاي فقط)، قهوة، أو بدون مشروب (والو).'
-                  : lang === 'amz'
-                  ? 'ⵙⵜⵢ ⴳⵔ ⵡⴰⵜⴰⵢ, ⵜⴰⴽⴰⴼⵉⵜ ⵏⵖ ⵡⴰⵍⵓ ⴳ ⵓⴽⵓⴷ ⵏ ⵓⵙⵔⵓⵙ.'
-                  : 'Lors de votre réservation en ligne, indiquez simplement votre choix : Thé, Café expresso, ou Rien.'}
+                {pickLang(lang, {
+                  ar: 'اختر مشروبك المفضل ببساطة أثناء حجز موعدك: شاي (أتاي فقط)، قهوة، أو بدون مشروب (والو).',
+                  amz: 'ⵙⵜⵢ ⴳⵔ ⵡⴰⵜⴰⵢ, ⵜⴰⴽⴰⴼⵉⵜ ⵏⵖ ⵡⴰⵍⵓ ⴳ ⵓⴽⵓⴷ ⵏ ⵓⵙⵔⵓⵙ.',
+                  fr: 'Lors de votre réservation en ligne, indiquez simplement votre choix : Thé, Café expresso, ou Rien.',
+                  en: 'Simply pick your drink when booking online: Mint Tea, Espresso Coffee, or None.',
+                  es: 'Al reservar en línea, indica tu elección: Té a la menta, Café espresso o Nada.',
+                  zh: '在线预约时选择您喜欢的饮品：薄荷茶、浓缩咖啡或无需饮品。',
+                  pt: 'Ao reservar online, escolha a sua bebida: Chá de menta, Café espresso ou Nenhum.',
+                  de: 'Wählen Sie bei der Online-Buchung Ihr Getränk: Minztee, Espresso oder Keines.',
+                  hi: 'ऑनलाइन बुकिंग करते समय अपनी पसंद चुनें: चाय, एस्प्रेसो कॉफ़ी या कोई नहीं।',
+                })}
               </p>
             </div>
           </div>
@@ -302,10 +400,30 @@ export const AmenitiesSection: React.FC = () => {
 
             <div>
               <h4 className="text-base font-bold text-white">
-                {lang === 'ar' ? 'واي فاي صالون بومليك' : lang === 'amz' ? 'ⵡⴰⵢ-ⴼⴰⵢ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ' : 'Wi-Fi Salon Boumlik'}
+                {pickLang(lang, {
+                  ar: 'واي فاي صالون بومليك',
+                  amz: 'ⵡⴰⵢ-ⴼⴰⵢ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ',
+                  fr: 'Wi-Fi Salon Boumlik',
+                  en: 'Salon Boumlik Wi-Fi',
+                  es: 'Wi-Fi Salon Boumlik',
+                  zh: 'Salon Boumlik 无线网络',
+                  pt: 'Wi-Fi Salon Boumlik',
+                  de: 'WLAN Salon Boumlik',
+                  hi: 'सैलून बौमलिक Wi-Fi',
+                })}
               </h4>
               <p className="text-xs text-zinc-400 mt-1">
-                {lang === 'ar' ? 'امسح الباركود بهاتفك للاتصال الفوري' : lang === 'amz' ? 'ⵙⴽⴰⵏ ⴱⴰⵔⴽⵓⴷ ⵙ ⵓⵜⵉⵍⵉⴼⵓⵏ' : 'Scannez avec votre téléphone pour vous connecter'}
+                {pickLang(lang, {
+                  ar: 'امسح الباركود بهاتفك للاتصال الفوري',
+                  amz: 'ⵙⴽⴰⵏ ⴱⴰⵔⴽⵓⴷ ⵙ ⵓⵜⵉⵍⵉⴼⵓⵏ',
+                  fr: 'Scannez avec votre téléphone pour vous connecter',
+                  en: 'Scan with your phone to connect instantly',
+                  es: 'Escanea con tu teléfono para conectarte',
+                  zh: '用手机扫码立即连接 Wi-Fi',
+                  pt: 'Leia com o telemóvel para ligar de imediato',
+                  de: 'Mit dem Smartphone scannen und sofort verbinden',
+                  hi: 'तुरंत जुड़ने के लिए अपने फ़ोन से स्कैन करें',
+                })}
               </p>
             </div>
 
@@ -323,7 +441,19 @@ export const AmenitiesSection: React.FC = () => {
                 <span className="font-mono font-bold text-amber-300" dir="ltr">{SALON_WIFI_CONFIG.ssid}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-400">{lang === 'ar' ? 'الحماية :' : 'Security :'}</span>
+                <span className="text-zinc-400">
+                  {pickLang(lang, {
+                    ar: 'الحماية :',
+                    fr: 'Sécurité :',
+                    amz: 'ⵜⴰⵏⴼⵔⵓⵜ :',
+                    en: 'Security :',
+                    es: 'Seguridad :',
+                    zh: '加密 ：',
+                    pt: 'Segurança :',
+                    de: 'Sicherheit :',
+                    hi: 'सुरक्षा :',
+                  })}
+                </span>
                 <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-400" dir="ltr">
                   <Shield className="w-3 h-3" />
                   <span>{SALON_WIFI_CONFIG.security}</span>
@@ -342,7 +472,19 @@ export const AmenitiesSection: React.FC = () => {
                 className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
               >
                 <Wifi className="w-4 h-4" />
-                <span>{lang === 'ar' ? 'اتصال مباشر' : 'Quick Connect'}</span>
+                <span>
+                  {pickLang(lang, {
+                    ar: 'اتصال مباشر',
+                    fr: 'Connexion directe',
+                    amz: 'ⴰⵎⵢⴰⵡⴰⴹ ⵓⵙⵔⵉⴷ',
+                    en: 'Quick Connect',
+                    es: 'Conexión directa',
+                    zh: '立即连接',
+                    pt: 'Ligação direta',
+                    de: 'Direkt verbinden',
+                    hi: 'तुरंत कनेक्ट करें',
+                  })}
+                </span>
               </a>
               <button
                 type="button"

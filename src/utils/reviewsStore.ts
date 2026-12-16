@@ -217,7 +217,9 @@ async function seedInitialReviewsIfEmpty() {
         )
       );
     } catch (error) {
+      hasSeenOrSeededReviews = false;
       console.warn('Review seed skipped or failed:', error);
+      commitReviewsCache(SEED_REVIEWS.map(mapDocToCustomerReview));
     } finally {
       seedInFlight = null;
     }
@@ -269,6 +271,7 @@ function ensureReviewsListener() {
       resetResilientRetry('reviews');
       if (snapshot.empty) {
         if (!hasSeenOrSeededReviews) {
+          commitReviewsCache(SEED_REVIEWS.map(mapDocToCustomerReview));
           void seedInitialReviewsIfEmpty();
         } else {
           commitReviewsCache([]);

@@ -49,7 +49,7 @@ const getScrollInfo = (container?: HTMLElement | null) => {
 export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
   hidden = false,
   targetRef,
-  positionClassName = 'fixed right-2 bottom-[150px] sm:bottom-auto sm:right-3.5 sm:top-1/2 sm:-translate-y-1/2 z-40',
+  positionClassName = 'fixed right-4 bottom-24 z-40',
 }) => {
   const { lang } = useLanguage();
   const [metrics, setMetrics] = useState(() => getScrollInfo(targetRef?.current));
@@ -223,6 +223,10 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
       amz: 'ⵜⵉⵙⴰⵖⵓⵍⵉⵏ ⵏ ⵓⵙⵎⵓⵜⵜⵉ',
       en: 'Quick page scroll controls',
       es: 'Controles rápidos de desplazamiento',
+      zh: '页面快速滚动控制',
+      pt: 'Controles rápidos de rolagem',
+      de: 'Schnell-Scroll-Steuerung',
+      hi: 'त्वरित स्क्रॉल नियंत्रण',
     }),
     top: pickLang(lang, {
       ar: 'إلى الأعلى',
@@ -230,6 +234,10 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
       amz: 'ⴰⴼⵍⵍⴰ',
       en: 'Top of page',
       es: 'Ir arriba del todo',
+      zh: '返回顶部',
+      pt: 'Topo da página',
+      de: 'Nach oben',
+      hi: 'पेज के ऊपर',
     }),
     up: pickLang(lang, {
       ar: 'تمرير للأعلى',
@@ -237,6 +245,10 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
       amz: 'ⵙⵎⵓⵜⵜⵉ ⵙ ⴰⴼⵍⵍⴰ',
       en: 'Scroll up',
       es: 'Desplazar hacia arriba',
+      zh: '向上滚动',
+      pt: 'Rolar para cima',
+      de: 'Nach oben scrollen',
+      hi: 'ऊपर स्क्रॉल करें',
     }),
     drag: pickLang(lang, {
       ar: 'اسحب للأعلى أو للأسفل للتمرير السلس',
@@ -244,6 +256,10 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
       amz: 'ⵙⵎⵓⵜⵜⵉ ⵙ ⴰⴼⵍⵍⴰ ⵏⵖ ⵉⵣⴷⴰⵔ',
       en: 'Drag up or down to scroll smoothly',
       es: 'Arrastra arriba o abajo para desplazar',
+      zh: '上下拖动平滑滚动',
+      pt: 'Arraste para cima ou baixo para rolar',
+      de: 'Zum sanften Scrollen hoch/runter ziehen',
+      hi: 'आसानी से स्क्रॉल करने के लिए ऊपर या नीचे खींचें',
     }),
     down: pickLang(lang, {
       ar: 'تمرير للأسفل',
@@ -251,6 +267,10 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
       amz: 'ⵙⵎⵓⵜⵜⵉ ⵙ ⵉⵣⴷⴰⵔ',
       en: 'Scroll down',
       es: 'Desplazar hacia abajo',
+      zh: '向下滚动',
+      pt: 'Rolar para baixo',
+      de: 'Nach unten scrollen',
+      hi: 'नीचे स्क्रॉल करें',
     }),
     bottom: pickLang(lang, {
       ar: 'إلى الأسفل',
@@ -258,6 +278,10 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
       amz: 'ⵉⵣⴷⴰⵔ',
       en: 'Bottom of page',
       es: 'Ir abajo del todo',
+      zh: '跳到底部',
+      pt: 'Fim da página',
+      de: 'Nach unten',
+      hi: 'पेज के नीचे',
     }),
   };
 
@@ -267,7 +291,7 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
       role="region"
       aria-label={labels.navAria}
       style={{ left: 'auto' }}
-      className={`flex flex-col items-center gap-1 p-1 sm:p-1.5 rounded-2xl bg-[#0F172A] dark:bg-[#1E293B] border-2 border-[#F59E0B] shadow-xl select-none ${positionClassName}`}
+      className={`hidden lg:flex flex-col items-center gap-1 p-1.5 rounded-2xl bg-white/75 hover:bg-white/95 dark:bg-zinc-900/75 dark:hover:bg-zinc-900/95 backdrop-blur-sm border border-stone-300/80 dark:border-zinc-700/80 shadow-md opacity-75 hover:opacity-100 transition-opacity select-none ${positionClassName}`}
     >
       <button
         type="button"
@@ -275,13 +299,13 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
         disabled={metrics.atTop}
         aria-label={labels.top}
         title={labels.top}
-        className={`w-8 h-6 sm:w-9 sm:h-6 rounded-lg border flex items-center justify-center transition-colors ${
+        className={`w-8 h-6 rounded-lg border flex items-center justify-center transition-colors ${
           metrics.atTop
-            ? 'bg-[#0F172A] border-[#334155] text-[#64748B] cursor-not-allowed'
-            : 'bg-[#1E293B] hover:bg-[#334155] border-[#64748B] text-[#FDE68A] hover:text-white cursor-pointer active:scale-95'
+            ? 'bg-stone-100/60 dark:bg-zinc-800/40 border-stone-200/70 dark:border-zinc-800 text-stone-400 dark:text-zinc-600 cursor-not-allowed'
+            : 'bg-stone-100/85 hover:bg-stone-200 dark:bg-zinc-800/85 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 cursor-pointer active:scale-95'
         }`}
       >
-        <ChevronsUp className="w-3.5 h-3.5" strokeWidth={2.5} />
+        <ChevronsUp className="w-3.5 h-3.5" strokeWidth={2.25} />
       </button>
 
       <button
@@ -290,16 +314,16 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
         disabled={metrics.atTop}
         aria-label={labels.up}
         title={labels.up}
-        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border-2 flex items-center justify-center transition-colors ${
+        className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-colors ${
           metrics.atTop
-            ? 'bg-[#1E293B] border-[#334155] text-[#64748B] cursor-not-allowed'
-            : 'bg-[#2563EB] hover:bg-[#1D4ED8] border-[#93C5FD] text-white cursor-pointer active:scale-95 shadow-sm'
+            ? 'bg-stone-100/60 dark:bg-zinc-800/40 border-stone-200/70 dark:border-zinc-800 text-stone-400 dark:text-zinc-600 cursor-not-allowed'
+            : 'bg-white/90 hover:bg-stone-100 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 border-stone-300/90 dark:border-zinc-600 text-slate-800 dark:text-white cursor-pointer active:scale-95'
         }`}
       >
-        <ChevronUp className="w-5 h-5" strokeWidth={2.75} />
+        <ChevronUp className="w-4 h-4" strokeWidth={2.5} />
       </button>
 
-      {/* Center High-Contrast Draggable Handle Button */}
+      {/* Center Subtle Draggable Handle Button */}
       <button
         type="button"
         onPointerDown={handleDragStart}
@@ -309,13 +333,13 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
           transform: `translate3d(0, ${dragThumbOffset}px, 0)`,
           touchAction: 'none',
         }}
-        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border-2 transition-colors ${
+        className={`w-8 h-8 rounded-xl flex items-center justify-center border transition-colors ${
           isDragging
-            ? 'bg-white border-[#F59E0B] text-[#0F172A] cursor-grabbing shadow-md'
-            : 'bg-[#F59E0B] hover:bg-[#FBBF24] border-[#FEF3C7] text-[#0F172A] cursor-grab shadow-sm'
+            ? 'bg-amber-600 border-amber-600 text-white cursor-grabbing shadow-sm'
+            : 'bg-amber-500/85 hover:bg-amber-600 border-amber-600/50 text-white cursor-grab'
         }`}
       >
-        <GripHorizontal className="w-4 h-4" strokeWidth={2.75} />
+        <GripHorizontal className="w-4 h-4" strokeWidth={2.5} />
       </button>
 
       <button
@@ -324,13 +348,13 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
         disabled={metrics.atBottom}
         aria-label={labels.down}
         title={labels.down}
-        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border-2 flex items-center justify-center transition-colors ${
+        className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-colors ${
           metrics.atBottom
-            ? 'bg-[#1E293B] border-[#334155] text-[#64748B] cursor-not-allowed'
-            : 'bg-[#D97706] hover:bg-[#B45309] border-[#FDE68A] text-white cursor-pointer active:scale-95 shadow-sm'
+            ? 'bg-stone-100/60 dark:bg-zinc-800/40 border-stone-200/70 dark:border-zinc-800 text-stone-400 dark:text-zinc-600 cursor-not-allowed'
+            : 'bg-white/90 hover:bg-stone-100 dark:bg-zinc-800/90 dark:hover:bg-zinc-700 border-stone-300/90 dark:border-zinc-600 text-slate-800 dark:text-white cursor-pointer active:scale-95'
         }`}
       >
-        <ChevronDown className="w-5 h-5" strokeWidth={2.75} />
+        <ChevronDown className="w-4 h-4" strokeWidth={2.5} />
       </button>
 
       <button
@@ -339,13 +363,13 @@ export const QuickScrollControl: React.FC<QuickScrollControlProps> = ({
         disabled={metrics.atBottom}
         aria-label={labels.bottom}
         title={labels.bottom}
-        className={`w-8 h-6 sm:w-9 sm:h-6 rounded-lg border flex items-center justify-center transition-colors ${
+        className={`w-8 h-6 rounded-lg border flex items-center justify-center transition-colors ${
           metrics.atBottom
-            ? 'bg-[#0F172A] border-[#334155] text-[#64748B] cursor-not-allowed'
-            : 'bg-[#1E293B] hover:bg-[#334155] border-[#64748B] text-[#FDE68A] hover:text-white cursor-pointer active:scale-95'
+            ? 'bg-stone-100/60 dark:bg-zinc-800/40 border-stone-200/70 dark:border-zinc-800 text-stone-400 dark:text-zinc-600 cursor-not-allowed'
+            : 'bg-stone-100/85 hover:bg-stone-200 dark:bg-zinc-800/85 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 cursor-pointer active:scale-95'
         }`}
       >
-        <ChevronsDown className="w-3.5 h-3.5" strokeWidth={2.5} />
+        <ChevronsDown className="w-3.5 h-3.5" strokeWidth={2.25} />
       </button>
     </div>
   );

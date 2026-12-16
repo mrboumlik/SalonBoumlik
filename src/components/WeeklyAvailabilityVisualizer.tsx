@@ -96,7 +96,21 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
       ? Math.min(Math.max(-52, weekOffset), maxWeekOffset)
       : Math.min(Math.max(0, weekOffset), maxWeekOffset);
     const locale =
-      lang === 'ar' ? 'ar-MA' : lang === 'en' ? 'en-US' : lang === 'es' ? 'es-ES' : 'fr-FR';
+      lang === 'ar'
+        ? 'ar-MA'
+        : lang === 'en'
+        ? 'en-US'
+        : lang === 'es'
+        ? 'es-ES'
+        : lang === 'zh'
+        ? 'zh-CN'
+        : lang === 'pt'
+        ? 'pt-PT'
+        : lang === 'de'
+        ? 'de-DE'
+        : lang === 'hi'
+        ? 'hi-IN'
+        : 'fr-FR';
 
     return Array.from({ length: 7 }, (_, i) => {
       const dateStr = addDaysYmd(todayStr, safeOffset * 7 + i);
@@ -135,6 +149,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
               amz: 'ⵉⵇⵇⵏ',
               en: 'Closed',
               es: 'Cerrado',
+              zh: '休息',
+              pt: 'Fechado',
+              de: 'Geschl.',
+              hi: 'बंद',
             })
           : summary.baseSlots.length > 0
           ? `${summary.baseSlots[0].slice(0, 2)}-${summary.baseSlots[summary.baseSlots.length - 1].slice(0, 2)}`
@@ -198,6 +216,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                   en: 'Weekly Availability Visualizer',
                   es: 'Disponibilidad Semanal',
                   fr: 'Calendrier Hebdomadaire des Disponibilités',
+                  zh: '每周可预约时段与营业时间',
+                  pt: 'Disponibilidade Semanal e Horários',
+                  de: 'Wöchentliche Verfügbarkeit & Öffnungszeiten',
+                  hi: 'साप्ताहिक उपलब्धता और समय',
                 })}
               </span>
             </div>
@@ -212,6 +234,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                 en: 'open slots this week',
                 es: 'huecos libres esta semana',
                 fr: 'créneaux libres cette semaine',
+                zh: '本周可用时段',
+                pt: 'horários livres esta semana',
+                de: 'freie Termine diese Woche',
+                hi: 'इस सप्ताह उपलब्ध स्लॉट',
               })}
             </p>
           </div>
@@ -247,6 +273,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                       en: 'Unrestricted staff access: pick any day & time freely',
                       es: 'Acceso libre: elige cualquier día y hora',
                       fr: 'Accès libre : choisissez tout jour et toute heure',
+                      zh: '员工无限制权限：可自由选择任意日期和时段',
+                      pt: 'Acesso livre: escolha qualquer dia e horário',
+                      de: 'Freier Zugang: Tag & Uhrzeit frei wählen',
+                      hi: 'मुक्त पहुँच: कोई भी दिन और समय चुनें',
                     })
                   : pickLang(lang, {
                       ar: `النافذة المتاحة للحجز: حتى ${effectiveHorizonDays} أيام قادمة`,
@@ -254,6 +284,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                       en: `Booking window: up to ${effectiveHorizonDays} days ahead`,
                       es: `Ventana de reserva: hasta ${effectiveHorizonDays} días`,
                       fr: `Fenêtre de réservation : jusqu’à ${effectiveHorizonDays} jours`,
+                      zh: `可预约范围：未来 ${effectiveHorizonDays} 天内`,
+                      pt: `Janela de reserva: até ${effectiveHorizonDays} dias à frente`,
+                      de: `Buchungsfenster: bis zu ${effectiveHorizonDays} Tage im Voraus`,
+                      hi: `बुकिंग विंडो: अगले ${effectiveHorizonDays} दिनों तक`,
                     })}
               </span>
               {!allowUnrestrictedSelection && (
@@ -275,7 +309,17 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                     allowUnrestrictedSelection ? Math.max(-52, w - 1) : Math.max(0, w - 1)
                   )
                 }
-                aria-label="Previous week"
+                aria-label={pickLang(lang, {
+                  ar: 'الأسبوع السابق',
+                  amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⵉⵣⵔⵉⵏ',
+                  en: 'Previous week',
+                  es: 'Semana anterior',
+                  fr: 'Semaine précédente',
+                  zh: '上一周',
+                  pt: 'Semana anterior',
+                  de: 'Vorherige Woche',
+                  hi: 'पिछला सप्ताह',
+                })}
                 className="min-h-[30px] min-w-[30px] p-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 disabled:opacity-40 cursor-pointer hover:border-amber-500 transition-colors flex items-center justify-center"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -288,6 +332,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                       en: 'Week 1',
                       es: 'Semana 1',
                       fr: 'Semaine 1',
+                      zh: '第 1 周',
+                      pt: 'Semana 1',
+                      de: 'Woche 1',
+                      hi: 'सप्ताह 1',
                     })
                   : pickLang(lang, {
                       ar: weekOffset > 0 ? `الأسبوع +${weekOffset}` : `الأسبوع ${weekOffset}`,
@@ -295,13 +343,27 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                       en: weekOffset > 0 ? `Week +${weekOffset}` : `Week ${weekOffset}`,
                       es: weekOffset > 0 ? `Semana +${weekOffset}` : `Semana ${weekOffset}`,
                       fr: weekOffset > 0 ? `Semaine +${weekOffset}` : `Semaine ${weekOffset}`,
+                      zh: weekOffset > 0 ? `第 +${weekOffset} 周` : `第 ${weekOffset} 周`,
+                      pt: weekOffset > 0 ? `Semana +${weekOffset}` : `Semana ${weekOffset}`,
+                      de: weekOffset > 0 ? `Woche +${weekOffset}` : `Woche ${weekOffset}`,
+                      hi: weekOffset > 0 ? `सप्ताह +${weekOffset}` : `सप्ताह ${weekOffset}`,
                     })}
               </span>
               <button
                 type="button"
                 disabled={!allowUnrestrictedSelection && weekOffset >= maxWeekOffset}
                 onClick={() => setWeekOffset((w) => Math.min(maxWeekOffset, w + 1))}
-                aria-label="Next week"
+                aria-label={pickLang(lang, {
+                  ar: 'الأسبوع القادم',
+                  amz: 'ⵉⵎⴰⵍⴰⵙⵙ ⵉⴷⴷⴰⵏ',
+                  en: 'Next week',
+                  es: 'Semana siguiente',
+                  fr: 'Semaine suivante',
+                  zh: '下一周',
+                  pt: 'Próxima semana',
+                  de: 'Nächste Woche',
+                  hi: 'अगला सप्ताह',
+                })}
                 className="min-h-[30px] min-w-[30px] p-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 disabled:opacity-40 cursor-pointer hover:border-amber-500 transition-colors flex items-center justify-center"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -320,6 +382,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                   en: 'Time',
                   es: 'Hora',
                   fr: 'Heure',
+                  zh: '时间',
+                  pt: 'Hora',
+                  de: 'Zeit',
+                  hi: 'समय',
                 })}
               </div>
               {weekDays.map((day) => {
@@ -373,19 +439,19 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
 
                     if (allowUnrestrictedSelection) {
                       const statusLabel = isAvailable
-                        ? pickLang(lang, { ar: 'متاح', amz: 'ⵉⵍⵍⴰ', en: 'Open', es: 'Libre', fr: 'Libre' })
+                        ? pickLang(lang, { ar: 'متاح', amz: 'ⵉⵍⵍⴰ', en: 'Open', es: 'Libre', fr: 'Libre', zh: '可用', pt: 'Livre', de: 'Frei', hi: 'उपलब्ध' })
                         : day.summary.isSalonClosedDay
-                        ? pickLang(lang, { ar: 'مغلق', amz: 'ⵉⵇⵇⵏ', en: 'Closed', es: 'Cerr.', fr: 'Fermé' })
+                        ? pickLang(lang, { ar: 'مغلق', amz: 'ⵉⵇⵇⵏ', en: 'Closed', es: 'Cerr.', fr: 'Fermé', zh: '休息', pt: 'Fech.', de: 'Zu', hi: 'बंद' })
                         : day.summary.isBarberOffDay
-                        ? pickLang(lang, { ar: 'عطلة', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Off', es: 'Libre', fr: 'Repos' })
+                        ? pickLang(lang, { ar: 'عطلة', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Off', es: 'Libre', fr: 'Repos', zh: '休假', pt: 'Folga', de: 'Frei', hi: 'अवकाश' })
                         : !isWithinHours
-                        ? pickLang(lang, { ar: 'خارج', amz: 'ⴱⵕⵕⴰ', en: 'Out', es: 'Fuera', fr: 'Hors' })
+                        ? pickLang(lang, { ar: 'خارج', amz: 'ⴱⵕⵕⴰ', en: 'Out', es: 'Fuera', fr: 'Hors', zh: '非时段', pt: 'Fora', de: 'Auß.', hi: 'बाहर' })
                         : slotInfo?.reason === 'booked'
-                        ? pickLang(lang, { ar: 'محجوز', amz: 'ⵉⵜⵜⵓⵟⵟⴼ', en: 'Booked', es: 'Ocup.', fr: 'Pris' })
+                        ? pickLang(lang, { ar: 'محجوز', amz: 'ⵉⵜⵜⵓⵟⵟⴼ', en: 'Booked', es: 'Ocup.', fr: 'Pris', zh: '已约', pt: 'Ocup.', de: 'Bel.', hi: 'बुक' })
                         : slotInfo?.reason === 'break'
-                        ? pickLang(lang, { ar: 'استراحة', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Break', es: 'Pausa', fr: 'Pause' })
+                        ? pickLang(lang, { ar: 'استراحة', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Break', es: 'Pausa', fr: 'Pause', zh: '休息', pt: 'Pausa', de: 'Pause', hi: 'ब्रेक' })
                         : slotInfo?.reason === 'blocked'
-                        ? pickLang(lang, { ar: 'محجوب', amz: 'ⵓⵔ ⵉⵍⵍⵉ', en: 'Block', es: 'Bloq.', fr: 'Bloq.' })
+                        ? pickLang(lang, { ar: 'محجوب', amz: 'ⵓⵔ ⵉⵍⵍⵉ', en: 'Block', es: 'Bloq.', fr: 'Bloq.', zh: '锁定', pt: 'Bloq.', de: 'Gesp.', hi: 'अवरुद्ध' })
                         : hour;
 
                       return (
@@ -434,6 +500,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                                   en: 'Closed on schedule',
                                   es: 'Cerrado según horario',
                                   fr: 'Fermé selon le planning',
+                                  zh: '按营业表休息',
+                                  pt: 'Fechado no horário',
+                                  de: 'Planmäßig geschlossen',
+                                  hi: 'निर्धारित समय अनुसार बंद',
                                 })
                               : pickLang(lang, {
                                   ar: 'خارج ساعات العمل',
@@ -441,6 +511,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                                   en: 'Outside opening hours',
                                   es: 'Fuera de horario',
                                   fr: 'Hors horaires d’ouverture',
+                                  zh: '非营业时间',
+                                  pt: 'Fora do horário',
+                                  de: 'Außerhalb der Öffnungszeiten',
+                                  hi: 'खुलने के समय से बाहर',
                                 })
                           }
                           className="h-8 rounded-lg bg-zinc-100/70 dark:bg-zinc-900/40 border border-dashed border-zinc-200/70 dark:border-zinc-800/60 flex items-center justify-center text-zinc-400 dark:text-zinc-600 select-none"
@@ -460,6 +534,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                             en: 'Barber off',
                             es: 'Barbero libre',
                             fr: 'Barbier en repos',
+                            zh: '理发师休息',
+                            pt: 'Barbeiro de folga',
+                            de: 'Barbier frei',
+                            hi: 'नाई अवकाश पर',
                           })}
                           className="h-8 rounded-lg bg-amber-500/5 border border-amber-500/20 flex items-center justify-center text-[9px] font-bold text-amber-600/70 dark:text-amber-500/60"
                         >
@@ -469,6 +547,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                             en: 'OFF',
                             es: 'OFF',
                             fr: 'OFF',
+                            zh: '休',
+                            pt: 'OFF',
+                            de: 'FREI',
+                            hi: 'अवकाश',
                           })}
                         </div>
                       );
@@ -497,6 +579,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                                 en: 'Open',
                                 es: 'Libre',
                                 fr: 'Libre',
+                                zh: '可用',
+                                pt: 'Livre',
+                                de: 'Frei',
+                                hi: 'उपलब्ध',
                               })}
                             </span>
                           )}
@@ -515,6 +601,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                                 en: 'Unavailable',
                                 es: 'Bloqueado',
                                 fr: 'Indisponible',
+                                zh: '暂不可约',
+                                pt: 'Indisponível',
+                                de: 'Nicht verfügbar',
+                                hi: 'अनुपलब्ध',
                               })
                             : slotInfo?.reason === 'break'
                             ? pickLang(lang, {
@@ -523,6 +613,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                                 en: 'Barber break',
                                 es: 'Descanso',
                                 fr: 'Pause barbier',
+                                zh: '理发师休息时间',
+                                pt: 'Pausa do barbeiro',
+                                de: 'Barbier-Pause',
+                                hi: 'नाई का ब्रेक',
                               })
                             : pickLang(lang, {
                                 ar: 'محجوز بالفعل',
@@ -530,6 +624,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                                 en: 'Booked',
                                 es: 'Reservado',
                                 fr: 'Déjà réservé',
+                                zh: '已被预约',
+                                pt: 'Reservado',
+                                de: 'Bereits gebucht',
+                                hi: 'पहले से बुक',
                               })
                         }
                         className="h-8 rounded-lg bg-zinc-200/70 dark:bg-zinc-800/70 border border-zinc-300/60 dark:border-zinc-700/60 flex items-center justify-center text-zinc-500 dark:text-zinc-500"
@@ -556,6 +654,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                     en: 'Open (tap)',
                     es: 'Disponible',
                     fr: 'Disponible (cliquez)',
+                    zh: '可用（点击选择）',
+                    pt: 'Livre (toque)',
+                    de: 'Frei (tippen)',
+                    hi: 'उपलब्ध (चुनें)',
                   })}
                 </span>
               </span>
@@ -568,6 +670,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                     en: 'Selected',
                     es: 'Elegido',
                     fr: 'Sélectionné',
+                    zh: '已选时段',
+                    pt: 'Selecionado',
+                    de: 'Gewählt',
+                    hi: 'चयनित',
                   })}
                 </span>
               </span>
@@ -580,6 +686,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                     en: 'Booked',
                     es: 'Ocupado',
                     fr: 'Occupé',
+                    zh: '已约 / 不可用',
+                    pt: 'Ocupado',
+                    de: 'Belegt',
+                    hi: 'बुक / अनुपलब्ध',
                   })}
                 </span>
               </span>
@@ -592,6 +702,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                     en: 'Closed',
                     es: 'Cerrado',
                     fr: 'Fermé',
+                    zh: '非营业时间',
+                    pt: 'Fechado',
+                    de: 'Geschlossen',
+                    hi: 'बंद',
                   })}
                 </span>
               </span>
@@ -606,6 +720,10 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                   en: 'Live updates',
                   es: 'Tiempo real',
                   fr: 'Temps réel',
+                  zh: '实时更新',
+                  pt: 'Ao vivo',
+                  de: 'Live-Updates',
+                  hi: 'लाइव अपडेट',
                 })}
               </span>
             </span>

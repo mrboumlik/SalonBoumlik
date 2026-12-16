@@ -116,6 +116,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵃⵊⵣ ⴰⵙⵉⵀⵍ',
       en: 'Book Appointment',
       es: 'Reservar cita',
+      zh: '预约理发',
+      pt: 'Agendar Horário',
+      de: 'Termin buchen',
+      hi: 'अपॉइंटमेंट बुक करें',
     }),
     trackBooking: pickLang(lang, {
       ar: 'تتبع الموعد',
@@ -123,6 +127,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⴹⴼⵕ ⴰⵙⵉⵀⵍ',
       en: 'Track Appointment',
       es: 'Seguir mi cita',
+      zh: '查询我的预约',
+      pt: 'Acompanhar Horário',
+      de: 'Termin verfolgen',
+      hi: 'अपॉइंटमेंट ट्रैक करें',
     }),
     whatsapp: pickLang(lang, {
       ar: 'واتساب',
@@ -130,6 +138,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵡⴰⵜⵙⴰⴱ',
       en: 'WhatsApp',
       es: 'WhatsApp',
+      zh: 'WhatsApp',
+      pt: 'WhatsApp',
+      de: 'WhatsApp',
+      hi: 'WhatsApp',
     }),
     directions: pickLang(lang, {
       ar: 'الاتجاهات',
@@ -137,6 +149,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⴰⵖⴰⵔⴰⵙ',
       en: 'Directions',
       es: 'Cómo llegar',
+      zh: '路线导航',
+      pt: 'Como chegar',
+      de: 'Route',
+      hi: 'दिशा-निर्देश',
     }),
     socialTitle: pickLang(lang, {
       ar: 'مواقع التواصل:',
@@ -144,6 +160,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵉⵥⴹⵡⴰⵏ :',
       en: 'Social Media:',
       es: 'Redes sociales:',
+      zh: '社交媒体：',
+      pt: 'Redes sociais:',
+      de: 'Soziale Medien:',
+      hi: 'सोशल मीडिया:',
     }),
     instagramLabel: pickLang(lang, {
       ar: 'إنستغرام',
@@ -151,6 +171,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'إنستغرام',
       en: 'Instagram',
       es: 'Instagram',
+      zh: 'Instagram',
+      pt: 'Instagram',
+      de: 'Instagram',
+      hi: 'Instagram',
     }),
     facebookLabel: pickLang(lang, {
       ar: 'فيسبوك',
@@ -158,6 +182,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'فيسبوك',
       en: 'Facebook',
       es: 'Facebook',
+      zh: 'Facebook',
+      pt: 'Facebook',
+      de: 'Facebook',
+      hi: 'Facebook',
     }),
     callLabel: pickLang(lang, {
       ar: 'اتصال',
@@ -165,6 +193,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵜⵉⵍⵉⴼⵓⵏ',
       en: 'Call',
       es: 'Llamar',
+      zh: '致电',
+      pt: 'Ligar',
+      de: 'Anrufen',
+      hi: 'कॉल करें',
     }),
     wifiBtnLabel: pickLang(lang, {
       ar: 'واي فاي مجاني',
@@ -172,6 +204,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'Wi-Fi',
       en: 'Free Wi-Fi',
       es: 'Wi-Fi Gratis',
+      zh: '免费 Wi-Fi',
+      pt: 'Wi-Fi Grátis',
+      de: 'Gratis WLAN',
+      hi: 'मुफ़्त Wi-Fi',
     }),
     wifiTitle: pickLang(lang, {
       ar: 'واي فاي مجاني بالصالون',
@@ -179,6 +215,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵡⴰⵢ-ⴼⴰⵢ ⴼⴰⴱⵓⵕ',
       en: 'Free Salon Wi-Fi',
       es: 'Wi-Fi Gratis del Salón',
+      zh: '门店免费 Wi-Fi',
+      pt: 'Wi-Fi Grátis do Salão',
+      de: 'Kostenloses Salon-WLAN',
+      hi: 'सैलून मुफ़्त Wi-Fi',
     }),
     wifiSubtitle: pickLang(lang, {
       ar: 'امسح الباركود أو استخدم الاتصال السريع وكلمة المرور أدناه',
@@ -186,6 +226,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵙⴽⴰⵏ ⴱⴰⵔⴽⵓⴷ ⵏⵖ ⵙⵎⵔⵙ ⵜⴰⴳⵓⵔⵉ ⵏ ⵓⵣⵔⴰⵢ',
       en: 'Scan the QR code or use quick connect & credentials below',
       es: 'Escanea el QR o conéctate directamente con las credenciales',
+      zh: '扫描二维码或使用下方快捷连接和密码登录',
+      pt: 'Escaneie o QR ou conecte-se com os dados abaixo',
+      de: 'QR-Code scannen oder direkt mit den Zugangsdaten verbinden',
+      hi: 'QR कोड स्कैन करें या नीचे दिए विवरण से सीधे कनेक्ट करें',
     }),
     ssidLabel: pickLang(lang, {
       ar: 'اسم الشبكة (SSID):',
@@ -193,6 +237,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⴰⵥⵟⵟⴰ (SSID):',
       en: 'Network (SSID):',
       es: 'Red (SSID):',
+      zh: '网络名称 (SSID)：',
+      pt: 'Rede (SSID):',
+      de: 'Netzwerk (SSID):',
+      hi: 'नेटवर्क (SSID):',
     }),
     securityLabel: pickLang(lang, {
       ar: 'الحماية:',
@@ -200,6 +248,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵜⴰⵏⴼⵔⵓⵜ:',
       en: 'Security:',
       es: 'Seguridad:',
+      zh: '加密方式：',
+      pt: 'Segurança:',
+      de: 'Sicherheit:',
+      hi: 'सुरक्षा:',
     }),
     passLabel: pickLang(lang, {
       ar: 'كلمة المرور:',
@@ -207,6 +259,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⴰⵙⴰⵔⵓⵜ:',
       en: 'Password:',
       es: 'Contraseña:',
+      zh: '密码：',
+      pt: 'Senha:',
+      de: 'Passwort:',
+      hi: 'पासवर्ड:',
     }),
     quickConnectWifi: pickLang(lang, {
       ar: 'اتصال مباشر بالواي فاي',
@@ -214,6 +270,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⴰⵎⵢⴰⵡⴰⴹ ⵓⵙⵔⵉⴷ Wi-Fi',
       en: 'Quick-Connect Wi-Fi',
       es: 'Conexión rápida Wi-Fi',
+      zh: '一键连接 Wi-Fi',
+      pt: 'Conectar ao Wi-Fi',
+      de: 'Schnell mit WLAN verbinden',
+      hi: 'तुरंत Wi-Fi कनेक्ट करें',
     }),
     quickConnectNote: pickLang(lang, {
       ar: 'تم نسخ كلمة المرور (@SalonBoumlik). إذا لم يفتح الاتصال التلقائي على جهازك، اختر شبكة @SalonBoumlik من إعدادات الواي فاي والصق كلمة المرور.',
@@ -221,6 +281,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵉⵜⵜⵓⵏⵖⴰⵍ ⵓⵙⴰⵔⵓⵜ (@SalonBoumlik). ⵙⵜⵢ @SalonBoumlik ⴳ Wi-Fi.',
       en: 'Password copied (@SalonBoumlik). If your device does not auto-prompt, select @SalonBoumlik in Wi-Fi settings and paste.',
       es: 'Contraseña copiada (@SalonBoumlik). Si no abre automáticamente, elige @SalonBoumlik en Wi-Fi.',
+      zh: '密码已复制 (@SalonBoumlik)。若未自动连接，请在 Wi-Fi 设置中选择 @SalonBoumlik 并粘贴密码。',
+      pt: 'Senha copiada (@SalonBoumlik). Se não conectar automaticamente, escolha @SalonBoumlik nas configurações de Wi-Fi.',
+      de: 'Passwort kopiert (@SalonBoumlik). Falls nicht automatisch verbunden, wählen Sie @SalonBoumlik in den WLAN-Einstellungen.',
+      hi: 'पासवर्ड कॉपी हो गया (@SalonBoumlik)। यदि ऑटो-कनेक्ट न हो, तो Wi-Fi सेटिंग्स में @SalonBoumlik चुनें।',
     }),
     zoomQr: pickLang(lang, {
       ar: 'تكبير الباركود',
@@ -228,6 +292,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵙⵉⵎⵖⵓⵔ QR',
       en: 'Enlarge QR',
       es: 'Ampliar QR',
+      zh: '放大二维码',
+      pt: 'Ampliar QR',
+      de: 'QR vergrößern',
+      hi: 'QR बड़ा करें',
     }),
     shrinkQr: pickLang(lang, {
       ar: 'تصغير الباركود',
@@ -235,6 +303,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵙⵉⵎⵥⵉ QR',
       en: 'Normal Size',
       es: 'Tamaño normal',
+      zh: '恢复大小',
+      pt: 'Tamanho normal',
+      de: 'Normale Größe',
+      hi: 'सामान्य आकार',
     }),
     copyWifi: pickLang(lang, {
       ar: 'نسخ كلمة المرور',
@@ -242,6 +314,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵏⵖⵍ ⵜⴰⴳⵓⵔⵉ ⵏ ⵓⵣⵔⴰⵢ',
       en: 'Copy Wi-Fi Password',
       es: 'Copiar contraseña',
+      zh: '复制密码',
+      pt: 'Copiar senha',
+      de: 'Passwort kopieren',
+      hi: 'पासवर्ड कॉपी करें',
     }),
     copiedWifi: pickLang(lang, {
       ar: 'تم النسخ!',
@@ -249,6 +325,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵉⵜⵜⵓⵏⵖⴰⵍ!',
       en: 'Copied!',
       es: '¡Copiado!',
+      zh: '已复制！',
+      pt: 'Copiado!',
+      de: 'Kopiert!',
+      hi: 'कॉपी हो गया!',
     }),
     wifiAria: pickLang(lang, {
       ar: 'واي فاي الصالون',
@@ -256,6 +336,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵡⴰⵢ-ⴼⴰⵢ',
       en: 'Salon Wi-Fi',
       es: 'Wi-Fi del salón',
+      zh: '门店 Wi-Fi',
+      pt: 'Wi-Fi do salão',
+      de: 'Salon-WLAN',
+      hi: 'सैलून Wi-Fi',
     }),
     callAria: pickLang(lang, {
       ar: 'اتصال هاتفي',
@@ -263,6 +347,10 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵜⵉⵍⵉⴼⵓⵏ',
       en: 'Call salon',
       es: 'Llamar al salón',
+      zh: '致电门店',
+      pt: 'Ligar para o salão',
+      de: 'Salon anrufen',
+      hi: 'सैलून को कॉल करें',
     }),
     closeLabel: pickLang(lang, {
       ar: 'إغلاق',
@@ -270,12 +358,16 @@ export const Hero: React.FC<HeroProps> = ({
       amz: 'ⵇⵇⵏ',
       en: 'Close',
       es: 'Cerrar',
+      zh: '关闭',
+      pt: 'Fechar',
+      de: 'Schließen',
+      hi: 'बंद करें',
     }),
   };
 
   return (
     <section className="relative pt-5 pb-6 sm:pt-8 sm:pb-8 bg-[#FAF9F6] dark:bg-[#0B0C10]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Balanced Wide Desktop Hero Card / Compact Mobile Stack */}
         <div className="rounded-3xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 p-5 sm:p-8 lg:p-10 shadow-xs">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">

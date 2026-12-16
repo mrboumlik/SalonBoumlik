@@ -62,9 +62,13 @@ import {
   MoreHorizontal,
   MessageSquare,
   Home,
+  History,
   Fingerprint,
-  ScanFace
+  ScanFace,
+  Plus,
+  LayoutGrid
 } from 'lucide-react';
+import { AdminControlHubPanel } from './AdminControlHubPanel';
 import { BarberBiometricSettingsCard } from './BarberBiometricSettingsCard';
 import {
   BARBER_LATEST_UPDATE_NOTICE,
@@ -109,6 +113,7 @@ import {
 import {
   useSalonProfileSettings,
   saveSalonProfileSettings,
+  setWhatsappBookingConfirmEnabled,
 } from '../utils/salonSettingsStore';
 import {
   useBarberSchedules,
@@ -175,8 +180,10 @@ import {
   useTrustedTimeStatus,
 } from '../utils/trustedTime';
 import {
+  buildUnifiedClientCreditAccounts,
   computeOutstandingCreditsForPhone,
   getEffectiveManualCreditRemaining,
+  getManualCreditRemainingForBarber,
   submitCreditSettlementRequest,
   useCreditDisputes,
   useCreditSettlementRequests,
@@ -193,10 +200,12 @@ import { AppointmentBooking, BookingStatus, CreditSettlementActionType, PaymentM
 import { SALON_INFO } from '../data/barbershopData';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
-import { safeCompareAsc, safeCompareDesc } from '../utils/safeCoerce';
+import { asDateString, asIsoString, safeCompareAsc, safeCompareDesc } from '../utils/safeCoerce';
+import { matchesClientSearch } from '../utils/searchMatch';
 import { ModalPortal } from './ModalPortal';
 import { PaymentMethodToggle } from './PaymentMethodToggle';
 import { QuickScrollControl } from './QuickScrollControl';
+import { ClientCreditProfileModal } from './ClientCreditProfileModal';
 import { bootstrapStaffRealtimeSync } from '../utils/bootstrapRealtimeSync';
 
 interface AdminDashboardProps {
@@ -249,6 +258,32 @@ interface StoredAdminSession {
 const getLocalTodayDateStr = (): string => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const formatBarberCreditTxTime = (createdAt?: string, fallbackDate?: string): string => {
+  const datePart = asDateString(fallbackDate, '') || asIsoString(createdAt, '').slice(0, 10);
+  const rawIso = asIsoString(createdAt, '');
+  if (rawIso) {
+    const parsed = new Date(rawIso);
+    if (!Number.isNaN(parsed.getTime())) {
+      try {
+        const hhmm = parsed.toLocaleTimeString('fr-MA', {
+          timeZone: 'Africa/Casablanca',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+        const ymd = parsed.toLocaleDateString('en-CA', { timeZone: 'Africa/Casablanca' });
+        if (ymd && hhmm) return `${ymd} · ${hhmm}`;
+      } catch {
+        const hhmmLocal = `${String(parsed.getHours()).padStart(2, '0')}:${String(
+          parsed.getMinutes()
+        ).padStart(2, '0')}`;
+        if (datePart) return `${datePart} · ${hhmmLocal}`;
+      }
+    }
+  }
+  return datePart || '—';
 };
 
 const parseBookingStartMinutes = (timeSlot?: string): number => {
@@ -347,8 +382,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     notificationsEnabledRef.current = notificationsEnabled;
   }, [notificationsEnabled]);
 
-  // Enterprise Workspace View — Barbers & Caisse ALWAYS land Caisse-first!
+  // Enterprise Workspace View — Master lands on unified Control Hub; Barbers & Caisse ALWAYS land Caisse-first!
   type WorkspaceSectionType =
+    | 'hub'
     | 'bookings'
     | 'queue'
     | 'summary'
@@ -368,7 +404,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [workspaceSection, setWorkspaceSection] = useState<WorkspaceSectionType>(() =>
     initialSessionRef.current?.role === 'barber' || initialSessionRef.current?.role === 'caisse'
       ? 'caisse'
-      : 'bookings'
+      : 'hub'
   );
 
   const [expandedBookingIds, setExpandedBookingIds] = useState<Record<string, boolean>>({});
@@ -393,6 +429,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [rejectTargetBookingId, setRejectTargetBookingId] = useState<string | null>(null);
   const [rejectReasonInput, setRejectReasonInput] = useState<string>('');
   const [rejectBookingBusy, setRejectBookingBusy] = useState(false);
+  const [noShowTargetBooking, setNoShowTargetBooking] = useState<AppointmentBooking | null>(null);
+  const [noShowBusy, setNoShowBusy] = useState(false);
 
   // Mount staff/financial Firestore listeners strictly when a staff session is authenticated
   useEffect(() => {
@@ -511,6 +549,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [barberCreditReqAmount, setBarberCreditReqAmount] = useState<string>('');
   const [barberCreditReqNote, setBarberCreditReqNote] = useState<string>('');
   const [barberCreditReqBusy, setBarberCreditReqBusy] = useState<boolean>(false);
+  const [expandedBarberCreditHistoryKeys, setExpandedBarberCreditHistoryKeys] = useState<Record<string, boolean>>({});
+  const [barberCreditsSearch, setBarberCreditsSearch] = useState<string>('');
+  const [barberCreditProfileKey, setBarberCreditProfileKey] = useState<string | null>(null);
+  const [barberCreditProfileTab, setBarberCreditProfileTab] = useState<'add' | 'request'>('add');
 
   // Prompt modal settlement mini-panel
   const [promptCreditActionOpen, setPromptCreditActionOpen] = useState<boolean>(false);
@@ -604,6 +646,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [bookingHorizonInput, setBookingHorizonInput] = useState<string>(
     String(salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS)
   );
+  const [whatsappConfirmEnabledInput, setWhatsappConfirmEnabledInput] = useState<boolean>(
+    salonSettings.whatsappBookingConfirmEnabled ?? true
+  );
+  const [whatsappConfirmToggleBusy, setWhatsappConfirmToggleBusy] = useState(false);
   const [savingProfileLinks, setSavingProfileLinks] = useState(false);
   const [profileLinksSaved, setProfileLinksSaved] = useState(false);
   const [profileLinksError, setProfileLinksError] = useState<string | null>(null);
@@ -625,6 +671,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setBookingHorizonInput(
       String(salonSettings.bookingHorizonDays ?? DEFAULT_BOOKING_HORIZON_DAYS)
     );
+    setWhatsappConfirmEnabledInput(salonSettings.whatsappBookingConfirmEnabled ?? true);
   }, [
     salonSettings.googleMapsUrl,
     salonSettings.googleReviewUrl,
@@ -632,6 +679,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     salonSettings.salonWhatsapp,
     salonSettings.additionalPhones,
     salonSettings.bookingHorizonDays,
+    salonSettings.whatsappBookingConfirmEnabled,
   ]);
 
   const trustedTimeMeta = useTrustedTimeStatus();
@@ -727,6 +775,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: 'ⴰⴽⵓⴷ ⵉⴼⵙⵙⵓⵙⵏ — ⴳ ⵓⵔⴰⵊⵓ',
                 en: 'Flexible time — awaiting choice',
                 es: 'Horario flexible — pendiente',
+                zh: '灵活时间 — 等待选择',
+                pt: 'Horário flexível — a aguardar',
+                de: 'Flexible Zeit — Auswahl ausstehend',
+                hi: 'लचीला समय — चयन प्रतीक्षित',
               })
             : nb.timeSlot;
           sendDualAlert(
@@ -737,6 +789,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   amz: `⏳ ⵜⵓⵜⵜⵔⴰ ⵏ ⵡⴰⴽⵓⴷ ⵉⴼⵙⵙⵓⵙⵏ (${nb.ticketNumber}) • Salon Boumlik`,
                   en: `⏳ Flexible Time Request (${nb.ticketNumber}) • Salon Boumlik`,
                   es: `⏳ Solicitud de horario flexible (${nb.ticketNumber}) • Salon Boumlik`,
+                  zh: `⏳ 灵活时间请求 (${nb.ticketNumber}) • Salon Boumlik`,
+                  pt: `⏳ Pedido de horário flexível (${nb.ticketNumber}) • Salon Boumlik`,
+                  de: `⏳ Flexible Zeitanfrage (${nb.ticketNumber}) • Salon Boumlik`,
+                  hi: `⏳ लचीला समय अनुरोध (${nb.ticketNumber}) • Salon Boumlik`,
                 })
               : pickLang(curLang, {
                   ar: `🔔 موعد جديد (${nb.ticketNumber}) • صالون بومليك`,
@@ -744,6 +800,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   amz: `🔔 ⴰⵙⵉⵀⴰⵔ ⴰⵎⴰⵢⵏⵓ (${nb.ticketNumber}) • Salon Boumlik`,
                   en: `🔔 New Appointment (${nb.ticketNumber}) • Salon Boumlik`,
                   es: `🔔 Nueva cita (${nb.ticketNumber}) • Salon Boumlik`,
+                  zh: `🔔 新预约 (${nb.ticketNumber}) • Salon Boumlik`,
+                  pt: `🔔 Nova marcação (${nb.ticketNumber}) • Salon Boumlik`,
+                  de: `🔔 Neuer Termin (${nb.ticketNumber}) • Salon Boumlik`,
+                  hi: `🔔 नई बुकिंग (${nb.ticketNumber}) • Salon Boumlik`,
                 }),
             {
               body: nb.cihReceiptName
@@ -753,6 +813,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: `ⴰⵏⵜⵜⵉⴽⵉ #${nb.ticketNumber} - ${nb.clientName} ⴷ ${nb.barberName} (${nb.date} ${timeText}) ⵙ ⵜⴰⵡⵔⵉⵇⵜ CIH.`,
                     en: `Booking #${nb.ticketNumber} - ${nb.clientName} with ${nb.barberName} (${nb.date} ${timeText}) with CIH receipt.`,
                     es: `Reserva #${nb.ticketNumber} - ${nb.clientName} con ${nb.barberName} (${nb.date} ${timeText}) con recibo CIH.`,
+                    zh: `预约 #${nb.ticketNumber} - ${nb.clientName} 与 ${nb.barberName} (${nb.date} ${timeText}) 附 CIH 回执。`,
+                    pt: `Marcação #${nb.ticketNumber} - ${nb.clientName} com ${nb.barberName} (${nb.date} ${timeText}) com recibo CIH.`,
+                    de: `Buchung #${nb.ticketNumber} - ${nb.clientName} bei ${nb.barberName} (${nb.date} ${timeText}) mit CIH-Beleg.`,
+                    hi: `बुकिंग #${nb.ticketNumber} - ${nb.clientName} (${nb.barberName}, ${nb.date} ${timeText}) CIH रसीद सहित।`,
                   })
                 : pickLang(curLang, {
                     ar: `حجز #${nb.ticketNumber} - ${nb.clientName} مع ${nb.barberName} (${nb.date} ${timeText}).`,
@@ -760,6 +824,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: `ⴰⵏⵜⵜⵉⴽⵉ #${nb.ticketNumber} - ${nb.clientName} ⴷ ${nb.barberName} (${nb.date} ${timeText}).`,
                     en: `Booking #${nb.ticketNumber} - ${nb.clientName} with ${nb.barberName} (${nb.date} ${timeText}).`,
                     es: `Reserva #${nb.ticketNumber} - ${nb.clientName} con ${nb.barberName} (${nb.date} ${timeText}).`,
+                    zh: `预约 #${nb.ticketNumber} - ${nb.clientName} 与 ${nb.barberName} (${nb.date} ${timeText})。`,
+                    pt: `Marcação #${nb.ticketNumber} - ${nb.clientName} com ${nb.barberName} (${nb.date} ${timeText}).`,
+                    de: `Buchung #${nb.ticketNumber} - ${nb.clientName} bei ${nb.barberName} (${nb.date} ${timeText}).`,
+                    hi: `बुकिंग #${nb.ticketNumber} - ${nb.clientName} (${nb.barberName}, ${nb.date} ${timeText})।`,
                   }),
               type: 'info',
               tag: `sb-admin-booking-${nb.id}`,
@@ -785,6 +853,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: `🧾 ⵜⴰⵡⵔⵉⵇⵜ ⵜⴰⵎⴰⵢⵏⵓⵜ CIH (${b.ticketNumber})`,
               en: `🧾 New CIH Bank Receipt (${b.ticketNumber})`,
               es: `🧾 Nuevo recibo CIH (${b.ticketNumber})`,
+              zh: `🧾 新的 CIH 银行回执 (${b.ticketNumber})`,
+              pt: `🧾 Novo recibo bancário CIH (${b.ticketNumber})`,
+              de: `🧾 Neuer CIH-Bankbeleg (${b.ticketNumber})`,
+              hi: `🧾 नई CIH बैंक रसीद (${b.ticketNumber})`,
             }),
             {
               body: pickLang(curLang, {
@@ -793,6 +865,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: `${b.clientName} ⵉⵔⵏⴰ ⵜⴰⵡⵔⵉⵇⵜ CIH ⵉ ⵡⴰⵙⵙ ${b.date} (${b.timeSlot}).`,
                 en: `${b.clientName} attached a CIH bank transfer receipt for ${b.date} (${b.timeSlot}).`,
                 es: `${b.clientName} adjuntó un recibo bancario CIH para el ${b.date} (${b.timeSlot}).`,
+                zh: `${b.clientName} 已为 ${b.date} (${b.timeSlot}) 附上 CIH 转账回执。`,
+                pt: `${b.clientName} anexou um comprovativo CIH para ${b.date} (${b.timeSlot}).`,
+                de: `${b.clientName} hat einen CIH-Überweisungsbeleg für ${b.date} (${b.timeSlot}) angehängt.`,
+                hi: `${b.clientName} ने ${b.date} (${b.timeSlot}) के लिए CIH बैंक रसीद संलग्न की है।`,
               }),
               type: 'success',
               tag: `sb-admin-cih-${b.id}`,
@@ -878,6 +954,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: '📋 ⴰⵎⵣⴷⴰⵖ ⴰⵎⴰⵢⵏⵓ ⴳ ⵜⵍⴳⴰⵎⵜ ⵏ ⵓⵔⴰⵊⵓ !',
               en: '📋 New Client on the Waitlist!',
               es: '📋 ¡Nuevo cliente en lista de espera!',
+              zh: '📋 候补名单中有新客户！',
+              pt: '📋 Novo cliente na lista de espera!',
+              de: '📋 Neuer Kunde auf der Warteliste!',
+              hi: '📋 प्रतीक्षा सूची में नया ग्राहक!',
             }),
             {
               body: `${w.clientName} (${w.barberName} • ${w.date} ${w.preferredTime})`,
@@ -920,6 +1000,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   amz: 'ⴰⵎⵣⴷⴰⵖ (ⵡⴰⵔ ⵉⵙⵎ)',
                   en: 'Client (Anonymous)',
                   es: 'Cliente (Anónimo)',
+                  zh: '客户（匿名）',
+                  pt: 'Cliente (Anónimo)',
+                  de: 'Kunde (Anonym)',
+                  hi: 'ग्राहक (गुमनाम)',
                 })
               : r.author;
           const commentStr =
@@ -936,6 +1020,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   amz: 'ⴰⴽⴽⵯ ⵉⵎⴽⵔⴰⴹⵏ',
                   en: 'All Barbers',
                   es: 'Todos los barberos',
+                  zh: '所有理发师',
+                  pt: 'Todos os barbeiros',
+                  de: 'Alle Barbiere',
+                  hi: 'सभी नाई',
                 })
               : r.barberName || 'Salon Boumlik';
 
@@ -946,6 +1034,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: `⭐ ⵜⴰⵏⵏⴰⵢⵜ ⵜⴰⵎⴰⵢⵏⵓⵜ (${r.rating}/5) • Salon Boumlik`,
               en: `⭐ New Client Review (${r.rating}/5) • Salon Boumlik`,
               es: `⭐ Nueva reseña (${r.rating}/5) • Salon Boumlik`,
+              zh: `⭐ 新客户评价 (${r.rating}/5) • Salon Boumlik`,
+              pt: `⭐ Nova avaliação (${r.rating}/5) • Salon Boumlik`,
+              de: `⭐ Neue Kundenbewertung (${r.rating}/5) • Salon Boumlik`,
+              hi: `⭐ नई ग्राहक समीक्षा (${r.rating}/5) • Salon Boumlik`,
             }),
             {
               body: `${authorText} (${barberLabel}): "${shortComment}"`,
@@ -1009,6 +1101,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: `ⵉⵜⵜⵓⵙⴽⴰⵏⴰ QR ⵏ ⵡⴰⴽⵛⵓⵎ : ${lookup}`,
           en: `Check-In QR scanned for ticket: ${lookup}`,
           es: `QR de llegada escaneado para el ticket: ${lookup}`,
+          zh: `已扫描票号 ${lookup} 的签到二维码`,
+          pt: `QR Check-In lido para o bilhete: ${lookup}`,
+          de: `Check-in-QR für Ticket gescannt: ${lookup}`,
+          hi: `टिकट ${lookup} का चेक-इन QR स्कैन हो गया`,
         })
       );
       try {
@@ -1045,6 +1141,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: `✓ ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵉⴹ ⵏ ${resolvedBooking.clientName}`,
               en: `✓ Checked in ${resolvedBooking.clientName}`,
               es: `✓ Llegada registrada: ${resolvedBooking.clientName}`,
+              zh: `✓ 已登记 ${resolvedBooking.clientName} 到店`,
+              pt: `✓ Chegada registada: ${resolvedBooking.clientName}`,
+              de: `✓ Eingecheckt: ${resolvedBooking.clientName}`,
+              hi: `✓ ${resolvedBooking.clientName} का चेक-इन दर्ज`,
             }),
             {
               body: `${resolvedBooking.ticketNumber} • ${resolvedBooking.barberName}`,
@@ -1067,6 +1167,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⵉⵜⵜⵓⵙⴽⴰⵏⴰ ⵓⵙⴷⴰⵡ ⵏ ⵓⵎⵣⴷⴰⵖ : ${lookup}`,
             en: `Client profile QR scanned: ${lookup}`,
             es: `QR de perfil de cliente escaneado: ${lookup}`,
+            zh: `已扫描客户档案二维码：${lookup}`,
+            pt: `QR do perfil do cliente lido: ${lookup}`,
+            de: `Kundenprofil-QR gescannt: ${lookup}`,
+            hi: `ग्राहक प्रोफ़ाइल QR स्कैन किया गया: ${lookup}`,
           })
         : pickLang(lang, {
             ar: `تم مسح التذكرة / الرمز: ${lookup}`,
@@ -1074,6 +1178,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⵉⵜⵜⵓⵙⴽⴰⵏⴰ ⵓⵏⵜⵜⵉⴽⵉ : ${lookup}`,
             en: `Ticket / Code scanned: ${lookup}`,
             es: `Ticket / Código escaneado: ${lookup}`,
+            zh: `已扫描票号 / 代码：${lookup}`,
+            pt: `Bilhete / Código lido: ${lookup}`,
+            de: `Ticket / Code gescannt: ${lookup}`,
+            hi: `टिकट / कोड स्कैन किया गया: ${lookup}`,
           })
     );
 
@@ -1090,6 +1198,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵉⵏⵏⵓⵔⵣⵎ ⵓⴹⴼⴰⵕ ⵏ ⵓⵎⵣⴷⴰⵖ ✓',
           en: 'Client Tracking Opened ✓',
           es: 'Seguimiento de cliente abierto ✓',
+          zh: '已打开客户追踪窗口 ✓',
+          pt: 'Acompanhamento do cliente aberto ✓',
+          de: 'Kundenverfolgung geöffnet ✓',
+          hi: 'ग्राहक ट्रैकिंग खोली गई ✓',
         }),
         {
           body: pickLang(lang, {
@@ -1098,6 +1210,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⴰⵙⴼⵙⵔ ⵏ ⵓⵙⴷⴰⵡ ⴷ ⵜⵉⵖⵓⴷⴰ ⵉ : ${lookup}`,
             en: `Showing live profile & loyalty for: ${lookup}`,
             es: `Mostrando perfil y fidelidad en vivo para: ${lookup}`,
+            zh: `显示 ${lookup} 的实时档案与积分`,
+            pt: `A mostrar perfil e fidelidade para: ${lookup}`,
+            de: `Live-Profil & Treuestatus für: ${lookup}`,
+            hi: `${lookup} की लाइव प्रोफ़ाइल और लॉयल्टी दिखाई जा रही है`,
           }),
           type: 'success',
           skipSound: true,
@@ -1124,6 +1240,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵖⵔ QR ⵙⴳ ⵜⵡⵍⴰⴼⵜ ⴰⴷ.',
           en: 'Unable to read QR code from this image. Please check clarity.',
           es: 'No se pudo leer el código QR de esta imagen. Verifica la claridad.',
+          zh: '无法从此图片读取二维码，请确认图像清晰。',
+          pt: 'Não foi possível ler o código QR desta imagem. Verifique a nitidez.',
+          de: 'QR-Code konnte nicht aus diesem Bild gelesen werden. Bitte Schärfe prüfen.',
+          hi: 'इस छवि से QR कोड पढ़ा नहीं जा सका। कृपया स्पष्टता जांचें।',
         })
       );
     } finally {
@@ -1177,6 +1297,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵍⴽⵎ ⵜⴰⴽⴰⵎⵉⵕⴰ. ⵙⵙⵏⵇⴷ ⵜⵉⵙⵓⵔⵉⴼⵉⵏ.',
               en: 'Unable to access camera. Please check your browser permissions.',
               es: 'No se puede acceder a la cámara. Verifica los permisos del navegador.',
+              zh: '无法访问相机，请检查浏览器权限。',
+              pt: 'Não foi possível aceder à câmara. Verifique as permissões do navegador.',
+              de: 'Kamerazugriff fehlgeschlagen. Bitte Browser-Berechtigungen prüfen.',
+              hi: 'कैमरे तक पहुंच नहीं हो सकी। कृपया ब्राउज़र अनुमतियां जांचें।',
             })
         );
       }
@@ -1223,7 +1347,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setIsQrGeneratorOpen(false);
       return;
     }
-    if (isWalkInModalOpen && (session?.role === 'master' || session?.role === 'barber')) {
+    if (
+      isWalkInModalOpen &&
+      (session?.role === 'master' || session?.role === 'barber' || session?.role === 'caisse')
+    ) {
       e.preventDefault();
       setIsWalkInModalOpen(false);
       return;
@@ -1256,6 +1383,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (reschedulingBooking) {
       e.preventDefault();
       setReschedulingBooking(null);
+      return;
+    }
+    if (noShowTargetBooking) {
+      e.preventDefault();
+      if (!noShowBusy) setNoShowTargetBooking(null);
       return;
     }
     if (barberUpdateNoticeOpen) {
@@ -1394,7 +1526,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setWorkspaceSection(
       newSession.role === 'barber' || newSession.role === 'caisse'
         ? 'caisse'
-        : 'bookings'
+        : 'hub'
     );
     setPinError(false);
     setPinInput('');
@@ -1468,6 +1600,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⴰⴽⵛⵓⵎ ⵙ PIN ⵉⵙⵡⵓⵔⵉ.',
           en: 'Biometric passkey unavailable, please sign in with your PIN.',
           es: 'Biometría no disponible, entra con tu PIN.',
+          zh: '生物识别密钥不可用，请使用 PIN 码登录。',
+          pt: 'Biometria indisponível, entre com o seu código PIN.',
+          de: 'Biometrie nicht verfügbar, bitte mit PIN anmelden.',
+          hi: 'बायोमेट्रिक उपलब्ध नहीं है, कृपया PIN से लॉग इन करें।',
         })
       );
       return;
@@ -1486,6 +1622,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵎⵙⵙⵉⴳⴳⵣ ⴰⴷ ⵓⵔ ⵉⵜⵜⴰⵡⵙ ⵜⴰⴱⴰⵚⵎⵜ — ⵙⴽⵛⵎ PIN.',
               en: 'This browser does not support biometric prompt — enter your PIN to unlock instantly.',
               es: 'Este navegador no soporta biometría — escribe tu PIN para entrar al instante.',
+              zh: '当前浏览器不支持生物识别，请输入 PIN 码立即解锁。',
+              pt: 'Este navegador não suporta biometria — insira o seu PIN.',
+              de: 'Dieser Browser unterstützt keine Biometrie — PIN zum Entsperren eingeben.',
+              hi: 'यह ब्राउज़र बायोमेट्रिक का समर्थन नहीं करता — तुरंत खोलने के लिए PIN दर्ज करें।',
             })
           );
         } else if (res.errorCode === 'cancelled') {
@@ -1496,6 +1636,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵜⵜⵓⵙⵔⵓⵙ ⵓⵙⵏⵜⵎ.',
               en: 'Verification cancelled. Try again or enter PIN.',
               es: 'Verificación cancelada. Reintenta o ingresa PIN.',
+              zh: '验证已取消，请重试或输入 PIN 码。',
+              pt: 'Verificação cancelada. Tente novamente ou insira o PIN.',
+              de: 'Überprüfung abgebrochen. Erneut versuchen oder PIN eingeben.',
+              hi: 'सत्यापन रद्द किया गया। पुनः प्रयास करें या PIN दर्ज करें।',
             })
           );
         } else {
@@ -1506,6 +1650,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⴰⵙⵏⵜⵎ ⵓⵔ ⵉⵎⵓⵔⵙ. ⵙⵎⵔⵙ PIN.',
               en: 'Biometric verification failed. Please enter your PIN.',
               es: 'Falló la verificación biométrica. Usa tu PIN.',
+              zh: '生物识别验证失败，请使用 PIN 码登录。',
+              pt: 'Falha na verificação biométrica. Use o código PIN.',
+              de: 'Biometrische Überprüfung fehlgeschlagen. Bitte PIN eingeben.',
+              hi: 'बायोमेट्रिक सत्यापन विफल रहा। कृपया PIN दर्ज करें।',
             })
           );
         }
@@ -1563,6 +1711,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵜⵓⵏⵏⵓⵏⵉⵏ ⵉⵜⵜⵓⵙⵎⵔⵏ ✓',
               en: 'Push notifications enabled ✓',
               es: 'Notificaciones push activadas ✓',
+              zh: '推送通知已启用 ✓',
+              pt: 'Notificações push ativadas ✓',
+              de: 'Push-Benachrichtigungen aktiviert ✓',
+              hi: 'पुश सूचनाएं सक्षम की गईं ✓',
             })
           : pickLang(lang, {
               ar: 'تم تفعيل التنبيهات الصوتية بنجاح ✓',
@@ -1570,6 +1722,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵙⵙⵎⵔ ⵓⵙⵖⵔⵜ ⴰⵎⵙⵍⵉ ✓',
               en: 'Sound alerts enabled ✓',
               es: 'Alertas de sonido activadas ✓',
+              zh: '声音提醒已启用 ✓',
+              pt: 'Alertas sonoros ativados ✓',
+              de: 'Tonalarme aktiviert ✓',
+              hi: 'ध्वनि अलर्ट सक्षम किए गए ✓',
             }),
         subResult.subscribed
           ? pickLang(lang, {
@@ -1578,6 +1734,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⴰⴷ ⵜⴰⵎⵥⵜ ⵜⵓⵏⵏⵓⵏⵉⵏ ⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉⵎⴰⵢⵏⵓⵜⵏ ⴷ CIH.',
               en: 'You will receive alerts for new bookings, CIH receipts, and waitlist updates even in background.',
               es: 'Recibirás alertas de nuevas reservas, recibos CIH y lista de espera en segundo plano.',
+              zh: '即使关闭浏览器，您也会收到新预约、CIH 回执和候补更新通知。',
+              pt: 'Receberá alertas de novas marcações, recibos CIH e lista de espera mesmo em segundo plano.',
+              de: 'Sie erhalten Benachrichtigungen zu Buchungen, CIH-Belegen und Warteliste auch im Hintergrund.',
+              hi: 'ब्राउज़र बंद होने पर भी आपको नई बुकिंग, CIH रसीद और प्रतीक्षा सूची अलर्ट मिलेंगे।',
             })
           : pickLang(lang, {
               ar: 'ستصلك تنبيهات صوتية داخل لوحة التحكم عند وصول حجوزات جديدة.',
@@ -1585,6 +1745,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⴰⴷ ⵜⴰⵎⵥⵜ ⵉⵙⵖⵔⵜⵏ ⵉⵎⵙⵍⵉⵢⵏ ⴳ ⵜⴼⵍⵡⵉⵜ.',
               en: 'You will hear sound alerts in the dashboard when new bookings arrive.',
               es: 'Escucharás alertas de sonido en el panel al llegar nuevas reservas.',
+              zh: '新预约到达时，控制台将发出声音提示。',
+              pt: 'Ouvirá alertas sonoros no painel quando chegarem novas marcações.',
+              de: 'Sie hören bei neuen Buchungen einen Signalton im Dashboard.',
+              hi: 'नई बुकिंग आने पर डैशबोर्ड में ध्वनि अलर्ट सुनाई देगा।',
             }),
         'success'
       );
@@ -1598,6 +1762,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵜⵓⵏⵏⵓⵏⵉⵏ ⵜⵜⵓⵙⴱⴷⴷⵏⵜ',
           en: 'Notifications paused',
           es: 'Notificaciones pausadas',
+          zh: '通知已暂停',
+          pt: 'Notificações pausadas',
+          de: 'Benachrichtigungen pausiert',
+          hi: 'सूचनाएं रोकी गईं',
         }),
         pickLang(lang, {
           ar: 'تم كتم التنبيهات التلقائية.',
@@ -1605,6 +1773,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵉⵙⵖⵔⵜⵏ ⵜⵜⵓⵙⴽⵏⴼⵏ.',
           en: 'Automatic alerts muted.',
           es: 'Alertas automáticas silenciadas.',
+          zh: '自动提醒已静音。',
+          pt: 'Alertas automáticos silenciados.',
+          de: 'Automatische Hinweise stummgeschaltet.',
+          hi: 'स्वचालित अलर्ट म्यूट किए गए।',
         }),
         'warning'
       );
@@ -1622,6 +1794,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: `ⵉⵜⵜⵓⵙⵏⵜⵎ ⵙⵖⵓⵔ ${session?.name || 'ⴰⵙⴰⵍⵓⵏ'}. ⴰⴷⵖⴰⵔ ⵏⵏⴽ ⵉⵜⵜⵓⵃⴹⴰ.`,
           en: `Confirmed by ${session?.name || 'the salon'}. Your slot is reserved.`,
           es: `Confirmado por ${session?.name || 'el salón'}. Tu horario está reservado.`,
+          zh: `已由 ${session?.name || '沙龙'} 确认，您的时段已保留。`,
+          pt: `Confirmado por ${session?.name || 'o salão'}. O seu horário está reservado.`,
+          de: `Bestätigt von ${session?.name || 'dem Salon'}. Ihr Termin ist reserviert.`,
+          hi: `${session?.name || 'सैलून'} द्वारा पुष्ट। आपका स्लॉट आरक्षित है।`,
         })
       );
     } catch (err) {
@@ -1633,6 +1809,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵓⵙⴷⵖⵉ',
           en: 'Update error',
           es: 'Error al actualizar',
+          zh: '更新失败',
+          pt: 'Erro ao atualizar',
+          de: 'Aktualisierungsfehler',
+          hi: 'अपडेट त्रुटि',
         }),
         {
           body: pickLang(lang, {
@@ -1641,6 +1821,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⴷⵖⵉ ⴰⵙⵉⵀⴰⵔ.',
             en: 'Failed to update booking status in database.',
             es: 'No se pudo actualizar el estado de la cita.',
+            zh: '无法在数据库中更新预约状态。',
+            pt: 'Não foi possível atualizar a marcação na base de dados.',
+            de: 'Buchungsstatus konnte nicht aktualisiert werden.',
+            hi: 'डेटाबेस में बुकिंग स्थिति अपडेट नहीं हो सकी।',
           }),
           type: 'warning',
         }
@@ -1663,17 +1847,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       await deleteBooking(deleteTargetBooking.id);
       showToast(
-        'تم حذف الموعد بنجاح (سجلات الكريدي والمجر تبقى محفوظة)',
+        pickLang(lang, {
+          ar: 'تم حذف الموعد بنجاح (سجلات الكريدي والمجر تبقى محفوظة)',
+          fr: 'Rendez-vous supprimé (les crédits et la caisse restent conservés)',
+          amz: 'ⵉⵜⵜⵓⴽⴽⵙ ⵓⵙⵉⵀⴰⵔ (ⵉⴽⵔⵉⴷⵉⵢⵏ ⴷ ⵍⴰⴽⵉⵙ ⵇⵇⵉⵎⵏ)',
+          en: 'Appointment deleted (credit and Caisse records are preserved)',
+          es: 'Cita eliminada (los créditos y la caja se conservan)',
+          zh: '预约已删除（赊账与收银记录已保留）',
+          pt: 'Marcação eliminada (créditos e caixa preservados)',
+          de: 'Termin gelöscht (Kredit- & Kasseneinträge bleiben erhalten)',
+          hi: 'बुकिंग हटाई गई (उधार और कैश रिकॉर्ड सुरक्षित हैं)',
+        }),
         'success'
       );
       setDeleteTargetBooking(null);
       setDeleteBookingCreditAck(false);
     } catch (err) {
       console.error('Failed to delete booking:', err);
-      sendDualAlert('تعذر حذف الموعد', {
-        body: 'حدث خطأ أثناء حذف الموعد من قاعدة البيانات.',
-        type: 'warning',
-      });
+      sendDualAlert(
+        pickLang(lang, {
+          ar: 'تعذر حذف الموعد',
+          fr: 'Impossible de supprimer le RDV',
+          amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⴽⴽⵙ ⴰⵙⵉⵀⴰⵔ',
+          en: 'Failed to delete booking',
+          es: 'No se pudo eliminar la cita',
+          zh: '无法删除预约',
+          pt: 'Não foi possível eliminar a marcação',
+          de: 'Termin konnte nicht gelöscht werden',
+          hi: 'बुकिंग हटाई नहीं जा सकी',
+        }),
+        {
+          body: pickLang(lang, {
+            ar: 'حدث خطأ أثناء حذف الموعد من قاعدة البيانات.',
+            fr: 'Une erreur est survenue lors de la suppression.',
+            amz: 'ⵜⵍⵍⴰ ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵓⴽⴽⵓⵙ ⵏ ⵓⵙⵉⵀⴰⵔ.',
+            en: 'An error occurred while deleting the booking.',
+            es: 'Ocurrió un error al eliminar la cita.',
+            zh: '删除预约时出错。',
+            pt: 'Ocorreu um erro ao eliminar a marcação.',
+            de: 'Fehler beim Löschen des Termins.',
+            hi: 'डेटाबेस से बुकिंग हटाते समय त्रुटि हुई।',
+          }),
+          type: 'warning',
+        }
+      );
     } finally {
       setDeleteBookingBusy(false);
     }
@@ -1687,6 +1904,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         amz: 'ⴰⴽⵓⴷ ⴰⴷ ⵓⵔ ⵉⵍⵍⵉ, ⵙⵜⵉ ⴰⴽⵓⴷ ⵢⴰⴹⵏ.',
         en: 'Slot unavailable, please pick another time.',
         es: 'Horario no disponible, elige otro horario.',
+        zh: '该时段不可用，请选择其他时间。',
+        pt: 'Horário indisponível, escolha outra hora.',
+        de: 'Termin nicht verfügbar, bitte andere Zeit wählen.',
+        hi: 'यह समय उपलब्ध नहीं है, कृपया कोई अन्य समय चुनें।',
       })
     );
     setRejectTargetBookingId(id);
@@ -1706,6 +1927,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵓⵔ ⵉⵍⵍⵉ',
             en: 'Unavailable',
             es: 'No disponible',
+            zh: '不可用',
+            pt: 'Indisponível',
+            de: 'Nicht verfügbar',
+            hi: 'उपलब्ध नहीं',
           })
       );
       setRejectTargetBookingId(null);
@@ -1718,6 +1943,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵓⵔ ⵉⵜⵜⵓⴳⵉ ⵓⵙⵉⵀⵍ',
           en: 'Could not reject booking',
           es: 'No se pudo rechazar la cita',
+          zh: '无法拒绝预约',
+          pt: 'Não foi possível recusar a marcação',
+          de: 'Termin konnte nicht abgelehnt werden',
+          hi: 'बुकिंग अस्वीकार नहीं हो सकी',
         }),
         {
           body: pickLang(lang, {
@@ -1726,6 +1955,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵜⵍⵍⴰ ⵜⴰⵣⴳⴰⵍⵜ.',
             en: 'An error occurred updating the status.',
             es: 'Ocurrió un error al actualizar el estado.',
+            zh: '更新状态时出错。',
+            pt: 'Ocorreu um erro ao atualizar o estado.',
+            de: 'Fehler beim Aktualisieren des Status.',
+            hi: 'स्थिति अपडेट करने में त्रुटि हुई।',
           }),
           type: 'warning',
         }
@@ -1751,6 +1984,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⴰⵙⵉⵀⴰⵔ ⴰⴷ ⵉⵜⵜⵓⴼⵔⴰ ⵢⴰⴷ',
           en: 'This booking is already settled in Caisse',
           es: 'Esta cita ya está liquidada en Caja',
+          zh: '此预约已在收银台结清',
+          pt: 'Esta marcação já está liquidada no Caixa',
+          de: 'Dieser Termin wurde bereits in der Kasse beglichen',
+          hi: 'यह बुकिंग कैश में पहले ही निपट चुकी है',
         }),
         { type: 'info', skipSound: true }
       );
@@ -1779,6 +2016,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         amz: `ⵜⴰⵣⵡⴰⵔⴰ ⵏ ⵓⵙⵉⵀⴰⵔ ${booking.ticketNumber} — ${booking.clientName}`,
         en: `Advance deposit ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
         es: `Anticipo cita ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
+        zh: `预约定金 ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
+        pt: `Sinal marcação ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
+        de: `Anzahlung Termin ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
+        hi: `अग्रिम जमा ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
       })
     );
   };
@@ -1796,6 +2037,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵙⴽⵛⵎ ⴰⵜⵉⴳ ⵏ ⵜⵣⵡⴰⵔⴰ',
           en: 'Enter the deposit amount first',
           es: 'Ingresa el monto del anticipo',
+          zh: '请先输入定金金额',
+          pt: 'Introduza primeiro o valor do sinal',
+          de: 'Bitte zuerst Anzahlungsbetrag eingeben',
+          hi: 'कृपया पहले अग्रिम राशि दर्ज करें',
         }),
         { type: 'warning', skipSound: true }
       );
@@ -1807,7 +2052,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       advancePromptBooking.barberName,
       barberRoster
     );
-    const barberMeta = getCaisseBarberMeta(targetBarberId, barberRoster);
+    const barberMeta = getCaisseBarberMeta(targetBarberId, barberRoster, lang);
     const serviceIds = (advancePromptBooking.services || []).map((s) => s.id).filter(Boolean);
     const serviceNames = (advancePromptBooking.services || [])
       .map((s) => s.name?.[lang] || s.name?.ar || s.name?.fr || s.id)
@@ -1818,15 +2063,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setAdvancePromptBusy(true);
     try {
       const timeLabel =
-        bookingSnapshot.timeSlot === 'FLEXIBLE' ? 'مرن' : bookingSnapshot.timeSlot;
-      const defaultDepositNote = `تسبيق موعد ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`;
+        bookingSnapshot.timeSlot === 'FLEXIBLE'
+          ? pickLang(lang, {
+              ar: 'مرن',
+              fr: 'Flexible',
+              amz: 'ⵉⴼⵙⵙⵓⵙ',
+              en: 'Flexible',
+              es: 'Flexible',
+              zh: '灵活',
+              pt: 'Flexível',
+              de: 'Flexibel',
+              hi: 'लचीला',
+            })
+          : bookingSnapshot.timeSlot;
+      const defaultDepositNote = pickLang(lang, {
+        ar: `تسبيق موعد ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        fr: `Acompte RDV ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        amz: `ⵜⴰⵣⵡⴰⵔⴰ ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        en: `Deposit ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        es: `Anticipo ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        zh: `定金 ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        pt: `Sinal ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        de: `Anzahlung ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        hi: `अग्रिम ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+      });
       const entry = queueCaisseEntryInstant({
         barberId: targetBarberId,
         barberName: barberMeta.name,
         type: 'income',
         date: getSalonBusinessDate(),
         serviceIds,
-        serviceNames: serviceNames.length > 0 ? [`تسبيق: ${serviceNames.join(' + ')}`] : ['تسبيق موعد'],
+        serviceNames:
+          serviceNames.length > 0
+            ? [
+                pickLang(lang, {
+                  ar: `تسبيق: ${serviceNames.join(' + ')}`,
+                  fr: `Acompte : ${serviceNames.join(' + ')}`,
+                  amz: `ⵜⴰⵣⵡⴰⵔⴰ: ${serviceNames.join(' + ')}`,
+                  en: `Deposit: ${serviceNames.join(' + ')}`,
+                  es: `Anticipo: ${serviceNames.join(' + ')}`,
+                  zh: `定金：${serviceNames.join(' + ')}`,
+                  pt: `Sinal: ${serviceNames.join(' + ')}`,
+                  de: `Anzahlung: ${serviceNames.join(' + ')}`,
+                  hi: `अग्रिम: ${serviceNames.join(' + ')}`,
+                }),
+              ]
+            : [
+                pickLang(lang, {
+                  ar: 'تسبيق موعد',
+                  fr: 'Acompte RDV',
+                  amz: 'ⵜⴰⵣⵡⴰⵔⴰ ⵏ ⵓⵙⵉⵀⴰⵔ',
+                  en: 'Appointment deposit',
+                  es: 'Anticipo cita',
+                  zh: '预约定金',
+                  pt: 'Sinal de marcação',
+                  de: 'Termin-Anzahlung',
+                  hi: 'बुकिंग अग्रिम',
+                }),
+              ],
         expectedAmountMAD: depositAmount,
         amountPaidMAD: depositAmount,
         creditAmountMAD: 0,
@@ -1866,6 +2160,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: `ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵔⴰⵙ ⴰⵏⵜⵉⵔⵏⵉⵜ (${depositAmount} MAD) ✓`,
               en: `Online deposit (${depositAmount} MAD) recorded (Hassan Bank) ✓`,
               es: `Anticipo en línea (${depositAmount} MAD) registrado (Cuenta Hassan) ✓`,
+              zh: `线上定金 (${depositAmount} MAD) 已记入 Hassan 账户 ✓`,
+              pt: `Sinal online (${depositAmount} MAD) registado (Conta Hassan) ✓`,
+              de: `Online-Anzahlung (${depositAmount} MAD) erfasst (Konto Hassan) ✓`,
+              hi: `ऑनलाइन अग्रिम (${depositAmount} MAD) हसन खाते में दर्ज ✓`,
             })
           : pickLang(lang, {
               ar: `تم تسجيل التسبيق (${depositAmount} MAD) في لاكيس ✓`,
@@ -1873,14 +2171,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: `ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⵙⵔⴰⵙ (${depositAmount} MAD) ⴳ ⵍⴰⴽⵉⵙ ✓`,
               en: `Advance deposit (${depositAmount} MAD) recorded in Caisse ✓`,
               es: `Anticipo (${depositAmount} MAD) registrado en Caja ✓`,
+              zh: `定金 (${depositAmount} MAD) 已录入收银台 ✓`,
+              pt: `Sinal (${depositAmount} MAD) registado no Caixa ✓`,
+              de: `Anzahlung (${depositAmount} MAD) in der Kasse erfasst ✓`,
+              hi: `अग्रिम राशि (${depositAmount} MAD) कैश में दर्ज ✓`,
             }),
         {
           body:
             usedMethod === 'online_bank'
-              ? `تم احتساب ${depositAmount} MAD لـ ${barberLabel} وأُرسل لكونط حسن البنكي (بدون زيادة في المجر) · الباقي: ${newRemaining} MAD.`
+              ? pickLang(lang, {
+                  ar: `تم احتساب ${depositAmount} MAD لـ ${barberLabel} وأُرسل لكونط حسن البنكي (بدون زيادة في المجر) · الباقي: ${newRemaining} MAD.`,
+                  fr: `${depositAmount} MAD crédités à ${barberLabel} et versés sur le compte Hassan · Reste : ${newRemaining} MAD.`,
+                  amz: `${depositAmount} MAD ⵉ ${barberLabel} ⵖⵔ ⵍⴽⵓⵏⵟ ⵏ ⵃⴰⵙⴰⵏ · ⵉⵇⵇⵉⵎ: ${newRemaining} MAD.`,
+                  en: `${depositAmount} MAD credited to ${barberLabel} & sent to Hassan Bank · Remaining: ${newRemaining} MAD.`,
+                  es: `${depositAmount} MAD acreditados a ${barberLabel} y enviados a Cuenta Hassan · Restante: ${newRemaining} MAD.`,
+                  zh: `已将 ${depositAmount} MAD 记入 ${barberLabel} 并转入 Hassan 银行 · 剩余：${newRemaining} MAD。`,
+                  pt: `${depositAmount} MAD creditados a ${barberLabel} e enviados para a Conta Hassan · Restante: ${newRemaining} MAD.`,
+                  de: `${depositAmount} MAD für ${barberLabel} auf Konto Hassan gutgeschrieben · Restbetrag: ${newRemaining} MAD.`,
+                  hi: `${barberLabel} के लिए ${depositAmount} MAD हसन बैंक खाते में दर्ज · शेष: ${newRemaining} MAD।`,
+                })
               : totalPrice > 0
-              ? `تمت إضافة ${depositAmount} MAD لـ ${barberLabel} · مجموع التسبيق: ${newTotalAdvance} MAD · الباقي عليه: ${newRemaining} MAD.`
-              : `تمت إضافة ${depositAmount} MAD لـ ${barberLabel} · مجموع التسبيق: ${newTotalAdvance} MAD.`,
+              ? pickLang(lang, {
+                  ar: `تمت إضافة ${depositAmount} MAD لـ ${barberLabel} · مجموع التسبيق: ${newTotalAdvance} MAD · الباقي عليه: ${newRemaining} MAD.`,
+                  fr: `${depositAmount} MAD ajoutés pour ${barberLabel} · Total acompte : ${newTotalAdvance} MAD · Reste : ${newRemaining} MAD.`,
+                  amz: `ⵉⵜⵜⵓⵔⵏⴰ ${depositAmount} MAD ⵉ ${barberLabel} · ⵜⴰⵣⵡⴰⵔⴰ: ${newTotalAdvance} MAD · ⵉⵇⵇⵉⵎ: ${newRemaining} MAD.`,
+                  en: `Added ${depositAmount} MAD for ${barberLabel} · Total deposit: ${newTotalAdvance} MAD · Remaining: ${newRemaining} MAD.`,
+                  es: `Añadidos ${depositAmount} MAD para ${barberLabel} · Total anticipo: ${newTotalAdvance} MAD · Restante: ${newRemaining} MAD.`,
+                  zh: `已为 ${barberLabel} 添加 ${depositAmount} MAD · 定金总额：${newTotalAdvance} MAD · 剩余：${newRemaining} MAD。`,
+                  pt: `Adicionados ${depositAmount} MAD para ${barberLabel} · Sinal total: ${newTotalAdvance} MAD · Restante: ${newRemaining} MAD.`,
+                  de: `${depositAmount} MAD für ${barberLabel} hinzugefügt · Anzahlung gesamt: ${newTotalAdvance} MAD · Rest: ${newRemaining} MAD.`,
+                  hi: `${barberLabel} के लिए ${depositAmount} MAD जोड़े गए · कुल अग्रिम: ${newTotalAdvance} MAD · शेष: ${newRemaining} MAD।`,
+                })
+              : pickLang(lang, {
+                  ar: `تمت إضافة ${depositAmount} MAD لـ ${barberLabel} · مجموع التسبيق: ${newTotalAdvance} MAD.`,
+                  fr: `${depositAmount} MAD ajoutés pour ${barberLabel} · Total acompte : ${newTotalAdvance} MAD.`,
+                  amz: `ⵉⵜⵜⵓⵔⵏⴰ ${depositAmount} MAD ⵉ ${barberLabel} · ⵜⴰⵣⵡⴰⵔⴰ: ${newTotalAdvance} MAD.`,
+                  en: `Added ${depositAmount} MAD for ${barberLabel} · Total deposit: ${newTotalAdvance} MAD.`,
+                  es: `Añadidos ${depositAmount} MAD para ${barberLabel} · Total anticipo: ${newTotalAdvance} MAD.`,
+                  zh: `已为 ${barberLabel} 添加 ${depositAmount} MAD · 定金总额：${newTotalAdvance} MAD。`,
+                  pt: `Adicionados ${depositAmount} MAD para ${barberLabel} · Sinal total: ${newTotalAdvance} MAD.`,
+                  de: `${depositAmount} MAD für ${barberLabel} hinzugefügt · Anzahlung gesamt: ${newTotalAdvance} MAD.`,
+                  hi: `${barberLabel} के लिए ${depositAmount} MAD जोड़े गए · कुल अग्रिम: ${newTotalAdvance} MAD।`,
+                }),
           type: entry.offlineCreated ? 'info' : 'success',
           skipSound: true,
         }
@@ -1894,6 +2226,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵣⵎⵎⴻⵎ ⵜⴰⵣⵡⴰⵔⴰ',
           en: 'Failed to record advance deposit',
           es: 'No se pudo registrar el anticipo',
+          zh: '收银台定金记录失败',
+          pt: 'Falha ao registar sinal no Caixa',
+          de: 'Anzahlung konnte nicht in der Kasse erfasst werden',
+          hi: 'कैश में अग्रिम दर्ज नहीं हो सका',
         }),
         { type: 'warning' }
       );
@@ -1911,6 +2247,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵢⴰⴷ ⴳ ⵍⴰⴽⵉⵙ',
           en: 'Already Logged in Caisse',
           es: 'Ya registrado en Caja',
+          zh: '已录入收银台',
+          pt: 'Já registado no Caixa',
+          de: 'Bereits in der Kasse erfasst',
+          hi: 'कैश में पहले ही दर्ज',
         }),
         {
           body: pickLang(lang, {
@@ -1919,6 +2259,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⴰⵜⵉⴳ ⵏ ⵓⵏⵜⵜⵉⴽⵉ ${booking.ticketNumber} ⵉⵍⵍⴰ ⵢⴰⴷ ⴳ ⵍⴰⴽⵉⵙ.`,
             en: `Ticket ${booking.ticketNumber} amount was already recorded in Caisse.`,
             es: `El importe del ticket ${booking.ticketNumber} ya está en Caja.`,
+            zh: `票号 ${booking.ticketNumber} 的金额已录入收银台。`,
+            pt: `O valor do bilhete ${booking.ticketNumber} já foi registado no Caixa.`,
+            de: `Betrag für Ticket ${booking.ticketNumber} wurde bereits erfasst.`,
+            hi: `टिकट ${booking.ticketNumber} की राशि पहले ही कैश में दर्ज है।`,
           }),
           type: 'info',
           skipSound: true,
@@ -1950,6 +2294,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⴰⵙⵎⵓⵜⵜⴳ ${booking.ticketNumber} (بعد ${advancePaidMAD} MAD)`,
             en: `Remaining balance ${booking.ticketNumber} (after ${advancePaidMAD} MAD deposit)`,
             es: `Saldo cita ${booking.ticketNumber} (tras anticipo ${advancePaidMAD} MAD)`,
+            zh: `预约尾款 ${booking.ticketNumber}（已付定金 ${advancePaidMAD} MAD）`,
+            pt: `Saldo marcação ${booking.ticketNumber} (após sinal ${advancePaidMAD} MAD)`,
+            de: `Restbetrag ${booking.ticketNumber} (nach Anzahlung ${advancePaidMAD} MAD)`,
+            hi: `शेष राशि ${booking.ticketNumber} (${advancePaidMAD} MAD अग्रिम के बाद)`,
           })
         : pickLang(lang, {
             ar: `موعد ${booking.ticketNumber}`,
@@ -1957,6 +2305,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⴰⵙⵉⵀⴰⵔ ${booking.ticketNumber}`,
             en: `Booking ${booking.ticketNumber}`,
             es: `Cita ${booking.ticketNumber}`,
+            zh: `预约 ${booking.ticketNumber}`,
+            pt: `Marcação ${booking.ticketNumber}`,
+            de: `Termin ${booking.ticketNumber}`,
+            hi: `बुकिंग ${booking.ticketNumber}`,
           })
     );
   };
@@ -1993,6 +2345,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵜⵜⵓⴼⵔⴰ ⵓⵙⵉⵀⴰⵔ ✓',
               en: 'Appointment balance settled ✓',
               es: 'Saldo de cita liquidado ✓',
+              zh: '预约账目已结清 ✓',
+              pt: 'Saldo da marcação liquidado ✓',
+              de: 'Terminbetrag beglichen ✓',
+              hi: 'बुकिंग का हिसाब पूरा हुआ ✓',
             }),
             {
               body: pickLang(lang, {
@@ -2001,6 +2357,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: `ⴰⵜⵉⴳ ⵉⵜⵜⵓⴼⵔⴰ ⵢⴰⴷ ⵙ ⵜⵣⵡⴰⵔⴰ (${bookingAdvancePaid} MAD).`,
                 en: `Total was already fully covered by deposit (${bookingAdvancePaid} MAD) with no duplicate entry.`,
                 es: `El total ya estaba cubierto por el anticipo (${bookingAdvancePaid} MAD) sin duplicar.`,
+                zh: `总额已由定金 (${bookingAdvancePaid} MAD) 全额覆盖，未重复录入。`,
+                pt: `O total já estava coberto pelo sinal (${bookingAdvancePaid} MAD) sem duplicação.`,
+                de: `Gesamtbetrag war bereits durch Anzahlung (${bookingAdvancePaid} MAD) gedeckt.`,
+                hi: `कुल राशि पहले ही अग्रिम (${bookingAdvancePaid} MAD) से पूरी हो चुकी थी।`,
               }),
               type: 'success',
               skipSound: true,
@@ -2018,6 +2378,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵙⴽⵛⵎ ⴰⵜⵉⴳ ⵜⴰⵣⵡⴰⵔⴰ',
           en: 'Enter an amount first',
           es: 'Ingresa un monto primero',
+          zh: '请先输入金额',
+          pt: 'Introduza primeiro um valor',
+          de: 'Bitte zuerst Betrag eingeben',
+          hi: 'कृपया पहले राशि दर्ज करें',
         }),
         {
           body: pickLang(lang, {
@@ -2026,6 +2390,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵙⴽⵛⵎ ⴰⵜⵉⴳ ⵏ ⵍⴰⴽⵉⵙ ⵏⵖ ⴰⴽⵔⵉⴷⵉ.',
             en: 'Enter the amount placed in Caisse or credit value.',
             es: 'Ingresa el monto cobrado o el valor del crédito.',
+            zh: '请输入收入现金或赊账金额。',
+            pt: 'Introduza o valor recebido no Caixa ou o valor do crédito.',
+            de: 'Bitte Kassenbetrag oder Kreditwert eingeben.',
+            hi: 'कैश में जमा राशि या उधार मूल्य दर्ज करें।',
           }),
           type: 'warning',
           skipSound: true,
@@ -2039,7 +2407,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       caissePromptBooking.barberName,
       barberRoster
     );
-    const barberMeta = getCaisseBarberMeta(targetBarberId, barberRoster);
+    const barberMeta = getCaisseBarberMeta(targetBarberId, barberRoster, lang);
     const serviceIds = (caissePromptBooking.services || [])
       .map((s) => s.id)
       .filter(Boolean);
@@ -2096,6 +2464,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵜⵜⵓⵃⴹⴰ ⴳ ⵓⴽⴰⵛ ⴰⴷⵖⴰⵔⴰⵏ ✓',
               en: 'Saved to local cache (offline) ✓',
               es: 'Guardado en caché local (sin conexión) ✓',
+              zh: '已保存到本地缓存（离线）✓',
+              pt: 'Guardado em cache local (offline) ✓',
+              de: 'Im lokalen Cache gespeichert (offline) ✓',
+              hi: 'लोकल कैश में सहेजा गया (ऑफ़लाइन) ✓',
             })
           : usedMethod === 'online_bank'
           ? pickLang(lang, {
@@ -2104,6 +2476,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⴼⵔⴰ ⴰⵏⵜⵉⵔⵏⵉⵜ ✓',
               en: 'Online bank payment logged (Hassan Bank) ✓',
               es: 'Pago en línea registrado (Cuenta Hassan) ✓',
+              zh: '线上银行付款已记录（Hassan 账户）✓',
+              pt: 'Pagamento online registado (Conta Hassan) ✓',
+              de: 'Online-Zahlung erfasst (Konto Hassan) ✓',
+              hi: 'ऑनलाइन भुगतान दर्ज (हसन खाता) ✓',
             })
           : pickLang(lang, {
               ar: 'تم تسجيل مدخول الموعد في لاكيس ✓',
@@ -2111,6 +2487,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵓⴽⵛⵓⵎ ⵏ ⵓⵙⵉⵀⴰⵔ ⴳ ⵍⴰⴽⵉⵙ ✓',
               en: 'Appointment revenue logged in Caisse ✓',
               es: 'Ingreso de la cita registrado en Caja ✓',
+              zh: '预约收入已录入收银台 ✓',
+              pt: 'Receita da marcação registada no Caixa ✓',
+              de: 'Termin-Einnahme in Kasse erfasst ✓',
+              hi: 'बुकिंग आय कैश में दर्ज ✓',
             }),
         {
           body: entry.offlineCreated
@@ -2120,6 +2500,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: `${paid} MAD · ⴰⴷ ⵉⵜⵜⵓⵎⵢⴰⵡⴰⵏ ⵉⵖ ⵉⴷⵡⵍ ⵍⴰⵏⵜⵉⵔⵏⵉⵜ.`,
                 en: `${paid} MAD · Will sync automatically once internet returns.`,
                 es: `${paid} MAD · Se sincronizará automáticamente al volver Internet.`,
+                zh: `${paid} MAD · 恢复网络后将自动同步。`,
+                pt: `${paid} MAD · Sincronizará automaticamente ao voltar a internet.`,
+                de: `${paid} MAD · Automatische Synchronisierung bei Internetverbindung.`,
+                hi: `${paid} MAD · इंटरनेट वापस आते ही स्वतः सिंक हो जाएगा।`,
               })
             : usedMethod === 'online_bank'
             ? pickLang(lang, {
@@ -2128,6 +2512,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: `${paid} MAD ⵉ ${barberLabel} ⵖⵔ ⵍⴽⵓⵏⵟ ⵏ ⵃⴰⵙⴰⵏ.`,
                 en: `${paid} MAD credited to ${barberLabel} & sent to Hassan Bank${creditTotal > 0 ? ` + ${creditTotal} MAD credit` : ''}.`,
                 es: `${paid} MAD acreditados a ${barberLabel} y enviados a Cuenta Hassan.`,
+                zh: `已将 ${paid} MAD 记入 ${barberLabel} 并转入 Hassan 银行${creditTotal > 0 ? ` + ${creditTotal} MAD 赊账` : ''}。`,
+                pt: `${paid} MAD creditados a ${barberLabel} e enviados para a Conta Hassan${creditTotal > 0 ? ` + ${creditTotal} MAD crédito` : ''}.`,
+                de: `${paid} MAD für ${barberLabel} auf Konto Hassan gutgeschrieben${creditTotal > 0 ? ` + ${creditTotal} MAD Kredit` : ''}.`,
+                hi: `${barberLabel} के लिए ${paid} MAD हसन बैंक खाते में दर्ज${creditTotal > 0 ? ` + ${creditTotal} MAD उधार` : ''}।`,
               })
             : creditTotal > 0
             ? pickLang(lang, {
@@ -2136,6 +2524,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: `${paid} MAD ⴳ ⵍⴰⴽⵉⵙ + ${creditTotal} MAD ⴰⴽⵔⵉⴷⵉ ⵉ ${bookingSnapshot.clientName}.`,
                 en: `${paid} MAD in Caisse + ${creditTotal} MAD credit for ${bookingSnapshot.clientName}.`,
                 es: `${paid} MAD en Caja + ${creditTotal} MAD crédito para ${bookingSnapshot.clientName}.`,
+                zh: `收银台 ${paid} MAD + ${bookingSnapshot.clientName} 赊账 ${creditTotal} MAD。`,
+                pt: `${paid} MAD no Caixa + ${creditTotal} MAD crédito para ${bookingSnapshot.clientName}.`,
+                de: `${paid} MAD in Kasse + ${creditTotal} MAD Kredit für ${bookingSnapshot.clientName}.`,
+                hi: `कैश में ${paid} MAD + ${bookingSnapshot.clientName} पर ${creditTotal} MAD उधार।`,
               })
             : pickLang(lang, {
                 ar: `تمت إضافة ${paid} MAD لصندوق ${barberLabel}.`,
@@ -2143,6 +2535,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: `ⵉⵜⵜⵓⵔⵏⴰ ${paid} MAD ⵉ ⵍⴰⴽⵉⵙ ⵏ ${barberLabel}.`,
                 en: `Added ${paid} MAD to ${barberLabel}'s Caisse.`,
                 es: `${paid} MAD añadidos a la Caja de ${barberLabel}.`,
+                zh: `已向 ${barberLabel} 的收银添加 ${paid} MAD。`,
+                pt: `${paid} MAD adicionados ao Caixa de ${barberLabel}.`,
+                de: `${paid} MAD zur Kasse von ${barberLabel} hinzugefügt.`,
+                hi: `${barberLabel} के कैश में ${paid} MAD जोड़े गए।`,
               }),
           type: entry.offlineCreated ? 'info' : 'success',
           skipSound: true,
@@ -2157,6 +2553,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵣⵎⵎⴻⵎ ⴳ ⵍⴰⴽⵉⵙ',
           en: 'Failed to log in Caisse',
           es: 'Error al registrar en Caja',
+          zh: '收银台录入失败',
+          pt: 'Falha ao registar no Caixa',
+          de: 'Kassenbuchung fehlgeschlagen',
+          hi: 'कैश में दर्ज करने में विफल',
         }),
         {
           body: pickLang(lang, {
@@ -2165,6 +2565,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵜⵎⵀⵍⴰ ⵏ ⵍⴰⴽⵉⵙ.',
             en: 'An error occurred while adding the entry to Caisse.',
             es: 'Error al añadir la operación a Caja.',
+            zh: '向收银台添加记录时发生错误。',
+            pt: 'Ocorreu um erro ao adicionar a operação ao Caixa.',
+            de: 'Fehler beim Hinzufügen zur Kasse.',
+            hi: 'कैश में प्रविष्टि जोड़ते समय त्रुटि हुई।',
           }),
           type: 'warning',
         }
@@ -2183,6 +2587,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵜⵉⵍⵉⵏⵜ ⵜⵜⵓⵙⵏⵜⵎ ⵢⴰⴷ',
           en: 'Attendance already confirmed',
           es: 'Asistencia ya confirmada',
+          zh: '已确认到店',
+          pt: 'Presença já confirmada',
+          de: 'Anwesenheit bereits bestätigt',
+          hi: 'उपस्थिति पहले ही पुष्ट हो चुकी है',
         }),
         {
           body: pickLang(lang, {
@@ -2191,6 +2599,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⴰⵏⵜⵜⵉⴽⵉ ${booking.ticketNumber} ⵉⵙⵎⴷ ⵢⴰⴷ.`,
             en: `Ticket ${booking.ticketNumber} is already completed (no duplicate points).`,
             es: `El ticket ${booking.ticketNumber} ya está completado (sin puntos duplicados).`,
+            zh: `票号 ${booking.ticketNumber} 已完成（不会重复计分）。`,
+            pt: `O bilhete ${booking.ticketNumber} já foi concluído (sem pontos duplicados).`,
+            de: `Ticket ${booking.ticketNumber} wurde bereits abgeschlossen (keine doppelten Punkte).`,
+            hi: `टिकट ${booking.ticketNumber} पहले से पूर्ण है (कोई अतिरिक्त अंक नहीं)।`,
           }),
           type: 'info',
           skipSound: true,
@@ -2210,6 +2622,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵜⵉⵍⵉⵏⵜ ⵜⵜⵓⵙⵏⵜⵎ ⵢⴰⴷ',
             en: 'Attendance already confirmed',
             es: 'Asistencia ya confirmada',
+            zh: '已确认到店',
+            pt: 'Presença já confirmada',
+            de: 'Anwesenheit bereits bestätigt',
+            hi: 'उपस्थिति पहले ही पुष्ट हो चुकी है',
           }),
           {
             body: pickLang(lang, {
@@ -2218,6 +2634,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: `ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵜⵜⵓⵃⵙⴰⴱ ⵓⵔⵣⴰⴼ ⵙⵏⴰⵜ ⵜⵉⴽⴽⴰⵍ ⵉ ${booking.clientName}.`,
               en: `Cannot count the same visit twice for ${booking.clientName}.`,
               es: `No se puede contar la misma visita dos veces para ${booking.clientName}.`,
+              zh: `无法为 ${booking.clientName} 重复计算同一访问。`,
+              pt: `Não é possível contar a mesma visita duas vezes para ${booking.clientName}.`,
+              de: `Derselbe Besuch kann für ${booking.clientName} nicht doppelt gezählt werden.`,
+              hi: `${booking.clientName} के लिए एक ही विज़िट को दो बार नहीं गिना जा सकता।`,
             }),
             type: 'info',
             skipSound: true,
@@ -2234,6 +2654,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `🎉 ⵜⵉⵍⵉⵏⵜ + ${result.unlockedMilestone} ⵉⵔⵣⴰⴼⵏ !`,
             en: `🎉 Attendance Confirmed + ${result.unlockedMilestone} Visits Milestone!`,
             es: `🎉 Asistencia confirmada + ¡Meta de ${result.unlockedMilestone} visitas!`,
+            zh: `🎉 已确认到店 + 达成 ${result.unlockedMilestone} 次到店里程碑！`,
+            pt: `🎉 Presença confirmada + Marco de ${result.unlockedMilestone} visitas!`,
+            de: `🎉 Anwesenheit bestätigt + Meilenstein von ${result.unlockedMilestone} Besuchen!`,
+            hi: `🎉 उपस्थिति पुष्ट + ${result.unlockedMilestone} विज़िट मील का पत्थर!`,
           }),
           {
             body: pickLang(lang, {
@@ -2242,6 +2666,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: `${booking.clientName}: ${result.newVerifiedVisits} ⵉⵔⵣⴰⴼⵏ, ⵜⴰⵔⵔⴰⴳⵜ ⵏ ⵓⵙⵡⵉⵔ ${result.unlockedMilestone / 5}!`,
               en: `${booking.clientName}: ${result.newVerifiedVisits} verified visits — Tier ${result.unlockedMilestone / 5} reward unlocked!`,
               es: `${booking.clientName}: ${result.newVerifiedVisits} visitas verificadas — ¡Nivel ${result.unlockedMilestone / 5} desbloqueado!`,
+              zh: `${booking.clientName}：已累计 ${result.newVerifiedVisits} 次核验到店，已解锁第 ${result.unlockedMilestone / 5} 级奖励！`,
+              pt: `${booking.clientName}: ${result.newVerifiedVisits} visitas verificadas — Prémio Nível ${result.unlockedMilestone / 5} desbloqueado!`,
+              de: `${booking.clientName}: ${result.newVerifiedVisits} bestätigte Besuche — Belohnung Stufe ${result.unlockedMilestone / 5} freigeschaltet!`,
+              hi: `${booking.clientName}: ${result.newVerifiedVisits} सत्यापित विज़िट — टियर ${result.unlockedMilestone / 5} इनाम अनलॉक!`,
             }),
             type: 'success',
           }
@@ -2255,6 +2683,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⵜⵉⵍⵉⵏⵜ ⵜⵜⵓⵙⵏⵜⵎ (+${result.pointsEarned} pts) ✓`,
             en: `Attendance Confirmed (+${result.pointsEarned} pts added) ✓`,
             es: `Asistencia confirmada (+${result.pointsEarned} pts) ✓`,
+            zh: `已确认到店并增加 +${result.pointsEarned} 积分 ✓`,
+            pt: `Presença confirmada (+${result.pointsEarned} pts) ✓`,
+            de: `Anwesenheit bestätigt (+${result.pointsEarned} Pkt.) ✓`,
+            hi: `उपस्थिति पुष्ट (+${result.pointsEarned} अंक जोड़े गए) ✓`,
           }),
           {
             body: pickLang(lang, {
@@ -2263,6 +2695,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: `${booking.clientName}: ${result.newVerifiedVisits} ⵉⵔⵣⴰⴼⵏ (${progress.verifiedVisits}/${progress.nextMilestone}).`,
               en: `${booking.clientName}: ${result.newVerifiedVisits} verified visits (${progress.verifiedVisits}/${progress.nextMilestone} to next reward).`,
               es: `${booking.clientName}: ${result.newVerifiedVisits} visitas (${progress.verifiedVisits}/${progress.nextMilestone} para el premio).`,
+              zh: `${booking.clientName}：${result.newVerifiedVisits} 次核验到店（距离下次奖励 ${progress.verifiedVisits}/${progress.nextMilestone}）。`,
+              pt: `${booking.clientName}: ${result.newVerifiedVisits} visitas (${progress.verifiedVisits}/${progress.nextMilestone} para o próximo prémio).`,
+              de: `${booking.clientName}: ${result.newVerifiedVisits} Besuche (${progress.verifiedVisits}/${progress.nextMilestone} bis zur nächsten Prämie).`,
+              hi: `${booking.clientName}: ${result.newVerifiedVisits} सत्यापित विज़िट (अगले इनाम के लिए ${progress.verifiedVisits}/${progress.nextMilestone})।`,
             }),
             type: 'success',
             skipSound: true,
@@ -2283,6 +2719,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵓⵙⴷⵖⵉ',
           en: 'Update error',
           es: 'Error al actualizar',
+          zh: '更新失败',
+          pt: 'Erro ao atualizar',
+          de: 'Aktualisierungsfehler',
+          hi: 'अपडेट त्रुटि',
         }),
         {
           body: pickLang(lang, {
@@ -2291,6 +2731,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⵏⵜⵎ ⵜⵉⵍⵉⵏⵜ.',
             en: 'Failed to confirm attendance or update loyalty balance.',
             es: 'No se pudo confirmar la asistencia ni actualizar la fidelidad.',
+            zh: '无法确认到店或更新云端积分余额。',
+            pt: 'Não foi possível confirmar a presença ou atualizar a fidelidade.',
+            de: 'Anwesenheit oder Treuepunkte konnten nicht aktualisiert werden.',
+            hi: 'उपस्थिति की पुष्टि या लॉयल्टी बैलेंस अपडेट नहीं हो सका।',
           }),
           type: 'warning',
         }
@@ -2314,6 +2758,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: `ⴰⵙⵉⵀⴰⵔ ⵉⵜⵜⵓⵙⵔ ⵙⵖⵓⵔ ${session?.name || 'ⴰⵙⴰⵍⵓⵏ'}.`,
           en: `Appointment cancelled by ${session?.name || 'admin'}.`,
           es: `Cita cancelada por ${session?.name || 'el salón'}.`,
+          zh: `已由 ${session?.name || '管理员'} 取消预约。`,
+          pt: `Marcação cancelada por ${session?.name || 'administração'}.`,
+          de: `Termin storniert von ${session?.name || 'Admin'}.`,
+          hi: `${session?.name || 'प्रबंधन'} द्वारा बुकिंग रद्द की गई।`,
         });
       await updateBookingStatus(booking.id, 'cancelled', note);
       sendDualAlert(
@@ -2323,6 +2771,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⴰⵙⵉⵀⴰⵔ ⵉⵜⵜⵓⵙⵔ',
           en: 'Appointment Cancelled',
           es: 'Cita cancelada',
+          zh: '预约已取消',
+          pt: 'Marcação cancelada',
+          de: 'Termin storniert',
+          hi: 'बुकिंग रद्द',
         }),
         {
           body: pickLang(lang, {
@@ -2331,6 +2783,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⴰⵏⵜⵜⵉⴽⵉ ${booking.ticketNumber} (${booking.clientName}) ⵉⵜⵜⵓⵙⵔ.`,
             en: `Ticket ${booking.ticketNumber} (${booking.clientName}) marked as cancelled.`,
             es: `Ticket ${booking.ticketNumber} (${booking.clientName}) marcado como cancelado.`,
+            zh: `票号 ${booking.ticketNumber}（${booking.clientName}）已标记为取消。`,
+            pt: `Bilhete ${booking.ticketNumber} (${booking.clientName}) marcado como cancelado.`,
+            de: `Ticket ${booking.ticketNumber} (${booking.clientName}) als storniert markiert.`,
+            hi: `टिकट ${booking.ticketNumber} (${booking.clientName}) रद्द के रूप में चिह्नित।`,
           }),
           type: 'warning',
           skipSound: true,
@@ -2345,6 +2801,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵓⵙⴷⵖⵉ',
           en: 'Update error',
           es: 'Error al actualizar',
+          zh: '更新失败',
+          pt: 'Erro ao atualizar',
+          de: 'Aktualisierungsfehler',
+          hi: 'अपडेट त्रुटि',
         }),
         {
           body: pickLang(lang, {
@@ -2353,6 +2813,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⵔ ⴰⵙⵉⵀⴰⵔ.',
             en: 'Failed to cancel appointment.',
             es: 'No se pudo cancelar la cita.',
+            zh: '无法在数据库中取消预约。',
+            pt: 'Não foi possível cancelar a marcação.',
+            de: 'Termin konnte nicht storniert werden.',
+            hi: 'डेटाबेस में बुकिंग रद्द नहीं की जा सकी।',
           }),
           type: 'warning',
         }
@@ -2362,17 +2826,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleRecordNoShow = async (booking: AppointmentBooking) => {
-    const confirmMsg = pickLang(lang, {
-      ar: `هل تغيب الزبون "${booking.clientName}" عن هذا الموعد؟\nسيتم تسجيل No-Show وحظر الرقم تلقائياً عند بلوغ تغيّبين (2 No-Shows).`,
-      fr: `Le client "${booking.clientName}" est-il absent ?\nUn No-Show sera enregistré (blocage auto après 2 absences).`,
-      amz: `ⵉⵙ ⵉⵏⵖⵓⴱⴰ ⵓⵎⵣⴷⴰⵖ "${booking.clientName}" ?\nⴰⴷ ⵉⵜⵜⵓⵣⵎⵎⴻⵎ No-Show (ⴰⴳⴷⴰⵍ ⵉ 2).`,
-      en: `Did "${booking.clientName}" miss this appointment?\nA No-Show will be logged (auto-ban after 2 No-Shows).`,
-      es: `¿No asistió "${booking.clientName}"?\nSe registrará No-Show (bloqueo automático tras 2 ausencias).`,
-    });
-    if (!window.confirm(confirmMsg)) return;
+  const handleRecordNoShow = (booking: AppointmentBooking) => {
+    setNoShowTargetBooking(booking);
+  };
+
+  const handleConfirmRecordNoShow = async () => {
+    const booking = noShowTargetBooking;
+    if (!booking || noShowBusy) return;
+    setNoShowBusy(true);
     try {
       const updatedProfile = await recordClientNoShow(booking, crmClientsMap);
+      setNoShowTargetBooking(null);
       sendDualAlert(
         updatedProfile.isBanned
           ? pickLang(lang, {
@@ -2381,6 +2845,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'No-Show + ⴰⴳⴷⴰⵍ ⴰⵡⵓⵔⵎⴰⵏ 🚫',
               en: 'No-Show Logged + Auto-Banned 🚫',
               es: 'No-Show registrado + Bloqueo automático 🚫',
+              zh: '已记录爽约 + 自动封禁 🚫',
+              pt: 'Falta registada + Bloqueio automático 🚫',
+              de: 'Nichterscheinen erfasst + Automatisch gesperrt 🚫',
+              hi: 'अनुपस्थिति दर्ज + स्वतः प्रतिबंधित 🚫',
             })
           : pickLang(lang, {
               ar: `تم تسجيل التغيب (${updatedProfile.noShowCount}/2) ⚠️`,
@@ -2388,6 +2856,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: `ⵜⴰⵏⵖⵓⴱⴰ ⵜⵜⵓⵣⵎⵎⴻⵎ (${updatedProfile.noShowCount}/2) ⚠️`,
               en: `No-Show Logged (${updatedProfile.noShowCount}/2) ⚠️`,
               es: `Ausencia registrada (${updatedProfile.noShowCount}/2) ⚠️`,
+              zh: `已记录爽约 (${updatedProfile.noShowCount}/2) ⚠️`,
+              pt: `Falta registada (${updatedProfile.noShowCount}/2) ⚠️`,
+              de: `Nichterscheinen erfasst (${updatedProfile.noShowCount}/2) ⚠️`,
+              hi: `अनुपस्थिति दर्ज (${updatedProfile.noShowCount}/2) ⚠️`,
             }),
         {
           body: updatedProfile.isBanned
@@ -2397,6 +2869,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: `ⵓⵟⵟⵓⵏ ${booking.clientPhone} ⵉⵜⵜⵓⴳⴷⵍ ⵙ ⵓⵡⵓⵔⵎⴰⵏ.`,
                 en: `Phone ${booking.clientPhone} was auto-blacklisted after 2 no-shows.`,
                 es: `El número ${booking.clientPhone} fue bloqueado automáticamente tras 2 ausencias.`,
+                zh: `号码 ${booking.clientPhone} 因连续 2 次爽约已被自动加入黑名单。`,
+                pt: `O número ${booking.clientPhone} foi bloqueado automaticamente após 2 faltas.`,
+                de: `Nummer ${booking.clientPhone} wurde nach 2 Ausfällen automatisch gesperrt.`,
+                hi: `2 अनुपस्थितियों के बाद ${booking.clientPhone} को स्वतः ब्लैकलिस्ट कर दिया गया।`,
               })
             : pickLang(lang, {
                 ar: `الزبون ${booking.clientName} لديه الآن مخالفة تغيّب واحدة.`,
@@ -2404,6 +2880,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: `${booking.clientName} ⵉⵍⴰ ⵢⵉⵡⵜ ⵜⵏⵖⵓⴱⴰ.`,
                 en: `${booking.clientName} now has 1 no-show strike.`,
                 es: `${booking.clientName} ahora tiene 1 ausencia registrada.`,
+                zh: `客户 ${booking.clientName} 目前有 1 次爽约记录。`,
+                pt: `${booking.clientName} tem agora 1 falta registada.`,
+                de: `${booking.clientName} hat nun 1 Vermerk wegen Nichterscheinens.`,
+                hi: `ग्राहक ${booking.clientName} की अब 1 अनुपस्थिति दर्ज है।`,
               }),
           type: 'warning',
         }
@@ -2417,6 +2897,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵓⵣⵎⵎⴻⵎ',
           en: 'Failed to log no-show',
           es: 'Error al registrar ausencia',
+          zh: '记录爽约失败',
+          pt: 'Erro ao registar falta',
+          de: 'Fehler beim Erfassen',
+          hi: 'अनुपस्थिति दर्ज करने में विफल',
         }),
         {
           body: pickLang(lang, {
@@ -2425,10 +2909,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⴷⵖⵉ CRM.',
             en: 'Failed to update CRM record.',
             es: 'No se pudo actualizar el CRM.',
+            zh: '无法更新 CRM 记录。',
+            pt: 'Não foi possível atualizar o registo CRM.',
+            de: 'CRM-Eintrag konnte nicht aktualisiert werden.',
+            hi: 'CRM रिकॉर्ड अपडेट नहीं हो सका।',
           }),
           type: 'warning',
         }
       );
+    } finally {
+      setNoShowBusy(false);
     }
   };
 
@@ -2443,6 +2933,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍ ⵡⴰⴽⵓⴷ ⴰⴼⴰⴷ ⴰⴷ ⵓⵔ ⵜⵔⴰⵊⵓⵜ.',
         en: 'Rescheduled to save you waiting time at the shop.',
         es: 'Reprogramado para evitar esperas en el salón.',
+        zh: '已重新安排，以减少您在店内的等待时间。',
+        pt: 'Reagendado para lhe poupar tempo de espera no salão.',
+        de: 'Verschoben, um Ihnen Wartezeit im Salon zu ersparen.',
+        hi: 'सैलून में प्रतीक्षा समय बचाने के लिए समय बदला गया है।',
       })
     );
   };
@@ -2468,6 +2962,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵓⵙⵏⴼⵍ',
           en: 'Reschedule error',
           es: 'Error al reprogramar',
+          zh: '改期失败',
+          pt: 'Erro ao reagendar',
+          de: 'Fehler beim Verschieben',
+          hi: 'समय बदलने में त्रुटि',
         }),
         {
           body: pickLang(lang, {
@@ -2476,6 +2974,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵃⴹⵓ ⴰⴽⵓⴷ ⴰⵎⴰⵢⵏⵓ.',
             en: 'Failed to save the new time in database.',
             es: 'No se pudo guardar el nuevo horario.',
+            zh: '无法在数据库中保存新时间。',
+            pt: 'Não foi possível guardar o novo horário.',
+            de: 'Neue Uhrzeit konnte nicht gespeichert werden.',
+            hi: 'डेटाबेस में नया समय सहेजा नहीं जा सका।',
           }),
           type: 'warning',
         }
@@ -2500,6 +3002,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: `ⵉⵜⵜⵓⵙⵜⵉ ⵡⴰⴽⵓⴷ ⴰⵎⵓⴼⴰⵢ (${assignedDate} · ${assignedTime}) ⵙⵖⵓⵔ ${staffLabel}.`,
           en: `Best available slot assigned (${assignedDate} at ${assignedTime}) by ${staffLabel}.`,
           es: `Mejor horario asignado (${assignedDate} a las ${assignedTime}) por ${staffLabel}.`,
+          zh: `已由 ${staffLabel} 为您分配最佳可用时段（${assignedDate} ${assignedTime}）。`,
+          pt: `Melhor horário atribuído (${assignedDate} às ${assignedTime}) por ${staffLabel}.`,
+          de: `Beste verfügbare Zeit (${assignedDate} um ${assignedTime}) zugewiesen von ${staffLabel}.`,
+          hi: `${staffLabel} द्वारा सर्वोत्तम उपलब्ध समय (${assignedDate} को ${assignedTime}) आवंटित किया गया।`,
         });
 
       await assignFlexibleBookingSlot(booking.id, assignedDate, assignedTime, customNote);
@@ -2512,6 +3018,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: `ⴰⴽⵓⴷ ⵉⵜⵜⵓⵙⵏⵜⵎ (${assignedTime}) ✓`,
           en: `Slot Assigned & Client Notified (${assignedTime}) ✓`,
           es: `Horario asignado y cliente notificado (${assignedTime}) ✓`,
+          zh: `已分配时段并通知客户 (${assignedTime}) ✓`,
+          pt: `Horário atribuído e cliente notificado (${assignedTime}) ✓`,
+          de: `Zeit zugewiesen & Kunde benachrichtigt (${assignedTime}) ✓`,
+          hi: `स्लॉट आवंटित और ग्राहक को सूचित (${assignedTime}) ✓`,
         }),
         {
           body: pickLang(lang, {
@@ -2520,6 +3030,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⴰⵙⵉⵀⴰⵔ ⵏ ${booking.clientName} ⴰⵙⵙ ${assignedDate} (${assignedTime}) ⵉⵜⵜⵓⵙⵏⵜⵎ.`,
             en: `${booking.clientName}'s appointment set for ${assignedDate} at ${assignedTime} and confirmed.`,
             es: `Cita de ${booking.clientName} fijada para el ${assignedDate} a las ${assignedTime}.`,
+            zh: `${booking.clientName} 的预约已定于 ${assignedDate} ${assignedTime} 并已确认。`,
+            pt: `Marcação de ${booking.clientName} definida para ${assignedDate} às ${assignedTime} e confirmada.`,
+            de: `Termin für ${booking.clientName} am ${assignedDate} um ${assignedTime} festgelegt und bestätigt.`,
+            hi: `${booking.clientName} की बुकिंग ${assignedDate} को ${assignedTime} के लिए तय और पुष्ट की गई।`,
           }),
           type: 'success',
           skipSound: true,
@@ -2534,6 +3048,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵓⵙⵜⴰⵢ',
           en: 'Assignment error',
           es: 'Error al asignar',
+          zh: '分配失败',
+          pt: 'Erro ao atribuir',
+          de: 'Zuweisungsfehler',
+          hi: 'आवंटन त्रुटि',
         }),
         {
           body: pickLang(lang, {
@@ -2542,6 +3060,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⴷⵖⵉ ⴰⴽⵓⴷ.',
             en: 'Failed to update the time slot.',
             es: 'No se pudo actualizar el horario.',
+            zh: '无法在数据库中更新时段。',
+            pt: 'Não foi possível atualizar o horário.',
+            de: 'Zeitfenster konnte nicht aktualisiert werden.',
+            hi: 'समय स्लॉट अपडेट नहीं हो सका।',
           }),
           type: 'warning',
         }
@@ -2602,6 +3124,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵓⵔ ⵉⵍⵍⵉ ⵡⴰⴽⵓⴷ ⵉⵇⵇⵏⵏ',
             en: 'No nearby open slot found',
             es: 'No hay hueco cercano disponible',
+            zh: '附近暂无可用时段',
+            pt: 'Nenhum horário próximo disponível',
+            de: 'Kein zeitnaher freier Termin gefunden',
+            hi: 'पास में कोई खाली समय नहीं मिला',
           }),
           {
             body: pickLang(lang, {
@@ -2610,6 +3136,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵜⵣⵎⵔⴷ ⴰⴷ ⵜⵙⵙⵉⴷⴷ ⴰⵎⵙⴰⵖ ⵉ ⵜⴰⵍⴳⴰⵎⵜ.',
               en: 'Consider moving the client to the queue or picking another day manually.',
               es: 'Puedes pasarlo a la cola o elegir otro horario manualmente.',
+              zh: '可将客户移入候补队列或手动选择其他日期。',
+              pt: 'Pode passar o cliente para a lista de espera ou escolher outro horário.',
+              de: 'Kunde auf die Warteliste setzen oder anderen Tag manuell wählen.',
+              hi: 'ग्राहक को प्रतीक्षा सूची में डालें या मैन्युअल रूप से दूसरा समय चुनें।',
             }),
             type: 'warning',
           }
@@ -2624,6 +3154,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         amz: `ⵙ ⵓⵙⵔⴰⴳ ⵏ ⵓⵎⴰⵟⵟⵍ (${booking.timeSlot}), ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ (${picked.date} · ${picked.time}).`,
         en: `Moved due to late arrival (${booking.timeSlot}) to nearest slot (${picked.date} · ${picked.time}) by ${staffLabel}.`,
         es: `Movido por retraso (${booking.timeSlot}) al horario más cercano (${picked.date} · ${picked.time}).`,
+        zh: `因迟到（${booking.timeSlot}），已由 ${staffLabel} 改期至最近时段（${picked.date} · ${picked.time}）。`,
+        pt: `Movido por atraso (${booking.timeSlot}) para o horário mais próximo (${picked.date} · ${picked.time}) por ${staffLabel}.`,
+        de: `Wegen Verspätung (${booking.timeSlot}) auf nächsten freien Termin (${picked.date} · ${picked.time}) verschoben von ${staffLabel}.`,
+        hi: `देरी (${booking.timeSlot}) के कारण ${staffLabel} द्वारा निकटतम स्लॉट (${picked.date} · ${picked.time}) पर स्थानांतरित।`,
       });
 
       await rescheduleBookingToNearestSlot(booking.id, picked.date, picked.time, noteText);
@@ -2634,6 +3168,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ ⵡⴰⴽⵓⴷ (${picked.time}) ✓`,
           en: `Moved to Nearest Slot (${picked.time}) ✓`,
           es: `Movido al hueco cercano (${picked.time}) ✓`,
+          zh: `已移至最近可用时段 (${picked.time}) ✓`,
+          pt: `Movido para o horário mais próximo (${picked.time}) ✓`,
+          de: `Auf nächsten Termin verschoben (${picked.time}) ✓`,
+          hi: `निकटतम स्लॉट (${picked.time}) में स्थानांतरित ✓`,
         }),
         {
           body: pickLang(lang, {
@@ -2642,6 +3180,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `ⴰⴽⵓⴷ ⴰⵣⴰⵢⴽⵓ ⵉⵔⵥⵎ, ${booking.clientName} ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ ${picked.date} · ${picked.time}.`,
             en: `Original slot freed and ${booking.clientName} moved to ${picked.date} at ${picked.time}.`,
             es: `El hueco anterior quedó libre y ${booking.clientName} pasó al ${picked.date} a las ${picked.time}.`,
+            zh: `原时段已释放，${booking.clientName} 已移至 ${picked.date} ${picked.time}。`,
+            pt: `O horário anterior foi libertado e ${booking.clientName} passou para ${picked.date} às ${picked.time}.`,
+            de: `Alter Termin freigegeben, ${booking.clientName} auf ${picked.date} um ${picked.time} verschoben.`,
+            hi: `पुराना समय खाली हो गया और ${booking.clientName} को ${picked.date} को ${picked.time} पर ले जाया गया।`,
           }),
           type: 'success',
           skipSound: true,
@@ -2656,6 +3198,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⵏⴼⵍ ⴰⵙⵉⵀⴰⵔ.',
           en: 'Failed to move booking to nearest slot.',
           es: 'No se pudo mover la cita.',
+          zh: '无法将预约移至最近时段，请重试。',
+          pt: 'Não foi possível mover a marcação.',
+          de: 'Termin konnte nicht verschoben werden.',
+          hi: 'बुकिंग को निकटतम स्लॉट पर नहीं ले जाया जा सका।',
         }),
         'warning'
       );
@@ -2676,6 +3222,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⴰⵙⵙⴼⵔⵓ',
           en: 'Haircut & Grooming',
           es: 'Corte y cuidado',
+          zh: '理发与护理',
+          pt: 'Corte e cuidados',
+          de: 'Haarschnitt & Pflege',
+          hi: 'हेयरकट और ग्रूमिंग',
         });
 
       await addToWaitlist({
@@ -2690,8 +3240,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 amz: 'ⴰⴽⵓⴷ ⵉⵔⵥⵎⵏ',
                 en: 'Any open slot',
                 es: 'Cualquier hueco',
+                zh: '任何空闲时段',
+                pt: 'Qualquer horário livre',
+                de: 'Jeder freie Termin',
+                hi: 'कोई भी खाली समय',
               })
-            : `بعد ${booking.timeSlot} (متأخر)`,
+            : pickLang(lang, {
+                ar: `بعد ${booking.timeSlot} (متأخر)`,
+                fr: `Après ${booking.timeSlot} (retard)`,
+                amz: `ⴷⴼⴼⵉⵔ ${booking.timeSlot} (ⴰⵎⴰⵟⵟⵍ)`,
+                en: `After ${booking.timeSlot} (late)`,
+                es: `Después de ${booking.timeSlot} (retraso)`,
+                zh: `${booking.timeSlot} 之后（迟到）`,
+                pt: `Após ${booking.timeSlot} (atraso)`,
+                de: `Nach ${booking.timeSlot} (verspätet)`,
+                hi: `${booking.timeSlot} के बाद (देरी)`,
+              }),
         clientName: booking.clientName,
         clientPhone: booking.clientPhone,
         servicesSummary,
@@ -2704,6 +3268,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         amz: `ⵙ ⵓⵙⵔⴰⴳ ⵏ ⵓⵎⴰⵟⵟⵍ, ${booking.clientName} ⵉⵜⵜⵓⵙⵙⵉⴷ ⵉ ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⴳⴰⵏⵉ.`,
         en: `Moved ${booking.clientName} to Smart Waitlist due to late arrival (${booking.timeSlot}) and freed slot by ${staffLabel}.`,
         es: `Pasado a lista de espera por retraso (${booking.timeSlot}) y liberado el horario por ${staffLabel}.`,
+        zh: `因迟到（${booking.timeSlot}），${staffLabel} 已将 ${booking.clientName} 移入候补队列并释放该时段。`,
+        pt: `Por atraso (${booking.timeSlot}), ${booking.clientName} passou para a lista de espera por ${staffLabel}.`,
+        de: `Wegen Verspätung (${booking.timeSlot}) wurde ${booking.clientName} von ${staffLabel} auf die Warteliste gesetzt.`,
+        hi: `देरी (${booking.timeSlot}) के कारण ${staffLabel} द्वारा ${booking.clientName} को प्रतीक्षा सूची में डाला गया।`,
       });
 
       await updateBookingStatus(booking.id, 'cancelled', noteText);
@@ -2715,6 +3283,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵉⵜⵜⵓⵙⵙⵉⴷ ⵉ ⵜⴰⵍⴳⴰⵎⵜ ✓',
           en: 'Moved to Queue & Slot Freed ✓',
           es: 'Pasado a cola y hueco libre ✓',
+          zh: '已移入队列并释放时段 ✓',
+          pt: 'Passado para a fila e horário livre ✓',
+          de: 'In Warteschlange verschoben & Termin frei ✓',
+          hi: 'प्रतीक्षा सूची में डाला और स्लॉट खाली हुआ ✓',
         }),
         {
           body: pickLang(lang, {
@@ -2723,6 +3295,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: `${booking.clientName} ⵉⵍⵍⴰ ⴳ ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⴳⴰⵏⵉ.`,
             en: `${booking.clientName} added to waitlist and ${booking.timeSlot} slot opened.`,
             es: `${booking.clientName} en lista de espera y horario ${booking.timeSlot} liberado.`,
+            zh: `${booking.clientName} 已加入候补，${booking.timeSlot} 时段已空出。`,
+            pt: `${booking.clientName} adicionado à lista de espera e ${booking.timeSlot} ficou livre.`,
+            de: `${booking.clientName} auf Warteliste gesetzt, ${booking.timeSlot} ist wieder frei.`,
+            hi: `${booking.clientName} को प्रतीक्षा सूची में जोड़ा गया और ${booking.timeSlot} स्लॉट खुल गया।`,
           }),
           type: 'success',
           skipSound: true,
@@ -2737,6 +3313,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⵙⵉⴷ ⵉ ⵜⴰⵍⴳⴰⵎⵜ.',
           en: 'Failed to move booking to waitlist.',
           es: 'No se pudo pasar a lista de espera.',
+          zh: '无法移入候补队列，请重试。',
+          pt: 'Não foi possível transferir para a fila.',
+          de: 'Übertragung in Warteschlange fehlgeschlagen.',
+          hi: 'प्रतीक्षा सूची में स्थानांतरित नहीं हो सका।',
         }),
         'warning'
       );
@@ -2760,6 +3340,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵜⴰⵣⴳⴰⵍⵜ ⴳ ⵓⵃⴹⵓ',
           en: 'Save error',
           es: 'Error al guardar',
+          zh: '保存失败',
+          pt: 'Erro ao guardar',
+          de: 'Speicherfehler',
+          hi: 'सहेजने में त्रुटि',
         }),
         {
           body: pickLang(lang, {
@@ -2768,6 +3352,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵃⴹⵓ ⵜⴰⵏⵏⴰⵢⵜ.',
             en: 'Failed to save client note.',
             es: 'No se pudo guardar la nota.',
+            zh: '无法保存客户备注。',
+            pt: 'Não foi possível guardar a nota.',
+            de: 'Kundennotiz konnte nicht gespeichert werden.',
+            hi: 'ग्राहक नोट सहेजा नहीं जा सका।',
           }),
           type: 'warning',
         }
@@ -2792,6 +3380,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           bookingHorizonInput,
           DEFAULT_BOOKING_HORIZON_DAYS
         ),
+        whatsappBookingConfirmEnabled: whatsappConfirmEnabledInput,
       });
       setProfileLinksSaved(true);
       setTimeout(() => setProfileLinksSaved(false), 2500);
@@ -2802,6 +3391,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           amz: 'ⵉⵙⵖⵡⴰⵏ ⵏ Google Business ⵜⵜⵓⵙⴷⵖⵉⵏ',
           en: 'Google Business Links Updated',
           es: 'Enlaces de Google Business actualizados',
+          zh: 'Google Business 链接已更新',
+          pt: 'Ligações Google Business atualizadas',
+          de: 'Google Business-Links aktualisiert',
+          hi: 'Google Business लिंक अपडेट किए गए',
         }),
         {
           body: pickLang(lang, {
@@ -2810,6 +3403,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵉⵙⵖⵡⴰⵏ ⵜⵜⵓⵙⵎⵙⴰⵙⴰⵏ ⴳ ⵓⵙⵉⵜ ⴰⴽⴽⵯ.',
             en: 'Maps and Review links synced across the site.',
             es: 'Enlaces de Maps y Reseñas sincronizados.',
+            zh: '地图与评价链接已全站同步。',
+            pt: 'Ligações de Mapas e Avaliações sincronizadas.',
+            de: 'Maps- und Bewertungslinks websiteweit synchronisiert.',
+            hi: 'मैप्स और समीक्षा लिंक पूरी साइट पर सिंक किए गए।',
           }),
           type: 'success',
           skipSound: true,
@@ -2824,6 +3421,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             amz: 'ⵉⵙⵖⵡⴰⵏ ⴰⴷ ⴱⴷⵓⵏ ⵙ https://',
             en: 'URLs must start with https://',
             es: 'Las URLs deben comenzar con https://',
+            zh: '网址必须以 https:// 开头',
+            pt: 'Os URLs devem começar por https://',
+            de: 'URLs müssen mit https:// beginnen',
+            hi: 'URL की शुरुआत https:// से होनी चाहिए',
           })
       );
     } finally {
@@ -2970,6 +3571,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     amz: 'ⴰⵖⵓⵍ ⵖⵔ ⵓⵙⵉⵜ',
     en: 'Back to Site',
     es: 'Volver al sitio',
+    zh: '返回主站',
+    pt: 'Voltar ao site',
+    de: 'Zurück zur Website',
+    hi: 'मुख्य साइट पर लौटें',
   });
 
   return (
@@ -3015,6 +3620,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⵙⴰⵢⵔⴰⵔ ⵏ ⵓⵙⵡⵓⴷⴷⵓ • SALON BOUMLIK',
                       en: 'MANAGEMENT PORTAL • SALON BOUMLIK',
                       es: 'PANEL DE GESTIÓN • SALON BOUMLIK',
+                      zh: '管理中心 • SALON BOUMLIK',
+                      pt: 'PAINEL DE GESTÃO • SALON BOUMLIK',
+                      de: 'VERWALTUNG • SALON BOUMLIK',
+                      hi: 'प्रबंधन पोर्टल • SALON BOUMLIK',
                     })}
                   </h1>
                   {session && (
@@ -3029,6 +3638,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⴰⵏⵎⵀⴰⵍ',
                               en: 'Master Admin',
                               es: 'Admin Maestro',
+                              zh: '总管理员',
+                              pt: 'Admin Geral',
+                              de: 'Hauptadmin',
+                              hi: 'मुख्य व्यवस्थापक',
                             })
                           : session.role === 'caisse'
                             ? pickLang(lang, {
@@ -3037,6 +3650,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⵍⴰⴽⵉⵙ',
                                 en: 'Caisse',
                                 es: 'Caja',
+                                zh: '收银台',
+                                pt: 'Caixa',
+                                de: 'Kasse',
+                                hi: 'कैश',
                               })
                             : pickLang(lang, {
                                 ar: 'حلاق',
@@ -3044,6 +3661,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⴰⵎⴽⵕⴰⴹ',
                                 en: 'Barber',
                                 es: 'Barbero',
+                                zh: '理发师',
+                                pt: 'Barbeiro',
+                                de: 'Barbier',
+                                hi: 'नाई',
                               })}
                         )
                       </span>
@@ -3058,6 +3679,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⴰⵙⵡⵓⴷⴷⵓ ⴰⵎⴰⵜⴰⵢ ⵏ ⵉⵙⵉⵀⴰⵔⵏ ⴳ ⵡⴰⴽⵓⴷ ⴰⵏⵉⵍⴰⵡ',
                         en: 'Global real-time booking & client notes management',
                         es: 'Gestión global en tiempo real de reservas y notas',
+                        zh: '实时全局预约与客户备注管理',
+                        pt: 'Gestão global de marcações e notas em tempo real',
+                        de: 'Globale Echtzeit-Verwaltung für Termine & Kundennotizen',
+                        hi: 'रीयल-टाइम बुकिंग और ग्राहक नोट्स का संपूर्ण प्रबंधन',
                       })
                     : session?.role === 'caisse'
                       ? pickLang(lang, {
@@ -3066,6 +3691,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵍⴰⴽⵉⵙ ⵏ ⵡⴰⵙⵙ ⴷ ⵉⵙⵉⵀⴰⵔⵏ',
                           en: 'Daily Caisse counter & salon booking tracking',
                           es: 'Caja diaria y seguimiento de citas del salón',
+                          zh: '每日收银台与沙龙预约追踪',
+                          pt: 'Caixa diário e acompanhamento das marcações do salão',
+                          de: 'Tägliche Kasse & Terminübersicht des Salons',
+                          hi: 'दैनिक कैश काउंटर और सैलून बुकिंग ट्रैकिंग',
                         })
                       : pickLang(lang, {
                           ar: `لوحة التحكم الشخصية: ${session?.name || 'الطاقم'}`,
@@ -3073,6 +3702,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: `ⵜⴰⴼⵍⵡⵉⵜ ⵏⵏⴽ: ${session?.name || 'ⴽⵢⵢ'}`,
                           en: `Personal dashboard: ${session?.name || 'you'}`,
                           es: `Panel personal: ${session?.name || 'ti'}`,
+                          zh: `个人控制台：${session?.name || '您'}`,
+                          pt: `Painel pessoal: ${session?.name || 'equipa'}`,
+                          de: `Persönliches Dashboard: ${session?.name || 'Sie'}`,
+                          hi: `व्यक्तिगत डैशबोर्ड: ${session?.name || 'स्टाफ़'}`,
                         })}
                 </p>
               </div>
@@ -3094,6 +3727,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵜⴰⵏⴼⵔⵓⵜ ⵏ ⵜⴱⴰⵚⵎⵜ ⵏⵖ ⵓⴷⵎ',
                       en: 'Fingerprint / Face ID Settings',
                       es: 'Ajustes Huella / Facial',
+                      zh: '指纹 / 面部解锁设置',
+                      pt: 'Definições Impressão Digital / Face ID',
+                      de: 'Fingerabdruck / Face-ID Einstellungen',
+                      hi: 'फ़िंगरप्रिंट / फेस लॉक सेटिंग्स',
                     })}
                   >
                     {activeMethod === 'face' ? (
@@ -3108,6 +3745,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵜⴰⵏⴼⵔⵓⵜ',
                         en: 'Lock & Security',
                         es: 'Seguridad',
+                        zh: '锁定与安全',
+                        pt: 'Segurança',
+                        de: 'Sicherheit',
+                        hi: 'लॉक और सुरक्षा',
                       })}
                     </span>
                   </button>
@@ -3124,6 +3765,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⵓⴼⵓⵖ',
                     en: 'Logout',
                     es: 'Cerrar sesión',
+                    zh: '退出登录',
+                    pt: 'Terminar sessão',
+                    de: 'Abmelden',
+                    hi: 'लॉग आउट',
                   })}
                 >
                   {pickLang(lang, {
@@ -3132,6 +3777,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⵓⴼⵓⵖ',
                     en: 'Logout',
                     es: 'Salir',
+                    zh: '退出',
+                    pt: 'Sair',
+                    de: 'Abmelden',
+                    hi: 'बाहर निकलें',
                   })}
                 </button>
               )}
@@ -3167,6 +3816,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   amz: 'ⴰⵙⴰⵢⵔⴰⵔ ⵏ ⵜⵔⴰⴱⴱⵓⵜ',
                   en: 'Staff & Management Access',
                   es: 'Acceso Personal y Dirección',
+                  zh: '员工与管理入口',
+                  pt: 'Acesso Equipa e Direção',
+                  de: 'Team- & Verwaltungszugang',
+                  hi: 'स्टाफ़ और प्रबंधन प्रवेश',
                 })}
               </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -3176,6 +3829,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   amz: 'ⴰⴽⵛⵓⵎ ⵉⵜⵜⵓⵃⴹⴰⵏ ⵉ ⵜⵔⴰⴱⴱⵓⵜ ⵏ Salon Boumlik. ⵙⴽⵛⵎ ⵓⵟⵟⵓⵏ ⵏⵏⴽ.',
                   en: 'Secured access for Salon Boumlik team. Enter your PIN (barbers unlock instantly).',
                   es: 'Acceso seguro para el equipo de Salon Boumlik. Ingresa tu PIN (apertura inmediata para barberos).',
+                  zh: 'Salon Boumlik 团队安全入口。请输入 PIN 码（理发师可立即解锁）。',
+                  pt: 'Acesso seguro para a equipa Salon Boumlik. Introduza o seu PIN (abertura imediata para barbeiros).',
+                  de: 'Sicherer Zugang für das Salon Boumlik Team. PIN eingeben (Barbiere sofort entsperrt).',
+                  hi: 'Salon Boumlik टीम के लिए सुरक्षित प्रवेश। अपना PIN दर्ज करें (नाई तुरंत अनलॉक होंगे)।',
                 })}
               </p>
             </div>
@@ -3234,6 +3891,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: `ⴳⴳⵓⵜⵏⵜ ⵜⵉⵔⵎⵉⵜⵉⵏ. ⵔⴰⵊⵓ ${pinLockSecondsLeft} ⵏ ⵜⵙⵉⵏⵉⵏ.`,
                           en: `Too many failed attempts. Please wait ${pinLockSecondsLeft}s before trying again.`,
                           es: `Demasiados intentos. Espera ${pinLockSecondsLeft}s antes de volver a intentar.`,
+                          zh: `尝试次数过多，请等待 ${pinLockSecondsLeft} 秒后重试。`,
+                          pt: `Demasiadas tentativas. Aguarde ${pinLockSecondsLeft}s antes de tentar novamente.`,
+                          de: `Zu viele Fehlversuche. Bitte ${pinLockSecondsLeft}s warten.`,
+                          hi: `बहुत अधिक विफल प्रयास। कृपया पुनः प्रयास से पहले ${pinLockSecondsLeft} सेकंड प्रतीक्षा करें।`,
                         })
                       : pickLang(lang, {
                           ar: 'رمز PIN غير صحيح. حاول مجدداً.',
@@ -3241,6 +3902,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵓⵟⵟⵓⵏ PIN ⵓⵔ ⵉⵖⵓⴷⴰ. ⴰⵔⵎ ⴷⴰⵖ.',
                           en: 'Invalid PIN code. Please try again.',
                           es: 'Código PIN inválido. Inténtalo de nuevo.',
+                          zh: 'PIN 码无效，请重试。',
+                          pt: 'Código PIN inválido. Tente novamente.',
+                          de: 'Ungültiger PIN-Code. Bitte erneut versuchen.',
+                          hi: 'अमान्य PIN कोड। कृपया पुनः प्रयास करें।',
                         })}
                   </span>
                 </div>
@@ -3257,6 +3922,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   amz: 'ⴰⴽⵛⵓⵎ ⵖⵔ ⵜⴼⵍⵡⵉⵜ',
                   en: 'Sign In to Dashboard',
                   es: 'Entrar al Panel',
+                  zh: '登录控制台',
+                  pt: 'Entrar no Painel',
+                  de: 'Im Dashboard anmelden',
+                  hi: 'डैशबोर्ड में साइन इन करें',
                 })}
               </button>
             </form>
@@ -3286,6 +3955,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⴰⴽⵛⵓⵎ ⴰⵔⵓⵔⴰⴷ ⵉⵙⵡⵓⵔⵉⵏ ⴳ ⵡⴰⵍⵍⴰⵍ :',
                         en: 'Quick biometric unlock on this device:',
                         es: 'Desbloqueo biométrico en este dispositivo:',
+                        zh: '此设备已启用的快速生物识别解锁：',
+                        pt: 'Desbloqueio biométrico rápido neste dispositivo:',
+                        de: 'Biometrische Schnellentsperrung auf diesem Gerät:',
+                        hi: 'इस डिवाइस पर त्वरित बायोमेट्रिक अनलॉक:',
                       })}
                     </span>
                   </div>
@@ -3324,6 +3997,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: `ⴰⴽⴰⵣ ⵏ ⵡⵓⴷⵎ — ${member.nameAr}`,
                                     en: `Face ID — ${member.nameEn || member.nameFr}`,
                                     es: `Facial — ${member.nameFr}`,
+                                    zh: `面部解锁 — ${member.nameEn || member.nameFr}`,
+                                    pt: `Face ID — ${member.nameFr}`,
+                                    de: `Face ID — ${member.nameFr}`,
+                                    hi: `फेस आईडी — ${member.nameEn || member.nameFr}`,
                                   })
                                 : pickLang(lang, {
                                     ar: `الدخول بالبصمة — ${member.nameAr}`,
@@ -3331,6 +4008,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: `ⵜⴰⴱⴰⵚⵎⵜ — ${member.nameAr}`,
                                     en: `Fingerprint — ${member.nameEn || member.nameFr}`,
                                     es: `Huella — ${member.nameFr}`,
+                                    zh: `指纹解锁 — ${member.nameEn || member.nameFr}`,
+                                    pt: `Impressão Digital — ${member.nameFr}`,
+                                    de: `Fingerabdruck — ${member.nameFr}`,
+                                    hi: `फ़िंगरप्रिंट — ${member.nameEn || member.nameFr}`,
                                   })}
                             </span>
                             {member.role === 'master' && (
@@ -3341,6 +4022,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⴰⵏⴱⴷⴰⴷ',
                                   en: 'Master',
                                   es: 'Admin',
+                                  zh: '总管理',
+                                  pt: 'Admin',
+                                  de: 'Admin',
+                                  hi: 'मुख्य',
                                 })}
                               </span>
                             )}
@@ -3361,6 +4046,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⵙⵏⴼⵍ ⴳⵔ ⵜⴱⴰⵚⵎⵜ ⴷ ⵡⵓⴷⵎ',
                               en: 'Switch between Fingerprint & Face ID',
                               es: 'Cambiar entre Huella y Facial',
+                              zh: '在指纹和面部识别间切换',
+                              pt: 'Alternar entre Impressão Digital e Face ID',
+                              de: 'Zwischen Fingerabdruck & Face ID wechseln',
+                              hi: 'फ़िंगरप्रिंट और फेस आईडी के बीच स्विच करें',
                             })}
                           >
                             {isFace ? (
@@ -3376,6 +4065,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⵜⴰⴱⴰⵚⵎⵜ',
                                     en: 'Finger',
                                     es: 'Huella',
+                                    zh: '指纹',
+                                    pt: 'Digital',
+                                    de: 'Finger',
+                                    hi: 'फ़िंगर',
                                   })
                                 : pickLang(lang, {
                                     ar: 'الوجه',
@@ -3383,6 +4076,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⵓⴷⵎ',
                                     en: 'Face',
                                     es: 'Facial',
+                                    zh: '面部',
+                                    pt: 'Rosto',
+                                    de: 'Gesicht',
+                                    hi: 'फेस',
                                   })}
                             </span>
                           </button>
@@ -3423,6 +4120,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⵉⴽⵛⵓⵎⵏ ⵏ ⵡⴰⵙⵙ',
                             en: 'Daily Revenue',
                             es: 'Ingresos Diarios',
+                            zh: '今日营收',
+                            pt: 'Receita Diária',
+                            de: 'Tagesumsatz',
+                            hi: 'दैनिक आय',
                           })}
                         </h3>
                         <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
@@ -3437,6 +4138,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⴰⵎⵖⵔⵓⴷ ⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉⵙⵎⴷⵏ ⴰⵙⵙⴰ',
                               en: 'Total completed booking revenue today based on selected services',
                               es: 'Ingresos totales de citas completadas hoy según los servicios elegidos',
+                              zh: '今日已完成预约服务总营收',
+                              pt: 'Total das marcações concluídas hoje segundo os serviços escolhidos',
+                              de: 'Gesamtumsatz abgeschlossener Termine heute basierend auf gewählten Leistungen',
+                              hi: 'चयनित सेवाओं के आधार पर आज पूर्ण हुई बुकिंग की कुल आय',
                             })
                           : pickLang(lang, {
                               ar: `مداخيل مواعيدك المكتملة اليوم (${session.name}) بناءً على الخدمات المنجزة`,
@@ -3444,6 +4149,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: `ⵉⴽⵛⵓⵎⵏ ⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵏⵏⴽ ⴰⵙⵙⴰ (${session.name})`,
                               en: `Your completed appointment revenue today (${session.name})`,
                               es: `Tus ingresos de citas completadas hoy (${session.name})`,
+                              zh: `您今日已完成预约营收 (${session.name})`,
+                              pt: `A sua receita de marcações concluídas hoje (${session.name})`,
+                              de: `Ihr Umsatz aus abgeschlossenen Terminen heute (${session.name})`,
+                              hi: `आज आपकी पूर्ण हुई बुकिंग आय (${session.name})`,
                             })}
                       </p>
                     </div>
@@ -3462,6 +4171,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵉⵙⵉⵀⴰⵔⵏ ⵉⵙⵎⴷⵏ',
                         en: 'completed',
                         es: 'completadas',
+                        zh: '已完成',
+                        pt: 'concluídas',
+                        de: 'abgeschlossen',
+                        hi: 'पूर्ण',
                       })}{' '}
                       · {dailyRevenue.servicesCount}{' '}
                       {pickLang(lang, {
@@ -3470,6 +4183,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ',
                         en: 'services',
                         es: 'servicios',
+                        zh: '项服务',
+                        pt: 'serviços',
+                        de: 'Leistungen',
+                        hi: 'सेवाएं',
                       })}
                       {dailyRevenue.netCollectedMAD !== dailyRevenue.servicesRevenueMAD && (
                         <span className="text-emerald-700 dark:text-emerald-300">
@@ -3480,6 +4197,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⴰⵣⴷⴷⴰⴳ',
                             en: 'Net',
                             es: 'Neto',
+                            zh: '净额',
+                            pt: 'Líquido',
+                            de: 'Netto',
+                            hi: 'शुद्ध',
                           })}
                           : {dailyRevenue.netCollectedMAD.toLocaleString('en-US')} MAD
                         </span>
@@ -3499,6 +4220,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵏ ⵡⴰⵙⵙⴰ:',
                           en: 'Services completed today:',
                           es: 'Servicios completados hoy:',
+                          zh: '今日已完成服务：',
+                          pt: 'Serviços concluídos hoje:',
+                          de: 'Heute abgeschlossene Leistungen:',
+                          hi: 'आज पूर्ण हुई सेवाएं:',
                         })}
                       </span>
                     </span>
@@ -3516,10 +4241,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             )}
 
-            {/* Enterprise Workspace Navigation Tabs (3 organized groups for Master Admin; streamlined Caisse-first tabs for Barbers & Caisse) */}
+            {/* Enterprise Workspace Navigation Tabs (4 clear scannable hubs for Master Admin; streamlined Caisse-first tabs untouched for Barbers & Caisse) */}
             {session.role === 'master' ? (() => {
-              const masterGroup: 'finance' | 'operations' | 'team_config' =
-                ['caisse', 'analytics', 'summary'].includes(workspaceSection)
+              const masterGroup: 'hub' | 'finance' | 'operations' | 'team_config' =
+                workspaceSection === 'hub'
+                  ? 'hub'
+                  : ['caisse', 'analytics', 'summary'].includes(workspaceSection)
                   ? 'finance'
                   : ['credits', 'pricing', 'staff', 'profile', 'schedules', 'shifts'].includes(workspaceSection)
                   ? 'team_config'
@@ -3548,24 +4275,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               return (
                 <div className="space-y-2.5 pb-3 border-b border-zinc-200 dark:border-zinc-800">
-                  {/* 3 Primary Master Workspace Category Groups */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {/* 4 Scannable Primary Master Workspace Sections */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setWorkspaceSection('hub')}
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-all cursor-pointer border ${
+                        masterGroup === 'hub'
+                          ? 'bg-slate-900 dark:bg-amber-500 text-white dark:text-zinc-950 border-slate-900 dark:border-amber-400 shadow-sm'
+                          : 'bg-white dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-amber-50/70 dark:hover:bg-zinc-800'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <LayoutGrid className="w-4 h-4 shrink-0" />
+                        <span className="truncate">
+                          {pickLang(lang, {
+                            ar: 'مركز التحكم',
+                            fr: 'Centre Admin',
+                            amz: 'ⴰⵎⵎⴰⵙ Admin',
+                            en: 'Admin Hub',
+                            es: 'Centro Admin',
+                            zh: '管理控制中心',
+                            pt: 'Centro Admin',
+                            de: 'Admin-Hub',
+                            hi: 'एडमिन हब',
+                          })}
+                        </span>
+                      </span>
+                      <ShieldCheck className="w-3.5 h-3.5 opacity-80 shrink-0" />
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => {
                         if (masterGroup !== 'finance') setWorkspaceSection('caisse');
                       }}
-                      className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-all cursor-pointer border ${
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-all cursor-pointer border ${
                         masterGroup === 'finance'
                           ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
                           : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-emerald-50/70 dark:hover:bg-zinc-800'
                       }`}
                     >
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-2 min-w-0">
                         <Wallet className="w-4 h-4 shrink-0" />
-                        <span>1. لاكيس والحسابات</span>
+                        <span className="truncate">
+                          {pickLang(lang, {
+                            ar: 'لاكيس والحسابات',
+                            fr: 'Caisse & Comptes',
+                            amz: 'ⵍⴰⴽⵉⵙ & ⵉⵙⵉⴹⴰⵏ',
+                            en: 'Caisse & Drawer',
+                            es: 'Caja y Cuentas',
+                            zh: '收银台与账务',
+                            pt: 'Caixa e Contas',
+                            de: 'Kasse & Konten',
+                            hi: 'कैश और खाते',
+                          })}
+                        </span>
                       </span>
-                      <span className="text-[10px] opacity-80 font-mono">Caisse</span>
+                      <span className="text-[10px] opacity-80 font-mono shrink-0">MAD</span>
                     </button>
 
                     <button
@@ -3573,17 +4340,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => {
                         if (masterGroup !== 'operations') setWorkspaceSection('bookings');
                       }}
-                      className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-all cursor-pointer border ${
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-all cursor-pointer border ${
                         masterGroup === 'operations'
                           ? 'bg-amber-600 dark:bg-amber-500 text-white dark:text-zinc-950 border-amber-600 dark:border-amber-400 shadow-sm'
                           : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-amber-50/70 dark:hover:bg-zinc-800'
                       }`}
                     >
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-2 min-w-0">
                         <CalendarDays className="w-4 h-4 shrink-0" />
-                        <span>2. الحجوزات، الطابور والزبناء</span>
+                        <span className="truncate">
+                          {pickLang(lang, {
+                            ar: 'الحجوزات والزبناء',
+                            fr: 'RDV & Clients',
+                            amz: 'ⵉⵙⵉⵀⴰⵔⵏ & ⵉⵎⵣⴷⴰⵖⵏ',
+                            en: 'Bookings & Queue',
+                            es: 'Citas y Clientes',
+                            zh: '预约与客户',
+                            pt: 'Marcações e Clientes',
+                            de: 'Termine & Kunden',
+                            hi: 'बुकिंग और ग्राहक',
+                          })}
+                        </span>
                       </span>
-                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-black/10 dark:bg-white/10">
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-black/10 dark:bg-white/10 shrink-0">
                         {todayTickets.length}
                       </span>
                     </button>
@@ -3593,26 +4372,162 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => {
                         if (masterGroup !== 'team_config') setWorkspaceSection('credits');
                       }}
-                      className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-all cursor-pointer border ${
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-all cursor-pointer border ${
                         masterGroup === 'team_config'
-                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 border-zinc-900 dark:border-zinc-100 shadow-sm'
-                          : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                          ? 'bg-orange-600 text-white border-orange-600 shadow-sm'
+                          : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-orange-50/70 dark:hover:bg-zinc-800'
                       }`}
                     >
-                      <span className="flex items-center gap-2">
-                        <ShieldCheck className="w-4 h-4 shrink-0" />
-                        <span>3. الطاقم، الأثمنة والكريدي</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <CreditCard className="w-4 h-4 shrink-0" />
+                        <span className="truncate">
+                          {pickLang(lang, {
+                            ar: 'الكريدي، الطاقم وQR',
+                            fr: 'Crédits, Équipe & QR',
+                            amz: 'ⴰⴽⵔⵉⴷⵉ, ⵜⴰⵔⴰⴱⴱⵓⵜ & QR',
+                            en: 'Credits, Team & QR',
+                            es: 'Créditos, Equipo y QR',
+                            zh: '赊账、团队与QR',
+                            pt: 'Fiados, Equipa e QR',
+                            de: 'Kredite, Team & QR',
+                            hi: 'उधार, टीम व QR',
+                          })}
+                        </span>
                       </span>
                       {totalOpenCreditsCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-orange-500 text-white">
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-orange-500 text-white shrink-0">
                           {totalOpenCreditsCount}
                         </span>
                       )}
                     </button>
                   </div>
 
-                  {/* Nested Sub-Tabs for Active Master Workspace Group */}
-                  <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                  {/* Quick Direct Jump Bar inside Hub or Sub-Tabs for Active Group */}
+                  {masterGroup === 'hub' ? (
+                    <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceSection('credits')}
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-500/40 hover:border-orange-400"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'سجل الكريدي',
+                            fr: 'Crédits clients',
+                            amz: 'ⴰⴽⵔⵉⴷⵉ',
+                            en: 'Client Credits',
+                            es: 'Créditos',
+                            zh: '客户赊账',
+                            pt: 'Fiados',
+                            de: 'Kredite',
+                            hi: 'उधार बही',
+                          })}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceSection('caisse')}
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40 hover:border-emerald-400"
+                      >
+                        <Wallet className="w-3.5 h-3.5" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'صندوق لاكيس',
+                            fr: 'Caisse',
+                            amz: 'ⵍⴰⴽⵉⵙ',
+                            en: 'Caisse Drawer',
+                            es: 'Caja',
+                            zh: '收银台',
+                            pt: 'Caixa',
+                            de: 'Kasse',
+                            hi: 'कैश',
+                          })}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceSection('bookings')}
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 hover:border-amber-400"
+                      >
+                        <CalendarDays className="w-3.5 h-3.5" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'الحجوزات',
+                            fr: 'Réservations',
+                            amz: 'ⵉⵙⵉⵀⴰⵔⵏ',
+                            en: 'Bookings',
+                            es: 'Reservas',
+                            zh: '预约管理',
+                            pt: 'Marcações',
+                            de: 'Termine',
+                            hi: 'बुकिंग',
+                          })}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceSection('staff')}
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-blue-400"
+                      >
+                        <QrCode className="w-3.5 h-3.5 text-blue-600" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'الحلاقون وQR',
+                            fr: 'Barbiers & QR',
+                            amz: 'ⵉⵎⴽⵕⴰⴹⵏ & QR',
+                            en: 'Barbers & QR',
+                            es: 'Barberos y QR',
+                            zh: '理发师与二维码',
+                            pt: 'Barbeiros e QR',
+                            de: 'Friseure & QR',
+                            hi: 'नाई और QR',
+                          })}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceSection('pricing')}
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
+                      >
+                        <Tag className="w-3.5 h-3.5 text-amber-600" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'الأثمنة والخدمات',
+                            fr: 'Tarifs',
+                            amz: 'ⴰⵜⵉⴳⵏ',
+                            en: 'Prices',
+                            es: 'Precios',
+                            zh: '价目表',
+                            pt: 'Preços',
+                            de: 'Preise',
+                            hi: 'कीमतें',
+                          })}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceSection('schedules')}
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
+                      >
+                        <Clock className="w-3.5 h-3.5 text-amber-600" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'أوقات العمل',
+                            fr: 'Horaires',
+                            amz: 'ⵉⴽⵓⴷⵏ',
+                            en: 'Schedules',
+                            es: 'Horarios',
+                            zh: '营业时间',
+                            pt: 'Horários',
+                            de: 'Zeiten',
+                            hi: 'कार्य समय',
+                          })}
+                        </span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
                     {masterGroup === 'finance' && (
                       <>
                         <button
@@ -3625,7 +4540,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <Wallet className="w-3.5 h-3.5" />
-                          <span>صندوق لاكيس والحسابات</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'صندوق لاكيس والحسابات',
+                              fr: 'Caisse & Comptabilité',
+                              amz: 'ⵍⴰⴽⵉⵙ & ⵉⵙⵉⴹⴰⵏ',
+                              en: 'Caisse & Accounting',
+                              es: 'Caja y Contabilidad',
+                              zh: '收银台与账务',
+                              pt: 'Caixa e Contabilidade',
+                              de: 'Kasse & Buchhaltung',
+                              hi: 'कैश और लेखा',
+                            })}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3637,7 +4564,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <TrendingUp className="w-3.5 h-3.5" />
-                          <span>التحليلات المالية</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'التحليلات المالية',
+                              fr: 'Analyses financières',
+                              amz: 'ⵜⵉⵙⵍⴹⵉⵏ ⵏ ⵓⴷⵔⵉⵎ',
+                              en: 'Financial Analytics',
+                              es: 'Analíticas financieras',
+                              zh: '财务分析',
+                              pt: 'Análise Financeira',
+                              de: 'Finanzanalyse',
+                              hi: 'वित्तीय विश्लेषण',
+                            })}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3649,7 +4588,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <BarChart3 className="w-3.5 h-3.5" />
-                          <span>ملخص الموارد والأداء</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'ملخص الموارد والأداء',
+                              fr: 'Synthèse ressources & perf.',
+                              amz: 'ⵜⴰⴳⴹⵡⵉⵜ ⵏ ⵉⵙⵓⴳⴰⵎ',
+                              en: 'Resources & Performance',
+                              es: 'Resumen de recursos',
+                              zh: '资源与绩效概览',
+                              pt: 'Resumo de Recursos',
+                              de: 'Ressourcen & Leistung',
+                              hi: 'संसाधन और प्रदर्शन सारांश',
+                            })}
+                          </span>
                         </button>
                       </>
                     )}
@@ -3666,7 +4617,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <CalendarDays className="w-3.5 h-3.5" />
-                          <span>الحجوزات ({bookings.length})</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'الحجوزات',
+                              fr: 'Réservations',
+                              amz: 'ⵉⵙⵉⵀⴰⵔⵏ',
+                              en: 'Bookings',
+                              es: 'Reservas',
+                              zh: '预约列表',
+                              pt: 'Agendamentos',
+                              de: 'Termine',
+                              hi: 'बुकिंग',
+                            })}{' '}
+                            ({bookings.length})
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3678,7 +4642,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <Users className="w-3.5 h-3.5" />
-                          <span>الطابور المباشر ({liveQueueCount})</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'الطابور المباشر',
+                              fr: 'File en direct',
+                              amz: 'ⴰⴱⵔⵉⴷ ⵓⵙⵔⵉⴷ',
+                              en: 'Live Queue',
+                              es: 'Cola en vivo',
+                              zh: '实时排队',
+                              pt: 'Fila ao Vivo',
+                              de: 'Live-Warteschlange',
+                              hi: 'लाइव कतार',
+                            })}{' '}
+                            ({liveQueueCount})
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3690,7 +4667,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <Award className="w-3.5 h-3.5" />
-                          <span>ملفات الزبناء (CRM)</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'ملفات الزبناء (CRM)',
+                              fr: 'Clients (CRM)',
+                              amz: 'ⵉⴼⴰⵢⵍⵓⵜⵏ (CRM)',
+                              en: 'Clients (CRM)',
+                              es: 'Clientes (CRM)',
+                              zh: '客户档案 (CRM)',
+                              pt: 'Clientes (CRM)',
+                              de: 'Kunden (CRM)',
+                              hi: 'ग्राहक फ़ाइलें (CRM)',
+                            })}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3702,7 +4691,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <Coins className="w-3.5 h-3.5" />
-                          <span>نقاط الولاء</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'نقاط الولاء',
+                              fr: 'Points fidélité',
+                              amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ',
+                              en: 'Loyalty Points',
+                              es: 'Puntos fidelidad',
+                              zh: '积分奖励',
+                              pt: 'Pontos Fidelidade',
+                              de: 'Treuepunkte',
+                              hi: 'लॉयल्टी पॉइंट्स',
+                            })}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3714,7 +4715,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <ListPlus className="w-3.5 h-3.5" />
-                          <span>قائمة الانتظار</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'قائمة الانتظار',
+                              fr: "Liste d'attente",
+                              amz: 'ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⵔⴰⵊⵓ',
+                              en: 'Waitlist',
+                              es: 'Lista de espera',
+                              zh: '候补名单',
+                              pt: 'Lista de Espera',
+                              de: 'Warteliste',
+                              hi: 'प्रतीक्षा सूची',
+                            })}
+                          </span>
                           {waitingCount > 0 && (
                             <span className="px-1.5 rounded-full bg-blue-600 text-white text-[10px] font-mono">
                               {waitingCount}
@@ -3734,7 +4747,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
-                          <span>آراء وتعليقات الزبناء ({firestoreReviews.length})</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'آراء وتعليقات الزبناء',
+                              fr: 'Avis clients',
+                              amz: 'ⵜⴰⵏⵏⴰⵢⵉⵏ ⵏ ⵉⵎⵣⴷⴰⵖⵏ',
+                              en: 'Client Reviews',
+                              es: 'Reseñas',
+                              zh: '客户评价',
+                              pt: 'Avaliações',
+                              de: 'Bewertungen',
+                              hi: 'ग्राहक समीक्षाएँ',
+                            })}{' '}
+                            ({firestoreReviews.length})
+                          </span>
                           {unseenReviewsCount > 0 && (
                             <span className="px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-mono">
                               +{unseenReviewsCount}
@@ -3756,7 +4782,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <CreditCard className="w-3.5 h-3.5" />
-                          <span>الناس لي كانتسالهم</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'الناس لي كانتسالهم',
+                              fr: 'Crédits clients',
+                              amz: 'ⴰⴽⵔⵉⴷⵉ ⵏ ⵉⵎⵣⴷⴰⵖⵏ',
+                              en: 'Client Credits',
+                              es: 'Créditos de clientes',
+                              zh: '客户赊账账本',
+                              pt: 'Fiados de Clientes',
+                              de: 'Kundenkredite',
+                              hi: 'ग्राहक उधार खाते',
+                            })}
+                          </span>
                           {totalOpenCreditsCount > 0 && (
                             <span className="px-1.5 rounded-full bg-orange-500/20 text-[10px] font-mono">
                               {totalOpenCreditsCount}
@@ -3773,7 +4811,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <Tag className="w-3.5 h-3.5" />
-                          <span>أثمنة المحل والباقات</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'أثمنة المحل والباقات',
+                              fr: 'Tarifs & Forfaits',
+                              amz: 'ⴰⵜⵉⴳⵏ ⵏ ⵓⵙⴰⵍⵓⵏ',
+                              en: 'Shop Prices & Packages',
+                              es: 'Precios y Paquetes',
+                              zh: '门店价格与套餐',
+                              pt: 'Preços e Pacotes',
+                              de: 'Salonpreise & Pakete',
+                              hi: 'दुकान के दाम और पैकेज',
+                            })}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3785,7 +4835,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <KeyRound className="w-3.5 h-3.5" />
-                          <span>الفريق وكلمات المرور</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'الفريق وكلمات المرور',
+                              fr: 'Équipe & Mots de passe',
+                              amz: 'ⵜⴰⵔⴰⴱⴱⵓⵜ & ⵉⵡⴰⵍⵉⵡⵏ',
+                              en: 'Team & Passwords',
+                              es: 'Equipo y Contraseñas',
+                              zh: '团队与密码',
+                              pt: 'Equipe e Senhas',
+                              de: 'Team & Passwörter',
+                              hi: 'टीम और पासवर्ड',
+                            })}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3797,7 +4859,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <UserCog className="w-3.5 h-3.5" />
-                          <span>ملفات وخدمات الحلاقين</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'ملفات وخدمات الحلاقين',
+                              fr: 'Profils & Services barbiers',
+                              amz: 'ⵉⴼⴰⵢⵍⵓⵜⵏ ⵏ ⵉⵎⴽⵕⴰⴹⵏ',
+                              en: 'Barber Profiles & Services',
+                              es: 'Perfiles y Servicios',
+                              zh: '理发师资料与服务',
+                              pt: 'Perfis e Serviços',
+                              de: 'Friseurprofile & Services',
+                              hi: 'नाई प्रोफ़ाइल और सेवाएँ',
+                            })}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3809,7 +4883,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <Clock className="w-3.5 h-3.5" />
-                          <span>أوقات العمل</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'أوقات العمل',
+                              fr: 'Horaires',
+                              amz: 'ⵉⴽⵓⴷⵏ',
+                              en: 'Schedules',
+                              es: 'Horarios',
+                              zh: '营业时间',
+                              pt: 'Horários',
+                              de: 'Arbeitszeiten',
+                              hi: 'कार्य समय',
+                            })}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -3821,11 +4907,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           <Repeat className="w-3.5 h-3.5" />
-                          <span>المناوبات ({pendingShiftCount})</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'المناوبات',
+                              fr: 'Shifts',
+                              amz: 'ⵜⵉⵙⵙⵓⵔⵉⵏ',
+                              en: 'Shifts',
+                              es: 'Turnos',
+                              zh: '排班调整',
+                              pt: 'Turnos',
+                              de: 'Schichten',
+                              hi: 'शिफ्ट्स',
+                            })}{' '}
+                            ({pendingShiftCount})
+                          </span>
                         </button>
                       </>
                     )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               );
             })() : (
@@ -3842,13 +4942,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <Wallet className="w-4 h-4 shrink-0" />
                   <span>
                     {session.role === 'barber'
-                      ? 'لاكيس والحسابات ديالي'
+                      ? pickLang(lang, {
+                          ar: 'لاكيس والحسابات ديالي',
+                          fr: 'Ma Caisse & Comptabilité',
+                          amz: 'ⵍⴰⴽⵉⵙ ⴷ ⵉⵙⵉⴹⴰⵏ ⵉⵏⵓ',
+                          en: 'My Caisse & Accounting',
+                          es: 'Mi Caja y Contabilidad',
+                          zh: '我的收银与账务',
+                          pt: 'Meu Caixa e Contas',
+                          de: 'Meine Kasse & Konten',
+                          hi: 'मेरा कैश और हिसाब',
+                        })
                       : pickLang(lang, {
                           ar: 'لاكيس والحسابات',
                           fr: 'Caisse & Comptabilité',
                           amz: 'ⵍⴰⴽⵉⵙ & ⵉⵙⵉⴹⴰⵏ',
                           en: 'Caisse & Accounting',
                           es: 'Caja y Contabilidad',
+                          zh: '收银台与账务',
+                          pt: 'Caixa e Contabilidade',
+                          de: 'Kasse & Buchhaltung',
+                          hi: 'कैश और लेखा',
                         })}
                   </span>
                 </button>
@@ -3864,16 +4978,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   <CalendarDays className="w-4 h-4" />
                   <span>
-                    {pickLang(lang, {
-                      ar: 'حجوزاتي',
-                      fr: 'Mes Réservations',
-                      amz: 'ⵉⵙⵉⵀⴰⵔⵏ ⵉⵏⵓ',
-                      en: 'My Bookings',
-                      es: 'Mis Reservas',
-                    })}{' '}
+                    {session.role === 'caisse'
+                      ? pickLang(lang, {
+                          ar: 'حجوزات الصالون',
+                          fr: 'Réservations Salon',
+                          amz: 'ⵉⵙⵉⵀⴰⵔⵏ ⵏ ⵓⵙⴰⵍⵓⵏ',
+                          en: 'Salon Bookings',
+                          es: 'Reservas del Salón',
+                          zh: '门店预约',
+                          pt: 'Agendamentos do Salão',
+                          de: 'Salon-Termine',
+                          hi: 'सैलून बुकिंग',
+                        })
+                      : pickLang(lang, {
+                          ar: 'حجوزاتي',
+                          fr: 'Mes Réservations',
+                          amz: 'ⵉⵙⵉⵀⴰⵔⵏ ⵉⵏⵓ',
+                          en: 'My Bookings',
+                          es: 'Mis Reservas',
+                          zh: '我的预约',
+                          pt: 'Meus Agendamentos',
+                          de: 'Meine Termine',
+                          hi: 'मेरी बुकिंग',
+                        })}{' '}
                     ({kpiSourceBookings.length})
                   </span>
+                  {(() => {
+                    const awaitingApprovalCount = kpiSourceBookings.filter((b) =>
+                      ['pending', 'pending_quote', 'flexible_pending'].includes(b.status)
+                    ).length;
+                    return awaitingApprovalCount > 0 ? (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-400/40">
+                        {awaitingApprovalCount}
+                      </span>
+                    ) : null;
+                  })()}
                 </button>
+
+                {session.role === 'caisse' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWalkInBarberId(
+                        masterBarberFilter !== 'all' ? masterBarberFilter : 'hassan'
+                      );
+                      setIsWalkInModalOpen(true);
+                    }}
+                    className="min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer border bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-sm"
+                  >
+                    <UserPlus className="w-4 h-4 shrink-0" />
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'حجز مباشر بالصالون (بدون حد)',
+                        fr: 'Réservation directe salon (sans limite)',
+                        amz: 'ⴰⵙⵉⵀⴰⵔ ⵓⵙⵔⵉⴷ (ⵡⴰⵔ ⵜⵉⵍⵉⵙⵜ)',
+                        en: 'Direct Walk-In Booking (Unrestricted)',
+                        es: 'Reserva directa salón (sin límite)',
+                        zh: '门店直接开单预约（无限制）',
+                        pt: 'Agendamento Direto no Salão (Sem limites)',
+                        de: 'Direkte Walk-In-Buchung (Unbeschränkt)',
+                        hi: 'सीधी वॉक-इन बुकिंग (बिना सीमा)',
+                      })}
+                    </span>
+                  </button>
+                )}
 
                 {session.role !== 'caisse' && (() => {
                   const barberOpenCaisseCount = caisseEntries.filter(
@@ -3902,7 +5070,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       }`}
                     >
                       <CreditCard className="w-4 h-4" />
-                      <span>الكريدي ديالي</span>
+                      <span>
+                        {pickLang(lang, {
+                          ar: 'الكريدي ديالي',
+                          fr: 'Mes Crédits',
+                          amz: 'ⴰⴽⵔⵉⴷⵉ ⵉⵏⵓ',
+                          en: 'My Credits',
+                          es: 'Mis Créditos',
+                          zh: '我的赊账',
+                          pt: 'Meus Fiados',
+                          de: 'Meine Kredite',
+                          hi: 'मेरा उधार',
+                        })}
+                      </span>
                       {barberCreditsTotalCount > 0 && (
                         <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-orange-500/20">
                           {barberCreditsTotalCount}
@@ -3931,6 +5111,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⴰⴼⴰⵢⵍⵓ & ⵡⴰⵜⵉⴳⵏ ⵉⵏⵓ',
                           en: 'My Profile, Services & Prices',
                           es: 'Mi Perfil, Servicios y Precios',
+                          zh: '我的资料、服务与价格',
+                          pt: 'Meu Perfil, Serviços e Preços',
+                          de: 'Mein Profil, Services & Preise',
+                          hi: 'मेरी प्रोफ़ाइल, सेवाएँ और कीमतें',
                         })}
                       </span>
                     </button>
@@ -3952,6 +5136,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵉⴽⵓⴷⵏ',
                           en: 'Schedules',
                           es: 'Horarios',
+                          zh: '工作时间',
+                          pt: 'Horários',
+                          de: 'Arbeitszeiten',
+                          hi: 'कार्य समय',
                         })}
                       </span>
                     </button>
@@ -3981,6 +5169,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⵜⵉⵙⵙⵓⵔⵉⵏ',
                               en: 'Shifts',
                               es: 'Turnos',
+                              zh: '排班',
+                              pt: 'Turnos',
+                              de: 'Schichten',
+                              hi: 'शिफ्ट्स',
                             })}
                           </span>
                           {pendingShiftCount > 0 && (
@@ -4020,6 +5212,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: `ⵉⵙⵉⵀⴰⵔⵏ ⴷ ⵉⴷⴷⴰⵏ (${todayStr})`,
                         en: `Upcoming Queue (${todayStr})`,
                         es: `Próximas citas (${todayStr})`,
+                        zh: `即将到来预约 (${todayStr})`,
+                        pt: `Próximos Agendamentos (${todayStr})`,
+                        de: `Anstehende Termine (${todayStr})`,
+                        hi: `आगामी अपॉइंटमेंट (${todayStr})`,
                       })}
                     </span>
                   </button>
@@ -4041,11 +5237,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⴰⵕⵛⵉⴼ ⴷ ⵓⵎⵣⵔⵓⵢ',
                         en: 'Archive & Full History',
                         es: 'Archivo e Historial',
+                        zh: '存档与完整记录',
+                        pt: 'Arquivo e Histórico',
+                        de: 'Archiv & Verlauf',
+                        hi: 'आर्काइव और पूरा इतिहास',
                       })}
                     </span>
                   </button>
 
-                  {(session.role === 'master' || session.role === 'barber') && (
+                  {(session.role === 'master' || session.role === 'barber' || session.role === 'caisse') && (
                     <button
                       type="button"
                       onClick={() => {
@@ -4068,6 +5268,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⴰⵙⵉⵀⴰⵔ ⵓⵙⵔⵉⴷ (ⵡⴰⵔ ⵜⵉⵍⵉⵙⵜ)',
                           en: 'Direct Walk-In Booking (No Cap)',
                           es: 'Reserva directa salón (sin límite)',
+                          zh: '门店直接开单预约（无限制）',
+                          pt: 'Agendamento Direto (Sem Limite)',
+                          de: 'Direkte Walk-In-Buchung (Ohne Limit)',
+                          hi: 'सीधी वॉक-इन बुकिंग (कोई सीमा नहीं)',
                         })}
                       </span>
                     </button>
@@ -4075,6 +5279,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               ) : (
                 <div className="text-xs text-zinc-400 font-semibold">
+                  {workspaceSection === 'hub' &&
+                    pickLang(lang, {
+                      ar: '🛡️ مركز التحكم الشامل — نظرة عامة على الحجوزات، الحلاقين، الكريدي، لاكيس وQR',
+                      fr: '🛡️ Centre de contrôle — vue directe RDV, barbiers, crédits, caisse & QR',
+                      amz: '🛡️ ⴰⵎⵎⴰⵙ ⵏ ⵓⵙⵡⵓⴷⴷⵓ — ⵉⵙⵉⵀⴰⵔⵏ, ⴰⴽⵔⵉⴷⵉ, ⵍⴰⴽⵉⵙ & QR',
+                      en: '🛡️ Unified Admin Hub — live bookings, barbers, credit ledger, caisse & QR links',
+                      es: '🛡️ Centro Admin — citas, barberos, créditos, caja y QR en vivo',
+                      zh: '🛡️ 总管理中心 — 实时掌握预约、理发师、赊账、收银与二维码',
+                      pt: '🛡️ Centro Admin — agenda, barbeiros, fiados, caixa e QR ao vivo',
+                      de: '🛡️ Admin-Hub — Termine, Friseure, Kredite, Kasse & QR-Links live',
+                      hi: '🛡️ एकीकृत एडमिन हब — बुकिंग, नाई, उधार, कैश और QR लिंक',
+                    })}
                   {workspaceSection === 'queue' &&
                     pickLang(lang, {
                       ar: '⚡ الطابور المباشر لمواعيد اليوم — معرفة التالي في الدور لحظياً',
@@ -4082,6 +5298,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '⚡ ⴰⴱⵔⵉⴷ ⵓⵙⵔⵉⴷ ⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵏ ⵡⴰⵙⵙⴰ',
                       en: '⚡ Live queue for today — track who is next in real time',
                       es: '⚡ Cola en vivo de hoy — sigue el turno en tiempo real',
+                      zh: '⚡ 今日实时排队 — 实时掌握下一位到店客户',
+                      pt: '⚡ Fila ao vivo de hoje — acompanhe o próximo em tempo real',
+                      de: '⚡ Heutige Live-Warteschlange — Nächsten Kunden in Echtzeit sehen',
+                      hi: '⚡ आज की लाइव कतार — रीयल-टाइम में अगला नंबर देखें',
                     })}
                   {workspaceSection === 'summary' &&
                     pickLang(lang, {
@@ -4090,6 +5310,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '📊 ⵜⴰⴳⴹⵡⵉⵜ ⵏ ⵉⵙⵓⴳⴰⵎ ⴷ ⵜⵡⵓⵔⵉ',
                       en: '📊 Resource planning summary, weekly load & reviews',
                       es: '📊 Resumen de recursos, carga semanal y reseñas',
+                      zh: '📊 资源规划摘要、每周工作量与评价概览',
+                      pt: '📊 Resumo de recursos, carga semanal e avaliações',
+                      de: '📊 Ressourcenplanung, Wochenauslastung & Bewertungen',
+                      hi: '📊 संसाधन योजना, साप्ताहिक कार्यभार और समीक्षा सारांश',
                     })}
                   {workspaceSection === 'analytics' &&
                     pickLang(lang, {
@@ -4098,6 +5322,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '📈 ⵜⵉⵙⵍⴹⵉⵏ ⵏ ⵉⴽⵛⵓⵎⵏ ⴷ ⵜⵡⵓⵔⵉⵡⵉⵏ',
                       en: '📈 Revenue & service analytics (Master Admin)',
                       es: '📈 Estadísticas de ingresos y servicios',
+                      zh: '📈 营收与服务统计分析（仅总管理员）',
+                      pt: '📈 Estatísticas de receita e serviços (Admin Geral)',
+                      de: '📈 Umsatz- & Leistungsstatistik (Hauptadmin)',
+                      hi: '📈 राजस्व और सेवा विश्लेषण (मुख्य व्यवस्थापक)',
                     })}
                   {workspaceSection === 'crm' &&
                     pickLang(lang, {
@@ -4106,6 +5334,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '👑 ⴰⵙⵡⵓⴷⴷⵓ ⵏ ⵜⵉⵖⵓⴷⴰ ⴷ ⵉⵔⵣⴰⴼⵏ',
                       en: '👑 Loyalty, verified visits & blacklist management',
                       es: '👑 Gestión de fidelidad, visitas y lista negra',
+                      zh: '👑 会员忠诚度、确认到店次数与黑名单管理',
+                      pt: '👑 Gestão de fidelidade, visitas e lista de bloqueio',
+                      de: '👑 Treueprogramm, bestätigte Besuche & Sperrliste',
+                      hi: '👑 लॉयल्टी, सत्यापित विज़िट और ब्लैकलिस्ट प्रबंधन',
                     })}
                   {workspaceSection === 'loyalty' &&
                     pickLang(lang, {
@@ -4114,6 +5346,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '🪙 ⴰⵙⵡⵓⴷⴷⵓ ⵏ ⵜⵏⵇⵇⵉⴹⵉⵏ ⵙ ⵜⵡⵓⵔⵉ (+3–22 pts)',
                       en: '🪙 Service-based loyalty points (+3 to +22 pts/visit) & progressive rewards',
                       es: '🪙 Puntos de fidelidad por servicio (+3 a +22 pts/visita) y premios progresivos',
+                      zh: '🪙 按服务项管理积分（每次 +3 至 +22 分）及阶梯奖励',
+                      pt: '🪙 Pontos de fidelidade por serviço (+3 a +22 pts/visita) e prêmios progressivos',
+                      de: '🪙 Treuepunkte je Service (+3 bis +22 Pkt./Besuch) & Stufenprämien',
+                      hi: '🪙 सेवा के अनुसार लॉयल्टी पॉइंट्स (+3 से +22 अंक/विज़िट) और क्रमिक पुरस्कार',
                     })}
                   {workspaceSection === 'schedules' &&
                     pickLang(lang, {
@@ -4122,6 +5358,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '🕒 ⴰⵙⵖⵉⵡⵙ ⵏ ⵉⴽⵓⴷⵏ ⵏ ⵓⵙⵓⵏⴼⵓ ⵏ ⴽⵓ ⴰⵎⴽⵕⴰⴹ',
                       en: '🕒 Customize break hours and off days for each barber',
                       es: '🕒 Personaliza pausas y días libres de cada barbero',
+                      zh: '🕒 为每位理发师自定义休息时段与休假日',
+                      pt: '🕒 Personalizar pausas e folgas de cada barbeiro',
+                      de: '🕒 Pausenzeiten und freie Tage je Friseur anpassen',
+                      hi: '🕒 प्रत्येक नाई के लिए ब्रेक और अवकाश के दिन तय करें',
                     })}
                   {workspaceSection === 'shifts' &&
                     pickLang(lang, {
@@ -4130,6 +5370,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '⇄ ⵜⵓⵜⵜⵔⵉⵡⵉⵏ ⵏ ⵓⵙⵓⵏⴼⵓ ⴷ ⵓⵙⵏⴼⵍ ⵏ ⵜⵉⵙⵙⵓⵔⵉⵏ',
                       en: '⇄ Leave requests & shift swaps synced live with booking slots',
                       es: '⇄ Solicitudes de días libres y cambios de turno en vivo',
+                      zh: '⇄ 请假与换班申请实时同步至预约时段',
+                      pt: '⇄ Pedidos de folga e trocas de turno sincronizados ao vivo',
+                      de: '⇄ Urlaubsanträge & Schichttausch live mit Buchungen synchronisiert',
+                      hi: '⇄ अवकाश और शिफ्ट बदलाव अनुरोध बुकिंग स्लॉट के साथ लाइव सिंक',
                     })}
                   {workspaceSection === 'waitlist' &&
                     pickLang(lang, {
@@ -4138,6 +5382,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '📋 ⴰⴹⴼⴰⵕ ⵏ ⵜⵍⴳⴰⵎⵜ ⵏ ⵓⵔⴰⵊⵓ',
                       en: '📋 Manage clients registered on the smart waitlist',
                       es: '📋 Seguimiento de la lista de espera inteligente',
+                      zh: '📋 管理智能候补名单中的登记客户',
+                      pt: '📋 Acompanhar clientes na lista de espera inteligente',
+                      de: '📋 Kunden auf der smarten Warteliste verwalten',
+                      hi: '📋 स्मार्ट प्रतीक्षा सूची में पंजीकृत ग्राहकों का प्रबंधन करें',
                     })}
                   {workspaceSection === 'reviews' &&
                     pickLang(lang, {
@@ -4146,6 +5394,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '⭐ ⴰⵙⵡⵓⴷⴷⵓ ⵏ ⵜⵏⵏⴰⵢⵉⵏ ⵏ ⵉⵎⵣⴷⴰⵖⵏ',
                       en: '⭐ Monitor client reviews and remove inappropriate comments immediately',
                       es: '⭐ Modera reseñas y elimina comentarios inapropiados al instante',
+                      zh: '⭐ 监控并管理客户评价，及时删除不当评论',
+                      pt: '⭐ Moderar avaliações e remover comentários inadequados na hora',
+                      de: '⭐ Kundenbewertungen prüfen und unpassende Kommentare sofort entfernen',
+                      hi: '⭐ ग्राहक समीक्षाओं की निगरानी करें और अनुपयुक्त टिप्पणियाँ तुरंत हटाएँ',
                     })}
                   {workspaceSection === 'caisse' &&
                     pickLang(lang, {
@@ -4154,6 +5406,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '💰 ⵍⴰⴽⵉⵙ & ⵉⵙⵉⴹⴰⵏ — ⵉⴽⵛⵓⵎⵏ, ⵉⵎⵙⴰⵔⴰⵜⵏ ⴷ ⵓⴽⵔⵉⴷⵉ',
                       en: '💰 Isolated Caisse & Accounting — income, expenses, credits & settlements',
                       es: '💰 Caja y Contabilidad aislada — ingresos, gastos, créditos y cierres',
+                      zh: '💰 独立收银台与账务 — 收入、支出、赊账与结账清算',
+                      pt: '💰 Caixa e Contabilidade isolados — entradas, despesas, fiados e fechamentos',
+                      de: '💰 Isolierte Kasse & Buchhaltung — Einnahmen, Ausgaben, Kredite & Abrechnung',
+                      hi: '💰 पृथक कैश और लेखा — आय, व्यय, उधार और हिसाब निपटान',
                     })}
                   {workspaceSection === 'pricing' &&
                     pickLang(lang, {
@@ -4162,6 +5418,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '🏷️ ⴰⵜⵉⴳⵏ ⵏ ⵓⵙⴰⵍⵓⵏ ⴷ ⵉⵍⵓⴳⴰⵏ ⵏ ⵓⵙⴼⵓⴳⵍⵓ',
                       en: '🏷️ Official salon pricing, default restore & special weekday/Eid rules (Master Admin only)',
                       es: '🏷️ Precios oficiales del salón y reglas especiales (Solo Admin Maestro)',
+                      zh: '🏷️ 管理门店官方价目表、恢复默认价格及周末/节日规则（仅总管理员）',
+                      pt: '🏷️ Preços oficiais do salão, restauração padrão e regras especiais (Admin Geral)',
+                      de: '🏷️ Offizielle Salonpreise, Standard-Reset & Feiertagsregeln (nur Hauptadmin)',
+                      hi: '🏷️ सैलून की आधिकारिक कीमतें, डिफ़ॉल्ट रीसेट और विशेष दिन/ईद नियम (केवल मुख्य व्यवस्थापक)',
                     })}
                   {workspaceSection === 'staff' &&
                     pickLang(lang, {
@@ -4170,9 +5430,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: '🔐 ⴰⵙⵡⵓⴷⴷⵓ ⵏ ⵉⵡⴰⵍⵉⵡⵏ ⵏ ⵜⵔⴰⴱⴱⵓⵜ & PIN',
                       en: '🔐 Team & Caisse PIN management + add or replace barbers (Master Admin only)',
                       es: '🔐 Gestión de contraseñas del equipo y Caja + añadir o reemplazar barberos',
+                      zh: '🔐 团队与收银台密码管理 + 新增或替换理发师（仅总管理员）',
+                      pt: '🔐 Senhas da equipe e do Caixa + adicionar ou substituir barbeiros (Admin Geral)',
+                      de: '🔐 Team- & Kassen-PINs verwalten + Friseure hinzufügen/ersetzen (nur Hauptadmin)',
+                      hi: '🔐 टीम और कैश पिन प्रबंधन + नाई जोड़ना या बदलना (केवल मुख्य व्यवस्थापक)',
                     })}
                   {workspaceSection === 'credits' &&
-                    '📒 الناس لي كانتسالهم — كشف الكريدي اليدوي ومستحقات المواعيد مع تنبيه تلقائي برقم الهاتف'}
+                    pickLang(lang, {
+                      ar: '📒 الناس لي كانتسالهم — كشف الكريدي اليدوي ومستحقات المواعيد مع تنبيه تلقائي برقم الهاتف',
+                      fr: '📒 Carnet des crédits clients — suivi manuel, caisse et alertes automatiques par téléphone',
+                      amz: '📒 ⴰⵍⵓⴳ ⵏ ⵓⴽⵔⵉⴷⵉ — ⴰⴹⴼⴰⵕ ⵏ ⵓⴽⵔⵉⴷⵉ ⴷ ⵜⵎⴰⵜⴰⵔⵜ ⵙ ⵜⵉⵍⵉⴼⵓⵏ',
+                      en: '📒 Client Credit Ledger — unified manual & appointment credits with automatic phone alerts',
+                      es: '📒 Registro de créditos — deudas manuales y citas con alerta automática por teléfono',
+                      zh: '📒 客户赊账账本 — 统一手动赊账与预约欠款，按手机号自动提醒',
+                      pt: '📒 Caderno de fiados — débitos manuais e agendamentos com alerta automático por telefone',
+                      de: '📒 Kundenkreditbuch — manuelle & Termin-Kredite mit automatischem Telefonhinweis',
+                      hi: '📒 ग्राहक उधार बही — फ़ोन नंबर से स्वचालित अलर्ट के साथ मैन्युअल और बुकिंग उधार खाते',
+                    })}
                 </div>
               )}
 
@@ -4192,6 +5466,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⵙⵎⵔ ⵏⵖ ⵙⵙⵏⵙ ⵜⵓⵏⵏⵓⵏⵉⵏ',
                     en: 'Enable or mute sound and push alerts',
                     es: 'Activar o silenciar alertas y notificaciones',
+                    zh: '开启或静音新预约声音及弹窗提醒',
+                    pt: 'Ativar ou silenciar alertas sonoros e notificações',
+                    de: 'Ton- und Push-Benachrichtigungen ein- oder ausschalten',
+                    hi: 'नई बुकिंग की ध्वनि और पॉप-अप सूचनाएँ चालू या बंद करें',
                   })}
                 >
                   {notificationsEnabled ? (
@@ -4204,6 +5482,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵜⵓⵏⵏⵓⵏⵉⵏ (ⵜⵜⵓⵙⵎⵔⵏⵜ ✓)',
                           en: 'Alerts (ON ✓)',
                           es: 'Alertas (ON ✓)',
+                          zh: '通知提醒 (已开启 ✓)',
+                          pt: 'Alertas (ATIVADOS ✓)',
+                          de: 'Benachrichtigungen (EIN ✓)',
+                          hi: 'सूचनाएँ (चालू ✓)',
                         })}
                       </span>
                     </>
@@ -4217,6 +5499,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵜⵓⵏⵏⵓⵏⵉⵏ (ⵅⵙⵉⵏⵜ)',
                           en: 'Alerts (OFF)',
                           es: 'Alertas (OFF)',
+                          zh: '通知提醒 (已关闭)',
+                          pt: 'Alertas (DESATIVADOS)',
+                          de: 'Benachrichtigungen (AUS)',
+                          hi: 'सूचनाएँ (बंद)',
                         })}
                       </span>
                     </>
@@ -4236,6 +5522,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⵙⴽⴰⵏⴰⵔ QR',
                       en: 'QR Scanner',
                       es: 'Escáner QR',
+                      zh: '二维码扫描器',
+                      pt: 'Leitor de QR',
+                      de: 'QR-Scanner',
+                      hi: 'QR स्कैनर',
                     })}
                   </span>
                 </button>
@@ -4253,9 +5543,115 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⵙⵏⵓⵍⴼⵓ ⵏ QR ⵏ ⵡⴰⴽⵛⵓⵎ',
                       en: 'Generate Check-In QR',
                       es: 'Generar QR Llegada',
+                      zh: '生成到店签到与积分二维码',
+                      pt: 'Gerar QR de Check-In e Fidelidade',
+                      de: 'Check-In & Treue-QR erstellen',
+                      hi: 'चेक-इन और लॉयल्टी QR बनाएँ',
                     })}
                   </span>
                 </button>
+
+                {session.role === 'master' && (
+                  <button
+                    type="button"
+                    disabled={whatsappConfirmToggleBusy}
+                    onClick={async () => {
+                      const nextEnabled = !(salonSettings.whatsappBookingConfirmEnabled ?? true);
+                      setWhatsappConfirmToggleBusy(true);
+                      setWhatsappConfirmEnabledInput(nextEnabled);
+                      try {
+                        await setWhatsappBookingConfirmEnabled(nextEnabled);
+                        sendDualAlert(
+                          pickLang(lang, {
+                            ar: nextEnabled
+                              ? 'تم تفعيل تأكيد الواتساب التلقائي للزبناء'
+                              : 'تم إيقاف خطوة تأكيد الواتساب (حجز مباشر)',
+                            fr: nextEnabled
+                              ? 'Confirmation WhatsApp client activée'
+                              : 'Confirmation WhatsApp client désactivée',
+                            amz: nextEnabled
+                              ? 'ⵜⵓⵔⵎ ⵜⵏⵜⵜⴰⵎⵜ ⵏ WhatsApp'
+                              : 'ⵜⴱⴷⴷ ⵜⵏⵜⵜⴰⵎⵜ ⵏ WhatsApp',
+                            en: nextEnabled
+                              ? 'Client WhatsApp Confirmation Enabled'
+                              : 'Client WhatsApp Confirmation Disabled',
+                            es: nextEnabled
+                              ? 'Confirmación por WhatsApp Activada'
+                              : 'Confirmación por WhatsApp Desactivada',
+                            zh: nextEnabled
+                              ? '已启用客户 WhatsApp 确认步骤'
+                              : '已关闭 WhatsApp 确认步骤（直接预约）',
+                            pt: nextEnabled
+                              ? 'Confirmação por WhatsApp ativada'
+                              : 'Confirmação por WhatsApp desativada',
+                            de: nextEnabled
+                              ? 'WhatsApp-Kundenbestätigung aktiviert'
+                              : 'WhatsApp-Kundenbestätigung deaktiviert',
+                            hi: nextEnabled
+                              ? 'ग्राहक व्हाट्सएप पुष्टि चालू की गई'
+                              : 'व्हाट्सएप पुष्टि बंद की गई (सीधी बुकिंग)',
+                          }),
+                          {
+                            type: 'success',
+                            skipSound: true,
+                          }
+                        );
+                      } catch (err: any) {
+                        setWhatsappConfirmEnabledInput(!nextEnabled);
+                        setProfileLinksError(err?.message || 'Update failed');
+                      } finally {
+                        setWhatsappConfirmToggleBusy(false);
+                      }
+                    }}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-colors cursor-pointer disabled:opacity-60 ${
+                      (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100'
+                        : 'bg-stone-100 dark:bg-zinc-900 border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-300 hover:bg-stone-200'
+                    }`}
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>
+                      {pickLang(lang, {
+                        ar:
+                          (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                            ? 'تأكيد واتساب: مفعّل (ON)'
+                            : 'تأكيد واتساب: متوقف (OFF)',
+                        fr:
+                          (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                            ? 'Confirm. WhatsApp: ON'
+                            : 'Confirm. WhatsApp: OFF',
+                        amz:
+                          (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                            ? 'WhatsApp: ON'
+                            : 'WhatsApp: OFF',
+                        en:
+                          (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                            ? 'WhatsApp Confirm: ON'
+                            : 'WhatsApp Confirm: OFF',
+                        es:
+                          (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                            ? 'Confirm. WhatsApp: ON'
+                            : 'Confirm. WhatsApp: OFF',
+                        zh:
+                          (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                            ? 'WhatsApp 确认：开启'
+                            : 'WhatsApp 确认：关闭',
+                        pt:
+                          (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                            ? 'Confirm. WhatsApp: ON'
+                            : 'Confirm. WhatsApp: OFF',
+                        de:
+                          (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                            ? 'WhatsApp-Bestät.: EIN'
+                            : 'WhatsApp-Bestät.: AUS',
+                        hi:
+                          (salonSettings.whatsappBookingConfirmEnabled ?? true)
+                            ? 'व्हाट्सएप पुष्टि: चालू'
+                            : 'व्हाट्सएप पुष्टि: बंद',
+                      })}
+                    </span>
+                  </button>
+                )}
 
                 {session.role !== 'caisse' && (
                   <button
@@ -4275,6 +5671,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵜⵉⵙⵖⴰⵍ Google Business & Maps',
                         en: 'Google Business & Maps Settings',
                         es: 'Ajustes Google Business & Maps',
+                        zh: 'Google Business 与地图设置',
+                        pt: 'Ajustes Google Business & Maps',
+                        de: 'Google Business & Maps-Einstellungen',
+                        hi: 'Google Business और Maps सेटिंग्स',
                       })}
                     </span>
                   </button>
@@ -4298,6 +5698,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⵉⵙⵖⵡⴰⵏ Google Business & Maps',
                             en: 'Google Business & Maps Links',
                             es: 'Enlaces Google Business & Maps',
+                            zh: 'Google Business 与地图链接',
+                            pt: 'Links Google Business & Maps',
+                            de: 'Google Business & Maps-Links',
+                            hi: 'Google Business और Maps लिंक',
                           })}
                         </span>
                       </div>
@@ -4314,6 +5718,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⴰⵙⴽⵏ',
                             en: 'Preview',
                             es: 'Vista previa',
+                            zh: '预览',
+                            pt: 'Visualizar',
+                            de: 'Vorschau',
+                            hi: 'पूर्वावलोकन',
                           })}
                         </span>
                         <ExternalLink className="w-3 h-3" />
@@ -4328,6 +5736,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⴰⵙⵖⵏ ⵓⵙⵔⵉⴷ Google Maps',
                           en: 'Direct Google Maps Salon Link',
                           es: 'Enlace directo Google Maps del salón',
+                          zh: '门店 Google Maps 直达链接',
+                          pt: 'Link direto do Google Maps do salão',
+                          de: 'Direkter Google Maps-Link des Salons',
+                          hi: 'सैलून का सीधा Google Maps लिंक',
                         })}
                       </label>
                       <input
@@ -4349,6 +5761,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⴰⵙⵖⵏ ⵏ ⵜⴰⵏⵏⴰⵢⵉⵏ Google 5★',
                           en: 'Google Business 5★ Reviews Link',
                           es: 'Enlace de reseñas Google Business 5★',
+                          zh: 'Google Business 5★ 好评链接',
+                          pt: 'Link de avaliações 5★ do Google Business',
+                          de: 'Google Business 5★-Bewertungslink',
+                          hi: 'Google Business 5★ समीक्षा लिंक',
                         })}
                       </label>
                       <input
@@ -4366,7 +5782,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1 flex items-center gap-1">
                           <Phone className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                          <span>رقم الهاتف الرسمي في الموقع</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'رقم الهاتف الرسمي في الموقع',
+                              fr: 'Téléphone officiel du site',
+                              amz: 'ⵜⵉⵍⵉⴼⵓⵏ ⵜⵓⵏⵚⵉⴱⵜ',
+                              en: 'Official Website Phone Number',
+                              es: 'Teléfono oficial del sitio',
+                              zh: '网站官方联系电话',
+                              pt: 'Telefone oficial do site',
+                              de: 'Offizielle Website-Telefonnummer',
+                              hi: 'वेबसाइट का आधिकारिक फ़ोन नंबर',
+                            })}
+                          </span>
                         </label>
                         <input
                           type="tel"
@@ -4382,7 +5810,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1 flex items-center gap-1">
                           <MessageCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                          <span>رقم واتساب الرسمي (مثال: 212635392503)</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'رقم واتساب الرسمي (مثال: 212635392503)',
+                              fr: 'WhatsApp officiel (ex : 212635392503)',
+                              amz: 'WhatsApp ⵓⵏⵚⵉⴱ (212635392503)',
+                              en: 'Official WhatsApp (e.g. 212635392503)',
+                              es: 'WhatsApp oficial (ej: 212635392503)',
+                              zh: '官方 WhatsApp 号码（如 212635392503）',
+                              pt: 'WhatsApp oficial (ex: 212635392503)',
+                              de: 'Offizielles WhatsApp (z. B. 212635392503)',
+                              hi: 'आधिकारिक व्हाट्सएप (उदा: 212635392503)',
+                            })}
+                          </span>
                         </label>
                         <input
                           type="tel"
@@ -4398,7 +5838,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                        أرقام هواتف إضافية للعرض في الموقع (رقم في كل سطر — اختياري)
+                        {pickLang(lang, {
+                          ar: 'أرقام هواتف إضافية للعرض في الموقع (رقم في كل سطر — اختياري)',
+                          fr: 'Numéros supplémentaires à afficher (un par ligne — optionnel)',
+                          amz: 'ⵓⵟⵟⵓⵏⵏ ⵢⴰⴹⵏ ⵉ ⵓⴼⵙⴰⵔ (ⵢⴰⵏ ⴳ ⵓⵣⵔⵉⴳ)',
+                          en: 'Additional display phone numbers (one per line — optional)',
+                          es: 'Teléfonos adicionales para mostrar (uno por línea — opcional)',
+                          zh: '网站展示的备用联系电话（每行一个 — 可选）',
+                          pt: 'Números adicionais para exibição (um por linha — opcional)',
+                          de: 'Zusätzliche Telefonnummern für die Website (eine pro Zeile — optional)',
+                          hi: 'वेबसाइट पर दिखाने के लिए अतिरिक्त फ़ोन नंबर (प्रति पंक्ति एक — वैकल्पिक)',
+                        })}
                       </label>
                       <textarea
                         dir="ltr"
@@ -4419,6 +5869,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⴰⵏⴰⵡ ⴰⵎⴰⵜⴰⵢ ⵏ ⵓⵙⵔⵓⵙ (5 ⵓⵙⵙⴰⵏ)',
                           en: 'Maximum Advance Booking Horizon (Default: 5 days)',
                           es: 'Límite máximo de reserva anticipada (Defecto: 5 días)',
+                          zh: '提前预约最大开放天数（默认：5 天）',
+                          pt: 'Limite máximo de agendamento antecipado (Padrão: 5 dias)',
+                          de: 'Maximaler Buchungsvorlauf in Tagen (Standard: 5 Tage)',
+                          hi: 'अग्रिम बुकिंग की अधिकतम सीमा (डिफ़ॉल्ट: 5 दिन)',
                         })}
                       </label>
                       <div className="flex flex-wrap items-center gap-2">
@@ -4450,6 +5904,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                     </div>
 
+                    <div className="pt-2.5 border-t border-stone-200 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5 max-w-md">
+                        <div className="text-[11px] font-bold text-slate-800 dark:text-zinc-200 flex items-center gap-1.5">
+                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                          <span>
+                            {pickLang(lang, {
+                              ar: 'إرسال طلب الحجز عبر واتساب للزبناء الخارجيين',
+                              fr: 'Envoi WhatsApp des demandes clients externes',
+                              amz: 'ⴰⵣⵏ ⵏ ⵓⵙⵓⵜⵔ ⵙ WhatsApp',
+                              en: 'External Client WhatsApp Booking Request',
+                              es: 'Envío de solicitud por WhatsApp para clientes externos',
+                              zh: '外部客户通过 WhatsApp 发送预约请求',
+                              pt: 'Envio de pedido por WhatsApp para clientes externos',
+                              de: 'Externe Kunden-Buchungsanfrage per WhatsApp',
+                              hi: 'बाहरी ग्राहकों के लिए व्हाट्सएप बुकिंग अनुरोध',
+                            })}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 dark:text-zinc-400 leading-relaxed">
+                          {pickLang(lang, {
+                            ar: 'عند التفعيل، يضغط الزبون على زر "إرسال طلب الحجز عبر واتساب" مع رمز التذكرة، ويُسجل الطلب بانتظار موافقة الحلاق. عند الإيقاف، يُرسل الطلب مباشرة بدون فتح واتساب.',
+                            fr: 'Activé : le client envoie sa demande via WhatsApp avec le code, en attente de validation du barbier. Désactivé : demande envoyée directement sans WhatsApp.',
+                            amz: 'ⵉⵖ ⵉⵔⵎ: ⴰⴷ ⵉⵣⵏ ⴰⵙⵓⵜⵔ ⵙ WhatsApp ⴷ ⵓⴽⵓⴷ, ⵉⵜⵜⵔⴰⵊⵓ ⴰⵙⵏⵜⵎ ⵏ ⵓⵎⴽⵕⴰⴹ. ⵉⵖ ⵉⴱⴷⴷ: ⴰⵣⵏ ⵓⵙⵔⵉⴷ.',
+                            en: 'ON: client sends booking request via WhatsApp with ticket code, awaiting barber approval. OFF: direct request without WhatsApp.',
+                            es: 'Activado: el cliente envía la solicitud por WhatsApp esperando aprobación del barbero. Desactivado: envío directo sin WhatsApp.',
+                            zh: '开启后：客户通过 WhatsApp 发送含工单编号的预约请求，等待理发师确认。关闭后：直接提交预约，不跳转 WhatsApp。',
+                            pt: 'ATIVADO: o cliente envia o pedido via WhatsApp com o código, aguardando aprovação. DESATIVADO: pedido direto sem WhatsApp.',
+                            de: 'EIN: Kunde sendet Anfrage mit Ticketcode per WhatsApp bis zur Bestätigung. AUS: Direkte Anfrage ohne WhatsApp.',
+                            hi: 'चालू: ग्राहक टिकट कोड के साथ व्हाट्सएप से अनुरोध भेजता है। बंद: बिना व्हाट्सएप खोले सीधा अनुरोध सबमिट होता है।',
+                          })}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={session.role !== 'master'}
+                        onClick={() => setWhatsappConfirmEnabledInput((prev) => !prev)}
+                        className={`px-3 py-1.5 rounded-lg border text-[11px] font-black cursor-pointer disabled:opacity-60 transition-colors ${
+                          whatsappConfirmEnabledInput
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-stone-200 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 border-stone-300 dark:border-zinc-700'
+                        }`}
+                      >
+                        {whatsappConfirmEnabledInput ? 'ON ✓' : 'OFF'}
+                      </button>
+                    </div>
+
                     {profileLinksError && (
                       <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-red-950/60 border border-rose-200 dark:border-red-500/40 text-rose-700 dark:text-red-300 text-[11px] font-semibold">
                         {profileLinksError}
@@ -4466,6 +5966,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⴰⵙⴷⵖⵉ ⵓⵙⵔⵉⴷ ⴳ ⵓⵙⵉⵜ ⴰⴽⴽⵯ.',
                             en: 'Syncs live across header, footer and reviews.',
                             es: 'Se actualiza en vivo en todo el sitio.',
+                            zh: '实时同步至页眉、页脚和评价板块。',
+                            pt: 'Sincroniza ao vivo no cabeçalho, rodapé e avaliações.',
+                            de: 'Wird live in Header, Footer und Bewertungen aktualisiert.',
+                            hi: 'हेडर, फ़ुटर और समीक्षा अनुभाग में लाइव सिंक होता है।',
                           })
                         : pickLang(lang, {
                             ar: 'متاح لتعديل المشرف العام فقط (Hassan).',
@@ -4473,6 +5977,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⵉ ⵓⵏⵎⵀⴰⵍ ⴽⴰ (Hassan).',
                             en: 'Master Admin only (Hassan).',
                             es: 'Solo disponible para el Admin Maestro (Hassan).',
+                            zh: '仅总管理员 (Hassan) 可编辑。',
+                            pt: 'Disponível apenas para o Admin Geral (Hassan).',
+                            de: 'Nur für den Hauptadmin (Hassan) bearbeitbar.',
+                            hi: 'केवल मुख्य व्यवस्थापक (Hassan) द्वारा संपादन योग्य।',
                           })}
                     </span>
                     {session.role === 'master' && (
@@ -4492,6 +6000,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵉⵜⵜⵓⵙⴷⵖⵉ ✓',
                                   en: 'Updated ✓',
                                   es: 'Actualizado ✓',
+                                  zh: '已更新 ✓',
+                                  pt: 'Atualizado ✓',
+                                  de: 'Aktualisiert ✓',
+                                  hi: 'अपडेट किया गया ✓',
                                 })
                               : pickLang(lang, {
                                   ar: 'حفظ ونشر الروابط',
@@ -4499,6 +6011,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵃⴹⵓ & ⴼⵙⵔ',
                                   en: 'Save & Publish',
                                   es: 'Guardar y Publicar',
+                                  zh: '保存并发布链接',
+                                  pt: 'Salvar e Publicar',
+                                  de: 'Speichern & Veröffentlichen',
+                                  hi: 'सहेजें और प्रकाशित करें',
                                 })}
                         </span>
                       </button>
@@ -4506,6 +6022,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </form>
               </div>
+            )}
+
+            {workspaceSection === 'hub' && session.role === 'master' && (
+              <AdminControlHubPanel
+                bookings={bookings}
+                todayStr={todayStr}
+                barberRoster={barberRoster}
+                barberProfiles={barberProfiles}
+                barberSchedules={barberSchedules}
+                caisseEntries={caisseEntries}
+                manualCredits={manualCredits}
+                creditDisputes={creditDisputes}
+                settlementRequests={settlementRequests}
+                salonSettings={salonSettings}
+                onNavigateSection={(section, barberFilter) => {
+                  if (barberFilter) {
+                    setMasterBarberFilter(barberFilter);
+                  }
+                  setWorkspaceSection(section);
+                }}
+                onOpenSettings={() => setIsSettingsOpen((prev) => !prev)}
+                onOpenQrGenerator={() => setIsQrGeneratorOpen(true)}
+                onOpenWalkIn={(barberId) => {
+                  setWalkInBarberId(
+                    barberId || (masterBarberFilter !== 'all' ? masterBarberFilter : 'hassan')
+                  );
+                  setIsWalkInModalOpen(true);
+                }}
+              />
             )}
 
             {workspaceSection === 'queue' && session.role === 'master' && (
@@ -4626,33 +6171,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
 
             {workspaceSection === 'credits' && session.role === 'barber' && (() => {
-              const myCaisseCredits = caisseEntries.filter(
-                (e) =>
-                  matchesCaisseBarber(e.barberId, e.barberName, session.barberId, barberRoster) &&
-                  getEffectiveCaisseCreditRemaining(e) > 0
+              const allUnifiedAccounts = buildUnifiedClientCreditAccounts(
+                manualCredits,
+                caisseEntries,
+                barberRoster
               );
-              const myManualCredits = manualCredits.filter(
-                (r) =>
-                  matchesCaisseBarber(
-                    r.barberId || 'hassan',
-                    r.barberName,
-                    session.barberId,
-                    barberRoster
-                  ) && getEffectiveManualCreditRemaining(r) > 0
-              );
+              const myUnifiedCredits = allUnifiedAccounts
+                .map((acc) => {
+                  const barberShare = acc.barberBreakdowns.find((b) =>
+                    matchesCaisseBarber(b.barberId, b.arName, session.barberId, barberRoster)
+                  );
+                  if (!barberShare || barberShare.totalMAD <= 0) return null;
+                  return { acc, barberShare };
+                })
+                .filter(Boolean) as Array<{
+                  acc: ReturnType<typeof buildUnifiedClientCreditAccounts>[number];
+                  barberShare: ReturnType<typeof buildUnifiedClientCreditAccounts>[number]['barberBreakdowns'][number];
+                }>;
+
               const myTotalOwedMAD =
                 Math.round(
-                  (myCaisseCredits.reduce((s, e) => s + getEffectiveCaisseCreditRemaining(e), 0) +
-                    myManualCredits.reduce((s, r) => s + getEffectiveManualCreditRemaining(r), 0)) *
-                    100
+                  myUnifiedCredits.reduce((s, item) => s + item.barberShare.totalMAD, 0) * 100
                 ) / 100;
               const mySettlementReqs = settlementRequests.filter((req) =>
                 matchesCaisseBarber(req.barberId, req.barberName, session.barberId, barberRoster)
               );
 
               const handleSubmitBarberCreditRequest = async (params: {
-                sourceType: 'caisse' | 'manual';
-                sourceId: string;
+                sourceType: 'caisse' | 'manual' | 'aggregate';
+                sourceId?: string;
                 clientName: string;
                 clientPhone?: string;
                 maxAmount: number;
@@ -4681,7 +6228,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setBarberCreditReqAmount('');
                   setBarberCreditReqNote('');
                   showToast(
-                    'تم إرسال طلبك (يخلص/يفك الكريدي) للمشرف العام بنجاح ✓',
+                    pickLang(lang, {
+                      ar: 'تم إرسال طلبك (يخلص/يفك الكريدي) للمشرف العام بنجاح ✓',
+                      fr: 'Demande de règlement de crédit envoyée au gérant ✓',
+                      amz: 'ⵜⵓⵣⵉⵏⵜ ⵏ ⵓⴼⵔⴰ ⵏ ⵓⴽⵔⵉⴷⵉ ⵜⵜⵓⵣⵏ ✓',
+                      en: 'Credit settlement request sent to Master Admin ✓',
+                      es: 'Solicitud de liquidación de crédito enviada ✓',
+                      zh: '赊账结清/核销请求已成功发送至总管理员 ✓',
+                      pt: 'Pedido de pagamento/quitação de fiado enviado ✓',
+                      de: 'Kreditbereinigungsanfrage an Hauptadmin gesendet ✓',
+                      hi: 'उधार निपटान अनुरोध मुख्य व्यवस्थापक को सफलतापूर्वक भेजा गया ✓',
+                    }),
                     '',
                     'success'
                   );
@@ -4692,6 +6249,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 }
               };
 
+              const filteredBarberCredits = !barberCreditsSearch.trim()
+                ? myUnifiedCredits
+                : myUnifiedCredits.filter(({ acc, barberShare }) =>
+                    matchesClientSearch(barberCreditsSearch, {
+                      names: [
+                        acc.clientName,
+                        barberShare.arName,
+                        ...acc.barberBreakdowns.map((b) => b.arName),
+                      ],
+                      phones: acc.allPhones.length ? acc.allPhones : [acc.primaryPhone],
+                      extraTexts: [
+                        acc.normalizedPhone,
+                        acc.transactions.map((tx) => tx.note || '').join(' '),
+                      ],
+                    })
+                  );
+
+              const barberCreditProfileAccount = barberCreditProfileKey
+                ? allUnifiedAccounts.find((a) => a.accountKey === barberCreditProfileKey) || null
+                : null;
+
+              const openBarberCreditProfile = (
+                acc: ReturnType<typeof buildUnifiedClientCreditAccounts>[number],
+                initialTab: 'add' | 'request' = 'add'
+              ) => {
+                setBarberCreditProfileTab(initialTab);
+                setBarberCreditProfileKey(acc.accountKey);
+              };
+
               return (
                 <div className="space-y-4 pb-20 text-xs">
                   <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-orange-300 dark:border-orange-500/40 shadow-sm space-y-3">
@@ -4699,22 +6285,71 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div>
                         <h3 className="text-base font-black text-zinc-900 dark:text-white flex items-center gap-2">
                           <CreditCard className="w-5 h-5 text-orange-600 dark:text-orange-400" />
-                          <span>الكريدي الخاص بي ({session.name})</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: `الكريدي الخاص بي (${session.name})`,
+                              fr: `Mes Crédits (${session.name})`,
+                              amz: `ⴰⴽⵔⵉⴷⵉ ⵉⵏⵓ (${session.name})`,
+                              en: `My Credits (${session.name})`,
+                              es: `Mis Créditos (${session.name})`,
+                              zh: `我的赊账记录 (${session.name})`,
+                              pt: `Meus Fiados (${session.name})`,
+                              de: `Meine Kredite (${session.name})`,
+                              hi: `मेरा उधार खाता (${session.name})`,
+                            })}
+                          </span>
                         </h3>
                         <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                          هنا تظهر فقط ملفات الكريدي المسجلة باسمك. كل طلب خلاص أو فك يمر عبر موافقة المشرف العام.
+                          {pickLang(lang, {
+                            ar: 'هنا تظهر فقط ملفات الكريدي المسجلة باسمك (مجمّعة لكل زبون برقم هاتفه). كل طلب خلاص أو فك يمر عبر موافقة المشرف العام.',
+                            fr: 'Affiche uniquement vos dossiers crédit (regroupés par client et numéro). Toute demande de paiement passe par la validation du gérant.',
+                            amz: 'ⴷⴰ ⴷ-ⵜⵜⵓⵙⴽⴰⵏⵏ ⵉⴼⴰⵢⵍⵓⵜⵏ ⵏ ⵓⴽⵔⵉⴷⵉ ⵏⵏⴽ ⴽⴰ (ⵙ ⵓⵟⵟⵓⵏ ⵏ ⵓⵎⵣⴷⴰⵖ). ⴽⵓ ⵜⵓⵜⵜⵔⴰ ⵏ ⵓⴼⵔⴰ ⴷⴰ ⵜⵣⵔⵉ ⵖⵓⵔ ⵓⵏⵎⵀⴰⵍ.',
+                            en: 'Shows only credits under your name (grouped by client phone). Every payment or clearance request requires Master Admin approval.',
+                            es: 'Muestra solo los créditos a tu nombre (agrupados por teléfono). Cada solicitud requiere aprobación del administrador.',
+                            zh: '仅显示您名下的赊账档案（按客户手机号归集）。所有还款或核销请求需经总管理员批准。',
+                            pt: 'Mostra apenas fiados em seu nome (agrupados por telefone). Todo pedido de baixa requer aprovação do gerente.',
+                            de: 'Zeigt nur Kredite unter Ihrem Namen (gruppiert nach Telefonnummer). Jede Zahlungsanfrage erfordert die Freigabe durch den Hauptadmin.',
+                            hi: 'यहाँ केवल आपके नाम के उधार खाते दिखते हैं (ग्राहक के फ़ोन नंबर से समूहीकृत)। हर भुगतान या निपटान अनुरोध के लिए मुख्य व्यवस्थापक की स्वीकृति आवश्यक है।',
+                          })}
                         </p>
                       </div>
-                      <div className="px-3 py-1.5 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/35 font-mono font-black text-base text-orange-800 dark:text-orange-200">
+                      <div className="px-3 py-1.5 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/35 font-mono font-black text-base text-orange-800 dark:text-orange-200 tabular-nums">
                         {myTotalOwedMAD} MAD
                       </div>
                     </div>
+                    {myUnifiedCredits.length > 0 && (
+                      <ClearableSearchInput
+                        value={barberCreditsSearch}
+                        onChange={setBarberCreditsSearch}
+                        placeholder={pickLang(lang, {
+                          ar: 'ابحث باسم الزبون أو رقم الهاتف...',
+                          fr: 'Rechercher par nom ou téléphone...',
+                          amz: 'ⵔⵣⵓ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵜⵉⵍⵉⴼⵓⵏ...',
+                          en: 'Search by client name or phone...',
+                          es: 'Buscar por nombre o teléfono...',
+                          zh: '按客户姓名或电话号码搜索...',
+                          pt: 'Buscar por nome do cliente ou telefone...',
+                          de: 'Nach Kundenname oder Telefonnummer suchen...',
+                          hi: 'ग्राहक के नाम या फ़ोन नंबर से खोजें...',
+                        })}
+                      />
+                    )}
                   </div>
 
                   {mySettlementReqs.length > 0 && (
                     <div className="p-4 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 space-y-2.5">
                       <div className="font-black text-sm text-zinc-900 dark:text-white">
-                        حالة طلبات خلاص أو فك الكريدي ({mySettlementReqs.length})
+                        {pickLang(lang, {
+                          ar: `حالة طلبات خلاص أو فك الكريدي (${mySettlementReqs.length})`,
+                          fr: `Statut des demandes de règlement (${mySettlementReqs.length})`,
+                          amz: `ⴰⴷⴷⴰⴷ ⵏ ⵜⵓⵜⵜⵔⵉⵡⵉⵏ ⵏ ⵓⴽⵔⵉⴷⵉ (${mySettlementReqs.length})`,
+                          en: `Credit Settlement Requests (${mySettlementReqs.length})`,
+                          es: `Estado de solicitudes de crédito (${mySettlementReqs.length})`,
+                          zh: `赊账结清/核销请求状态 (${mySettlementReqs.length})`,
+                          pt: `Status dos pedidos de acerto (${mySettlementReqs.length})`,
+                          de: `Status der Kreditbereinigungsanfragen (${mySettlementReqs.length})`,
+                          hi: `उधार निपटान अनुरोधों की स्थिति (${mySettlementReqs.length})`,
+                        })}
                       </div>
                       <div className="space-y-2">
                         {mySettlementReqs.slice(0, 12).map((req) => (
@@ -4733,7 +6368,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
                                 }`}
                               >
-                                {req.actionType === 'pay' ? 'يخلص' : 'يفك من الكريدي'} ({req.requestedAmountMAD} MAD)
+                                {req.actionType === 'pay'
+                                  ? pickLang(lang, { ar: 'يخلص', fr: 'Paiement', amz: 'ⴰⴼⵔⴰ', en: 'Payment', es: 'Pago', zh: '还款', pt: 'Pagamento', de: 'Zahlung', hi: 'भुगतान' })
+                                  : pickLang(lang, { ar: 'يفك من الكريدي', fr: 'Solder', amz: 'ⴰⵙⵉⴼⴹ', en: 'Clear Credit', es: 'Saldar', zh: '核销赊账', pt: 'Quitar fiado', de: 'Bereinigen', hi: 'उधार साफ़ करें' })}{' '}
+                                ({req.requestedAmountMAD} MAD)
                               </span>
                               {req.reviewerNote && (
                                 <span className="text-[11px] text-zinc-500">{req.reviewerNote}</span>
@@ -4749,10 +6387,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               }`}
                             >
                               {req.status === 'confirmed'
-                                ? `تم التأكيد ✓ (${req.approvedAmountMAD ?? req.requestedAmountMAD} MAD)`
+                                ? `${pickLang(lang, { ar: 'تم التأكيد ✓', fr: 'Confirmé ✓', amz: 'ⵉⵜⵜⵓⵙⵏⵜⵎ ✓', en: 'Confirmed ✓', es: 'Confirmado ✓', zh: '已确认 ✓', pt: 'Confirmado ✓', de: 'Bestätigt ✓', hi: 'पुष्ट ✓' })} (${req.approvedAmountMAD ?? req.requestedAmountMAD} MAD)`
                                 : req.status === 'rejected'
-                                ? 'تم النفي ✕'
-                                : 'بانتظار المشرف'}
+                                ? pickLang(lang, { ar: 'تم الرفض ✕', fr: 'Refusé ✕', amz: 'ⵉⵜⵜⵓⴳⵉ ✕', en: 'Rejected ✕', es: 'Rechazado ✕', zh: '已拒绝 ✕', pt: 'Recusado ✕', de: 'Abgelehnt ✕', hi: 'अस्वीकृत ✕' })
+                                : pickLang(lang, { ar: 'بانتظار المشرف', fr: 'En attente gérant', amz: 'ⴳ ⵓⵔⴰⵊⵓ', en: 'Awaiting Admin', es: 'Esperando admin', zh: '等待管理员审批', pt: 'Aguardando admin', de: 'Wartet auf Admin', hi: 'व्यवस्थापक की प्रतीक्षा में' })}
                             </span>
                           </div>
                         ))}
@@ -4760,201 +6398,200 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   )}
 
-                  {myCaisseCredits.length === 0 && myManualCredits.length === 0 ? (
+                  {myUnifiedCredits.length === 0 ? (
                     <div className="p-8 text-center rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
-                      لا يوجد أي كريدي مفتوح مسجل باسمك حالياً ✓
+                      {pickLang(lang, {
+                        ar: 'لا يوجد أي كريدي مفتوح مسجل باسمك حالياً ✓',
+                        fr: 'Aucun crédit ouvert sous votre nom actuellement ✓',
+                        amz: 'ⵓⵔ ⵉⵍⵍⵉ ⴽⵔⴰ ⵏ ⵓⴽⵔⵉⴷⵉ ⵉⵕⵥⵎⵏ ⵙ ⵢⵉⵙⵎ ⵏⵏⴽ ✓',
+                        en: 'No open credits under your name right now ✓',
+                        es: 'No hay créditos abiertos a tu nombre ahora ✓',
+                        zh: '您名下当前暂无未结清赊账 ✓',
+                        pt: 'Nenhum fiado em aberto no seu nome no momento ✓',
+                        de: 'Aktuell keine offenen Kredite auf Ihren Namen ✓',
+                        hi: 'फिलहाल आपके नाम कोई बकाया उधार नहीं है ✓',
+                      })}
+                    </div>
+                  ) : filteredBarberCredits.length === 0 ? (
+                    <div className="p-8 text-center rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
+                      {pickLang(lang, {
+                        ar: `لم يتم العثور على زبون يطابق "${barberCreditsSearch}"`,
+                        fr: `Aucun client trouvé pour "${barberCreditsSearch}"`,
+                        amz: `ⵓⵔ ⵉⵜⵜⵓⴼⴰ ⵓⵎⵣⴷⴰⵖ ⵉⵎⵙⴰⵙⴰⵏ ⴷ "${barberCreditsSearch}"`,
+                        en: `No client matching "${barberCreditsSearch}"`,
+                        es: `No se encontró ningún cliente para "${barberCreditsSearch}"`,
+                        zh: `未找到匹配 "${barberCreditsSearch}" 的客户`,
+                        pt: `Nenhum cliente encontrado para "${barberCreditsSearch}"`,
+                        de: `Kein Kunde passend zu „${barberCreditsSearch}“ gefunden`,
+                        hi: `"${barberCreditsSearch}" से मेल खाने वाला कोई ग्राहक नहीं मिला`,
+                      })}
                     </div>
                   ) : (
                     <div className="space-y-2.5">
-                      {myCaisseCredits.map((entry) => {
-                        const rowKey = `caisse_${entry.id}`;
-                        const effRem = getEffectiveCaisseCreditRemaining(entry);
+                      {filteredBarberCredits.map(({ acc, barberShare }) => {
+                        const rowKey = `barber_acc_${acc.accountKey}`;
+                        const effRem = barberShare.totalMAD;
                         const isOpen = barberCreditReqKey === rowKey;
-                        const hasPending = mySettlementReqs.some(
-                          (r) => r.sourceId === entry.id && r.status === 'pending'
+                        const isHistoryOpen = Boolean(expandedBarberCreditHistoryKeys[acc.accountKey]);
+
+                        const matchingCaisse = acc.openCaisseEntries.filter(
+                          (e) =>
+                            matchesCaisseBarber(e.barberId, e.barberName, session.barberId, barberRoster) &&
+                            getEffectiveCaisseCreditRemaining(e) > 0
                         );
+                        const matchingManual = acc.manualRecords.filter(
+                          (r) =>
+                            getManualCreditRemainingForBarber(r, session.barberId, barberRoster) > 0
+                        );
+                        const matchingSourceIds = new Set<string>([
+                          ...matchingCaisse.map((e) => e.id),
+                          ...matchingManual.map((r) => r.id),
+                        ]);
+
+                        const requestTarget: {
+                          sourceType: 'caisse' | 'manual' | 'aggregate';
+                          sourceId?: string;
+                        } =
+                          matchingCaisse.length === 1 && matchingManual.length === 0
+                            ? { sourceType: 'caisse', sourceId: matchingCaisse[0].id }
+                            : matchingManual.length === 1 && matchingCaisse.length === 0
+                            ? { sourceType: 'manual', sourceId: matchingManual[0].id }
+                            : acc.primaryPhone
+                            ? { sourceType: 'aggregate' }
+                            : matchingCaisse.length > 0
+                            ? { sourceType: 'caisse', sourceId: matchingCaisse[0].id }
+                            : { sourceType: 'manual', sourceId: matchingManual[0]?.id };
+
+                        const hasPending = mySettlementReqs.some(
+                          (r) =>
+                            r.status === 'pending' &&
+                            ((r.sourceId && matchingSourceIds.has(r.sourceId)) ||
+                              (Boolean(acc.normalizedPhone) &&
+                                r.normalizedPhone === acc.normalizedPhone))
+                        );
+
+                        const myTransactions = acc.transactions.filter(
+                          (tx) =>
+                            !tx.barberId ||
+                            matchesCaisseBarber(tx.barberId, tx.barberName, session.barberId, barberRoster)
+                        );
+
                         const waUrl = buildCreditWhatsAppReminderUrl({
-                          clientPhone: entry.clientPhone,
-                          clientName: entry.clientName,
+                          clientPhone: acc.primaryPhone,
+                          clientName: acc.clientName,
                           amountOwedMAD: effRem,
                           creditorName: session.name,
-                          creditDate: entry.date,
-                          note: entry.note,
+                          creditDate: acc.latestDate,
                           lang,
                         });
+
                         return (
                           <div
                             key={rowKey}
-                            className="p-3.5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 border-s-4 border-s-orange-500 space-y-2.5"
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => openBarberCreditProfile(acc, 'add')}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                openBarberCreditProfile(acc, 'add');
+                              }
+                            }}
+                            className="p-3.5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 hover:border-orange-300 dark:hover:border-orange-500/50 cursor-pointer transition-all space-y-2.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
-                                <div className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
-                                  <span>{entry.clientName || 'زبون'}</span>
-                                  <span className="text-[10px] px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-                                    من لاكيس
-                                  </span>
+                                <div className="font-black text-sm text-zinc-900 dark:text-white flex flex-wrap items-center gap-2">
+                                  <span>{acc.clientName}</span>
+                                  {barberShare.caisseMAD > 0 && (
+                                    <span className="text-[10px] px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 font-bold">
+                                      {pickLang(lang, { ar: 'من لاكيس', fr: 'Depuis Caisse', amz: 'ⵙⴳ ⵍⴰⴽⵉⵙ', en: 'From Caisse', es: 'Desde Caja', zh: '来自收银台', pt: 'Do Caixa', de: 'Aus Kasse', hi: 'कैश से' })} ({barberShare.caisseMAD} MAD)
+                                    </span>
+                                  )}
+                                  {barberShare.manualMAD > 0 && (
+                                    <span className="text-[10px] px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold">
+                                      {pickLang(lang, { ar: 'سجل الكريدي', fr: 'Carnet Crédit', amz: 'ⴰⵍⵓⴳ ⵏ ⵓⴽⵔⵉⴷⵉ', en: 'Credit Ledger', es: 'Registro Crédito', zh: '赊账账本', pt: 'Caderno de Fiado', de: 'Kreditbuch', hi: 'उधार बही' })} ({barberShare.manualMAD} MAD)
+                                    </span>
+                                  )}
+                                  {acc.openBarberIds.length >= 2 && (
+                                    <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/35 text-indigo-800 dark:text-indigo-200 font-bold">
+                                      {pickLang(lang, {
+                                        ar: `حساب موحد (إجمالي الصالون: ${acc.totalOwedMAD} MAD)`,
+                                        fr: `Compte unifié (Total salon : ${acc.totalOwedMAD} MAD)`,
+                                        amz: `ⴰⵎⵉⴹⴰⵏ ⵉⵎⵓⵏⵏ (ⴰⵎⵖⵔⵓⴷ: ${acc.totalOwedMAD} MAD)`,
+                                        en: `Unified Account (Salon Total: ${acc.totalOwedMAD} MAD)`,
+                                        es: `Cuenta unificada (Total salón: ${acc.totalOwedMAD} MAD)`,
+                                        zh: `合并账户（门店总计：${acc.totalOwedMAD} MAD）`,
+                                        pt: `Conta unificada (Total salão: ${acc.totalOwedMAD} MAD)`,
+                                        de: `Sammelkonto (Salon gesamt: ${acc.totalOwedMAD} MAD)`,
+                                        hi: `एकीकृत खाता (सैलून कुल: ${acc.totalOwedMAD} MAD)`,
+                                      })}
+                                    </span>
+                                  )}
                                   {hasPending && (
                                     <span className="text-[10px] px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold">
-                                      طلب معلق
+                                      {pickLang(lang, { ar: 'طلب معلق', fr: 'Demande en attente', amz: 'ⵜⵓⵜⵜⵔⴰ ⴳ ⵓⵔⴰⵊⵓ', en: 'Pending Request', es: 'Solicitud pendiente', zh: '待审批请求', pt: 'Pedido pendente', de: 'Anfrage offen', hi: 'लंबित अनुरोध' })}
                                     </span>
                                   )}
                                 </div>
                                 <div className="text-[11px] font-mono text-zinc-500 mt-0.5 flex flex-wrap items-center gap-2">
-                                  {entry.clientPhone && <span dir="ltr">{entry.clientPhone}</span>}
-                                  <span>· {entry.date}</span>
-                                  {entry.note && <span className="font-sans">· {entry.note}</span>}
-                                </div>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-3 py-1 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 font-mono font-black text-orange-800 dark:text-orange-200">
-                                  {effRem} MAD
-                                </span>
-                                {waUrl && (
-                                  <a
-                                    href={waUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1"
-                                  >
-                                    <MessageCircle className="w-3.5 h-3.5" />
-                                    <span>واتساب</span>
-                                  </a>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setBarberCreditReqKey(isOpen ? null : rowKey);
-                                    setBarberCreditReqAction('pay');
-                                    setBarberCreditReqPaymentMethod('cash');
-                                    setBarberCreditReqAmount(String(effRem));
-                                    setBarberCreditReqNote('');
-                                  }}
-                                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-black cursor-pointer"
-                                >
-                                  يخلص ولا يفك من الكريدي
-                                </button>
-                              </div>
-                            </div>
-
-                            {isOpen && (
-                              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 space-y-2">
-                                <div className="grid grid-cols-2 gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setBarberCreditReqAction('pay');
-                                      setBarberCreditReqPaymentMethod('cash');
-                                    }}
-                                    className={`py-1.5 px-2 rounded-lg font-black border cursor-pointer ${
-                                      barberCreditReqAction === 'pay'
-                                        ? 'bg-emerald-600 text-white border-emerald-600'
-                                        : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
-                                    }`}
-                                  >
-                                    يخلص الكريدي (أداء)
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setBarberCreditReqAction('clear')}
-                                    className={`py-1.5 px-2 rounded-lg font-black border cursor-pointer ${
-                                      barberCreditReqAction === 'clear'
-                                        ? 'bg-amber-600 text-white border-amber-600'
-                                        : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
-                                    }`}
-                                  >
-                                    يفك من الكريدي (تسوية)
-                                  </button>
-                                </div>
-                                {barberCreditReqAction === 'pay' && (
-                                  <PaymentMethodToggle
-                                    compact
-                                    value={barberCreditReqPaymentMethod}
-                                    onChange={setBarberCreditReqPaymentMethod}
-                                  />
-                                )}
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={effRem}
-                                    value={barberCreditReqAmount}
-                                    onChange={(e) => setBarberCreditReqAmount(e.target.value)}
-                                    className="w-28 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
-                                  />
-                                  <input
-                                    type="text"
-                                    value={barberCreditReqNote}
-                                    onChange={(e) => setBarberCreditReqNote(e.target.value)}
-                                    placeholder="ملاحظة للمشرف العام (اختياري)..."
-                                    className="flex-1 min-w-[160px] bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-zinc-900 dark:text-white"
-                                  />
-                                  <button
-                                    type="button"
-                                    disabled={barberCreditReqBusy}
-                                    onClick={() =>
-                                      void handleSubmitBarberCreditRequest({
-                                        sourceType: 'caisse',
-                                        sourceId: entry.id,
-                                        clientName: entry.clientName || 'زبون',
-                                        clientPhone: entry.clientPhone,
-                                        maxAmount: effRem,
-                                      })
-                                    }
-                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer disabled:opacity-50"
-                                  >
-                                    إرسال للمشرف ✓
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-
-                      {myManualCredits.map((rec) => {
-                        const rowKey = `manual_${rec.id}`;
-                        const effRem = getEffectiveManualCreditRemaining(rec);
-                        const isOpen = barberCreditReqKey === rowKey;
-                        const allPhones = [rec.clientPhone, ...(rec.additionalPhones || [])]
-                          .map((p) => String(p || '').trim())
-                          .filter(Boolean);
-                        const waUrl = buildCreditWhatsAppReminderUrl({
-                          clientPhone: allPhones[0] || '',
-                          clientName: rec.clientName,
-                          amountOwedMAD: effRem,
-                          creditorName: session.name,
-                          creditDate: rec.creditDate || rec.createdAt.slice(0, 10),
-                          note: rec.note,
-                          lang,
-                        });
-                        return (
-                          <div
-                            key={rowKey}
-                            className="p-3.5 rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 border-s-4 border-s-amber-500 space-y-2.5"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div>
-                                <div className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
-                                  <span>{rec.clientName}</span>
-                                  <span className="text-[10px] px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold">
-                                    سجل الكريدي
-                                  </span>
-                                </div>
-                                <div className="text-[11px] font-mono text-zinc-500 mt-0.5 flex flex-wrap items-center gap-2">
-                                  {allPhones.map((ph, idx) => (
+                                  {acc.allPhones.map((ph, idx) => (
                                     <span key={`${ph}-${idx}`} dir="ltr">
                                       {ph}
                                     </span>
                                   ))}
-                                  <span>· {rec.creditDate || rec.createdAt.slice(0, 10)}</span>
-                                  {rec.note && <span className="font-sans">· {rec.note}</span>}
+                                  <span>· {acc.latestDate}</span>
                                 </div>
                               </div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-3 py-1 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 font-mono font-black text-orange-800 dark:text-orange-200">
+                              <div
+                                className="flex flex-wrap items-center gap-1.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <span className="px-3 py-1 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 font-mono font-black text-orange-800 dark:text-orange-200 tabular-nums">
                                   {effRem} MAD
                                 </span>
+                                <button
+                                  type="button"
+                                  onClick={() => openBarberCreditProfile(acc, 'add')}
+                                  className="px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  title={pickLang(lang, {
+                                    ar: 'فتح ملف الزبون والسجل الكامل',
+                                    fr: 'Ouvrir la fiche client & historique complet',
+                                    amz: 'ⴰⵕⵥⵥⵓⵎ ⵏ ⵓⴼⴰⵢⵍⵓ & ⵓⵎⵣⵔⵓⵢ',
+                                    en: 'Open client profile & full log',
+                                    es: 'Abrir ficha del cliente e historial',
+                                    zh: '打开客户档案与完整记录',
+                                    pt: 'Abrir perfil do cliente e histórico',
+                                    de: 'Kundenprofil & Verlauf öffnen',
+                                    hi: 'ग्राहक प्रोफ़ाइल और पूरा लॉग खोलें',
+                                  })}
+                                >
+                                  <History className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
+                                  <span>
+                                    {pickLang(lang, { ar: 'الملف والسجل', fr: 'Fiche & Journal', amz: 'ⴰⴼⴰⵢⵍⵓ & ⵓⵎⵣⵔⵓⵢ', en: 'Profile & Log', es: 'Perfil e Historial', zh: '档案与明细', pt: 'Perfil e Histórico', de: 'Profil & Verlauf', hi: 'प्रोफ़ाइल व लॉग' })}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openBarberCreditProfile(acc, 'add')}
+                                  className="px-2.5 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-black inline-flex items-center gap-1 cursor-pointer"
+                                  title={pickLang(lang, {
+                                    ar: 'إضافة كريدي جديد لهذا الزبون',
+                                    fr: 'Ajouter un nouveau crédit pour ce client',
+                                    amz: 'ⵔⵏⵓ ⴰⴽⵔⵉⴷⵉ ⴰⵎⴰⵢⵏⵓ ⵉ ⵓⵎⵣⴷⴰⵖ ⴰⴷ',
+                                    en: 'Add new credit for this client',
+                                    es: 'Añadir nuevo crédito a este cliente',
+                                    zh: '为该客户新增赊账',
+                                    pt: 'Adicionar novo fiado para este cliente',
+                                    de: 'Neuen Kredit für diesen Kunden hinzufügen',
+                                    hi: 'इस ग्राहक के लिए नया उधार जोड़ें',
+                                  })}
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                  <span>
+                                    {pickLang(lang, { ar: 'إضافة', fr: 'Ajouter', amz: 'ⵔⵏⵓ', en: 'Add', es: 'Añadir', zh: '新增', pt: 'Adicionar', de: 'Hinzufügen', hi: 'जोड़ें' })}
+                                  </span>
+                                </button>
                                 {waUrl && (
                                   <a
                                     href={waUrl}
@@ -4963,7 +6600,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1"
                                   >
                                     <MessageCircle className="w-3.5 h-3.5" />
-                                    <span>واتساب</span>
+                                    <span>
+                                      {pickLang(lang, { ar: 'واتساب', fr: 'WhatsApp', amz: 'WhatsApp', en: 'WhatsApp', es: 'WhatsApp', zh: 'WhatsApp', pt: 'WhatsApp', de: 'WhatsApp', hi: 'व्हाट्सएप' })}
+                                    </span>
                                   </a>
                                 )}
                                 <button
@@ -4977,13 +6616,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   }}
                                   className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-black cursor-pointer"
                                 >
-                                  يخلص ولا يفك من الكريدي
+                                  {pickLang(lang, {
+                                    ar: 'يخلص ولا يفك من الكريدي',
+                                    fr: 'Payer ou solder le crédit',
+                                    amz: 'ⴰⴼⵔⴰ ⵏⵖ ⴰⵙⵉⴼⴹ ⵏ ⵓⴽⵔⵉⴷⵉ',
+                                    en: 'Pay or clear credit',
+                                    es: 'Pagar o saldar crédito',
+                                    zh: '付款或核销赊账',
+                                    pt: 'Pagar ou quitar fiado',
+                                    de: 'Kredit zahlen oder bereinigen',
+                                    hi: 'उधार चुकाएँ या साफ़ करें',
+                                  })}
                                 </button>
                               </div>
                             </div>
 
                             {isOpen && (
-                              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 space-y-2"
+                              >
                                 <div className="grid grid-cols-2 gap-2">
                                   <button
                                     type="button"
@@ -4997,7 +6649,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                                     }`}
                                   >
-                                    يخلص الكريدي (أداء)
+                                    {pickLang(lang, {
+                                      ar: 'يخلص الكريدي (أداء)',
+                                      fr: 'Payer le crédit (Encaissement)',
+                                      amz: 'ⴰⴼⵔⴰ ⵏ ⵓⴽⵔⵉⴷⵉ',
+                                      en: 'Pay Credit (Payment)',
+                                      es: 'Pagar crédito (Pago)',
+                                      zh: '偿还赊账（付款）',
+                                      pt: 'Pagar fiado (Pagamento)',
+                                      de: 'Kredit bezahlen',
+                                      hi: 'उधार चुकाएँ (भुगतान)',
+                                    })}
                                   </button>
                                   <button
                                     type="button"
@@ -5008,7 +6670,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                                     }`}
                                   >
-                                    يفك من الكريدي (تسوية)
+                                    {pickLang(lang, {
+                                      ar: 'يفك من الكريدي (تسوية)',
+                                      fr: 'Solder le crédit (Régularisation)',
+                                      amz: 'ⴰⵙⵉⴼⴹ ⵏ ⵓⴽⵔⵉⴷⵉ',
+                                      en: 'Clear Credit (Settlement)',
+                                      es: 'Saldar crédito (Ajuste)',
+                                      zh: '核销赊账（结算）',
+                                      pt: 'Quitar fiado (Acerto)',
+                                      de: 'Kredit bereinigen',
+                                      hi: 'उधार साफ़ करें (निपटान)',
+                                    })}
                                   </button>
                                 </div>
                                 {barberCreditReqAction === 'pay' && (
@@ -5031,7 +6703,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     type="text"
                                     value={barberCreditReqNote}
                                     onChange={(e) => setBarberCreditReqNote(e.target.value)}
-                                    placeholder="ملاحظة للمشرف العام (اختياري)..."
+                                    placeholder={pickLang(lang, {
+                                      ar: 'ملاحظة للمشرف العام (اختياري)...',
+                                      fr: 'Note pour le gérant (optionnel)...',
+                                      amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵉ ⵓⵎⵙⵡⵓⵔⵉ (ⴰⴼⵔⴰⵏ)...',
+                                      en: 'Note for Master Admin (optional)...',
+                                      es: 'Nota para el administrador (opcional)...',
+                                      zh: '给总管理员的备注（可选）...',
+                                      pt: 'Observação para o gerente (opcional)...',
+                                      de: 'Notiz für Hauptadmin (optional)...',
+                                      hi: 'मुख्य व्यवस्थापक के लिए नोट (वैकल्पिक)...',
+                                    })}
                                     className="flex-1 min-w-[160px] bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-zinc-900 dark:text-white"
                                   />
                                   <button
@@ -5039,18 +6721,136 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     disabled={barberCreditReqBusy}
                                     onClick={() =>
                                       void handleSubmitBarberCreditRequest({
-                                        sourceType: 'manual',
-                                        sourceId: rec.id,
-                                        clientName: rec.clientName,
-                                        clientPhone: allPhones[0],
+                                        sourceType: requestTarget.sourceType,
+                                        sourceId: requestTarget.sourceId,
+                                        clientName: acc.clientName,
+                                        clientPhone: acc.primaryPhone || undefined,
                                         maxAmount: effRem,
                                       })
                                     }
                                     className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer disabled:opacity-50"
                                   >
-                                    إرسال للمشرف ✓
+                                    {pickLang(lang, {
+                                      ar: 'إرسال للمشرف ✓',
+                                      fr: 'Envoyer au gérant ✓',
+                                      amz: 'ⴰⵣⵏ ⵉ ⵓⵎⵙⵡⵓⵔⵉ ✓',
+                                      en: 'Send to Admin ✓',
+                                      es: 'Enviar al admin ✓',
+                                      zh: '发送给管理员 ✓',
+                                      pt: 'Enviar ao admin ✓',
+                                      de: 'An Admin senden ✓',
+                                      hi: 'व्यवस्थापक को भेजें ✓',
+                                    })}
                                   </button>
                                 </div>
+                              </div>
+                            )}
+
+                            {/* Progressive Disclosure: Per-barber transaction history (collapsed by default) */}
+                            {myTransactions.length > 0 && (
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="pt-1 border-t border-stone-100 dark:border-zinc-800/80"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedBarberCreditHistoryKeys((prev) => ({
+                                      ...prev,
+                                      [acc.accountKey]: !prev[acc.accountKey],
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                                >
+                                  <History className="w-3.5 h-3.5 text-orange-500" />
+                                  <span>
+                                    {pickLang(lang, {
+                                      ar: `سجل العمليات (${myTransactions.length})`,
+                                      fr: `Historique des opérations (${myTransactions.length})`,
+                                      amz: `ⴰⵎⵣⵔⵓⵢ ⵏ ⵜⵎⵀⴰⵍ (${myTransactions.length})`,
+                                      en: `Transaction Log (${myTransactions.length})`,
+                                      es: `Historial de operaciones (${myTransactions.length})`,
+                                      zh: `交易明细记录 (${myTransactions.length})`,
+                                      pt: `Histórico de transações (${myTransactions.length})`,
+                                      de: `Transaktionsverlauf (${myTransactions.length})`,
+                                      hi: `लेनदेन लॉग (${myTransactions.length})`,
+                                    })}
+                                  </span>
+                                  {isHistoryOpen ? (
+                                    <ChevronUp className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                                {isHistoryOpen && (
+                                  <div className="mt-2 space-y-1.5">
+                                    {myTransactions.slice(0, 12).map((tx) => (
+                                      <div
+                                        key={tx.id}
+                                        className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 text-[11px]"
+                                      >
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span
+                                            className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                                              tx.type === 'add'
+                                                ? 'bg-orange-100 dark:bg-orange-500/20 text-orange-800 dark:text-orange-200'
+                                                : tx.type === 'payment'
+                                                ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
+                                                : tx.type === 'clear'
+                                                ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                                                : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                                            }`}
+                                          >
+                                            {tx.type === 'add'
+                                              ? pickLang(lang, { ar: '+ كريدي', fr: '+ Crédit', amz: '+ ⴰⴽⵔⵉⴷⵉ', en: '+ Credit', es: '+ Crédito', zh: '+ 赊账', pt: '+ Fiado', de: '+ Kredit', hi: '+ उधार' })
+                                              : tx.type === 'payment'
+                                              ? pickLang(lang, { ar: 'خلاص', fr: 'Paiement', amz: 'ⴰⴼⵔⴰ', en: 'Payment', es: 'Pago', zh: '还款', pt: 'Pagamento', de: 'Zahlung', hi: 'भुगतान' })
+                                              : tx.type === 'clear'
+                                              ? pickLang(lang, { ar: 'تسوية', fr: 'Régularisation', amz: 'ⴰⵙⵉⴼⴹ', en: 'Cleared', es: 'Saldado', zh: '核销', pt: 'Quitado', de: 'Bereinigt', hi: 'निपटान' })
+                                              : pickLang(lang, { ar: 'تعديل', fr: 'Modifié', amz: 'ⴰⵙⵏⴼⵍ', en: 'Edited', es: 'Editado', zh: '修改', pt: 'Editado', de: 'Bearbeitet', hi: 'संशोधित' })}
+                                          </span>
+                                          {tx.paymentMethod && (
+                                            <span
+                                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                                tx.paymentMethod === 'online_bank'
+                                                  ? 'bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                                                  : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                                              }`}
+                                            >
+                                              {tx.paymentMethod === 'online_bank'
+                                                ? pickLang(lang, { ar: 'أونلاين / الكونط', fr: 'En ligne / Banque', amz: 'ⴰⵏⵜⵉⵔⵏⵉⵜ / ⵍⴱⴰⵏⴽ', en: 'Online / Bank', es: 'En línea / Banco', zh: '在线 / 银行', pt: 'Online / Banco', de: 'Online / Bank', hi: 'ऑनलाइन / बैंक' })
+                                                : pickLang(lang, { ar: 'نقداً / لاكيس', fr: 'Espèces / Caisse', amz: 'ⵉⵇⴰⵔⵉⴹⵏ / ⵍⴰⴽⵉⵙ', en: 'Cash / Caisse', es: 'Efectivo / Caja', zh: '现金 / 收银台', pt: 'Dinheiro / Caixa', de: 'Bar / Kasse', hi: 'नकद / कैश' })}
+                                            </span>
+                                          )}
+                                          <span dir="ltr" className="font-mono text-zinc-500">
+                                            {formatBarberCreditTxTime(tx.createdAt, tx.date)}
+                                          </span>
+                                          {tx.note && (
+                                            <span className="text-zinc-600 dark:text-zinc-300">
+                                              · {tx.note}
+                                            </span>
+                                          )}
+                                          {tx.createdBy && (
+                                            <span className="text-zinc-400">
+                                              · {tx.createdBy}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                          {typeof tx.balanceAfterMAD === 'number' && (
+                                            <span className="text-[10px] font-mono text-zinc-500">
+                                              {pickLang(lang, { ar: 'الباقي:', fr: 'Reste :', amz: 'ⵉⵇⵇⵉⵎ:', en: 'Remaining:', es: 'Resta:', zh: '剩余：', pt: 'Restante:', de: 'Rest:', hi: 'शेष:' })} {tx.balanceAfterMAD} MAD
+                                            </span>
+                                          )}
+                                          <span className="font-mono font-black text-zinc-900 dark:text-white tabular-nums">
+                                            {tx.type === 'add' ? '+' : tx.type === 'edit' ? '' : '-'}
+                                            {tx.amountMAD} MAD
+                                          </span>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
@@ -5058,6 +6858,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       })}
                     </div>
                   )}
+
+                  <ClientCreditProfileModal
+                    account={barberCreditProfileAccount}
+                    onClose={() => setBarberCreditProfileKey(null)}
+                    onAccountKeyChange={(nextKey) => setBarberCreditProfileKey(nextKey)}
+                    roster={barberRoster}
+                    staffName={session.name}
+                    sessionRole={session.role}
+                    defaultBarberId={session.barberId}
+                    initialTab={barberCreditProfileTab}
+                    allowSettlementRequest={true}
+                  />
                 </div>
               );
             })()}
@@ -5082,6 +6894,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⴰⵕⵥⵥⵓⵎ ⵏ ⵓⴹⴼⴰⵕ',
                           en: 'Open Tracking',
                           es: 'Abrir seguimiento',
+                          zh: '打开进度追踪',
+                          pt: 'Abrir Acompanhamento',
+                          de: 'Verfolgung öffnen',
+                          hi: 'ट्रैकिंग खोलें',
                         })}
                       </span>
                     </button>
@@ -5112,6 +6928,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⵙⵜⴰⵢ ⵏ ⵓⵕⵛⵉⴼ ⵙ ⵓⵙⴰⴽⵓⴷ:',
                       en: 'Filter archive by date:',
                       es: 'Filtrar archivo por fecha:',
+                      zh: '按指定日期筛选存档：',
+                      pt: 'Filtrar arquivo por data:',
+                      de: 'Archiv nach Datum filtern:',
+                      hi: 'दिनांक के अनुसार आर्काइव फ़िल्टर करें:',
                     })}
                   </span>
                 </span>
@@ -5133,6 +6953,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵉⵙⴰⴽⵓⴷⵏ ⴰⴽⴽⵯ',
                         en: 'Show all dates',
                         es: 'Todas las fechas',
+                        zh: '显示所有日期',
+                        pt: 'Mostrar todas as datas',
+                        de: 'Alle Daten anzeigen',
+                        hi: 'सभी तिथियाँ दिखाएँ',
                       })}
                     </button>
                   )}
@@ -5156,6 +6980,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵉⵏⵜⵜⵉⴽⵉⵜⵏ ⵏ ⵡⴰⵙⵙⴰ',
                         en: "Today's Tickets",
                         es: 'Tickets de hoy',
+                        zh: '今日工单',
+                        pt: 'Tickets de Hoje',
+                        de: 'Heutige Tickets',
+                        hi: 'आज के टिकट',
                       })}
                     </span>
                     <Eye className="w-3.5 h-3.5 text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200 transition-colors shrink-0" />
@@ -5176,6 +7004,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⴳ ⵓⵔⴰⵊⵓ',
                         en: 'Pending',
                         es: 'Pendientes',
+                        zh: '待审核',
+                        pt: 'Pendentes',
+                        de: 'Ausstehend',
+                        hi: 'लंबित',
                       })}
                     </span>
                     <Eye className="w-3.5 h-3.5 text-amber-500/70 group-hover:text-amber-700 dark:group-hover:text-amber-300 transition-colors shrink-0" />
@@ -5196,6 +7028,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵉⵜⵜⵓⵙⵏⵜⵎⵏ',
                         en: 'Confirmed',
                         es: 'Confirmados',
+                        zh: '已确认',
+                        pt: 'Confirmados',
+                        de: 'Bestätigt',
+                        hi: 'पुष्ट',
                       })}
                     </span>
                     <Eye className="w-3.5 h-3.5 text-emerald-500/70 group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors shrink-0" />
@@ -5216,6 +7052,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵉⵜⵜⵓⵙⵔⵏ',
                         en: 'Rejected / Cancelled',
                         es: 'Rechazados / Cancelados',
+                        zh: '已拒绝 / 已取消',
+                        pt: 'Recusados / Cancelados',
+                        de: 'Abgelehnt / Storniert',
+                        hi: 'अस्वीकृत / रद्द',
                       })}
                     </span>
                     <Eye className="w-3.5 h-3.5 text-rose-500/70 group-hover:text-rose-700 dark:group-hover:text-red-300 transition-colors shrink-0" />
@@ -5244,6 +7084,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⵔⵣⵓ ⵙ ⵢⵉⵙⵎ, ⵓⵟⵟⵓⵏ ⵏⵖ #SB...',
                     en: 'Search by name, phone (06 / +212) or ticket #SB...',
                     es: 'Buscar por nombre, teléfono o ticket #SB...',
+                    zh: '按姓名、电话 (06 / +212) 或工单 #SB 搜索...',
+                    pt: 'Buscar por nome, telefone (06 / +212) ou ticket #SB...',
+                    de: 'Nach Name, Telefon (06 / +212) oder Ticket #SB suchen...',
+                    hi: 'नाम, फ़ोन (06 / +212) या टिकट #SB से खोजें...',
                   })}
                   className="w-full sm:w-80"
                 />
@@ -5264,6 +7108,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⴽⴽⵯ',
                       en: 'All',
                       es: 'Todos',
+                      zh: '全部',
+                      pt: 'Todos',
+                      de: 'Alle',
+                      hi: 'सभी',
                     })}
                   </button>
 
@@ -5281,6 +7129,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴳ ⵓⵔⴰⵊⵓ',
                       en: 'Pending',
                       es: 'Pendiente',
+                      zh: '待处理',
+                      pt: 'Pendente',
+                      de: 'Ausstehend',
+                      hi: 'लंबित',
                     })}
                   </button>
 
@@ -5298,6 +7150,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵉⵜⵜⵓⵙⵏⵜⵎ',
                       en: 'Confirmed',
                       es: 'Confirmado',
+                      zh: '已确认',
+                      pt: 'Confirmado',
+                      de: 'Bestätigt',
+                      hi: 'पुष्ट',
                     })}
                   </button>
 
@@ -5315,6 +7171,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵉⵙⵎⴷ',
                       en: 'Completed',
                       es: 'Completado',
+                      zh: '已完成',
+                      pt: 'Concluído',
+                      de: 'Abgeschlossen',
+                      hi: 'पूर्ण',
                     })}
                   </button>
 
@@ -5332,6 +7192,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵉⵜⵜⵓⵙⵔ / ⵉⵏⵖⵓⴱⴰ',
                       en: 'Rejected / Cancelled / No-Show',
                       es: 'Rechazado / Cancelado',
+                      zh: '已拒绝 / 已取消 / 爽约',
+                      pt: 'Recusado / Cancelado / Falta',
+                      de: 'Abgelehnt / Storniert / Nicht erschienen',
+                      hi: 'अस्वीकृत / रद्द / अनुपस्थित',
                     })}
                   </button>
                 </div>
@@ -5349,6 +7213,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⴰⵙⵜⴰⵢ ⵙ ⵓⵎⴽⵕⴰⴹ :',
                         en: 'Filter by barber:',
                         es: 'Filtrar por barbero:',
+                        zh: '按理发师筛选：',
+                        pt: 'Filtrar por barbeiro:',
+                        de: 'Nach Friseur filtern:',
+                        hi: 'नाई के अनुसार फ़िल्टर करें:',
                       })}
                     </span>
                   </span>
@@ -5367,6 +7235,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵉⵎⴽⵕⴰⴹⵏ ⴰⴽⴽⵯ',
                       en: 'All Barbers',
                       es: 'Todos los barberos',
+                      zh: '全部理发师',
+                      pt: 'Todos os barbeiros',
+                      de: 'Alle Friseure',
+                      hi: 'सभी नाई',
                     })}{' '}
                     ({bookings.length})
                   </button>
@@ -5411,7 +7283,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => setBookingKpiModal('queue_active')}
                     className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 font-black font-mono tabular-nums inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <span>باقي اليوم: {todayActiveQueue.length} زبناء</span>
+                    <span>
+                      {pickLang(lang, {
+                        ar: `باقي اليوم: ${todayActiveQueue.length} زبناء`,
+                        fr: `Reste aujourd'hui : ${todayActiveQueue.length} clients`,
+                        amz: `ⵉⵇⵇⵉⵎ ⴰⵙⵙⴰ: ${todayActiveQueue.length}`,
+                        en: `Left today: ${todayActiveQueue.length} clients`,
+                        es: `Restan hoy: ${todayActiveQueue.length} clientes`,
+                        zh: `今日剩余：${todayActiveQueue.length} 位客户`,
+                        pt: `Restantes hoje: ${todayActiveQueue.length} clientes`,
+                        de: `Heute verbleibend: ${todayActiveQueue.length} Kunden`,
+                        hi: `आज शेष: ${todayActiveQueue.length} ग्राहक`,
+                      })}
+                    </span>
                     <Eye className="w-3.5 h-3.5 opacity-75" />
                   </button>
                   <button
@@ -5419,7 +7303,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => setBookingKpiModal('queue_future')}
                     className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold font-mono tabular-nums inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <span>الأيام القادمة / الأسبوع المقبل: {futureUpcomingQueue.length}</span>
+                    <span>
+                      {pickLang(lang, {
+                        ar: `الأيام القادمة / الأسبوع المقبل: ${futureUpcomingQueue.length}`,
+                        fr: `Prochains jours / semaine : ${futureUpcomingQueue.length}`,
+                        amz: `ⵓⵙⵙⴰⵏ ⴷ ⵉⴷⴷⴰⵏ: ${futureUpcomingQueue.length}`,
+                        en: `Upcoming days / next week: ${futureUpcomingQueue.length}`,
+                        es: `Próximos días / semana: ${futureUpcomingQueue.length}`,
+                        zh: `未来几天/下周：${futureUpcomingQueue.length}`,
+                        pt: `Próximos dias / semana: ${futureUpcomingQueue.length}`,
+                        de: `Kommende Tage / Woche: ${futureUpcomingQueue.length}`,
+                        hi: `आने वाले दिन / अगला सप्ताह: ${futureUpcomingQueue.length}`,
+                      })}
+                    </span>
                     <Eye className="w-3.5 h-3.5 opacity-75" />
                   </button>
                   {todayPastOrDoneQueue.length > 0 && (
@@ -5428,13 +7324,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => setBookingKpiModal('queue_done')}
                       className="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 font-semibold font-mono tabular-nums inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
-                      <span>مرت / منتهية: {todayPastOrDoneQueue.length}</span>
+                      <span>
+                        {pickLang(lang, {
+                          ar: `مرت / منتهية: ${todayPastOrDoneQueue.length}`,
+                          fr: `Passés / terminés : ${todayPastOrDoneQueue.length}`,
+                          amz: `ⵣⵔⵉⵏ / ⵙⵎⴷⵏ: ${todayPastOrDoneQueue.length}`,
+                          en: `Passed / completed: ${todayPastOrDoneQueue.length}`,
+                          es: `Pasados / terminados: ${todayPastOrDoneQueue.length}`,
+                          zh: `已过/已完成：${todayPastOrDoneQueue.length}`,
+                          pt: `Passados / concluídos: ${todayPastOrDoneQueue.length}`,
+                          de: `Vorbei / erledigt: ${todayPastOrDoneQueue.length}`,
+                          hi: `बीते / पूर्ण: ${todayPastOrDoneQueue.length}`,
+                        })}
+                      </span>
                       <Eye className="w-3.5 h-3.5 opacity-75" />
                     </button>
                   )}
                 </div>
                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                  مرتبة زمنياً حسب أقرب ساعة · اضغط على أي بطاقة لعرض التفاصيل
+                  {pickLang(lang, {
+                    ar: 'مرتبة زمنياً حسب أقرب ساعة · اضغط على أي بطاقة لعرض التفاصيل',
+                    fr: 'Triés par heure la plus proche · Touchez une carte pour les détails',
+                    amz: 'ⵜⵜⵓⵙⵜⴰⵢⵏ ⵙ ⵡⴰⴽⵓⴷ · ⴰⴷⵔ ⵅⴼ ⵜⴽⴰⵕⴹⴰ ⵉ ⵉⴼⵔⵓⵔⵉⵜⵏ',
+                    en: 'Sorted chronologically · Tap any card to view details',
+                    es: 'Ordenados por hora · Toca cualquier tarjeta para ver detalles',
+                    zh: '按时间先后排序 · 点击卡片查看详情',
+                    pt: 'Ordenados por horário · Toque no cartão para ver detalhes',
+                    de: 'Chronologisch sortiert · Karte für Details antippen',
+                    hi: 'समय के अनुसार क्रमबद्ध · विवरण देखने के लिए किसी भी कार्ड पर टैप करें',
+                  })}
                 </span>
               </div>
             )}
@@ -5451,6 +7369,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: `ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⴷ ⵉⴷⴷⴰⵏ (${todayStr}).`,
                         en: `No upcoming appointments scheduled from today (${todayStr}).`,
                         es: `No hay próximas citas programadas desde hoy (${todayStr}).`,
+                        zh: `自今日 (${todayStr}) 起暂无已安排的即将到来预约。`,
+                        pt: `Nenhum agendamento futuro programado a partir de hoje (${todayStr}).`,
+                        de: `Ab heute (${todayStr}) sind keine anstehenden Termine geplant.`,
+                        hi: `आज (${todayStr}) से कोई आगामी अपॉइंटमेंट निर्धारित नहीं है।`,
                       })
                     : pickLang(lang, {
                         ar: 'لا توجد أي تذاكر مطابقة في الأرشيف أو البحث.',
@@ -5458,6 +7380,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵏⵜⵜⵉⴽⵉⵜⵏ ⴳ ⵓⵕⵛⵉⴼ.',
                         en: 'No matching tickets found in archive.',
                         es: 'No hay tickets coincidentes en el archivo.',
+                        zh: '存档或搜索结果中没有匹配的工单。',
+                        pt: 'Nenhum ticket correspondente encontrado no arquivo.',
+                        de: 'Keine passenden Tickets im Archiv gefunden.',
+                        hi: 'आर्काइव या खोज में कोई मेल खाने वाला टिकट नहीं मिला।',
                       })}
                 </p>
                 {activeTab === 'today' && (bookings.length > 0 || archiveSearchMatchesCount > 0) && (
@@ -5474,6 +7400,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: `ⵜⵜⵓⴼⴰⵏ ${archiveSearchMatchesCount} ⴳ ⵓⵕⵛⵉⴼ — ⵙⴼⵙⵔ`,
                             en: `Found ${archiveSearchMatchesCount} match(es) in full archive — View now`,
                             es: `${archiveSearchMatchesCount} resultado(s) en archivo — Ver ahora`,
+                            zh: `在完整存档中找到 ${archiveSearchMatchesCount} 条匹配结果 — 立即查看`,
+                            pt: `${archiveSearchMatchesCount} resultado(s) encontrados no arquivo — Ver agora`,
+                            de: `${archiveSearchMatchesCount} Treffer im Gesamtarchiv gefunden — Jetzt ansehen`,
+                            hi: `पूरे आर्काइव में ${archiveSearchMatchesCount} परिणाम मिले — अभी देखें`,
                           })
                         : pickLang(lang, {
                             ar: `عرض جميع الحجوزات بالأرشيف (${bookings.length} حجز)`,
@@ -5481,6 +7411,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: `ⵙⴼⵙⵔ ⴰⵕⵛⵉⴼ ⴰⴽⴽⵯ (${bookings.length})`,
                             en: `View all archived bookings (${bookings.length})`,
                             es: `Ver todo el archivo (${bookings.length})`,
+                            zh: `查看存档中的所有预约 (${bookings.length})`,
+                            pt: `Ver todos os agendamentos arquivados (${bookings.length})`,
+                            de: `Alle archivierten Buchungen ansehen (${bookings.length})`,
+                            hi: `आर्काइव में सभी बुकिंग देखें (${bookings.length})`,
                           })}
                     </button>
                   </div>
@@ -5563,7 +7497,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 {booking.barberName.split(' ')[0]}
                               </span>
                               <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
-                                {booking.timeSlot === 'FLEXIBLE' ? 'مرن' : booking.timeSlot} · {booking.date.slice(5)} · {durationLabel}
+                                {booking.timeSlot === 'FLEXIBLE'
+                                  ? pickLang(lang, {
+                                      ar: 'مرن',
+                                      fr: 'Flexible',
+                                      amz: 'ⵉⴼⵙⵙⵓⵙ',
+                                      en: 'Flexible',
+                                      es: 'Flexible',
+                                      zh: '弹性',
+                                      pt: 'Flexível',
+                                      de: 'Flexibel',
+                                      hi: 'लचीला',
+                                    })
+                                  : booking.timeSlot}{' '}
+                                · {booking.date.slice(5)} · {durationLabel}
                               </span>
                               <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                                 booking.status === 'completed'
@@ -5577,25 +7524,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   : 'bg-amber-50 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
                               }`}>
                                 {booking.status === 'completed'
-                                  ? 'حضر ✓'
+                                  ? pickLang(lang, { ar: 'حضر ✓', fr: 'Présent ✓', amz: 'ⵉⵍⵍⴰ ✓', en: 'Attended ✓', es: 'Asistió ✓', zh: '已到店 ✓', pt: 'Compareceu ✓', de: 'Erschienen ✓', hi: 'उपस्थित ✓' })
                                   : booking.status === 'confirmed'
-                                  ? 'مقبول'
+                                  ? pickLang(lang, { ar: 'مقبول', fr: 'Confirmé', amz: 'ⵉⵜⵜⵓⵙⵏⵜⵎ', en: 'Confirmed', es: 'Confirmado', zh: '已确认', pt: 'Confirmado', de: 'Bestätigt', hi: 'पुष्ट' })
                                   : booking.status === 'flexible_pending'
-                                  ? 'وقت مرن'
+                                  ? pickLang(lang, { ar: 'وقت مرن', fr: 'Horaire flexible', amz: 'ⴰⴽⵓⴷ ⵉⴼⵙⵙⵓⵙⵏ', en: 'Flexible Time', es: 'Horario flexible', zh: '弹性时间', pt: 'Horário flexível', de: 'Flexibel', hi: 'लचीला समय' })
                                   : booking.status === 'no_show'
-                                  ? 'تغيب'
+                                  ? pickLang(lang, { ar: 'تغيب', fr: 'Absent', amz: 'ⵉⵏⵖⵓⴱⴰ', en: 'No-Show', es: 'Ausente', zh: '爽约', pt: 'Falta', de: 'Nicht erschienen', hi: 'अनुपस्थित' })
                                   : booking.status === 'cancelled'
-                                  ? 'ملغى'
+                                  ? pickLang(lang, { ar: 'ملغى', fr: 'Annulé', amz: 'ⵉⵜⵜⵓⵙⵔ', en: 'Cancelled', es: 'Cancelado', zh: '已取消', pt: 'Cancelado', de: 'Storniert', hi: 'रद्द' })
                                   : booking.status === 'rejected'
-                                  ? 'مرفوض'
-                                  : 'معلق'}
+                                  ? pickLang(lang, { ar: 'مرفوض', fr: 'Refusé', amz: 'ⵉⵜⵜⵓⴳⵉ', en: 'Rejected', es: 'Rechazado', zh: '已拒绝', pt: 'Recusado', de: 'Abgelehnt', hi: 'अस्वीकृत' })
+                                  : pickLang(lang, { ar: 'معلق', fr: 'En attente', amz: 'ⴳ ⵓⵔⴰⵊⵓ', en: 'Pending', es: 'Pendiente', zh: '待处理', pt: 'Pendente', de: 'Ausstehend', hi: 'लंबित' })}
                               </span>
                               {bookingCredit.hasCredit && (
                                 <span
                                   className="px-2 py-0.5 rounded-md text-[10px] font-black bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300 border border-orange-300 dark:border-orange-500/40"
-                                  title={`عليه كريدي سابق: ${bookingCredit.totalOwedMAD} MAD`}
+                                  title={pickLang(lang, {
+                                    ar: `عليه كريدي سابق: ${bookingCredit.totalOwedMAD} MAD`,
+                                    fr: `Crédit existant : ${bookingCredit.totalOwedMAD} MAD`,
+                                    amz: `ⴰⴽⵔⵉⴷⵉ ⵉⵣⵔⵉⵏ: ${bookingCredit.totalOwedMAD} MAD`,
+                                    en: `Prior credit balance: ${bookingCredit.totalOwedMAD} MAD`,
+                                    es: `Crédito pendiente: ${bookingCredit.totalOwedMAD} MAD`,
+                                    zh: `此前赊账余额：${bookingCredit.totalOwedMAD} MAD`,
+                                    pt: `Fiado anterior: ${bookingCredit.totalOwedMAD} MAD`,
+                                    de: `Offener Kredit: ${bookingCredit.totalOwedMAD} MAD`,
+                                    hi: `पूर्व उधार शेष: ${bookingCredit.totalOwedMAD} MAD`,
+                                  })}
                                 >
-                                  كريدي: {bookingCredit.totalOwedMAD} MAD
+                                  {pickLang(lang, { ar: 'كريدي', fr: 'Crédit', amz: 'ⴰⴽⵔⵉⴷⵉ', en: 'Credit', es: 'Crédito', zh: '赊账', pt: 'Fiado', de: 'Kredit', hi: 'उधार' })}: {bookingCredit.totalOwedMAD} MAD
                                 </span>
                               )}
                               {advancePaidMAD > 0 && (
@@ -5607,10 +7564,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   }`}
                                 >
                                   {booking.caisseLoggedAt
-                                    ? `تسبيق ${advancePaidMAD} · خالص ✓`
+                                    ? pickLang(lang, {
+                                        ar: `تسبيق ${advancePaidMAD} · خالص ✓`,
+                                        fr: `Acompte ${advancePaidMAD} · Soldé ✓`,
+                                        amz: `ⵜⴰⵣⵡⴰⵔⴰ ${advancePaidMAD} · ⵉⴼⵔⴰ ✓`,
+                                        en: `Deposit ${advancePaidMAD} · Settled ✓`,
+                                        es: `Anticipo ${advancePaidMAD} · Pagado ✓`,
+                                        zh: `定金 ${advancePaidMAD} · 已结清 ✓`,
+                                        pt: `Sinal ${advancePaidMAD} · Quitado ✓`,
+                                        de: `Anzahlung ${advancePaidMAD} · Beglichen ✓`,
+                                        hi: `अग्रिम ${advancePaidMAD} · चुकता ✓`,
+                                      })
                                     : totalPriceMAD > 0
-                                    ? `تسبيق: ${advancePaidMAD} · باقي: ${remainingDueMAD} MAD`
-                                    : `تسبيق: ${advancePaidMAD} MAD`}
+                                    ? pickLang(lang, {
+                                        ar: `تسبيق: ${advancePaidMAD} · باقي: ${remainingDueMAD} MAD`,
+                                        fr: `Acompte : ${advancePaidMAD} · Reste : ${remainingDueMAD} MAD`,
+                                        amz: `ⵜⴰⵣⵡⴰⵔⴰ: ${advancePaidMAD} · ⵉⵇⵇⵉⵎ: ${remainingDueMAD} MAD`,
+                                        en: `Deposit: ${advancePaidMAD} · Due: ${remainingDueMAD} MAD`,
+                                        es: `Anticipo: ${advancePaidMAD} · Resta: ${remainingDueMAD} MAD`,
+                                        zh: `定金：${advancePaidMAD} · 余款：${remainingDueMAD} MAD`,
+                                        pt: `Sinal: ${advancePaidMAD} · Restante: ${remainingDueMAD} MAD`,
+                                        de: `Anzahlung: ${advancePaidMAD} · Rest: ${remainingDueMAD} MAD`,
+                                        hi: `अग्रिम: ${advancePaidMAD} · शेष: ${remainingDueMAD} MAD`,
+                                      })
+                                    : `${pickLang(lang, { ar: 'تسبيق', fr: 'Acompte', amz: 'ⵜⴰⵣⵡⴰⵔⴰ', en: 'Deposit', es: 'Anticipo', zh: '定金', pt: 'Sinal', de: 'Anzahlung', hi: 'अग्रिम' })}: ${advancePaidMAD} MAD`}
                                 </span>
                               )}
                             </div>
@@ -5635,8 +7612,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               title="WhatsApp"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
-                              <span className="hidden sm:inline">واتساب</span>
+                              <span className="hidden sm:inline">
+                                {pickLang(lang, { ar: 'واتساب', fr: 'WhatsApp', amz: 'WhatsApp', en: 'WhatsApp', es: 'WhatsApp', zh: 'WhatsApp', pt: 'WhatsApp', de: 'WhatsApp', hi: 'व्हाट्सएप' })}
+                              </span>
                             </a>
+                          )}
+
+                          {['pending', 'pending_quote'].includes(booking.status) && (
+                            <button
+                              type="button"
+                              disabled={quickActionBusyId === booking.id}
+                              onClick={() => handleConfirm(booking.id)}
+                              className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              title={pickLang(lang, {
+                                ar: 'قبول وتأكيد هذا الطلب',
+                                fr: 'Accepter & Confirmer',
+                                amz: 'ⵙⵏⵜⵎ',
+                                en: 'Accept & Confirm',
+                                es: 'Aceptar y Confirmar',
+                                zh: '接受并确认此预约',
+                                pt: 'Aceitar e Confirmar',
+                                de: 'Annehmen & Bestätigen',
+                                hi: 'स्वीकार करें और पुष्टि करें',
+                              })}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>
+                                {pickLang(lang, {
+                                  ar: 'قبول',
+                                  fr: 'Accepter',
+                                  amz: 'ⵙⵏⵜⵎ',
+                                  en: 'Accept',
+                                  es: 'Aceptar',
+                                  zh: '接受',
+                                  pt: 'Aceitar',
+                                  de: 'Annehmen',
+                                  hi: 'स्वीकार करें',
+                                })}
+                              </span>
+                            </button>
                           )}
 
                           {booking.status !== 'completed' &&
@@ -5649,7 +7663,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 className="min-h-[34px] px-3 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-black text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                               >
                                 <Check className="w-3.5 h-3.5" />
-                                <span>حضر</span>
+                                <span>
+                                  {pickLang(lang, { ar: 'حضر', fr: 'Présent', amz: 'ⵉⵍⵍⴰ', en: 'Attended', es: 'Asistió', zh: '已到店', pt: 'Veio', de: 'Da', hi: 'उपस्थित' })}
+                                </span>
                               </button>
                             )}
 
@@ -5660,10 +7676,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 type="button"
                                 onClick={() => openAdvancePromptForBooking(booking)}
                                 className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                                title="تسجيل تسبيق لهذا الموعد في لاكيس"
+                                title={pickLang(lang, {
+                                  ar: 'تسجيل تسبيق لهذا الموعد في لاكيس',
+                                  fr: 'Enregistrer un acompte en Caisse pour ce RDV',
+                                  amz: 'ⵣⵎⵎⴻⵎ ⵜⴰⵣⵡⴰⵔⴰ ⵉ ⵓⵙⵉⵀⴰⵔ ⴰⴷ ⴳ ⵍⴰⴽⵉⵙ',
+                                  en: 'Record deposit to Caisse for this appointment',
+                                  es: 'Registrar anticipo en Caja para esta cita',
+                                  zh: '在收银台记录此预约的定金',
+                                  pt: 'Registrar sinal no Caixa para este agendamento',
+                                  de: 'Anzahlung für diesen Termin in Kasse eintragen',
+                                  hi: 'इस अपॉइंटमेंट के लिए कैश में अग्रिम दर्ज करें',
+                                })}
                               >
                                 <Coins className="w-3.5 h-3.5" />
-                                <span>تسبيق</span>
+                                <span>
+                                  {pickLang(lang, { ar: 'تسبيق', fr: 'Acompte', amz: 'ⵜⴰⵣⵡⴰⵔⴰ', en: 'Deposit', es: 'Anticipo', zh: '定金', pt: 'Sinal', de: 'Anzahlung', hi: 'अग्रिम' })}
+                                </span>
                               </button>
                               <button
                                 type="button"
@@ -5673,8 +7701,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 <Wallet className="w-3.5 h-3.5" />
                                 <span>
                                   {advancePaidMAD > 0
-                                    ? `الباقي (${remainingDueMAD})`
-                                    : 'للاكيس'}
+                                    ? `${pickLang(lang, { ar: 'الباقي', fr: 'Reste', amz: 'ⵉⵇⵇⵉⵎ', en: 'Rest', es: 'Resta', zh: '余款', pt: 'Resto', de: 'Rest', hi: 'शेष' })} (${remainingDueMAD})`
+                                    : pickLang(lang, { ar: 'للاكيس', fr: 'Caisse', amz: 'ⵍⴰⴽⵉⵙ', en: 'Caisse', es: 'Caja', zh: '收银台', pt: 'Caixa', de: 'Kasse', hi: 'कैश' })}
                                 </span>
                               </button>
                             </>
@@ -5712,6 +7740,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⵉⵜⵜⵓⴳⴷⵍ',
                                 en: 'Banned',
                                 es: 'Bloqueado',
+                                zh: '已封禁',
+                                pt: 'Bloqueado',
+                                de: 'Gesperrt',
+                                hi: 'प्रतिबंधित',
                               })}
                             </span>
                           )}
@@ -5723,6 +7755,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⵉⵔⵣⴰⴼⵏ ⵜⵜⵓⵃⵙⴰⴱⵏ ⴷⴼⴼⵉⵔ ⵜⵉⵍⵉⵏⵜ',
                               en: 'Visits count only after confirming attendance',
                               es: 'Las visitas solo cuentan al confirmar asistencia',
+                              zh: '仅在确认到店后计入访问次数',
+                              pt: 'As visitas só contam após confirmar a presença',
+                              de: 'Besuche zählen erst nach Anwesenheitsbestätigung',
+                              hi: 'उपस्थिति की पुष्टि के बाद ही विज़िट गिनी जाती हैं',
                             })}
                           >
                             <span>
@@ -5732,6 +7768,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⵉⵔⵣⴰⴼⵏ:',
                                 en: 'Verified visits:',
                                 es: 'Visitas:',
+                                zh: '已核实到店：',
+                                pt: 'Visitas verificadas:',
+                                de: 'Bestätigte Besuche:',
+                                hi: 'सत्यापित विज़िट:',
                               })}{' '}
                               {loyaltyState.verifiedVisits}
                             </span>
@@ -5745,6 +7785,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵉⵙⵎⴷ ✓',
                                   en: 'Unlocked ✓',
                                   es: 'Completado ✓',
+                                  zh: '已解锁 ✓',
+                                  pt: 'Desbloqueado ✓',
+                                  de: 'Freigeschaltet ✓',
+                                  hi: 'अनलॉक ✓',
                                 })}{' '}
                                 → {loyaltyState.nextMilestone}
                               </span>
@@ -5764,6 +7808,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵉⵓⵙⴰ ⵙ QR ✓',
                                   en: 'QR Checked-In ✓',
                                   es: 'Llegó por QR ✓',
+                                  zh: '已扫码签到 ✓',
+                                  pt: 'Check-in via QR ✓',
+                                  de: 'Per QR eingecheckt ✓',
+                                  hi: 'QR चेक-इन ✓',
                                 })}
                               </span>
                             </span>
@@ -5778,6 +7826,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵉⵍⵍⴰ ⴳ ⵍⴰⴽⵉⵙ ✓',
                                   en: 'In Caisse ✓',
                                   es: 'En Caja ✓',
+                                  zh: '已入收银账 ✓',
+                                  pt: 'No Caixa ✓',
+                                  de: 'In Kasse ✓',
+                                  hi: 'कैश में दर्ज ✓',
                                 })}
                               </span>
                             </span>
@@ -5799,6 +7851,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵉⵙⵎⴷ — ⵉⵍⵍⴰ ✓',
                                   en: 'Completed ✓',
                                   es: 'Completado ✓',
+                                  zh: '已完成 — 已到店 ✓',
+                                  pt: 'Concluído ✓',
+                                  de: 'Abgeschlossen ✓',
+                                  hi: 'पूर्ण — उपस्थित ✓',
                                 })
                               : booking.status === 'confirmed'
                                 ? pickLang(lang, {
@@ -5807,6 +7863,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⵉⵜⵜⵓⵙⵏⵜⵎ',
                                     en: 'Confirmed',
                                     es: 'Confirmado',
+                                    zh: '已确认',
+                                    pt: 'Confirmado',
+                                    de: 'Bestätigt',
+                                    hi: 'पुष्ट',
                                   })
                                 : booking.status === 'flexible_pending'
                                   ? pickLang(lang, {
@@ -5815,6 +7875,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⴰⴽⵓⴷ ⵉⴼⵙⵙⵓⵙⵏ — ⴳ ⵓⵔⴰⵊⵓ',
                                       en: 'Flexible — Awaiting Barber',
                                       es: 'Flexible — Pendiente',
+                                      zh: '弹性时间 — 等待理发师安排',
+                                      pt: 'Flexível — Aguardando Barbeiro',
+                                      de: 'Flexibel — Wartet auf Friseur',
+                                      hi: 'लचीला समय — नाई की प्रतीक्षा में',
                                     })
                                   : booking.status === 'pending' || booking.status === 'pending_quote'
                                     ? pickLang(lang, {
@@ -5823,6 +7887,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         amz: 'ⴳ ⵓⵔⴰⵊⵓ',
                                         en: 'Pending',
                                         es: 'Pendiente',
+                                        zh: '待处理',
+                                        pt: 'Pendente',
+                                        de: 'Ausstehend',
+                                        hi: 'लंबित',
                                       })
                                     : booking.status === 'rescheduled'
                                       ? pickLang(lang, {
@@ -5831,6 +7899,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                           amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍ',
                                           en: 'Rescheduled',
                                           es: 'Reprogramado',
+                                          zh: '已改期',
+                                          pt: 'Reagendado',
+                                          de: 'Verschoben',
+                                          hi: 'पुनर्निर्धारित',
                                         })
                                       : booking.status === 'no_show'
                                         ? pickLang(lang, {
@@ -5839,6 +7911,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             amz: 'ⵉⵏⵖⵓⴱⴰ',
                                             en: 'No-Show',
                                             es: 'Ausente',
+                                            zh: '爽约',
+                                            pt: 'Não compareceu',
+                                            de: 'Nicht erschienen',
+                                            hi: 'अनुपस्थित',
                                           })
                                         : booking.status === 'cancelled'
                                           ? pickLang(lang, {
@@ -5847,6 +7923,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               amz: 'ⵉⵜⵜⵓⵙⵔ',
                                               en: 'Cancelled',
                                               es: 'Cancelado',
+                                              zh: '已取消',
+                                              pt: 'Cancelado',
+                                              de: 'Storniert',
+                                              hi: 'रद्द',
                                             })
                                           : pickLang(lang, {
                                               ar: 'مرفوض',
@@ -5854,13 +7934,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               amz: 'ⵉⵜⵜⵓⴳⵉ',
                                               en: 'Rejected',
                                               es: 'Rechazado',
+                                              zh: '已拒绝',
+                                              pt: 'Recusado',
+                                              de: 'Abgelehnt',
+                                              hi: 'अस्वीकृत',
                                             })}
                           </span>
                         </div>
                       </div>
 
                       {/* Barber-Assigned Optimal Time Selector for Flexible Bookings */}
-                      {booking.status === 'flexible_pending' && (() => {
+                      {(booking.status === 'flexible_pending' ||
+                        (booking.status === 'confirmed' && booking.timeSlot === 'FLEXIBLE')) &&
+                        (() => {
                         const rankedSlots = getRankedAvailableSlotsForBarber(
                           booking.barberId,
                           booking.date,
@@ -5884,6 +7970,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⴰⵎⵣⴷⴰⵖ ⵉⵙⵙⵓⵜⵔ ⴰⴽⵓⴷ ⴰⵎⵓⴼⴰⵢ • ⴰⴷⵔ ⵉ ⵓⵙⵏⵜⵎ',
                                     en: 'Client asked you to pick the best time • Tap a slot to assign & notify',
                                     es: 'El cliente pidió que elijas el mejor horario • Toca para asignar y notificar',
+                                    zh: '客户请求您安排最佳空闲时段 • 点击即可分配并自动通知客户',
+                                    pt: 'O cliente pediu para escolher o melhor horário • Toque para definir e notificar',
+                                    de: 'Kunde bittet um beste Zeitwahl • Tippen zum Zuweisen & Benachrichtigen',
+                                    hi: 'ग्राहक ने सर्वोत्तम समय चुनने का अनुरोध किया • असाइन और सूचित करने के लिए टैप करें',
                                   })}
                                 </span>
                               </div>
@@ -5895,6 +7985,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⵉⵔⴰ:',
                                     en: 'Preferred:',
                                     es: 'Preferido:',
+                                    zh: '偏好时间：',
+                                    pt: 'Preferido:',
+                                    de: 'Bevorzugt:',
+                                    hi: 'पसंदीदा:',
                                   })}{' '}
                                   {booking.preferredTimeHint}
                                 </span>
@@ -5924,6 +8018,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             amz: 'ⴰⵙⵙ ⴰⴷ',
                                             en: 'Same day',
                                             es: 'Mismo día',
+                                            zh: '当天',
+                                            pt: 'Mesmo dia',
+                                            de: 'Gleicher Tag',
+                                            hi: 'उसी दिन',
                                           })
                                         : slotOpt.date.slice(5)}{' '}
                                       · {slotOpt.time}
@@ -5939,6 +8037,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⴽⵓⴷⵏ ⴼⵙⵙⵓⵙⵏⵉⵏ, ⵙⴽⵛⵎ ⴰⵙⴰⴽⵓⴷ ⵙ ⵓⴼⵓⵙ:',
                                   en: 'No automatic slots free over the next 3 days. Set a date and time manually:',
                                   es: 'No hay horarios automáticos en 3 días. Asigna fecha y hora manualmente:',
+                                  zh: '未来 3 天暂无自动空闲时段，您可以手动指定日期和时间：',
+                                  pt: 'Sem horários automáticos livres nos próximos 3 dias. Defina data e hora manualmente:',
+                                  de: 'Keine automatischen Termine in den nächsten 3 Tagen frei. Datum und Uhrzeit manuell festlegen:',
+                                  hi: 'अगले 3 दिनों में कोई स्वतः खाली स्लॉट नहीं है, कृपया मैन्युअल रूप से दिनांक और समय तय करें:',
                                 })}
                               </div>
                             )}
@@ -5964,6 +8066,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵙⵙⵏⵜⵍ ⴰⵙⵖⵉⵡⵙ',
                                       en: 'Hide custom picker',
                                       es: 'Ocultar selector manual',
+                                      zh: '隐藏手动选择',
+                                      pt: 'Ocultar seleção manual',
+                                      de: 'Manuelle Auswahl ausblenden',
+                                      hi: 'मैन्युअल चयन छिपाएँ',
                                     })
                                   : pickLang(lang, {
                                       ar: 'تخصيص تاريخ وساعة أخرى يدوياً...',
@@ -5971,6 +8077,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵙⵜⵉ ⴰⵙⴰⴽⵓⴷ ⵢⴰⴹⵏ ⵙ ⵓⴼⵓⵙ...',
                                       en: 'Assign custom date & time...',
                                       es: 'Asignar fecha y hora manualmente...',
+                                      zh: '手动指定其他日期与时间...',
+                                      pt: 'Definir outra data e hora manualmente...',
+                                      de: 'Anderes Datum & Uhrzeit manuell festlegen...',
+                                      hi: 'मैन्युअल रूप से अन्य दिनांक और समय तय करें...',
                                     })}
                               </button>
                             </div>
@@ -6003,6 +8113,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵙⵏⵜⵎ & ⵣⵏ ⵜⵓⵣⵉⵏⵜ',
                                       en: 'Assign & Notify',
                                       es: 'Asignar y Notificar',
+                                      zh: '分配并通知客户',
+                                      pt: 'Atribuir e Notificar',
+                                      de: 'Zuweisen & Benachrichtigen',
+                                      hi: 'असाइन करें और सूचित करें',
                                     })}
                                   </span>
                                 </button>
@@ -6024,6 +8138,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⵜⵉⴳⴰⵡⵉⵏ ⵜⵉⵔⵓⵔⴰⴷⵉⵏ',
                                 en: 'Quick Actions for Pending Request',
                                 es: 'Acciones rápidas (pendiente)',
+                                zh: '待处理预约快捷操作',
+                                pt: 'Ações Rápidas para Pedido Pendente',
+                                de: 'Schnellaktionen für ausstehende Anfrage',
+                                hi: 'लंबित अनुरोध के लिए त्वरित कार्रवाई',
                               })}
                             </span>
                           </div>
@@ -6046,6 +8164,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵙⵏⵜⵎ ⵜⵉⵍⵉⵏⵜ',
                                   en: 'Verify Completion',
                                   es: 'Confirmar Asistencia',
+                                  zh: '确认到店并完成',
+                                  pt: 'Confirmar Presença',
+                                  de: 'Erscheinen bestätigen',
+                                  hi: 'उपस्थिति और समाप्ति की पुष्टि करें',
                                 })}
                               </span>
                             </button>
@@ -6068,6 +8190,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵙⵔ ⴰⵙⵉⵀⴰⵔ',
                                   en: 'Cancel Booking',
                                   es: 'Cancelar',
+                                  zh: '取消预约',
+                                  pt: 'Cancelar Agendamento',
+                                  de: 'Buchung stornieren',
+                                  hi: 'बुकिंग रद्द करें',
                                 })}
                               </span>
                             </button>
@@ -6088,7 +8214,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <div className="flex items-center gap-2 font-black text-orange-900 dark:text-orange-200">
                               <AlertCircle className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0" />
                               <span>
-                                تنبيه كريدي على الزبون ({bookingCredit.totalOwedMAD} MAD) — معلومة فقط ولا يمنع الحجز
+                                {pickLang(lang, {
+                                  ar: `تنبيه كريدي على الزبون (${bookingCredit.totalOwedMAD} MAD) — معلومة فقط ولا يمنع الحجز`,
+                                  fr: `Alerte crédit client (${bookingCredit.totalOwedMAD} MAD) — info uniquement`,
+                                  amz: `ⵜⴰⵎⴰⵜⴰⵔⵜ ⵏ ⵓⴽⵔⵉⴷⵉ (${bookingCredit.totalOwedMAD} MAD) — ⵓⵔ ⵉⵜⵜⴳⴷⴰⵍ ⴰⵙⵉⵀⴰⵔ`,
+                                  en: `Client credit notice (${bookingCredit.totalOwedMAD} MAD) — info only, booking allowed`,
+                                  es: `Aviso de crédito (${bookingCredit.totalOwedMAD} MAD) — solo informativo`,
+                                  zh: `客户赊账提醒 (${bookingCredit.totalOwedMAD} MAD) — 仅作参考，不影响预约`,
+                                  pt: `Aviso de fiado (${bookingCredit.totalOwedMAD} MAD) — apenas informativo`,
+                                  de: `Kredithinweis (${bookingCredit.totalOwedMAD} MAD) — nur Info, Buchung erlaubt`,
+                                  hi: `ग्राहक उधार सूचना (${bookingCredit.totalOwedMAD} MAD) — केवल जानकारी हेतु`,
+                                })}
                               </span>
                             </div>
                             <button
@@ -6108,8 +8244,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer"
                             >
                               {bookingSettlementOpenId === booking.id
-                                ? 'إغلاق'
-                                : 'يخلص ولا يفك من الكريدي'}
+                                ? pickLang(lang, { ar: 'إغلاق', fr: 'Fermer', amz: 'ⵇⵇⵏ', en: 'Close', es: 'Cerrar', zh: '关闭', pt: 'Fechar', de: 'Schließen', hi: 'बंद करें' })
+                                : pickLang(lang, {
+                                    ar: 'يخلص ولا يفك من الكريدي',
+                                    fr: 'Payer ou solder le crédit',
+                                    amz: 'ⴰⴼⵔⴰ ⵏⵖ ⴰⵙⵉⴼⴹ ⵏ ⵓⴽⵔⵉⴷⵉ',
+                                    en: 'Pay or clear credit',
+                                    es: 'Pagar o saldar crédito',
+                                    zh: '付款或核销赊账',
+                                    pt: 'Pagar ou quitar fiado',
+                                    de: 'Kredit zahlen oder bereinigen',
+                                    hi: 'उधार चुकाएँ या साफ़ करें',
+                                  })}
                             </button>
                           </div>
 
@@ -6139,7 +8285,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                                   }`}
                                 >
-                                  يخلص الكريدي (أداء)
+                                  {pickLang(lang, {
+                                    ar: 'يخلص الكريدي (أداء)',
+                                    fr: 'Payer le crédit (Encaissement)',
+                                    amz: 'ⴰⴼⵔⴰ ⵏ ⵓⴽⵔⵉⴷⵉ',
+                                    en: 'Pay Credit (Payment)',
+                                    es: 'Pagar crédito (Pago)',
+                                    zh: '偿还赊账（付款）',
+                                    pt: 'Pagar fiado (Pagamento)',
+                                    de: 'Kredit bezahlen',
+                                    hi: 'उधार चुकाएँ (भुगतान)',
+                                  })}
                                 </button>
                                 <button
                                   type="button"
@@ -6150,7 +8306,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                                   }`}
                                 >
-                                  يفك من الكريدي (تسوية)
+                                  {pickLang(lang, {
+                                    ar: 'يفك من الكريدي (تسوية)',
+                                    fr: 'Solder le crédit (Régularisation)',
+                                    amz: 'ⴰⵙⵉⴼⴹ ⵏ ⵓⴽⵔⵉⴷⵉ',
+                                    en: 'Clear Credit (Settlement)',
+                                    es: 'Saldar crédito (Ajuste)',
+                                    zh: '核销赊账（结算）',
+                                    pt: 'Quitar fiado (Acerto)',
+                                    de: 'Kredit bereinigen',
+                                    hi: 'उधार साफ़ करें (निपटान)',
+                                  })}
                                 </button>
                               </div>
 
@@ -6169,7 +8335,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     onChange={(e) => setBookingSettlementTargetBarberId(e.target.value)}
                                     className="bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1.5 text-xs font-bold text-zinc-900 dark:text-white"
                                   >
-                                    <option value="all">الكل ({bookingCredit.totalOwedMAD} MAD)</option>
+                                    <option value="all">
+                                      {pickLang(lang, { ar: 'الكل', fr: 'Tous', amz: 'ⴰⴽⴽⵯ', en: 'All', es: 'Todos', zh: '全部', pt: 'Todos', de: 'Alle', hi: 'सभी' })} ({bookingCredit.totalOwedMAD} MAD)
+                                    </option>
                                     {bookingCredit.creditorBreakdowns.map((b) => (
                                       <option key={b.creditorKey} value={b.barberId || b.creditorKey}>
                                         {b.creditorLabel} ({b.amountMAD} MAD)
@@ -6189,7 +8357,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   type="text"
                                   value={bookingSettlementNote}
                                   onChange={(e) => setBookingSettlementNote(e.target.value)}
-                                  placeholder="ملاحظة للمشرف العام (اختياري)..."
+                                  placeholder={pickLang(lang, {
+                                    ar: 'ملاحظة للمشرف العام (اختياري)...',
+                                    fr: 'Note pour le gérant (optionnel)...',
+                                    amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵉ ⵓⵎⵙⵡⵓⵔⵉ (ⴰⴼⵔⴰⵏ)...',
+                                    en: 'Note for Master Admin (optional)...',
+                                    es: 'Nota para el administrador (opcional)...',
+                                    zh: '给总管理员的备注（可选）...',
+                                    pt: 'Observação para o gerente (opcional)...',
+                                    de: 'Notiz für Hauptadmin (optional)...',
+                                    hi: 'मुख्य व्यवस्थापक के लिए नोट (वैकल्पिक)...',
+                                  })}
                                   className="flex-1 min-w-[140px] bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1.5 text-zinc-900 dark:text-white"
                                 />
                                 <button
@@ -6236,7 +8414,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       setBookingSettlementOpenId(null);
                                       setBookingSettlementPaymentMethod('cash');
                                       showToast(
-                                        'تم إرسال طلب خلاص/فك الكريدي للمشرف العام ✓',
+                                        pickLang(lang, {
+                                          ar: 'تم إرسال طلب خلاص/فك الكريدي للمشرف العام ✓',
+                                          fr: 'Demande de règlement de crédit envoyée au gérant ✓',
+                                          amz: 'ⵜⵓⵣⵉⵏⵜ ⵏ ⵓⴼⵔⴰ ⵏ ⵓⴽⵔⵉⴷⵉ ⵜⵜⵓⵣⵏ ✓',
+                                          en: 'Credit settlement request sent to Master Admin ✓',
+                                          es: 'Solicitud de liquidación de crédito enviada ✓',
+                                          zh: '赊账结清请求已发送至总管理员 ✓',
+                                          pt: 'Solicitação de acerto de fiado enviada ✓',
+                                          de: 'Kreditbereinigungsanfrage an Hauptadmin gesendet ✓',
+                                          hi: 'उधार निपटान अनुरोध मुख्य व्यवस्थापक को भेजा गया ✓',
+                                        }),
                                         '',
                                         'success'
                                       );
@@ -6248,7 +8436,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   }}
                                   className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer disabled:opacity-50"
                                 >
-                                  {bookingSettlementBusy ? '...' : 'إرسال الطلب للمشرف ✓'}
+                                  {bookingSettlementBusy
+                                    ? '...'
+                                    : pickLang(lang, {
+                                        ar: 'إرسال الطلب للمشرف ✓',
+                                        fr: 'Envoyer au gérant ✓',
+                                        amz: 'ⴰⵣⵏ ⵉ ⵓⵎⵙⵡⵓⵔⵉ ✓',
+                                        en: 'Send to Admin ✓',
+                                        es: 'Enviar al admin ✓',
+                                        zh: '发送给管理员 ✓',
+                                        pt: 'Enviar ao admin ✓',
+                                        de: 'An Admin senden ✓',
+                                        hi: 'व्यवस्थापक को भेजें ✓',
+                                      })}
                                 </button>
                               </div>
                             </div>
@@ -6267,6 +8467,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⴰⵎⵣⴷⴰⵖ :',
                                 en: 'Client:',
                                 es: 'Cliente:',
+                                zh: '客户：',
+                                pt: 'Cliente:',
+                                de: 'Kunde:',
+                                hi: 'ग्राहक:',
                               })}
                             </span>
                             <span className="font-bold text-zinc-900 dark:text-white text-sm">{booking.clientName}</span>
@@ -6280,6 +8484,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⵜⵉⵍⵉⴼⵓⵏ :',
                                 en: 'Phone:',
                                 es: 'Teléfono:',
+                                zh: '电话：',
+                                pt: 'Telefone:',
+                                de: 'Telefon:',
+                                hi: 'फ़ोन:',
                               })}
                             </span>
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -6301,6 +8509,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⴰⵣⵏ ⵜⵓⵣⵉⵏⵜ ⴳ WhatsApp',
                                       en: 'Message client on WhatsApp with full summary',
                                       es: 'Contactar por WhatsApp con resumen',
+                                      zh: '通过 WhatsApp 发送工单详情联系客户',
+                                      pt: 'Contatar no WhatsApp com resumo',
+                                      de: 'Kunden per WhatsApp mit Zusammenfassung kontaktieren',
+                                      hi: 'पूर्ण विवरण के साथ व्हाट्सएप पर संदेश भेजें',
                                     })}
                                   >
                                     <MessageCircle className="w-3.5 h-3.5" />
@@ -6311,6 +8523,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         amz: 'WhatsApp',
                                         en: 'WhatsApp',
                                         es: 'WhatsApp',
+                                        zh: '客户 WhatsApp',
+                                        pt: 'WhatsApp Cliente',
+                                        de: 'Kunden-WhatsApp',
+                                        hi: 'ग्राहक व्हाट्सएप',
                                       })}
                                     </span>
                                   </a>
@@ -6336,6 +8552,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵙⴽⵏ QR ⵏ ⵓⵎⵣⴷⴰⵖ',
                                       en: 'Show client profile QR code',
                                       es: 'Ver código QR del cliente',
+                                      zh: '显示此客户的个人二维码',
+                                      pt: 'Mostrar QR Code do perfil do cliente',
+                                      de: 'QR-Code des Kundenprofils anzeigen',
+                                      hi: 'ग्राहक प्रोफ़ाइल QR कोड दिखाएँ',
                                     })}
                                   >
                                     <QrCode className="w-3 h-3" />
@@ -6346,6 +8566,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         amz: 'QR',
                                         en: 'Client QR',
                                         es: 'QR Cliente',
+                                        zh: '客户二维码',
+                                        pt: 'QR Cliente',
+                                        de: 'Kunden-QR',
+                                        hi: 'ग्राहक QR',
                                       })}
                                     </span>
                                   </button>
@@ -6358,6 +8582,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⴱⵍⴰ ⵓⵟⵟⵓⵏ',
                                     en: 'No phone provided',
                                     es: 'Sin teléfono',
+                                    zh: '未提供电话号码',
+                                    pt: 'Sem número de telefone',
+                                    de: 'Keine Telefonnummer',
+                                    hi: 'फ़ोन नंबर नहीं दिया गया',
                                   })}
                                 </span>
                               )}
@@ -6375,6 +8603,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵜⵉⵏⵏⴰⵢⵉⵏ ⵏ ⵓⵎⵣⴷⴰⵖ: ',
                                       en: 'Client Notes: ',
                                       es: 'Notas del cliente: ',
+                                      zh: '客户备注（偏好）：',
+                                      pt: 'Preferências do cliente: ',
+                                      de: 'Kundenwünsche: ',
+                                      hi: 'ग्राहक के नोट्स (प्राथमिकताएँ): ',
                                     })}
                                   </span>
                                   <span className="break-words">{booking.clientNotes}</span>
@@ -6389,6 +8621,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵜⴰⵏⵏⴰⵢⵜ: ',
                                       en: 'Note / Extras: ',
                                       es: 'Nota / Extras: ',
+                                      zh: '备注 / 附加项：',
+                                      pt: 'Nota / Extras: ',
+                                      de: 'Notiz / Extras: ',
+                                      hi: 'नोट / अतिरिक्त: ',
                                     })}
                                   </span>
                                   <span>{booking.notes}</span>
@@ -6409,6 +8645,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵜⴰⵡⵔⵉⵇⵜ CIH Bank',
                                       en: 'CIH Bank Receipt',
                                       es: 'Recibo CIH Bank',
+                                      zh: 'CIH 银行转账凭证',
+                                      pt: 'Comprovante CIH Bank',
+                                      de: 'CIH Bank Beleg',
+                                      hi: 'CIH बैंक रसीद',
                                     })}
                                   </span>
                                 </div>
@@ -6435,6 +8675,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵙⴽⵏ',
                                       en: 'View Receipt',
                                       es: 'Ver recibo',
+                                      zh: '查看凭证',
+                                      pt: 'Ver comprovante',
+                                      de: 'Beleg ansehen',
+                                      hi: 'रसीद देखें',
                                     })}
                                   </span>
                                 </button>
@@ -6452,6 +8696,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ ⵉⵜⵜⵓⵙⵜⵉⵏ :',
                               en: 'Requested Services:',
                               es: 'Servicios solicitados:',
+                              zh: '所选服务项目：',
+                              pt: 'Serviços solicitados:',
+                              de: 'Gewünschte Leistungen:',
+                              hi: 'अनुरोधित सेवाएँ:',
                             })}
                           </div>
                           <div className="space-y-0.5">
@@ -6471,6 +8719,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⴰⵎⵖⵔⵓⴷ :',
                                   en: 'Total Due:',
                                   es: 'Total a pagar:',
+                                  zh: '应付总额：',
+                                  pt: 'Total a pagar:',
+                                  de: 'Gesamtbetrag:',
+                                  hi: 'कुल देय राशि:',
                                 })}
                               </span>
                               <span className="text-amber-700 dark:text-amber-400 font-mono text-sm">
@@ -6480,12 +8732,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {advancePaidMAD > 0 && (
                               <>
                                 <div className="flex justify-between text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                                  <span>التسبيق المدفوع (مسجل في لاكيس) :</span>
+                                  <span>
+                                    {pickLang(lang, {
+                                      ar: 'التسبيق المدفوع (مسجل في لاكيس) :',
+                                      fr: 'Acompte payé (enregistré en Caisse) :',
+                                      amz: 'ⵜⴰⵣⵡⴰⵔⴰ ⵉⵜⵜⵓⴼⵔⴰⵏ (ⵍⴰⴽⵉⵙ) :',
+                                      en: 'Deposit Paid (logged in Caisse):',
+                                      es: 'Anticipo pagado (en Caja):',
+                                      zh: '已付定金（已记入收银台）：',
+                                      pt: 'Sinal pago (registrado no Caixa):',
+                                      de: 'Geleistete Anzahlung (in Kasse):',
+                                      hi: 'भुगतान किया गया अग्रिम (कैश में दर्ज):',
+                                    })}
+                                  </span>
                                   <span className="font-mono">-{advancePaidMAD} MAD</span>
                                 </div>
                                 <div className="flex justify-between text-xs font-black pt-1 border-t border-dashed border-zinc-200 dark:border-zinc-800">
                                   <span className="text-zinc-900 dark:text-white">
-                                    شحال باقي كيتسالو :
+                                    {pickLang(lang, {
+                                      ar: 'شحال باقي كيتسالو :',
+                                      fr: 'Reste à encaisser :',
+                                      amz: 'ⴰⵢⵏⵏⴰ ⵉⵇⵇⵉⵎⵏ :',
+                                      en: 'Remaining Balance:',
+                                      es: 'Saldo restante:',
+                                      zh: '待结余款：',
+                                      pt: 'Saldo restante:',
+                                      de: 'Offener Restbetrag:',
+                                      hi: 'शेष बकाया राशि:',
+                                    })}
                                   </span>
                                   <span
                                     className={`font-mono px-2 py-0.5 rounded-md ${
@@ -6495,7 +8769,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     }`}
                                   >
                                     {booking.caisseLoggedAt
-                                      ? '0 MAD (تم الخلاص ✓)'
+                                      ? pickLang(lang, {
+                                          ar: '0 MAD (تم الخلاص ✓)',
+                                          fr: '0 MAD (Soldé ✓)',
+                                          amz: '0 MAD (ⵉⴼⵔⴰ ✓)',
+                                          en: '0 MAD (Settled ✓)',
+                                          es: '0 MAD (Pagado ✓)',
+                                          zh: '0 MAD（已结清 ✓）',
+                                          pt: '0 MAD (Quitado ✓)',
+                                          de: '0 MAD (Beglichen ✓)',
+                                          hi: '0 MAD (चुकता ✓)',
+                                        })
                                       : `${remainingDueMAD} MAD`}
                                   </span>
                                 </div>
@@ -6517,6 +8801,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵉ ⵓⵎⵣⴷⴰⵖ :',
                                 en: 'Custom Client Note:',
                                 es: 'Nota / Respuesta para el cliente:',
+                                zh: '给客户的自定义备注或回复：',
+                                pt: 'Nota / Resposta personalizada para o cliente:',
+                                de: 'Benutzerdefinierte Kundennotiz / Antwort:',
+                                hi: 'ग्राहक के लिए कस्टम नोट / उत्तर:',
                               })}
                             </span>
                           </label>
@@ -6527,6 +8815,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: '(ⵜⵜⵓⵙⴽⵏ ⵓⵙⵔⵉⴷ ⴳ ⵜⵙⵏⴰ ⵏ ⵓⴹⴼⴰⵕ)',
                               en: '(Shown live on client tracking page once saved)',
                               es: '(Visible en vivo en la página de seguimiento)',
+                              zh: '（保存后立即显示在客户追踪页面）',
+                              pt: '(Visível ao vivo na página de acompanhamento)',
+                              de: '(Nach dem Speichern sofort auf der Tracking-Seite sichtbar)',
+                              hi: '(सहेजते ही ग्राहक ट्रैकिंग पेज पर लाइव दिखाई देगा)',
                             })}
                           </span>
                         </div>
@@ -6547,6 +8839,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⴰⵎⴷⵢⴰ: ⴰⴷⵖⴰⵔ ⵏⵏⴽ ⵉⵜⵜⵓⵃⴹⴰ...',
                               en: 'e.g. Your chair is reserved, please arrive 5 mins early...',
                               es: 'Ej: Tu silla está reservada, llega 5 min antes...',
+                              zh: '例如：您的座位已保留，请提前 5 分钟到店...',
+                              pt: 'Ex: Sua cadeira está reservada, chegue 5 min antes...',
+                              de: 'z. B. Ihr Stuhl ist reserviert, bitte 5 Min. früher erscheinen...',
+                              hi: 'उदाहरण: आपकी कुर्सी आरक्षित है, कृपया 5 मिनट पहले आएं...',
                             })}
                             className="flex-1 bg-white dark:bg-black/60 border border-zinc-200 dark:border-zinc-700/80 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-amber-500"
                           />
@@ -6569,6 +8865,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⵉⵜⵜⵓⵃⴹⴰ !',
                                     en: 'Saved!',
                                     es: '¡Guardado!',
+                                    zh: '已保存！',
+                                    pt: 'Salvo!',
+                                    de: 'Gespeichert!',
+                                    hi: 'सहेजा गया!',
                                   })}
                                 </span>
                               </>
@@ -6582,6 +8882,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⵃⴹⵓ',
                                     en: 'Save Reply',
                                     es: 'Guardar',
+                                    zh: '保存回复',
+                                    pt: 'Salvar Resposta',
+                                    de: 'Antwort speichern',
+                                    hi: 'उत्तर सहेजें',
                                   })}
                                 </span>
                               </>
@@ -6613,6 +8917,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⴼⵔⵏ ⵜⵉⵣⵉ & ⵙⵏⵜⵎ',
                                     en: 'Assign Time & Confirm',
                                     es: 'Asignar Hora y Confirmar',
+                                    zh: '指定时间并确认',
+                                    pt: 'Definir Horário e Confirmar',
+                                    de: 'Zeit festlegen & Bestätigen',
+                                    hi: 'समय तय करें और पुष्टि करें',
                                   })}
                                 </span>
                               </button>
@@ -6632,6 +8940,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵙⵏⵜⵎ',
                                       en: 'Accept & Confirm',
                                       es: 'Aceptar y Confirmar',
+                                      zh: '接受并确认',
+                                      pt: 'Aceitar e Confirmar',
+                                      de: 'Annehmen & Bestätigen',
+                                      hi: 'स्वीकार करें और पुष्टि करें',
                                     })}
                                   </span>
                                 </button>
@@ -6654,6 +8966,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵙⵏⵜⵎ ⵜⵉⵍⵉⵏⵜ / ⵉⵙⵎⴷ',
                                       en: 'Confirm Attendance / Completed',
                                       es: 'Confirmar Asistencia',
+                                      zh: '确认到店 / 已完成',
+                                      pt: 'Confirmar Presença / Concluído',
+                                      de: 'Erscheinen bestätigen / Fertig',
+                                      hi: 'उपस्थिति की पुष्टि / पूर्ण',
                                     })}
                                   </span>
                                 </button>
@@ -6669,6 +8985,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⵉⵍⵍⴰ ✓ (+1 ⵜⵉⵖⵓⴷⴰ)',
                                     en: 'Attended ✓ (+1 loyalty)',
                                     es: 'Asistió ✓ (+1 fidelidad)',
+                                    zh: '已到店 ✓ (+1 积分)',
+                                    pt: 'Compareceu ✓ (+1 fidelidade)',
+                                    de: 'Erschienen ✓ (+1 Treue)',
+                                    hi: 'उपस्थित ✓ (+1 लॉयल्टी)',
                                   })}
                                 </span>
                               </span>
@@ -6684,7 +9004,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   >
                                     <Coins className="w-3.5 h-3.5" />
                                     <span>
-                                      {advancePaidMAD > 0 ? 'تسبيق إضافي' : 'تسجيل تسبيق'}
+                                      {advancePaidMAD > 0
+                                        ? pickLang(lang, { ar: 'تسبيق إضافي', fr: 'Acompte supplémentaire', amz: 'ⵜⴰⵣⵡⴰⵔⴰ ⵢⴰⴹⵏ', en: 'Additional Deposit', es: 'Anticipo adicional', zh: '追加定金', pt: 'Sinal adicional', de: 'Weitere Anzahlung', hi: 'अतिरिक्त अग्रिम' })
+                                        : pickLang(lang, { ar: 'تسجيل تسبيق', fr: 'Enregistrer acompte', amz: 'ⵣⵎⵎⴻⵎ ⵜⴰⵣⵡⴰⵔⴰ', en: 'Record Deposit', es: 'Registrar anticipo', zh: '记录定金', pt: 'Registrar sinal', de: 'Anzahlung erfassen', hi: 'अग्रिम दर्ज करें' })}
                                     </span>
                                   </button>
                                   <button
@@ -6695,13 +9017,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <Wallet className="w-3.5 h-3.5" />
                                     <span>
                                       {advancePaidMAD > 0
-                                        ? `خلاص الباقي (${remainingDueMAD} MAD)`
+                                        ? `${pickLang(lang, { ar: 'خلاص الباقي', fr: 'Payer le reste', amz: 'ⴰⴼⵔⴰ ⵏ ⵓⵢⵏⵏⴰ ⵉⵇⵇⵉⵎⵏ', en: 'Pay Remaining', es: 'Pagar resto', zh: '结清余款', pt: 'Pagar restante', de: 'Rest zahlen', hi: 'शेष भुगतान करें' })} (${remainingDueMAD} MAD)`
                                         : pickLang(lang, {
                                             ar: 'إضافة للاكيس',
                                             fr: 'Ajouter en Caisse',
                                             amz: 'ⵔⵏⵓ ⵉ ⵍⴰⴽⵉⵙ',
                                             en: 'Add to Caisse',
                                             es: 'Añadir a Caja',
+                                            zh: '记入收银台',
+                                            pt: 'Adicionar ao Caixa',
+                                            de: 'In Kasse eintragen',
+                                            hi: 'कैश में जोड़ें',
                                           })}
                                     </span>
                                   </button>
@@ -6721,6 +9047,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⵙⵏⴼⵍ ⴰⴽⵓⴷ',
                                   en: 'Reschedule',
                                   es: 'Reprogramar',
+                                  zh: '改期',
+                                  pt: 'Reagendar',
+                                  de: 'Verschieben',
+                                  hi: 'समय बदलें',
                                 })}
                               </span>
                             </button>
@@ -6749,6 +9079,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⵓⴳⴳⴰⵔ',
                                 en: 'More',
                                 es: 'Más',
+                                zh: '更多',
+                                pt: 'Mais',
+                                de: 'Mehr',
+                                hi: 'अधिक',
                               })}
                             </span>
                             <ChevronDown
@@ -6788,6 +9122,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                           amz: 'ⵙⵏⴼⵍ ⵉ ⵡⴰⴽⵓⴷ ⴰⵎⵣⵡⴰⵔⵓ',
                                           en: 'Nearest Open Slot',
                                           es: 'Hueco más cercano',
+                                          zh: '顺延至最近空位',
+                                          pt: 'Próximo horário livre',
+                                          de: 'Nächster freier Termin',
+                                          hi: 'निकटतम खाली समय पर टालें',
                                         })}
                                       </span>
                                     </button>
@@ -6809,6 +9147,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                           amz: 'ⵙⵙⵉⴷ ⵉ ⵜⴰⵍⴳⴰⵎⵜ',
                                           en: 'Move to Queue',
                                           es: 'Pasar a espera',
+                                          zh: '转入候补队列',
+                                          pt: 'Mover para a fila',
+                                          de: 'In Warteliste verschieben',
+                                          hi: 'प्रतीक्षा सूची में भेजें',
                                         })}
                                       </span>
                                     </button>
@@ -6829,6 +9171,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⵣⵎⵎⴻⵎ ⵜⴰⵏⵖⵓⴱⴰ',
                                     en: 'Log No-Show (2 strikes = auto-ban)',
                                     es: 'Registrar ausencia (2 = bloqueo auto)',
+                                    zh: '记录爽约（累计2次自动封禁）',
+                                    pt: 'Registrar falta (2 faltas = bloqueio auto)',
+                                    de: 'Nichterscheinen melden (2x = Auto-Sperre)',
+                                    hi: 'अनुपस्थिति दर्ज करें (2 बार = ऑटो-प्रतिबंध)',
                                   })}
                                 >
                                   <AlertCircle className="w-3.5 h-3.5" />
@@ -6839,6 +9185,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵉⵏⵖⵓⴱⴰ',
                                       en: 'No-Show',
                                       es: 'Ausente',
+                                      zh: '爽约',
+                                      pt: 'Falta',
+                                      de: 'Nicht erschienen',
+                                      hi: 'अनुपस्थित',
                                     })}
                                   </span>
                                 </button>
@@ -6877,6 +9227,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               amz: 'ⴰⴳⴷⴰⵍ ⵙ ⵓⴼⵓⵙ',
                                               en: 'Manual ban from ticket',
                                               es: 'Bloqueo manual desde el ticket',
+                                              zh: '从工单手动封禁',
+                                              pt: 'Bloqueio manual pelo ticket',
+                                              de: 'Manuelle Sperre über Ticket',
+                                              hi: 'टिकट से मैन्युअल प्रतिबंध',
                                             })
                                           : pickLang(lang, {
                                               ar: 'رفع الحظر يدوياً',
@@ -6884,6 +9238,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               amz: 'ⴽⴽⵙ ⴰⴳⴷⴰⵍ',
                                               en: 'Manual unban',
                                               es: 'Desbloqueo manual',
+                                              zh: '手动解除封禁',
+                                              pt: 'Desbloqueio manual',
+                                              de: 'Manuelle Entsperrung',
+                                              hi: 'मैन्युअल रूप से प्रतिबंध हटाएँ',
                                             }),
                                         crmClientsMap
                                       );
@@ -6904,6 +9262,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         amz: 'ⴽⴽⵙ ⴰⴳⴷⴰⵍ',
                                         en: 'Unban',
                                         es: 'Desbloquear',
+                                        zh: '解除封禁',
+                                        pt: 'Desbloquear',
+                                        de: 'Entsperren',
+                                        hi: 'प्रतिबंध हटाएँ',
                                       })}
                                     </span>
                                   </>
@@ -6917,6 +9279,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         amz: 'ⴰⴳⴷⴰⵍ',
                                         en: 'Ban',
                                         es: 'Bloquear',
+                                        zh: '封禁',
+                                        pt: 'Bloquear',
+                                        de: 'Sperren',
+                                        hi: 'प्रतिबंधित करें',
                                       })}
                                     </span>
                                   </>
@@ -6940,6 +9306,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     amz: 'ⴰⴳⵉ',
                                     en: 'Reject',
                                     es: 'Rechazar',
+                                    zh: '拒绝请求',
+                                    pt: 'Recusar',
+                                    de: 'Ablehnen',
+                                    hi: 'अस्वीकार करें',
                                   })}
                                 </button>
                               )}
@@ -6953,7 +9323,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     setDeleteBookingCreditAck(false);
                                   }}
                                   className="min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs font-black inline-flex items-center gap-1 cursor-pointer transition-colors"
-                                  title="حذف هذا الموعد فقط مع فحص الكريدي"
+                                  title={pickLang(lang, {
+                                    ar: 'حذف هذا الموعد فقط مع فحص الكريدي',
+                                    fr: 'Supprimer uniquement ce RDV (avec vérification crédit)',
+                                    amz: 'ⴽⴽⵙ ⴰⵙⵉⵀⴰⵔ ⴰⴷ ⵡⴰⵃⴷⵓⵜ',
+                                    en: 'Delete only this booking (with credit check)',
+                                    es: 'Eliminar solo esta cita (con verificación de crédito)',
+                                    zh: '仅删除此预约（含赊账检查）',
+                                    pt: 'Excluir apenas este agendamento (com verificação de fiado)',
+                                    de: 'Nur diesen Termin löschen (mit Kreditprüfung)',
+                                    hi: 'केवल यह बुकिंग हटाएँ (उधार जाँच के साथ)',
+                                  })}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                   <span>
@@ -6963,6 +9343,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⴽⴽⵙ',
                                       en: 'Delete',
                                       es: 'Eliminar',
+                                      zh: '删除',
+                                      pt: 'Excluir',
+                                      de: 'Löschen',
+                                      hi: 'हटाएँ',
                                     })}
                                   </span>
                                 </button>
@@ -6993,15 +9377,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="flex items-center justify-between px-1">
                         <h4 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-2">
                           <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span>مواعيد اليوم المتبقية ({todayStr})</span>
+                          <span>
+                            {pickLang(lang, {
+                              ar: `مواعيد اليوم المتبقية (${todayStr})`,
+                              fr: `Rendez-vous restants aujourd'hui (${todayStr})`,
+                              amz: `ⵉⵙⵉⵀⴰⵔⵏ ⵏ ⵡⴰⵙⵙⴰ (${todayStr})`,
+                              en: `Today's Remaining Appointments (${todayStr})`,
+                              es: `Citas restantes de hoy (${todayStr})`,
+                              zh: `今日剩余预约 (${todayStr})`,
+                              pt: `Agendamentos restantes de hoje (${todayStr})`,
+                              de: `Heutige verbleibende Termine (${todayStr})`,
+                              hi: `आज के शेष अपॉइंटमेंट (${todayStr})`,
+                            })}
+                          </span>
                         </h4>
                         <span className="text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                          {todayActiveQueue.length} زبناء
+                          {todayActiveQueue.length}{' '}
+                          {pickLang(lang, { ar: 'زبناء', fr: 'clients', amz: 'ⵉⵎⵣⴷⴰⵖⵏ', en: 'clients', es: 'clientes', zh: '位客户', pt: 'clientes', de: 'Kunden', hi: 'ग्राहक' })}
                         </span>
                       </div>
                       {todayActiveQueue.length === 0 ? (
                         <div className="p-4 rounded-xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-500 dark:text-zinc-400">
-                          لا توجد مواعيد متبقية لبقية اليوم.
+                          {pickLang(lang, {
+                            ar: 'لا توجد مواعيد متبقية لبقية اليوم.',
+                            fr: "Aucun rendez-vous restant pour le reste de la journée.",
+                            amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉⵇⵇⵉⵎⵏ ⵉ ⵡⴰⵙⵙⴰ.',
+                            en: 'No remaining appointments for the rest of today.',
+                            es: 'No quedan citas para el resto de hoy.',
+                            zh: '今日其余时间暂无预约。',
+                            pt: 'Nenhum agendamento restante para hoje.',
+                            de: 'Keine weiteren Termine für heute.',
+                            hi: 'आज के शेष समय के लिए कोई अपॉइंटमेंट नहीं है।',
+                          })}
                         </div>
                       ) : (
                         <div className="space-y-2">{todayActiveQueue.map(renderBookingCard)}</div>
@@ -7014,10 +9421,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex items-center justify-between px-1">
                           <h4 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-2">
                             <CalendarDays className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                            <span>الأيام القادمة والأسبوع المقبل</span>
+                            <span>
+                              {pickLang(lang, {
+                                ar: 'الأيام القادمة والأسبوع المقبل',
+                                fr: 'Prochains jours & semaine à venir',
+                                amz: 'ⵓⵙⵙⴰⵏ ⴷ ⵉⴷⴷⴰⵏ',
+                                en: 'Upcoming Days & Next Week',
+                                es: 'Próximos días y próxima semana',
+                                zh: '未来几天与下周',
+                                pt: 'Próximos dias e próxima semana',
+                                de: 'Kommende Tage & nächste Woche',
+                                hi: 'आने वाले दिन और अगला सप्ताह',
+                              })}
+                            </span>
                           </h4>
                           <span className="text-[11px] font-mono font-bold text-amber-700 dark:text-amber-400">
-                            {futureUpcomingQueue.length} موعد
+                            {futureUpcomingQueue.length}{' '}
+                            {pickLang(lang, { ar: 'موعد', fr: 'RDV', amz: 'ⴰⵙⵉⵀⴰⵔ', en: 'appts', es: 'citas', zh: '个预约', pt: 'agend.', de: 'Termine', hi: 'अपॉइंटमेंट' })}
                           </span>
                         </div>
                         <div className="space-y-2">{futureUpcomingQueue.map(renderBookingCard)}</div>
@@ -7034,7 +9454,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         >
                           <span className="flex items-center gap-2">
                             <Archive className="w-3.5 h-3.5 text-zinc-500" />
-                            <span>أوقات مرت أو منتهية ({todayPastOrDoneQueue.length})</span>
+                            <span>
+                              {pickLang(lang, {
+                                ar: `أوقات مرت أو منتهية (${todayPastOrDoneQueue.length})`,
+                                fr: `Créneaux passés ou terminés (${todayPastOrDoneQueue.length})`,
+                                amz: `ⵉⴽⵓⴷⵏ ⵣⵔⵉⵏⵉⵏ (${todayPastOrDoneQueue.length})`,
+                                en: `Passed or Completed Slots (${todayPastOrDoneQueue.length})`,
+                                es: `Horarios pasados o finalizados (${todayPastOrDoneQueue.length})`,
+                                zh: `已过或已结束时段 (${todayPastOrDoneQueue.length})`,
+                                pt: `Horários passados ou concluídos (${todayPastOrDoneQueue.length})`,
+                                de: `Vergangene oder erledigte Termine (${todayPastOrDoneQueue.length})`,
+                                hi: `बीते या पूर्ण हुए स्लॉट (${todayPastOrDoneQueue.length})`,
+                              })}
+                            </span>
                           </span>
                           {showPastTodaySlots ? (
                             <ChevronUp className="w-4 h-4 text-zinc-400" />
@@ -7081,6 +9513,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⵙⴽⴰⵏⴰⵔ QR ⵏ ⵉⵎⵣⴷⴰⵖⵏ',
                       en: 'Client & Ticket QR Scanner',
                       es: 'Escáner QR de Clientes y Tickets',
+                      zh: '客户与预约码扫描器',
+                      pt: 'Leitor QR de Clientes e Tickets',
+                      de: 'Kunden- & Ticket-QR-Scanner',
+                      hi: 'ग्राहक और टिकट QR स्कैनर',
                     })}
                   </span>
                 </div>
@@ -7097,6 +9533,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵙⵏⴼⵍ ⵜⴰⴽⴰⵎⵉⵕⴰ',
                       en: 'Switch camera (Rear / Front)',
                       es: 'Cambiar cámara (Trasera / Frontal)',
+                      zh: '切换摄像头（后置 / 前置）',
+                      pt: 'Trocar câmera (Traseira / Frontal)',
+                      de: 'Kamera wechseln (Rück / Front)',
+                      hi: 'कैमरा बदलें (पीछे / आगे)',
                     })}
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
@@ -7108,6 +9548,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⵜⴰⴹⴼⴼⵓⵔⵜ 🔄',
                             en: 'Rear 🔄',
                             es: 'Trasera 🔄',
+                            zh: '后置 🔄',
+                            pt: 'Traseira 🔄',
+                            de: 'Rück 🔄',
+                            hi: 'पीछे 🔄',
                           })
                         : pickLang(lang, {
                             ar: 'أمامية 🔄',
@@ -7115,6 +9559,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⵜⴰⵎⵣⵡⴰⵔⵓⵜ 🔄',
                             en: 'Front 🔄',
                             es: 'Frontal 🔄',
+                            zh: '前置 🔄',
+                            pt: 'Frontal 🔄',
+                            de: 'Front 🔄',
+                            hi: 'आगे 🔄',
                           })}
                     </span>
                   </button>
@@ -7146,6 +9594,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⴰⴽⵛⵓⵎ',
                     en: 'Check-In',
                     es: 'Check-In',
+                    zh: '签到',
+                    pt: 'Check-In',
+                    de: 'Check-In',
+                    hi: 'चेक-इन',
                   })}
                 </button>
                 <button
@@ -7163,6 +9615,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⴰⴹⴼⴰⵕ',
                     en: 'Track Client',
                     es: 'Seguir Cliente',
+                    zh: '追踪客户',
+                    pt: 'Rastrear Cliente',
+                    de: 'Kundenverfolgung',
+                    hi: 'ग्राहक ट्रैक करें',
                   })}
                 </button>
                 <button
@@ -7180,6 +9636,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⴰⵙⵜⴰⵢ',
                     en: 'Filter List',
                     es: 'Filtrar Lista',
+                    zh: '筛选列表',
+                    pt: 'Filtrar Lista',
+                    de: 'Liste filtern',
+                    hi: 'सूची फ़िल्टर करें',
                   })}
                 </button>
               </div>
@@ -7204,6 +9664,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵙⴽⵛⵎ ⵜⴰⵡⵍⴰⴼⵜ QR',
                       en: 'Upload QR Image',
                       es: 'Subir imagen QR',
+                      zh: '上传二维码图片',
+                      pt: 'Enviar imagem QR',
+                      de: 'QR-Bild hochladen',
+                      hi: 'QR छवि अपलोड करें',
                     })}
                   </span>
                   <input
@@ -7225,6 +9689,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⵙⵏⴼⵍ',
                     en: 'Switch Camera',
                     es: 'Cambiar cámara',
+                    zh: '切换摄像头',
+                    pt: 'Trocar câmera',
+                    de: 'Kamera wechseln',
+                    hi: 'कैमरा बदलें',
                   })}
                 </button>
               </div>
@@ -7266,6 +9734,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: `ⵙⵏⴼⵍ ⴰⵙⵉⵀⴰⵔ ⵏ ${reschedulingBooking.clientName}`,
                     en: `Reschedule appointment for ${reschedulingBooking.clientName}`,
                     es: `Reprogramar cita para ${reschedulingBooking.clientName}`,
+                    zh: `修改 ${reschedulingBooking.clientName} 的预约时间`,
+                    pt: `Reagendar horário para ${reschedulingBooking.clientName}`,
+                    de: `Termin verschieben für ${reschedulingBooking.clientName}`,
+                    hi: `${reschedulingBooking.clientName} के लिए अपॉइंटमेंट पुनर्निर्धारित करें`,
                   })}
                 </h3>
                 <button
@@ -7286,6 +9758,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⵙⴰⴽⵓⴷ ⴰⵎⴰⵢⵏⵓ :',
                       en: 'New Date:',
                       es: 'Nueva fecha:',
+                      zh: '新日期：',
+                      pt: 'Nova data:',
+                      de: 'Neues Datum:',
+                      hi: 'नई तारीख:',
                     })}
                   </label>
                   <input
@@ -7305,6 +9781,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⴽⵓⴷ ⴰⵎⴰⵢⵏⵓ :',
                       en: 'New Time:',
                       es: 'Nueva hora:',
+                      zh: '新时间：',
+                      pt: 'Novo horário:',
+                      de: 'Neue Uhrzeit:',
+                      hi: 'नया समय:',
                     })}
                   </label>
                   <input
@@ -7324,6 +9804,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵜⵓⵣⵉⵏⵜ ⵉ ⵓⵎⵣⴷⴰⵖ :',
                       en: 'Note for Client:',
                       es: 'Mensaje para el cliente:',
+                      zh: '给客户的说明：',
+                      pt: 'Mensagem para o cliente:',
+                      de: 'Hinweis für den Kunden:',
+                      hi: 'ग्राहक के लिए संदेश:',
                     })}
                   </label>
                   <input
@@ -7336,6 +9820,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⵎⴷⵢⴰ: ⵉⵜⵜⵓⵙⵏⴼⵍ ⵡⴰⴽⵓⴷ...',
                       en: 'e.g. Moved by 30 mins to avoid waiting at the salon...',
                       es: 'Ej: Movido 30 min para evitar esperas...',
+                      zh: '例如：推迟30分钟以免您在店里久等...',
+                      pt: 'Ex: Adiado em 30 min para evitar espera no salão...',
+                      de: 'z.B. Um 30 Min. verschoben, um Wartezeit zu vermeiden...',
+                      hi: 'उदा. सैलून में प्रतीक्षा से बचने के लिए 30 मिनट आगे बढ़ाया...',
                     })}
                     className="w-full bg-stone-50 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
                   />
@@ -7353,6 +9841,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵙⵔ',
                       en: 'Cancel',
                       es: 'Cancelar',
+                      zh: '取消',
+                      pt: 'Cancelar',
+                      de: 'Abbrechen',
+                      hi: 'रद्द करें',
                     })}
                   </button>
                   <button
@@ -7365,6 +9857,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵙⴷⵖⵉ & ⵣⵏ',
                       en: 'Update & Notify Client',
                       es: 'Actualizar y Notificar',
+                      zh: '更新并通知客户',
+                      pt: 'Atualizar e Notificar',
+                      de: 'Aktualisieren & Benachrichtigen',
+                      hi: 'अपडेट करें और ग्राहक को सूचित करें',
                     })}
                   </button>
                 </div>
@@ -7388,6 +9884,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: `ⵜⴰⵡⵔⵉⵇⵜ CIH Bank — ${previewReceipt.ticketNumber}`,
                       en: `CIH Bank Receipt — ${previewReceipt.ticketNumber}`,
                       es: `Recibo CIH Bank — ${previewReceipt.ticketNumber}`,
+                      zh: `CIH Bank 转账凭证 — ${previewReceipt.ticketNumber}`,
+                      pt: `Comprovante CIH Bank — ${previewReceipt.ticketNumber}`,
+                      de: `CIH-Bank-Beleg — ${previewReceipt.ticketNumber}`,
+                      hi: `CIH बैंक रसीद — ${previewReceipt.ticketNumber}`,
                     })}
                   </div>
                   <div className="text-slate-500 dark:text-zinc-400 font-mono text-[11px]">{previewReceipt.clientName} • {previewReceipt.fileName}</div>
@@ -7427,6 +9927,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⴽⵛⵓⵎ ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⵙ QR ✓',
                       en: 'Client Checked In via QR ✓',
                       es: 'Llegada registrada por QR ✓',
+                      zh: '已通过 QR 扫码登记到店 ✓',
+                      pt: 'Check-in realizado via QR ✓',
+                      de: 'Kunde per QR eingecheckt ✓',
+                      hi: 'QR के माध्यम से ग्राहक चेक-इन ✓',
                     })}
                   </span>
                 </div>
@@ -7455,6 +9959,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⴰⵎⴽⵕⴰⴹ :',
                     en: 'Barber:',
                     es: 'Barbero:',
+                    zh: '理发师：',
+                    pt: 'Barbeiro:',
+                    de: 'Barbier:',
+                    hi: 'नाई:',
                   })}{' '}
                   <span className="font-bold text-slate-900 dark:text-white">{checkInConfirmModal.booking.barberName}</span> ·{' '}
                   <span className="font-mono">{checkInConfirmModal.booking.date} ({checkInConfirmModal.booking.timeSlot})</span>
@@ -7467,6 +9975,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ :',
                       en: 'Client ID:',
                       es: 'ID Cliente:',
+                      zh: '客户 ID：',
+                      pt: 'ID Cliente:',
+                      de: 'Kunden-ID:',
+                      hi: 'ग्राहक ID:',
                     })}{' '}
                     <span dir="ltr">
                       {(() => {
@@ -7484,6 +9996,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: '(ⵉⵎⵙⴰⵙⴰ ✓)',
                           en: '(Matched ✓)',
                           es: '(Verificado ✓)',
+                          zh: '(已匹配 ✓)',
+                          pt: '(Confirmado ✓)',
+                          de: '(Übereinstimmend ✓)',
+                          hi: '(मिलान हुआ ✓)',
                         })
                       : ''}
                   </div>
@@ -7495,6 +10011,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ :',
                     en: 'Services:',
                     es: 'Servicios:',
+                    zh: '服务项目：',
+                    pt: 'Serviços:',
+                    de: 'Leistungen:',
+                    hi: 'सेवाएँ:',
                   })}{' '}
                   {(checkInConfirmModal.booking.services || []).map((s) => s.name?.[lang] || s.name?.ar || s.id).join(' + ')}
                 </div>
@@ -7519,6 +10039,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵙⵏⵜⵎ ⵜⵉⵍⵉⵏⵜ + ⵍⴰⴽⵉⵙ',
                         en: 'Confirm Attendance & Add to Caisse',
                         es: 'Confirmar Asistencia + Caja',
+                        zh: '确认到店、积分并记入收银',
+                        pt: 'Confirmar Presença + Fidelidade + Caixa',
+                        de: 'Anwesenheit bestätigen & in Kasse',
+                        hi: 'उपस्थिति, लॉयल्टी और कैश में जोड़ें',
                       })}
                     </span>
                   </button>
@@ -7534,6 +10058,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⵇⵇⵏ (ⵉⵜⵜⵓⵣⵎⵎⴻⵎ)',
                     en: 'Close (Checked In)',
                     es: 'Cerrar (Registrado)',
+                    zh: '关闭（已签到）',
+                    pt: 'Fechar (Check-in feito)',
+                    de: 'Schließen (Eingecheckt)',
+                    hi: 'बंद करें (चेक-इन हो गया)',
                   })}
                 </button>
               </div>
@@ -7560,6 +10088,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⵔⵏⵓ ⴰⵜⵉⴳ ⵖⵔ ⵍⴰⴽⵉⵙ ?',
                     en: 'Add Appointment Amount to Caisse?',
                     es: '¿Añadir el importe a Caja?',
+                    zh: '是否将预约金额记入收银？',
+                    pt: 'Adicionar valor ao Caixa?',
+                    de: 'Betrag zur Kasse hinzufügen?',
+                    hi: 'अपॉइंटमेंट राशि कैश में जोड़ें?',
                   })}
                 </span>
               </div>
@@ -7585,6 +10117,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⴰⵎⴽⵕⴰⴹ :',
                     en: 'Barber:',
                     es: 'Barbero:',
+                    zh: '理发师：',
+                    pt: 'Barbeiro:',
+                    de: 'Barbier:',
+                    hi: 'नाई:',
                   })}{' '}
                   {caissePromptBooking.barberName}
                 </span>
@@ -7597,12 +10133,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ :',
                   en: 'Services:',
                   es: 'Servicios:',
+                  zh: '服务项目：',
+                  pt: 'Serviços:',
+                  de: 'Leistungen:',
+                  hi: 'सेवाएँ:',
                 })}{' '}
                 {(caissePromptBooking.services || []).map((s) => s.name?.[lang] || s.name?.ar || s.id).join(' + ')}
               </div>
               <div className="pt-1 border-t border-zinc-200 dark:border-zinc-800 space-y-1 font-bold text-zinc-800 dark:text-zinc-200">
                 <div className="flex justify-between">
-                  <span>ثمن الموعد الإجمالي:</span>
+                  <span>{pickLang(lang, { ar: 'ثمن الموعد الإجمالي:', fr: 'Montant total :', amz: 'ⴰⵜⵉⴳ ⴰⵎⵖⵔⵓⴷ:', en: 'Total Appointment Price:', es: 'Importe total:', zh: '预约总价：', pt: 'Total do agendamento:', de: 'Gesamtbetrag:', hi: 'कुल राशि:' })}</span>
                   <span className="font-mono text-amber-700 dark:text-amber-300">
                     {Math.max(0, Math.round(Number(caissePromptBooking.finalTotalMAD) || 0))} MAD
                   </span>
@@ -7614,11 +10154,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   return (
                     <>
                       <div className="flex justify-between text-emerald-700 dark:text-emerald-300">
-                        <span>التسبيق المدفوع مسبقاً في لاكيس:</span>
+                        <span>{pickLang(lang, { ar: 'التسبيق المدفوع مسبقاً في لاكيس:', fr: 'Acompte déjà encaissé :', amz: 'ⵜⴰⵣⵡⴰⵔⴰ ⵉⵜⵜⵓⴼⵔⴰⵏ:', en: 'Advance Deposit Already Paid:', es: 'Anticipo ya pagado:', zh: '已付定金：', pt: 'Adiantamento já pago:', de: 'Bereits gezahlte Anzahlung:', hi: 'पहले जमा अग्रिम:' })}</span>
                         <span className="font-mono">-{adv} MAD</span>
                       </div>
                       <div className="flex justify-between pt-1 border-t border-dashed border-zinc-300 dark:border-zinc-700 font-black">
-                        <span>شحال باقي كيتسالو (للتصفية الآن):</span>
+                        <span>{pickLang(lang, { ar: 'شحال باقي كيتسالو (للتصفية الآن):', fr: 'Reste à régler maintenant :', amz: 'ⵎⴰⵢⴷ ⵉⵇⵇⵉⵎⵏ ⴷⵖⵉ:', en: 'Remaining Balance Due Now:', es: 'Saldo pendiente ahora:', zh: '当前应付余款：', pt: 'Saldo restante agora:', de: 'Restbetrag jetzt fällig:', hi: 'अभी शेष राशि:' })}</span>
                         <span className="font-mono text-teal-700 dark:text-teal-300">
                           {rem} MAD
                         </span>
@@ -7645,7 +10185,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <span className="font-black text-orange-900 dark:text-orange-200 flex items-center gap-1.5">
                       <AlertCircle className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0" />
                       <span>
-                        عليه كريدي سابق: {promptCredit.totalOwedMAD} MAD (معلومة فقط — لا يمنع التسجيل)
+                        {pickLang(lang, {
+                          ar: `عليه كريدي سابق: ${promptCredit.totalOwedMAD} MAD (معلومة فقط — لا يمنع التسجيل)`,
+                          fr: `Crédit précédent : ${promptCredit.totalOwedMAD} MAD (info seule)`,
+                          amz: `ⴰⴽⵔⵉⴷⵉ ⴰⵣⴰⵢⴽⵓ: ${promptCredit.totalOwedMAD} MAD`,
+                          en: `Prior credit: ${promptCredit.totalOwedMAD} MAD (info only — does not block)`,
+                          es: `Crédito previo: ${promptCredit.totalOwedMAD} MAD (solo info)`,
+                          zh: `历史赊账：${promptCredit.totalOwedMAD} MAD（仅提示）`,
+                          pt: `Crédito anterior: ${promptCredit.totalOwedMAD} MAD (apenas info)`,
+                          de: `Vorheriger Kredit: ${promptCredit.totalOwedMAD} MAD (nur Info)`,
+                          hi: `पिछला उधार: ${promptCredit.totalOwedMAD} MAD (केवल जानकारी)`,
+                        })}
                       </span>
                     </span>
                     <button
@@ -7659,7 +10209,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       }}
                       className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer"
                     >
-                      {promptCreditActionOpen ? 'إغلاق' : 'يخلص ولا يفك من الكريدي'}
+                      {promptCreditActionOpen
+                        ? pickLang(lang, { ar: 'إغلاق', fr: 'Fermer', amz: 'ⵇⵇⵏ', en: 'Close', es: 'Cerrar', zh: '关闭', pt: 'Fechar', de: 'Schließen', hi: 'बंद करें' })
+                        : pickLang(lang, { ar: 'يخلص ولا يفك من الكريدي', fr: 'Régler ou ajuster le crédit', amz: 'ⴼⵔⵓ / ⵙⵙⵓⴼⵖ ⴰⴽⵔⵉⴷⵉ', en: 'Pay or Clear Credit', es: 'Pagar o liquidar crédito', zh: '还款或清零', pt: 'Pagar ou quitar fiado', de: 'Kredit zahlen / löschen', hi: 'उधार चुकाएं या साफ करें' })}
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -7687,7 +10239,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                           }`}
                         >
-                          يخلص الكريدي (أداء)
+                          {pickLang(lang, { ar: 'يخلص الكريدي (أداء)', fr: 'Payer le crédit', amz: 'ⴼⵔⵓ ⴰⴽⵔⵉⴷⵉ', en: 'Pay Credit', es: 'Pagar crédito', zh: '偿还赊账', pt: 'Pagar fiado', de: 'Kredit zahlen', hi: 'उधार चुकाएं' })}
                         </button>
                         <button
                           type="button"
@@ -7698,7 +10250,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               : 'bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                           }`}
                         >
-                          يفك من الكريدي (تسوية)
+                          {pickLang(lang, { ar: 'يفك من الكريدي (تسوية)', fr: 'Solder / Effacer', amz: 'ⵙⵙⵓⴼⵖ ⴰⴽⵔⵉⴷⵉ', en: 'Clear / Waive Credit', es: 'Liquidar / Condonar', zh: '核销赊账', pt: 'Quitar fiado', de: 'Kredit erlassen', hi: 'उधार माफ करें' })}
                         </button>
                       </div>
                       {promptCreditActionType === 'pay' && (
@@ -7735,7 +10287,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           type="text"
                           value={promptCreditActionNote}
                           onChange={(e) => setPromptCreditActionNote(e.target.value)}
-                          placeholder="ملاحظة للمشرف العام..."
+                          placeholder={pickLang(lang, { ar: 'ملاحظة للمشرف العام...', fr: 'Note pour Master Admin...', amz: 'ⵜⴰⵏⵏⴰⵢⵜ ⵉ ⵓⵏⵎⵀⴰⵍ...', en: 'Note for Master Admin...', es: 'Nota para el administrador...', zh: '给总管理员的备注...', pt: 'Nota para o administrador...', de: 'Notiz an Master Admin...', hi: 'मास्टर एडमिन के लिए नोट...' })}
                           className="flex-1 min-w-[120px] bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1.5 text-zinc-900 dark:text-white"
                         />
                         <button
@@ -7782,7 +10334,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               setPromptCreditActionOpen(false);
                               setPromptCreditPaymentMethod('cash');
                               showToast(
-                                'تم إرسال طلب خلاص/فك الكريدي للمشرف العام ✓',
+                                pickLang(lang, {
+                                  ar: 'تم إرسال طلب خلاص/فك الكريدي للمشرف العام ✓',
+                                  fr: 'Demande de règlement envoyée au Master Admin ✓',
+                                  amz: 'ⵜⵓⵜⵜⵔⴰ ⵜⵜⵓⵣⵏ ⵉ ⵓⵏⵎⵀⴰⵍ ✓',
+                                  en: 'Credit settlement request sent to Master Admin ✓',
+                                  es: 'Solicitud de liquidación enviada al Admin ✓',
+                                  zh: '赊账结算请求已发送给总管理员 ✓',
+                                  pt: 'Solicitação enviada ao Administrador ✓',
+                                  de: 'Anfrage an Master Admin gesendet ✓',
+                                  hi: 'उधार निपटान अनुरोध मास्टर एडमिन को भेजा गया ✓',
+                                }),
                                 '',
                                 'success'
                               );
@@ -7794,7 +10356,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }}
                           className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black cursor-pointer disabled:opacity-50"
                         >
-                          {promptCreditActionBusy ? '...' : 'إرسال للمشرف ✓'}
+                          {promptCreditActionBusy ? '...' : pickLang(lang, { ar: 'إرسال للمشرف ✓', fr: 'Envoyer au Master ✓', amz: 'ⴰⵣⵏ ⵉ ⵓⵏⵎⵀⴰⵍ ✓', en: 'Send to Master ✓', es: 'Enviar al Admin ✓', zh: '发送给管理员 ✓', pt: 'Enviar ao Admin ✓', de: 'An Admin senden ✓', hi: 'एडमिन को भेजें ✓' })}
                         </button>
                       </div>
                     </div>
@@ -7829,6 +10391,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⵎⵛⵃⴰⵍ ⵉⴼⴽⴰ ⴷⵖⵉ (MAD) *',
                               en: 'Remaining Amount Paid Now (MAD) *',
                               es: 'Saldo pagado ahora (MAD) *',
+                              zh: '本次实付余款 (MAD) *',
+                              pt: 'Valor restante pago agora (MAD) *',
+                              de: 'Jetzt gezahlter Restbetrag (MAD) *',
+                              hi: 'अभी भुगतान की गई शेष राशि (MAD) *',
                             })
                           : pickLang(lang, {
                               ar: 'شحال عطاني (المبلغ المدفوع - MAD) *',
@@ -7836,6 +10402,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⵎⵛⵃⴰⵍ ⵉⴼⴽⴰ (MAD) *',
                               en: 'Amount Paid ("شحال عطاني" - MAD) *',
                               es: 'Monto pagado (MAD) *',
+                              zh: '实收金额 (MAD) *',
+                              pt: 'Valor pago (MAD) *',
+                              de: 'Gezahlter Betrag (MAD) *',
+                              hi: 'भुगतान की गई राशि (MAD) *',
                             })}
                       </label>
                       <input
@@ -7867,6 +10437,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵜⴰⵏⵏⴰⵢⵜ',
                           en: 'Note',
                           es: 'Nota',
+                          zh: '备注',
+                          pt: 'Nota',
+                          de: 'Notiz',
+                          hi: 'नोट',
                         })}
                       </label>
                       <input
@@ -7901,11 +10475,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵉⵙ ⵉⵍⵍⴰ ⵓⴽⵔⵉⴷⵉ ?',
                           en: 'Balance Owed? (Record Remainder as Credit)',
                           es: '¿Saldo pendiente? (Registrar como Crédito)',
+                          zh: '有未付余款吗？（将余款记为赊账）',
+                          pt: 'Saldo devedor? (Registrar restante como fiado)',
+                          de: 'Restbetrag offen? (Als Kredit erfassen)',
+                          hi: 'क्या बकाया है? (शेष उधार के रूप में दर्ज करें)',
                         })}
                       </span>
                     </span>
                     <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/5 dark:bg-white/10">
-                      {caissePromptHasCredit ? 'نعم ✓' : 'لا'}
+                      {caissePromptHasCredit
+                        ? pickLang(lang, { ar: 'نعم ✓', fr: 'Oui ✓', amz: 'ⵢⴰⵀ ✓', en: 'Yes ✓', es: 'Sí ✓', zh: '是 ✓', pt: 'Sim ✓', de: 'Ja ✓', hi: 'हाँ ✓' })
+                        : pickLang(lang, { ar: 'لا', fr: 'Non', amz: 'ⵓⵀⵓ', en: 'No', es: 'No', zh: '否', pt: 'Não', de: 'Nein', hi: 'नहीं' })}
                     </span>
                   </button>
 
@@ -7920,6 +10500,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⴰⴽⵔⵉⴷⵉ ⵉⵇⵇⵉⵎⵏ (MAD)',
                               en: 'Credit Remaining (MAD)',
                               es: 'Crédito pendiente (MAD)',
+                              zh: '剩余赊账金额 (MAD)',
+                              pt: 'Crédito restante (MAD)',
+                              de: 'Offener Kreditbetrag (MAD)',
+                              hi: 'शेष उधार राशि (MAD)',
                             })}
                           </label>
                           <input
@@ -7942,6 +10526,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               amz: 'ⵏⵖ ⴰⵎⵖⵔⵓⴷ (MAD)',
                               en: 'Or Agreed Total (MAD)',
                               es: 'O Total acordado (MAD)',
+                              zh: '或约定总额 (MAD)',
+                              pt: 'Ou Total combinado (MAD)',
+                              de: 'Oder vereinbarter Gesamtbetrag (MAD)',
+                              hi: 'या तय की गई कुल राशि (MAD)',
                             })}
                           </label>
                           <input
@@ -7957,7 +10545,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
                           <label className="block text-zinc-700 dark:text-zinc-300 font-semibold mb-1">
-                            اسم الزبون
+                            {pickLang(lang, { ar: 'اسم الزبون', fr: 'Nom du client', amz: 'ⵉⵙⵎ ⵏ ⵓⵎⵣⴷⴰⵖ', en: 'Client Name', es: 'Nombre del cliente', zh: '客户姓名', pt: 'Nome do cliente', de: 'Kundenname', hi: 'ग्राहक का नाम' })}
                           </label>
                           <input
                             type="text"
@@ -7968,7 +10556,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                         <div>
                           <label className="block text-zinc-700 dark:text-zinc-300 font-semibold mb-1">
-                            رقم الهاتف
+                            {pickLang(lang, { ar: 'رقم الهاتف', fr: 'Téléphone', amz: 'ⵜⵉⵍⵉⴼⵓⵏ', en: 'Phone', es: 'Teléfono', zh: '电话号码', pt: 'Telefone', de: 'Telefon', hi: 'फ़ोन नंबर' })}
                           </label>
                           <input
                             type="text"
@@ -7980,7 +10568,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                         <div>
                           <label className="block text-zinc-700 dark:text-zinc-300 font-semibold mb-1">
-                            تاريخ الأداء المتوقع
+                            {pickLang(lang, { ar: 'تاريخ الأداء المتوقع', fr: 'Date de paiement prévue', amz: 'ⴰⵙⴰⴽⵓⴷ ⵏ ⵓⴼⵔⴰ', en: 'Expected Repayment Date', es: 'Fecha prevista de pago', zh: '预计还款日期', pt: 'Data prevista de pagamento', de: 'Geplantes Rückzahlungsdatum', hi: 'अपेक्षित भुगतान तिथि' })}
                           </label>
                           <input
                             type="date"
@@ -7992,7 +10580,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
 
                       <div className="pt-2 border-t border-orange-200 dark:border-orange-500/30 flex items-center justify-between text-xs font-black text-orange-900 dark:text-orange-200">
-                        <span>الباقي كـ كريدي (برقم {caissePromptClientPhone || caissePromptBooking.clientPhone}):</span>
+                        <span>{pickLang(lang, { ar: `الباقي كـ كريدي (برقم ${caissePromptClientPhone || caissePromptBooking.clientPhone}):`, fr: `Reste en crédit (${caissePromptClientPhone || caissePromptBooking.clientPhone}) :`, amz: `ⴰⴽⵔⵉⴷⵉ (${caissePromptClientPhone || caissePromptBooking.clientPhone}):`, en: `Remaining as Credit (${caissePromptClientPhone || caissePromptBooking.clientPhone}):`, es: `Resto como crédito (${caissePromptClientPhone || caissePromptBooking.clientPhone}):`, zh: `记为赊账（号码 ${caissePromptClientPhone || caissePromptBooking.clientPhone}）：`, pt: `Restante como fiado (${caissePromptClientPhone || caissePromptBooking.clientPhone}):`, de: `Rest als Kredit (${caissePromptClientPhone || caissePromptBooking.clientPhone}):`, hi: `उधार के रूप में शेष (${caissePromptClientPhone || caissePromptBooking.clientPhone}):` })}</span>
                         <span className="font-mono text-sm px-2.5 py-0.5 rounded-lg bg-orange-600 text-white">
                           {computedRemaining} MAD
                         </span>
@@ -8022,6 +10610,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵙⵏⵜⵎ ⴰⴼⵔⴰ ⴰⵏⵜⵉⵔⵏⵉⵜ (ⵃⴰⵙⴰⵏ)',
                         en: 'Confirm Online Payment (Hassan Bank)',
                         es: 'Confirmar Pago En línea (Hassan)',
+                        zh: '确认在线付款（Hassan 账户）',
+                        pt: 'Confirmar Pagamento Online (Hassan)',
+                        de: 'Online-Zahlung bestätigen (Hassan)',
+                        hi: 'ऑनलाइन भुगतान की पुष्टि करें (हसन बैंक)',
                       })
                     : pickLang(lang, {
                         ar: 'تأكيد وإضافة للاكيس',
@@ -8029,6 +10621,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵙⵏⵜⵎ & ⵔⵏⵓ ⵉ ⵍⴰⴽⵉⵙ',
                         en: 'Confirm & Add to Caisse',
                         es: 'Confirmar y Añadir a Caja',
+                        zh: '确认并记入收银',
+                        pt: 'Confirmar e Adicionar ao Caixa',
+                        de: 'Bestätigen & in Kasse eintragen',
+                        hi: 'पुष्टि करें और कैश में जोड़ें',
                       })}
                 </span>
               </button>
@@ -8043,6 +10639,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   amz: 'ⵣⵔⵉ',
                   en: 'Skip for now',
                   es: 'Omitir',
+                  zh: '暂时跳过',
+                  pt: 'Pular agora',
+                  de: 'Vorerst überspringen',
+                  hi: 'अभी छोड़ें',
                 })}
               </button>
             </div>
@@ -8072,6 +10672,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵣⵎⵎⴻⵎ ⵜⴰⵣⵡⴰⵔⴰ ⴳ ⵍⴰⴽⵉⵙ',
                       en: 'Record Appointment Deposit to Caisse',
                       es: 'Registrar anticipo en Caja',
+                      zh: '记录预约定金至收银台',
+                      pt: 'Registrar Sinal do Agendamento no Caixa',
+                      de: 'Termin-Anzahlung in Kasse eintragen',
+                      hi: 'कैश में अपॉइंटमेंट अग्रिम राशि दर्ज करें',
                     })}
                   </span>
                 </div>
@@ -8103,7 +10707,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <span>
                         {advancePromptBooking.date} ·{' '}
                         {advancePromptBooking.timeSlot === 'FLEXIBLE'
-                          ? 'مرن'
+                          ? pickLang(lang, {
+                              ar: 'مرن',
+                              fr: 'Flexible',
+                              amz: 'ⵉⴼⵙⵙⵓⵙ',
+                              en: 'Flexible',
+                              es: 'Flexible',
+                              zh: '弹性',
+                              pt: 'Flexível',
+                              de: 'Flexibel',
+                              hi: 'लचीला',
+                            })
                           : advancePromptBooking.timeSlot}
                       </span>
                       <span dir="ltr" className="font-mono">
@@ -8111,20 +10725,56 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </span>
                     </div>
                     <div className="pt-1 border-t border-zinc-200 dark:border-zinc-800 flex justify-between font-bold text-zinc-800 dark:text-zinc-200">
-                      <span>ثمن الموعد الإجمالي:</span>
+                      <span>
+                        {pickLang(lang, {
+                          ar: 'ثمن الموعد الإجمالي:',
+                          fr: 'Total du rendez-vous :',
+                          amz: 'ⴰⵎⵖⵔⵓⴷ ⵏ ⵓⵙⵉⵀⴰⵔ:',
+                          en: 'Total Appointment Amount:',
+                          es: 'Total de la cita:',
+                          zh: '预约总金额：',
+                          pt: 'Valor total do agendamento:',
+                          de: 'Gesamtbetrag des Termins:',
+                          hi: 'अपॉइंटमेंट की कुल राशि:',
+                        })}
+                      </span>
                       <span className="font-mono text-amber-700 dark:text-amber-300">
                         {totalMAD} MAD
                       </span>
                     </div>
                     {advancePaidMAD > 0 && (
                       <div className="flex justify-between font-bold text-emerald-700 dark:text-emerald-300">
-                        <span>تسبيق مدفوع سابقاً:</span>
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'تسبيق مدفوع سابقاً:',
+                            fr: 'Acompte déjà payé :',
+                            amz: 'ⵜⴰⵣⵡⴰⵔⴰ ⵉⵜⵜⵓⴼⵔⴰⵏ:',
+                            en: 'Previously Paid Deposit:',
+                            es: 'Anticipo pagado antes:',
+                            zh: '此前已付定金：',
+                            pt: 'Sinal pago anteriormente:',
+                            de: 'Bisher geleistete Anzahlung:',
+                            hi: 'पूर्व भुगतान किया गया अग्रिम:',
+                          })}
+                        </span>
                         <span className="font-mono">-{advancePaidMAD} MAD</span>
                       </div>
                     )}
                     {totalMAD > 0 && (
                       <div className="flex justify-between font-black text-zinc-900 dark:text-white">
-                        <span>الباقي قبل هذا التسبيق:</span>
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'الباقي قبل هذا التسبيق:',
+                            fr: 'Reste avant cet acompte :',
+                            amz: 'ⴰⵢⵏⵏⴰ ⵉⵇⵇⵉⵎⵏ:',
+                            en: 'Remaining Before This Deposit:',
+                            es: 'Restante antes de este anticipo:',
+                            zh: '本次定金前余款：',
+                            pt: 'Restante antes deste sinal:',
+                            de: 'Restbetrag vor dieser Anzahlung:',
+                            hi: 'इस अग्रिम से पहले शेष:',
+                          })}
+                        </span>
                         <span className="font-mono">{remainingDueMAD} MAD</span>
                       </div>
                     )}
@@ -8135,7 +10785,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="block font-black text-zinc-700 dark:text-zinc-300 mb-1">
-                    مبلغ التسبيق (MAD) *
+                    {pickLang(lang, {
+                      ar: 'مبلغ التسبيق (MAD) *',
+                      fr: "Montant de l'acompte (MAD) *",
+                      amz: 'ⴰⵜⵉⴳ ⵏ ⵜⵣⵡⴰⵔⴰ (MAD) *',
+                      en: 'Deposit Amount (MAD) *',
+                      es: 'Monto del anticipo (MAD) *',
+                      zh: '定金金额 (MAD) *',
+                      pt: 'Valor do sinal (MAD) *',
+                      de: 'Anzahlungsbetrag (MAD) *',
+                      hi: 'अग्रिम राशि (MAD) *',
+                    })}
                   </label>
                   <input
                     type="number"
@@ -8145,14 +10805,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     required
                     value={advancePromptAmount}
                     onChange={(e) => setAdvancePromptAmount(e.target.value)}
-                    placeholder="مثال: 50"
+                    placeholder={pickLang(lang, {
+                      ar: 'مثال: 50',
+                      fr: 'Ex : 50',
+                      amz: 'ⴰⵎⴷⵢⴰ: 50',
+                      en: 'e.g. 50',
+                      es: 'Ej: 50',
+                      zh: '例如：50',
+                      pt: 'Ex: 50',
+                      de: 'z. B. 50',
+                      hi: 'उदाहरण: 50',
+                    })}
                     className="w-full bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 focus:border-amber-500 rounded-xl px-3 py-2 text-sm font-mono font-bold text-zinc-900 dark:text-white outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                    الحساب المستلم في لاكيس
+                    {pickLang(lang, {
+                      ar: 'الحساب المستلم في لاكيس',
+                      fr: 'Compte bénéficiaire en Caisse',
+                      amz: 'ⴰⵎⵉⴹⴰⵏ ⴳ ⵍⴰⴽⵉⵙ',
+                      en: 'Receiving Caisse Account',
+                      es: 'Cuenta receptora en Caja',
+                      zh: '收银台接收账户',
+                      pt: 'Conta recebedora no Caixa',
+                      de: 'Empfängerkonto in der Kasse',
+                      hi: 'कैश में प्राप्तकर्ता खाता',
+                    })}
                   </label>
                   <select
                     value={advancePromptBarberId}
@@ -8162,7 +10842,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   >
                     {barberRoster.map((b) => (
                       <option key={b.id} value={b.id}>
-                        {getCaisseBarberMeta(b.id, barberRoster).arName}
+                        {getCaisseBarberMeta(b.id, barberRoster, lang).arName}
                       </option>
                     ))}
                   </select>
@@ -8170,7 +10850,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 <div>
                   <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                    بيان التسبيق (يظهر في سجل لاكيس)
+                    {pickLang(lang, {
+                      ar: 'بيان التسبيق (يظهر في سجل لاكيس)',
+                      fr: "Libellé de l'acompte (journal Caisse)",
+                      amz: 'ⴰⵏⵎⴰⵍⴰ ⵏ ⵜⵣⵡⴰⵔⴰ (ⵍⴰⴽⵉⵙ)',
+                      en: 'Deposit Note (shown in Caisse log)',
+                      es: 'Detalle del anticipo (registro de Caja)',
+                      zh: '定金说明（显示于收银台记录）',
+                      pt: 'Descrição do sinal (registro do Caixa)',
+                      de: 'Anzahlungsnotiz (im Kassenbuch sichtbar)',
+                      hi: 'अग्रिम विवरण (कैश लॉग में दिखेगा)',
+                    })}
                   </label>
                   <input
                     type="text"
@@ -8203,8 +10893,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   )}
                   <span>
                     {advancePromptPaymentMethod === 'online_bank'
-                      ? 'تأكيد التسبيق أونلاين (كونط حسن)'
-                      : 'تأكيد وتسجيل التسبيق'}
+                      ? pickLang(lang, {
+                          ar: 'تأكيد التسبيق أونلاين (كونط حسن)',
+                          fr: 'Confirmer acompte en ligne (Hassan)',
+                          amz: 'ⵙⵏⵜⵎ ⵜⴰⵣⵡⴰⵔⴰ ⴰⵏⵜⵉⵔⵏⵉⵜ (ⵃⴰⵙⴰⵏ)',
+                          en: 'Confirm Online Deposit (Hassan Bank)',
+                          es: 'Confirmar anticipo en línea (Hassan)',
+                          zh: '确认在线定金（Hassan 账户）',
+                          pt: 'Confirmar sinal online (Hassan)',
+                          de: 'Online-Anzahlung bestätigen (Hassan)',
+                          hi: 'ऑनलाइन अग्रिम की पुष्टि करें (हसन बैंक)',
+                        })
+                      : pickLang(lang, {
+                          ar: 'تأكيد وتسجيل التسبيق',
+                          fr: "Confirmer et enregistrer l'acompte",
+                          amz: 'ⵙⵏⵜⵎ & ⵣⵎⵎⴻⵎ ⵜⴰⵣⵡⴰⵔⴰ',
+                          en: 'Confirm & Record Deposit',
+                          es: 'Confirmar y registrar anticipo',
+                          zh: '确认并记录定金',
+                          pt: 'Confirmar e registrar sinal',
+                          de: 'Anzahlung bestätigen & erfassen',
+                          hi: 'अग्रिम की पुष्टि करें और दर्ज करें',
+                        })}
                   </span>
                 </button>
                 <button
@@ -8214,7 +10924,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   }}
                   className="px-4 min-h-[42px] rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-bold cursor-pointer"
                 >
-                  إلغاء
+                  {pickLang(lang, {
+                    ar: 'إلغاء',
+                    fr: 'Annuler',
+                    amz: 'ⵙⵔ',
+                    en: 'Cancel',
+                    es: 'Cancelar',
+                    zh: '取消',
+                    pt: 'Cancelar',
+                    de: 'Abbrechen',
+                    hi: 'रद्द करें',
+                  })}
                 </button>
               </div>
             </form>
@@ -8222,8 +10942,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </ModalPortal>
       )}
 
-      {/* Staff (Master Admin & Barber) Direct Walk-In Booking Modal (Unrestricted) */}
-      {isWalkInModalOpen && (session?.role === 'master' || session?.role === 'barber') && (
+      {/* Staff (Master Admin, Barber & Caisse) Direct Walk-In Booking Modal (Unrestricted) */}
+      {isWalkInModalOpen &&
+        (session?.role === 'master' || session?.role === 'barber' || session?.role === 'caisse') && (
         <ModalPortal>
           <div
             dir={isRtl ? 'rtl' : 'ltr'}
@@ -8247,6 +10968,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⴰⵙⵉⵀⴰⵔ ⵓⵙⵔⵉⴷ — ⵡⴰⵔ ⵜⵉⵍⵉⵙⵜ',
                       en: 'Staff Direct Walk-In Booking (Unrestricted)',
                       es: 'Reserva directa salón — Sin límite',
+                      zh: '门店直接开单预约（无限制）',
+                      pt: 'Agendamento Direto no Salão (Sem limites)',
+                      de: 'Direkte Walk-In-Buchung (Unbeschränkt)',
+                      hi: 'स्टाफ डायरेक्ट वॉक-इन बुकिंग (असीमित)',
                     })}
                   </h3>
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -8256,6 +10981,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵣⵎⵎⴻⵎ ⴳ ⴽⵓ ⴰⵙⴰⴽⵓⴷ ⴷ ⴽⵓ ⵜⵉⵣⵉ ⴱⵍⴰ ⵓⵟⵟⵓⵏ ⵏⵉⵖ ⵜⵉⵍⵉⵙⵜ.',
                       en: 'Book freely on any date & time with optional phone and zero anti-spam limits.',
                       es: 'Reserva libremente en cualquier fecha/hora, con teléfono opcional y sin límites.',
+                      zh: '可自由预约任意日期和时间，电话选填且无频率限制。',
+                      pt: 'Agende livremente em qualquer data e hora, com telefone opcional e sem limites.',
+                      de: 'Frei an jedem Datum und jeder Uhrzeit buchen, Telefon optional und ohne Limits.',
+                      hi: 'किसी भी तारीख़ और समय पर स्वतंत्र रूप से बुक करें, फ़ोन वैकल्पिक और कोई सीमा नहीं।',
                     })}
                   </p>
                 </div>
@@ -8292,6 +11021,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: `ⴰⵙⵉⵀⴰⵔ ⵓⵙⵔⵉⴷ ⵉⵜⵜⵓⵔⵏⴰ ⵉ ${created.clientName} ✓`,
                       en: `Direct walk-in booking created for ${created.clientName} ✓`,
                       es: `Reserva directa creada para ${created.clientName} ✓`,
+                      zh: `已为 ${created.clientName} 创建直接到店预约 ✓`,
+                      pt: `Agendamento direto criado para ${created.clientName} ✓`,
+                      de: `Direktbuchung für ${created.clientName} erstellt ✓`,
+                      hi: `${created.clientName} के लिए डायरेक्ट वॉक-इन बुकिंग बन गई ✓`,
                     }),
                     'success'
                   );
@@ -8316,6 +11049,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵏⵜⵜⵉⴽⵉⵜⵏ ⵏ ⵡⴰⵙⵙⴰ',
               en: "Today's Tickets",
               es: 'Tickets de hoy',
+              zh: '今日预约券',
+              pt: 'Tickets de hoje',
+              de: 'Heutige Tickets',
+              hi: 'आज के टिकट',
             }),
             subtitle: `${todayStr}`,
             items: [...todayTickets].sort(
@@ -8330,6 +11067,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⴳ ⵓⵔⴰⵊⵓ ⴰⵙⵙⴰ',
               en: "Today's Pending Bookings",
               es: 'Pendientes de hoy',
+              zh: '今日待处理预约',
+              pt: 'Pendentes de hoje',
+              de: 'Heutige ausstehende Buchungen',
+              hi: 'आज की लंबित बुकिंग',
             }),
             subtitle: `${todayStr}`,
             items: todayTickets
@@ -8346,6 +11087,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵙⵉⵀⴰⵔⵏ ⵉⵜⵜⵓⵙⵏⵜⵎⵏ ⴰⵙⵙⴰ',
               en: "Today's Confirmed Appointments",
               es: 'Confirmados de hoy',
+              zh: '今日已确认预约',
+              pt: 'Confirmados de hoje',
+              de: 'Heutige bestätigte Termine',
+              hi: 'आज के पुष्ट अपॉइंटमेंट',
             }),
             subtitle: `${todayStr}`,
             items: todayTickets
@@ -8362,6 +11107,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               amz: 'ⵉⵜⵜⵓⵙⵔⵏ ⴰⵙⵙⴰ',
               en: "Today's Rejected",
               es: 'Rechazados de hoy',
+              zh: '今日已拒绝预约',
+              pt: 'Recusados de hoje',
+              de: 'Heute abgelehnte',
+              hi: 'आज की अस्वीकृत',
             }),
             subtitle: `${todayStr}`,
             items: todayTickets
@@ -8372,20 +11121,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             badgeClass: 'bg-rose-100 text-rose-800 dark:bg-red-500/20 dark:text-red-300',
           },
           queue_active: {
-            title: 'باقي اليوم (الزبناء القادمون)',
-            subtitle: `مواعيد نشطة لليوم (${todayStr})`,
+            title: pickLang(lang, { ar: 'باقي اليوم (الزبناء القادمون)', fr: 'Reste du jour (à venir)', amz: 'ⵎⴰⵢⴷ ⵉⵇⵇⵉⵎⵏ ⴰⵙⵙⴰ', en: 'Remaining Today (Upcoming)', es: 'Resto de hoy (próximos)', zh: '今日剩余预约', pt: 'Restante hoje (próximos)', de: 'Heute verbleibend', hi: 'आज शेष (आगामी)' }),
+            subtitle: pickLang(lang, { ar: `مواعيد نشطة لليوم (${todayStr})`, fr: `Rendez-vous actifs du jour (${todayStr})`, amz: `ⵉⵙⵉⵀⴰⵔⵏ ⵏ ⵡⴰⵙⵙⴰ (${todayStr})`, en: `Active appointments today (${todayStr})`, es: `Citas activas de hoy (${todayStr})`, zh: `今日有效预约 (${todayStr})`, pt: `Agendamentos ativos hoje (${todayStr})`, de: `Aktive Termine heute (${todayStr})`, hi: `आज के सक्रिय अपॉइंटमेंट (${todayStr})` }),
             items: todayActiveQueue,
             badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300',
           },
           queue_future: {
-            title: 'الأيام القادمة / الأسبوع المقبل',
-            subtitle: `المواعيد المبرمجة بعد ${todayStr}`,
+            title: pickLang(lang, { ar: 'الأيام القادمة / الأسبوع المقبل', fr: 'Jours à venir / Semaine prochaine', amz: 'ⵓⵙⵙⴰⵏ ⴷ ⵉⴷⴷⴰⵏ', en: 'Upcoming Days / Next Week', es: 'Próximos días / Semana', zh: '未来几天 / 下周', pt: 'Próximos dias / Próxima semana', de: 'Kommende Tage / Nächste Woche', hi: 'आगामी दिन / अगला सप्ताह' }),
+            subtitle: pickLang(lang, { ar: `المواعيد المبرمجة بعد ${todayStr}`, fr: `Rendez-vous programmés après ${todayStr}`, amz: `ⵉⵙⵉⵀⴰⵔⵏ ⴷⴼⴼⵉⵔ ${todayStr}`, en: `Scheduled after ${todayStr}`, es: `Programadas después de ${todayStr}`, zh: `${todayStr} 之后的预约`, pt: `Agendados após ${todayStr}`, de: `Geplant nach ${todayStr}`, hi: `${todayStr} के बाद निर्धारित` }),
             items: futureUpcomingQueue,
             badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300',
           },
           queue_done: {
-            title: 'مواعيد مرت أو منتهية',
-            subtitle: 'الحجوزات المكتملة، الملغاة، أو التي انتهى وقتها',
+            title: pickLang(lang, { ar: 'مواعيد مرت أو منتهية', fr: 'Passés ou terminés', amz: 'ⵉⵣⵔⵉⵏ ⵏⵖ ⵉⵙⵎⴷⵏ', en: 'Past or Completed', es: 'Pasados o finalizados', zh: '已过或已完成', pt: 'Passados ou concluídos', de: 'Vergangen oder erledigt', hi: 'बीते या पूर्ण' }),
+            subtitle: pickLang(lang, { ar: 'الحجوزات المكتملة، الملغاة، أو التي انتهى وقتها', fr: 'Rendez-vous terminés, annulés ou passés', amz: 'ⵉⵙⵉⵀⴰⵔⵏ ⵉⵙⵎⴷⵏ ⵏⵖ ⵉⵜⵜⵓⵙⵔⵏ', en: 'Completed, cancelled, or elapsed bookings', es: 'Citas completadas, canceladas o pasadas', zh: '已完成、已取消或已过时的预约', pt: 'Agendamentos concluídos, cancelados ou expirados', de: 'Abgeschlossene, stornierte oder abgelaufene Termine', hi: 'पूर्ण, रद्द या बीत चुके अपॉइंटमेंट' }),
             items: todayPastOrDoneQueue,
             badgeClass: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
           },
@@ -8437,6 +11186,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⴰⵔⵣⵣⵓ ⴰⵔⵓⵔⴰⴷ ⵙ ⵢⵉⵙⵎ ⵏⵖ ⵓⵟⵟⵓⵏ...',
                     en: 'Quick search by name, phone or ticket...',
                     es: 'Búsqueda rápida por nombre, teléfono o ticket...',
+                    zh: '按姓名、电话或预约码快速搜索...',
+                    pt: 'Busca rápida por nome, telefone ou ticket...',
+                    de: 'Schnellsuche nach Name, Telefon oder Ticket...',
+                    hi: 'नाम, फ़ोन या टिकट से त्वरित खोज...',
                   })}
                   className="w-full"
                 />
@@ -8460,8 +11213,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: `ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⵉⵎⵙⴰⵙⴰⵏ.`,
                             en: `No appointments matching "${bookingKpiSearch.trim()}".`,
                             es: `No hay citas que coincidan con "${bookingKpiSearch.trim()}".`,
+                            zh: `没有匹配“${bookingKpiSearch.trim()}”的预约。`,
+                            pt: `Nenhum agendamento correspondente a "${bookingKpiSearch.trim()}".`,
+                            de: `Keine Termine passend zu "${bookingKpiSearch.trim()}".`,
+                            hi: `"${bookingKpiSearch.trim()}" से मेल खाने वाला कोई अपॉइंटमेंट नहीं।`,
                           })
-                        : 'لا توجد مواعيد في هذه القائمة حالياً.'}
+                        : pickLang(lang, { ar: 'لا توجد مواعيد في هذه القائمة حالياً.', fr: 'Aucun rendez-vous dans cette liste.', amz: 'ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⴳ ⵜⵍⴳⴰⵎⵜ ⴰⴷ.', en: 'No appointments in this list currently.', es: 'No hay citas en esta lista actualmente.', zh: '此列表当前没有预约。', pt: 'Nenhum agendamento nesta lista no momento.', de: 'Derzeit keine Termine in dieser Liste.', hi: 'वर्तमान में इस सूची में कोई अपॉइंटमेंट नहीं है।' })}
                     </p>
                     {bookingKpiSearch.trim() && (
                       <button
@@ -8469,7 +11226,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onClick={() => setBookingKpiSearch('')}
                         className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
                       >
-                        عرض الكل
+                        {pickLang(lang, { ar: 'عرض الكل', fr: 'Tout afficher', amz: 'ⵙⴽⵏ ⴰⴽⴽⵯ', en: 'Show All', es: 'Ver todo', zh: '显示全部', pt: 'Mostrar tudo', de: 'Alle anzeigen', hi: 'सभी दिखाएं' })}
                       </button>
                     )}
                   </div>
@@ -8506,7 +11263,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </div>
                             <p className="text-[11px] text-zinc-600 dark:text-zinc-300">
                               <span className="font-mono font-bold">
-                                {booking.date} · {booking.timeSlot === 'FLEXIBLE' ? 'مرن' : booking.timeSlot}
+                                {booking.date} · {booking.timeSlot === 'FLEXIBLE' ? pickLang(lang, { ar: 'مرن', fr: 'Flexible', amz: 'ⵉⴼⵙⵙⵓⵙ', en: 'Flexible', es: 'Flexible', zh: '灵活时间', pt: 'Flexível', de: 'Flexibel', hi: 'लचीला' }) : booking.timeSlot}
                               </span>
                               {' · '}
                               <span>{servicesText}</span>
@@ -8533,18 +11290,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             }`}
                           >
                             {booking.status === 'completed'
-                              ? 'حضر ✓'
+                              ? pickLang(lang, { ar: 'حضر ✓', fr: 'Présent ✓', amz: 'ⵉⵍⵍⴰ ✓', en: 'Attended ✓', es: 'Asistió ✓', zh: '已到店 ✓', pt: 'Presente ✓', de: 'Erschienen ✓', hi: 'उपस्थित ✓' })
                               : booking.status === 'confirmed'
-                              ? 'مقبول'
+                              ? pickLang(lang, { ar: 'مقبول', fr: 'Confirmé', amz: 'ⵉⵜⵜⵓⵙⵏⵜⵎ', en: 'Confirmed', es: 'Confirmado', zh: '已确认', pt: 'Confirmado', de: 'Bestätigt', hi: 'पुष्ट' })
                               : booking.status === 'flexible_pending'
-                              ? 'وقت مرن'
+                              ? pickLang(lang, { ar: 'وقت مرن', fr: 'Flexible', amz: 'ⴰⴽⵓⴷ ⵉⴼⵙⵙⵓⵙⵏ', en: 'Flexible', es: 'Flexible', zh: '灵活时间', pt: 'Flexível', de: 'Flexibel', hi: 'लचीला' })
                               : booking.status === 'no_show'
-                              ? 'تغيب'
+                              ? pickLang(lang, { ar: 'تغيب', fr: 'Absent', amz: 'ⵉⵏⵖⵓⴱⴰ', en: 'No-Show', es: 'Ausente', zh: '爽约', pt: 'Faltou', de: 'Nicht erschienen', hi: 'अनुपस्थित' })
                               : booking.status === 'cancelled'
-                              ? 'ملغى'
+                              ? pickLang(lang, { ar: 'ملغى', fr: 'Annulé', amz: 'ⵉⵜⵜⵓⵙⵔ', en: 'Cancelled', es: 'Cancelado', zh: '已取消', pt: 'Cancelado', de: 'Storniert', hi: 'रद्द' })
                               : booking.status === 'rejected'
-                              ? 'مرفوض'
-                              : 'معلق'}
+                              ? pickLang(lang, { ar: 'مرفوض', fr: 'Refusé', amz: 'ⵉⵜⵜⵓⴳⵉ', en: 'Rejected', es: 'Rechazado', zh: '已拒绝', pt: 'Recusado', de: 'Abgelehnt', hi: 'अस्वीकृत' })
+                              : pickLang(lang, { ar: 'معلق', fr: 'En attente', amz: 'ⴳ ⵓⵔⴰⵊⵓ', en: 'Pending', es: 'Pendiente', zh: '待处理', pt: 'Pendente', de: 'Ausstehend', hi: 'लंबित' })}
                           </span>
                         </div>
 
@@ -8558,6 +11315,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   amz: 'ⴱⵍⴰ ⵓⵟⵟⵓⵏ',
                                   en: 'No phone',
                                   es: 'Sin teléfono',
+                                  zh: '无电话号码',
+                                  pt: 'Sem telefone',
+                                  de: 'Keine Nummer',
+                                  hi: 'फ़ोन नहीं है',
                                 })}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -8571,7 +11332,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] inline-flex items-center gap-1"
                               >
                                 <MessageCircle className="w-3 h-3" />
-                                <span>واتساب</span>
+                                <span>{pickLang(lang, { ar: 'واتساب', fr: 'WhatsApp', amz: 'WhatsApp', en: 'WhatsApp', es: 'WhatsApp', zh: 'WhatsApp', pt: 'WhatsApp', de: 'WhatsApp', hi: 'WhatsApp' })}</span>
                               </a>
                             )}
 
@@ -8583,7 +11344,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3 h-3" />
-                                  <span>تأكيد</span>
+                                  <span>{pickLang(lang, { ar: 'تأكيد', fr: 'Confirmer', amz: 'ⵙⵏⵜⵎ', en: 'Confirm', es: 'Confirmar', zh: '确认', pt: 'Confirmar', de: 'Bestätigen', hi: 'पुष्टि' })}</span>
                                 </button>
                               )}
 
@@ -8597,7 +11358,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-black text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                 >
                                   <Check className="w-3 h-3" />
-                                  <span>حضر</span>
+                                  <span>{pickLang(lang, { ar: 'حضر', fr: 'Présent', amz: 'ⵉⵍⵍⴰ', en: 'Attended', es: 'Asistió', zh: '已到', pt: 'Veio', de: 'Da', hi: 'उपस्थित' })}</span>
                                 </button>
                               )}
 
@@ -8616,7 +11377,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
                                   >
                                     <Coins className="w-3 h-3" />
-                                    <span>تسبيق</span>
+                                    <span>{pickLang(lang, { ar: 'تسبيق', fr: 'Acompte', amz: 'ⵜⴰⵣⵡⴰⵔⴰ', en: 'Deposit', es: 'Anticipo', zh: '定金', pt: 'Sinal', de: 'Anzahlung', hi: 'अग्रिम' })}</span>
                                   </button>
                                   <button
                                     type="button"
@@ -8628,7 +11389,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   >
                                     <Wallet className="w-3 h-3" />
                                     <span>
-                                      {kpiAdv > 0 ? `الباقي (${kpiRem})` : 'للاكيس'}
+                                      {kpiAdv > 0
+                                        ? pickLang(lang, { ar: `الباقي (${kpiRem})`, fr: `Reste (${kpiRem})`, amz: `ⴰⵎⴰⴳⵓⵔ (${kpiRem})`, en: `Rem (${kpiRem})`, es: `Resto (${kpiRem})`, zh: `余款 (${kpiRem})`, pt: `Resto (${kpiRem})`, de: `Rest (${kpiRem})`, hi: `शेष (${kpiRem})` })
+                                        : pickLang(lang, { ar: 'للاكيس', fr: 'En Caisse', amz: 'ⵉ ⵍⴰⴽⵉⵙ', en: 'To Caisse', es: 'A Caja', zh: '入收银', pt: 'Ao Caixa', de: 'Zur Kasse', hi: 'कैश में' })}
                                     </span>
                                   </button>
                                 </>
@@ -8649,7 +11412,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               }}
                               className="px-2.5 py-1 rounded-lg bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
                             >
-                              عرض في القائمة
+                              {pickLang(lang, { ar: 'عرض في القائمة', fr: 'Voir dans la liste', amz: 'ⵙⴽⵏ ⴳ ⵜⵍⴳⴰⵎⵜ', en: 'Show in List', es: 'Ver en la lista', zh: '在列表中查看', pt: 'Ver na lista', de: 'In Liste zeigen', hi: 'सूची में देखें' })}
                             </button>
                           </div>
                         </div>
@@ -8684,6 +11447,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⵜⴰⵎⵏⵜⵉⵍⵜ ⵏ ⵡⴰⴳⵉ',
                     en: 'Booking Rejection Reason',
                     es: 'Motivo del rechazo',
+                    zh: '拒绝预约原因或给客户的备注',
+                    pt: 'Motivo da recusa ou nota ao cliente',
+                    de: 'Ablehnungsgrund oder Hinweis an den Kunden',
+                    hi: 'बुकिंग अस्वीकृति का कारण या ग्राहक के लिए नोट',
                   })}
                 </h3>
                 <button
@@ -8708,7 +11475,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setRejectTargetBookingId(null)}
                   className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 font-bold cursor-pointer"
                 >
-                  {pickLang(lang, { ar: 'إلغاء', fr: 'Annuler', amz: 'ⵙⵔⵓⵙ', en: 'Cancel', es: 'Cancelar' })}
+                  {pickLang(lang, { ar: 'إلغاء', fr: 'Annuler', amz: 'ⵙⵔⵓⵙ', en: 'Cancel', es: 'Cancelar', zh: '取消', pt: 'Cancelar', de: 'Abbrechen', hi: 'रद्द करें' })}
                 </button>
                 <button
                   type="button"
@@ -8716,7 +11483,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => void handleConfirmRejectModal()}
                   className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black cursor-pointer disabled:opacity-50"
                 >
-                  {pickLang(lang, { ar: 'تأكيد الرفض', fr: 'Confirmer le refus', amz: 'ⵙⵙⴷⵓ ⴰⴳⵉ', en: 'Confirm Rejection', es: 'Confirmar rechazo' })}
+                  {pickLang(lang, { ar: 'تأكيد الرفض', fr: 'Confirmer le refus', amz: 'ⵙⵙⴷⵓ ⴰⴳⵉ', en: 'Confirm Rejection', es: 'Confirmar rechazo', zh: '确认拒绝', pt: 'Confirmar recusa', de: 'Ablehnung bestätigen', hi: 'अस्वीकृति की पुष्टि करें' })}
                 </button>
               </div>
             </div>
@@ -8743,8 +11510,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               }}
             >
               <div
-                className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl overflow-hidden text-right"
-                dir="rtl"
+                className={`w-full max-w-lg rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl overflow-hidden ${isRtl ? 'text-right' : 'text-left'}`}
+                dir={isRtl ? 'rtl' : 'ltr'}
                 onClick={(e) => e.stopPropagation()}
               >
               <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-rose-50/70 dark:bg-rose-950/30">
@@ -8754,10 +11521,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                   <div>
                     <h3 className="text-sm font-black text-zinc-900 dark:text-white">
-                      تأكيد حذف الموعد الانتقائي
+                      {pickLang(lang, { ar: 'تأكيد حذف الموعد الانتقائي', fr: 'Confirmer la suppression ciblée du RDV', amz: 'ⵙⵙⴷⵓ ⴰⴽⴽⵙ ⵏ ⵓⵙⵉⵀⴰⵔ', en: 'Confirm Selective Booking Deletion', es: 'Confirmar eliminación selectiva de cita', zh: '确认选择性删除预约', pt: 'Confirmar exclusão seletiva do agendamento', de: 'Gezieltes Löschen des Termins bestätigen', hi: 'चयनित बुकिंग हटाने की पुष्टि करें' })}
                     </h3>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      حذف هذا الحجز فقط دون المساس بباقي سجلات الزبون أو حسابات المجر
+                      {pickLang(lang, { ar: 'حذف هذا الحجز فقط دون المساس بباقي سجلات الزبون أو حسابات المجر', fr: 'Supprime uniquement ce RDV sans toucher aux crédits ni à la Caisse', amz: 'ⴰⴽⴽⵙ ⵏ ⵓⵙⵉⵀⴰⵔ ⴰⴷ ⴽⴰ ⴱⵍⴰ ⵍⴰⴽⵉⵙ ⴷ ⵓⴽⵔⵉⴷⵉ', en: 'Deletes only this booking without touching client credits or Caisse records', es: 'Elimina solo esta cita sin afectar créditos ni registros de Caja', zh: '仅删除此预约，不影响客户赊账或收银记录', pt: 'Exclui apenas este agendamento sem afetar créditos ou Caixa', de: 'Löscht nur diesen Termin ohne Kassen- oder Kreditdaten zu berühren', hi: 'ग्राहक के उधार या कैश रिकॉर्ड को छुए बिना केवल यह बुकिंग हटाता है' })}
                     </p>
                   </div>
                 </div>
@@ -8793,9 +11560,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </span>
                   </div>
                   <div className="text-[11px] text-zinc-600 dark:text-zinc-300">
-                    الخدمة:{' '}
+                    {pickLang(lang, { ar: 'الخدمة:', fr: 'Prestation :', amz: 'ⵜⴰⵡⵓⵔⵉ :', en: 'Service:', es: 'Servicio:', zh: '服务：', pt: 'Serviço:', de: 'Leistung:', hi: 'सेवा:' })}{' '}
                     {deleteTargetBooking.services
-                      .map((s) => s.name?.ar || s.name?.fr || s.id)
+                      .map((s) => s.name?.[lang] || s.name?.ar || s.name?.fr || s.id)
                       .join(' + ')}
                   </div>
                 </div>
@@ -8806,10 +11573,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                       <div className="space-y-1 text-xs">
                         <p className="font-black text-rose-900 dark:text-rose-200">
-                          ⚠️ تنبيه حماية الكريدي: هاد الزبون عندو كريدي باقي ما تخلصش!
+                          {pickLang(lang, { ar: '⚠️ تنبيه حماية الكريدي: هاد الزبون عندو كريدي باقي ما تخلصش!', fr: '⚠️ Protection Crédit : Ce client a un crédit impayé !', amz: '⚠️ ⴰⵙⵖⵔⵜ ⵏ ⵓⴽⵔⵉⴷⵉ: ⴰⵎⵣⴷⴰⵖ ⴰⴷ ⵉⵍⴰ ⴰⴽⵔⵉⴷⵉ !', en: '⚠️ Credit Protection: This client has an unpaid credit balance!', es: '⚠️ Protección de Crédito: ¡Este cliente tiene saldo pendiente!', zh: '⚠️ 赊账保护提醒：该客户仍有未结清赊账！', pt: '⚠️ Proteção de Fiado: Este cliente possui saldo em aberto!', de: '⚠️ Kreditschutz: Dieser Kunde hat noch offene Schulden!', hi: '⚠️ उधार सुरक्षा चेतावनी: इस ग्राहक पर बकाया उधार है!' })}
                         </p>
                         <p className="text-[11px] text-rose-800 dark:text-rose-300">
-                          مجموع الكريدي المفتوح على الرقم{' '}
+                          {pickLang(lang, { ar: 'مجموع الكريدي المفتوح على الرقم', fr: 'Total crédit ouvert pour le numéro', amz: 'ⴰⵎⵖⵔⵓⴷ ⵏ ⵓⴽⵔⵉⴷⵉ ⵉ ⵡⵓⵟⵟⵓⵏ', en: 'Total open credit on phone', es: 'Total de crédito abierto en el número', zh: '该号码未结清赊账总额', pt: 'Total de fiado aberto no número', de: 'Gesamter offener Kredit für Nummer', hi: 'इस फ़ोन नंबर पर कुल खुला उधार' })}{' '}
                           <span className="font-mono font-black" dir="ltr">
                             {deleteTargetBooking.clientPhone}
                           </span>
@@ -8828,7 +11595,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </div>
                         )}
                         <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 pt-1">
-                          ملاحظة: حذف الحجز لا يحذف الكريدي أبداً؛ سجل الكريدي ومداخيل المجر سيبقون محفوظين.
+                          {pickLang(lang, { ar: 'ملاحظة: حذف الحجز لا يحذف الكريدي أبداً؛ سجل الكريدي ومداخيل المجر سيبقون محفوظين.', fr: 'Note : La suppression du RDV ne supprime jamais le crédit ; le journal crédit et la Caisse restent préservés.', amz: 'ⵜⴰⵏⵏⴰⵢⵜ: ⴰⴽⴽⵙ ⵏ ⵓⵙⵉⵀⴰⵔ ⵓⵔ ⵉⴽⴽⵙ ⴰⴽⵔⵉⴷⵉ.', en: 'Note: Deleting a booking never deletes credits; credit and Caisse records remain intact.', es: 'Nota: Eliminar la cita nunca borra los créditos; el historial y la Caja permanecen intactos.', zh: '提示：删除预约不会删除赊账，赊账与收银记录将永久保留。', pt: 'Nota: Excluir o agendamento nunca apaga o fiado; registros de fiado e Caixa permanecem salvos.', de: 'Hinweis: Das Löschen eines Termins löscht niemals Kredite; Kredit- und Kassenbuch bleiben erhalten.', hi: 'नोट: बुकिंग हटाने से उधार कभी नहीं हटता; उधार और कैश रिकॉर्ड सुरक्षित रहेंगे।' })}
                         </p>
                       </div>
                     </div>
@@ -8841,14 +11608,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         className="mt-0.5 rounded accent-rose-600"
                       />
                       <span>
-                        فهمت أن الزبون عليه كريدي ({creditSummary.totalOwedMAD} MAD) وأن سجل الكريدي غيبقى محفوظ، وأريد حذف هذا الحجز فقط.
+                        {pickLang(lang, { ar: `فهمت أن الزبون عليه كريدي (${creditSummary.totalOwedMAD} MAD) وأن سجل الكريدي غيبقى محفوظ، وأريد حذف هذا الحجز فقط.`, fr: `Je comprends que le client doit ${creditSummary.totalOwedMAD} MAD, que son crédit reste préservé, et je souhaite supprimer uniquement ce RDV.`, amz: `ⴼⵀⵎⵖ ⵎⴰⵙ ⵉⵍⴰ ⵓⵎⵣⴷⴰⵖ ⴰⴽⵔⵉⴷⵉ (${creditSummary.totalOwedMAD} MAD) ⴷ ⵔⵉⵖ ⴰⴷ ⴽⴽⵙⵖ ⴰⵙⵉⵀⴰⵔ ⴰⴷ ⴽⴰ.`, en: `I understand this client owes ${creditSummary.totalOwedMAD} MAD, credit records stay preserved, and I want to delete this booking only.`, es: `Entiendo que el cliente debe ${creditSummary.totalOwedMAD} MAD, su crédito sigue guardado y quiero eliminar solo esta cita.`, zh: `我了解该客户尚欠 ${creditSummary.totalOwedMAD} MAD 且赊账记录将保留，仅删除此预约。`, pt: `Entendo que o cliente deve ${creditSummary.totalOwedMAD} MAD, o registro de fiado permanecerá salvo e quero excluir apenas este agendamento.`, de: `Ich verstehe, dass der Kunde ${creditSummary.totalOwedMAD} MAD schuldet, der Kredit erhalten bleibt und ich nur diesen Termin löschen möchte.`, hi: `मैं समझता हूँ कि ग्राहक पर ${creditSummary.totalOwedMAD} MAD बकाया है और उधार रिकॉर्ड सुरक्षित रहेगा; मैं केवल यह बुकिंग हटाना चाहता हूँ।` })}
                       </span>
                     </label>
                   </div>
                 ) : (
                   <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>✓ لا يوجد كريدي مفتوح مسجل على رقم هذا الزبون.</span>
+                    <span>{pickLang(lang, { ar: '✓ لا يوجد كريدي مفتوح مسجل على رقم هذا الزبون.', fr: '✓ Aucun crédit ouvert pour ce numéro.', amz: '✓ ⵓⵔ ⵉⵍⵍⵉ ⵓⴽⵔⵉⴷⵉ ⵉ ⵡⵓⵟⵟⵓⵏ ⴰⴷ.', en: '✓ No open credit recorded on this client phone.', es: '✓ No hay crédito abierto para este número.', zh: '✓ 该客户号码无未结清赊账。', pt: '✓ Nenhum fiado em aberto para este número.', de: '✓ Kein offener Kredit für diese Nummer.', hi: '✓ इस ग्राहक के नंबर पर कोई खुला उधार नहीं है।' })}</span>
                   </div>
                 )}
               </div>
@@ -8860,7 +11627,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setDeleteTargetBooking(null)}
                   className="px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-bold text-zinc-700 dark:text-zinc-300 cursor-pointer disabled:opacity-50"
                 >
-                  إلغاء
+                  {pickLang(lang, { ar: 'إلغاء', fr: 'Annuler', amz: 'ⵙⵔ', en: 'Cancel', es: 'Cancelar', zh: '取消', pt: 'Cancelar', de: 'Abbrechen', hi: 'रद्द करें' })}
                 </button>
                 <button
                   type="button"
@@ -8869,7 +11636,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>{deleteBookingBusy ? 'جاري الحذف...' : 'حذف الحجز الآن'}</span>
+                  <span>
+                    {deleteBookingBusy
+                      ? pickLang(lang, { ar: 'جاري الحذف...', fr: 'Suppression...', amz: 'ⴰⴽⴽⵙ...', en: 'Deleting...', es: 'Eliminando...', zh: '正在删除...', pt: 'Excluindo...', de: 'Wird gelöscht...', hi: 'हटाया जा रहा है...' })
+                      : pickLang(lang, { ar: 'حذف الحجز الآن', fr: 'Supprimer maintenant', amz: 'ⴽⴽⵙ ⴰⵙⵉⵀⴰⵔ ⴷⵖⵉ', en: 'Delete Booking Now', es: 'Eliminar cita ahora', zh: '立即删除预约', pt: 'Excluir agora', de: 'Termin jetzt löschen', hi: 'अभी बुकिंग हटाएं' })}
+                  </span>
                 </button>
               </div>
             </div>
@@ -8877,6 +11648,143 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </ModalPortal>
         );
       })()}
+
+      {/* In-App No-Show Confirmation Modal (Iframe-safe replacement for window.confirm) */}
+      {noShowTargetBooking && (
+        <ModalPortal>
+          <div
+            dir={isRtl ? 'rtl' : 'ltr'}
+            className="fixed inset-0 z-[130] sb-modal-backdrop flex items-center justify-center p-3 sm:p-4"
+            onClick={() => {
+              if (!noShowBusy) setNoShowTargetBooking(null);
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141720] border border-orange-300 dark:border-orange-500/50 shadow-2xl overflow-hidden text-xs"
+            >
+              <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 bg-orange-50/80 dark:bg-orange-950/35">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-orange-100 dark:bg-orange-500/20 border border-orange-200 dark:border-orange-500/40 flex items-center justify-center text-orange-700 dark:text-orange-300 shrink-0">
+                    <AlertCircle className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-black text-zinc-900 dark:text-white truncate">
+                      {pickLang(lang, {
+                        ar: 'تأكيد تسجيل عدم الحضور (تغيب)',
+                        fr: 'Confirmer le No-Show (Absence)',
+                        amz: 'ⵙⵙⴷⵓ ⴰⵣⵎⵎⴻⵎ ⵏ ⵜⵏⵖⵓⴱⴰ',
+                        en: 'Confirm No-Show',
+                        es: 'Confirmar ausencia (No-Show)',
+                        zh: '确认爽约记录',
+                        pt: 'Confirmar Não Comparecimento',
+                        de: 'Nichterscheinen bestätigen',
+                        hi: 'अनुपस्थिति (No-Show) की पुष्टि करें',
+                      })}
+                    </h3>
+                    <p className="text-[11px] text-orange-700 dark:text-orange-300 truncate">
+                      {noShowTargetBooking.date} • {noShowTargetBooking.timeSlot} • {noShowTargetBooking.barberName}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={noShowBusy}
+                  onClick={() => setNoShowTargetBooking(null)}
+                  className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-3">
+                <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-black text-zinc-900 dark:text-white">
+                      {noShowTargetBooking.clientName}
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-zinc-600 dark:text-zinc-300" dir="ltr">
+                      {noShowTargetBooking.clientPhone}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-zinc-700 dark:text-zinc-200 leading-relaxed font-semibold">
+                  {pickLang(lang, {
+                    ar: `هل تغيب الزبون "${noShowTargetBooking.clientName}" عن هذا الموعد؟ سيتم تسجيل مخالفة تغيب، وسيُحظر الرقم تلقائياً عند بلوغ تغيّبين (2).`,
+                    fr: `Le client "${noShowTargetBooking.clientName}" est-il absent ? Une absence sera enregistrée (blocage automatique après 2 absences).`,
+                    amz: `ⵉⵙ ⵉⵏⵖⵓⴱⴰ "${noShowTargetBooking.clientName}" ? ⴰⴷ ⵉⵜⵜⵓⵣⵎⵎⴻⵎ No-Show (ⴰⴳⴷⴰⵍ ⵉ 2).`,
+                    en: `Did "${noShowTargetBooking.clientName}" miss this appointment? A No-Show will be logged (auto-ban after 2 strikes).`,
+                    es: `¿No asistió "${noShowTargetBooking.clientName}"? Se registrará una ausencia (bloqueo automático tras 2 faltas).`,
+                    zh: `客户“${noShowTargetBooking.clientName}”是否爽约？系统将记录一次爽约（满2次自动拉黑）。`,
+                    pt: `O cliente "${noShowTargetBooking.clientName}" faltou? Uma ausência será registrada (bloqueio automático após 2 faltas).`,
+                    de: `Hat "${noShowTargetBooking.clientName}" diesen Termin verpasst? Ein Nichterscheinen wird protokolliert (automatische Sperre nach 2 Verstößen).`,
+                    hi: `क्या ग्राहक "${noShowTargetBooking.clientName}" इस अपॉइंटमेंट में नहीं आया? अनुपस्थिति दर्ज की जाएगी (2 बार पर स्वतः प्रतिबंध)।`,
+                  })}
+                </p>
+              </div>
+
+              <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={noShowBusy}
+                  onClick={() => setNoShowTargetBooking(null)}
+                  className="px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-bold text-zinc-700 dark:text-zinc-300 cursor-pointer disabled:opacity-50"
+                >
+                  {pickLang(lang, {
+                    ar: 'إلغاء',
+                    fr: 'Annuler',
+                    amz: 'ⵙⵔⵓⵙ',
+                    en: 'Cancel',
+                    es: 'Cancelar',
+                    zh: '取消',
+                    pt: 'Cancelar',
+                    de: 'Abbrechen',
+                    hi: 'रद्द करें',
+                  })}
+                </button>
+                <button
+                  type="button"
+                  disabled={noShowBusy}
+                  onClick={handleConfirmRecordNoShow}
+                  className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {noShowBusy ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <AlertCircle className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {noShowBusy
+                      ? pickLang(lang, {
+                          ar: 'جاري التسجيل...',
+                          fr: 'Enregistrement...',
+                          amz: 'ⴰⵣⵎⵎⴻⵎ...',
+                          en: 'Saving...',
+                          es: 'Guardando...',
+                          zh: '保存中...',
+                          pt: 'Salvando...',
+                          de: 'Wird gespeichert...',
+                          hi: 'सहेजा जा रहा है...',
+                        })
+                      : pickLang(lang, {
+                          ar: 'تأكيد تسجيل التغيب',
+                          fr: 'Confirmer No-Show',
+                          amz: 'ⵙⵙⴷⵓ ⵜⴰⵏⵖⵓⴱⴰ',
+                          en: 'Confirm No-Show',
+                          es: 'Confirmar No-Show',
+                          zh: '确认登记爽约',
+                          pt: 'Confirmar Ausência',
+                          de: 'No-Show bestätigen',
+                          hi: 'अनुपस्थिति की पुष्टि करें',
+                        })}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
 
       {/* Lock & Biometric Security Settings Modal (Switch Fingerprint <-> Face ID on demand for Master & Barbers) */}
       {isBarberSecurityModalOpen && (session?.role === 'barber' || session?.role === 'master') && (() => {
@@ -8906,6 +11814,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵉⵙⵖⴰⵍⵏ ⵏ ⵓⵇⴼⵍ (ⵜⴰⴱⴰⵚⵎⵜ / ⵓⴷⵎ)',
                           en: 'Lock & Biometric Security Settings',
                           es: 'Ajustes de bloqueo (Huella / Facial)',
+                          zh: '锁屏与生物识别安全设置',
+                          pt: 'Bloqueio e Segurança Biométrica',
+                          de: 'Sperr- & Biometrie-Einstellungen',
+                          hi: 'लॉक और बायोमेट्रिक सुरक्षा सेटिंग्स',
                         })}
                       </h3>
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -8945,6 +11857,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵙⵏⴼⵍ PIN ⵉⵏⵓ',
                           en: 'Change My PIN',
                           es: 'Cambiar mi PIN',
+                          zh: '更改我的 PIN 码',
+                          pt: 'Alterar meu PIN',
+                          de: 'Meine PIN ändern',
+                          hi: 'मेरा PIN बदलें',
                         })}
                       </span>
                     </button>
@@ -8960,6 +11876,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵇⵇⵏ',
                         en: 'Close',
                         es: 'Cerrar',
+                        zh: '关闭',
+                        pt: 'Fechar',
+                        de: 'Schließen',
+                        hi: 'बंद करें',
                       })}
                     </button>
                   </div>
@@ -9007,6 +11927,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⴰⵙⵎⵓⵜⵜⴳ ⴰⵔⵓⵔⴰⴷ (ⵢⴰⵜ ⵜⵉⴽⵍⵜ)',
                           en: 'Quick Biometric Setup (First Time Only)',
                           es: 'Configuración rápida (solo primera vez)',
+                          zh: '生物识别快速设置（仅首次提示）',
+                          pt: 'Configuração Biométrica Rápida (Apenas 1ª vez)',
+                          de: 'Schnelle Biometrie-Einrichtung (nur beim ersten Mal)',
+                          hi: 'त्वरित बायोमेट्रिक सेटअप (केवल पहली बार)',
                         })}
                       </h3>
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -9032,6 +11956,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       amz: 'ⵙⵜⵉ ⵜⴰⴱⴰⵚⵎⵜ ⵏⵖ ⴰⴽⴰⵣ ⵏ ⵡⵓⴷⵎ. ⵜⴰⵡⵍⴰⴼⵜ ⴰⴷ ⵜⵜⵓⵙⴽⴰⵏ ⵢⴰⵜ ⵜⵉⴽⵍⵜ ⴽⴰ.',
                       en: 'Choose between Fingerprint or Face ID (you can switch anytime in Lock & Security settings). This setup prompt appears only once.',
                       es: 'Elige entre Huella o Reconocimiento facial (cambiables en cualquier momento). Este aviso aparece solo una vez.',
+                      zh: '请选择指纹或面容 ID（可随时在安全设置中切换）。此设置向导仅显示一次。',
+                      pt: 'Escolha entre Impressão Digital ou Face ID (alterável a qualquer momento em Segurança). Este aviso aparece apenas uma vez.',
+                      de: 'Wähle Fingerabdruck oder Face ID (jederzeit in den Sicherheitseinstellungen änderbar). Dieser Hinweis erscheint nur einmal.',
+                      hi: 'फ़िंगरप्रिंट या फेस आईडी चुनें (आप सुरक्षा सेटिंग्स में कभी भी बदल सकते हैं)। यह सेटअप केवल एक बार दिखता है।',
                     })}
                   </p>
 
@@ -9056,6 +11984,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵜⴰⴱⴰⵚⵎⵜ',
                           en: 'Fingerprint',
                           es: 'Huella',
+                          zh: '指纹',
+                          pt: 'Impressão Digital',
+                          de: 'Fingerabdruck',
+                          hi: 'फ़िंगरप्रिंट',
                         })}
                       </span>
                     </button>
@@ -9080,6 +12012,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           amz: 'ⵓⴷⵎ',
                           en: 'Face ID',
                           es: 'Facial',
+                          zh: '面容 ID',
+                          pt: 'Face ID',
+                          de: 'Face ID',
+                          hi: 'फेस आईडी',
                         })}
                       </span>
                     </button>
@@ -9093,6 +12029,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵉⵎⵙⵙⵉⴳⴳⵣ ⴰⴷ ⵓⵔ ⵉⵜⵜⴰⵡⵙ ⵜⴰⴱⴰⵚⵎⵜ — PIN ⵉⵙⵡⵓⵔⵉ.',
                         en: 'This browser does not expose biometric hardware — your preference is saved and instant PIN sign-in is active.',
                         es: 'Este navegador no soporta biometría — tu preferencia queda guardada y el PIN instantáneo está activo.',
+                        zh: '当前浏览器不支持生物识别硬件 — 您的偏好已保存，即时 PIN 登录保持启用。',
+                        pt: 'Este navegador não suporta hardware biométrico — sua preferência foi salva e o acesso instantâneo por PIN está ativo.',
+                        de: 'Dieser Browser bietet keine Biometrie-Hardware — deine Auswahl ist gespeichert und PIN-Anmeldung bleibt aktiv.',
+                        hi: 'यह ब्राउज़र बायोमेट्रिक हार्डवेयर का समर्थन नहीं करता — आपकी पसंद सहेज ली गई है और त्वरित PIN लॉगिन सक्रिय है।',
                       })}
                     </div>
                   )}
@@ -9126,6 +12066,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵉⵜⵜⵓⵙⵔⵓⵙ.',
                                       en: 'Cancelled. You can skip now and enable later in Security settings.',
                                       es: 'Cancelado. Puedes omitir y activarlo luego.',
+                                      zh: '已取消。您可先跳过，稍后在安全设置中启用。',
+                                      pt: 'Cancelado. Você pode pular agora e ativar depois em Segurança.',
+                                      de: 'Abgebrochen. Du kannst überspringen und es später aktivieren.',
+                                      hi: 'रद्द किया गया। आप अभी छोड़ सकते हैं और बाद में सुरक्षा सेटिंग्स में सक्षम कर सकते हैं।',
                                     })
                                   : pickLang(lang, {
                                       ar: 'تعذر التفعيل في هذا المتصفح. يمكنك المتابعة برمز PIN.',
@@ -9133,6 +12077,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       amz: 'ⵓⵔ ⵉⵎⵓⵔⵙ. ⵙⵎⵔⵙ PIN.',
                                       en: 'Unavailable in this browser. Continue with your PIN.',
                                       es: 'No disponible en este navegador. Continúa con tu PIN.',
+                                      zh: '当前浏览器不可用。请继续使用 PIN 码。',
+                                      pt: 'Indisponível neste navegador. Continue com seu PIN.',
+                                      de: 'In diesem Browser nicht verfügbar. Fahre mit deiner PIN fort.',
+                                      hi: 'इस ब्राउज़र में उपलब्ध नहीं। अपने PIN से जारी रखें।',
                                     })
                               );
                               return;
@@ -9144,6 +12092,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 amz: 'ⵉⵜⵜⵓⵃⴹⴰ ⵓⵙⵎⵓⵜⵜⴳ ✓',
                                 en: 'Biometric setup saved and enabled ✓',
                                 es: 'Configuración guardada y activada ✓',
+                                zh: '生物识别设置已保存并启用 ✓',
+                                pt: 'Configuração salva e ativada ✓',
+                                de: 'Biometrie gespeichert und aktiviert ✓',
+                                hi: 'बायोमेट्रिक सेटअप सहेजा और सक्षम किया गया ✓',
                               }),
                               '',
                               'success'
@@ -9167,6 +12119,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⵙⵎⵔ ✓',
                             en: selectedMethod === 'face' ? 'Enable Face ID ✓' : 'Enable Fingerprint ✓',
                             es: selectedMethod === 'face' ? 'Activar Facial ✓' : 'Activar Huella ✓',
+                            zh: selectedMethod === 'face' ? '启用面容 ID ✓' : '启用指纹 ✓',
+                            pt: selectedMethod === 'face' ? 'Ativar Face ID ✓' : 'Ativar Impressão Digital ✓',
+                            de: selectedMethod === 'face' ? 'Face ID aktivieren ✓' : 'Fingerabdruck aktivieren ✓',
+                            hi: selectedMethod === 'face' ? 'फेस आईडी सक्षम करें ✓' : 'फ़िंगरप्रिंट सक्षम करें ✓',
                           })}
                         </span>
                       </button>
@@ -9187,6 +12143,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             amz: 'ⵃⴹⵓ & ⴽⵎⵎⵍ ✓',
                             en: 'Save & Continue ✓',
                             es: 'Guardar y Continuar ✓',
+                            zh: '保存并继续 ✓',
+                            pt: 'Salvar e Continuar ✓',
+                            de: 'Speichern & Weiter ✓',
+                            hi: 'सहेजें और जारी रखें ✓',
                           })}
                         </span>
                       </button>
@@ -9204,6 +12164,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: 'ⵣⵔⵉ',
                         en: 'Skip for now',
                         es: 'Omitir',
+                        zh: '暂时跳过',
+                        pt: 'Mais tarde',
+                        de: 'Später',
+                        hi: 'अभी छोड़ें',
                       })}
                     </button>
                   </div>
@@ -9239,6 +12203,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         amz: BARBER_LATEST_UPDATE_NOTICE.titleAmz,
                         en: BARBER_LATEST_UPDATE_NOTICE.titleEn,
                         es: BARBER_LATEST_UPDATE_NOTICE.titleEs,
+                        zh: BARBER_LATEST_UPDATE_NOTICE.titleZh,
+                        pt: BARBER_LATEST_UPDATE_NOTICE.titlePt,
+                        de: BARBER_LATEST_UPDATE_NOTICE.titleDe,
+                        hi: BARBER_LATEST_UPDATE_NOTICE.titleHi,
                       })}
                     </h3>
                     <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300">
@@ -9257,16 +12225,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className="p-4 sm:p-5 space-y-3">
                 <ul className="space-y-2 text-zinc-700 dark:text-zinc-200 leading-relaxed">
-                  {(lang === 'fr'
-                    ? BARBER_LATEST_UPDATE_NOTICE.highlightsFr
-                    : lang === 'amz'
-                    ? BARBER_LATEST_UPDATE_NOTICE.highlightsAmz
-                    : lang === 'en'
-                    ? BARBER_LATEST_UPDATE_NOTICE.highlightsEn
-                    : lang === 'es'
-                    ? BARBER_LATEST_UPDATE_NOTICE.highlightsEs
-                    : BARBER_LATEST_UPDATE_NOTICE.highlightsAr
-                  ).map((item, idx) => (
+                  {({
+                    ar: BARBER_LATEST_UPDATE_NOTICE.highlightsAr,
+                    fr: BARBER_LATEST_UPDATE_NOTICE.highlightsFr,
+                    amz: BARBER_LATEST_UPDATE_NOTICE.highlightsAmz,
+                    en: BARBER_LATEST_UPDATE_NOTICE.highlightsEn,
+                    es: BARBER_LATEST_UPDATE_NOTICE.highlightsEs,
+                    zh: BARBER_LATEST_UPDATE_NOTICE.highlightsZh,
+                    pt: BARBER_LATEST_UPDATE_NOTICE.highlightsPt,
+                    de: BARBER_LATEST_UPDATE_NOTICE.highlightsDe,
+                    hi: BARBER_LATEST_UPDATE_NOTICE.highlightsHi,
+                  }[lang] || BARBER_LATEST_UPDATE_NOTICE.highlightsAr).map((item, idx) => (
                     <li
                       key={idx}
                       className="flex items-start gap-2 p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-900/80 border border-stone-200 dark:border-zinc-800"
@@ -9288,6 +12257,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     amz: 'ⴼⵀⵎⵖ ✓',
                     en: 'Got it ✓ (shown once)',
                     es: 'Entendido ✓ (se muestra una vez)',
+                    zh: '知道了 ✓（仅显示一次）',
+                    pt: 'Entendi ✓ (exibido uma vez)',
+                    de: 'Verstanden ✓ (einmalig)',
+                    hi: 'समझ गया ✓ (एक बार दिखेगा)',
                   })}
                 </button>
               </div>

@@ -281,6 +281,30 @@ interface SanitizedPublicContext {
     openSlots: string[];
     bookedSlots: string[];
   }>;
+  currentBookingState?: {
+    currentRoute: string;
+    bookingStep: number | null;
+    bookingStepLabel?: string;
+    selectedBarberName: string;
+    selectedDate?: string;
+    selectedTimeSlot?: string;
+    selectedServices: Array<{
+      name: string;
+      originalPriceMAD: number;
+      finalPriceMAD: number;
+      discountApplied?: string;
+      isNoWaitFee?: boolean;
+      isComplimentaryGift?: boolean;
+    }>;
+    originalSubtotalMAD: number;
+    finalTotalMAD: number;
+    totalSavingsMAD: number;
+    noWaitApplied: boolean;
+    noWaitFeeMAD: number;
+    totalDurationMinutes: number;
+    comboApplied?: string;
+    hasCreatedTicket?: boolean;
+  };
 }
 
 let cachedGeminiClient: GoogleGenAI | null = null;
@@ -619,6 +643,54 @@ function sanitizePublicContext(raw: unknown): SanitizedPublicContext {
         };
       })
       .filter((a) => a.date.length > 0 && a.barberName.length > 0),
+    currentBookingState:
+      obj.currentBookingState && typeof obj.currentBookingState === 'object'
+        ? (() => {
+            const draft = obj.currentBookingState as Record<string, unknown>;
+            const rawStep = draft.bookingStep === null || draft.bookingStep === undefined ? null : Number(draft.bookingStep);
+            const bookingStep =
+              rawStep !== null && Number.isInteger(rawStep) && rawStep >= 1 && rawStep <= 5
+                ? rawStep
+                : null;
+            const rawServices = Array.isArray(draft.selectedServices) ? draft.selectedServices : [];
+            const clampedServices = rawServices
+              .slice(0, 15)
+              .map((srv) => {
+                const sRec = srv && typeof srv === 'object' ? (srv as Record<string, unknown>) : {};
+                const discountStr = cleanStr(sRec.discountApplied, 60);
+                return {
+                  name: cleanStr(sRec.name, 90),
+                  originalPriceMAD: Math.max(0, Math.min(20000, Math.round(Number(sRec.originalPriceMAD) || 0))),
+                  finalPriceMAD: Math.max(0, Math.min(20000, Math.round(Number(sRec.finalPriceMAD) || 0))),
+                  ...(discountStr ? { discountApplied: discountStr } : {}),
+                  ...(sRec.isNoWaitFee ? { isNoWaitFee: true } : {}),
+                  ...(sRec.isComplimentaryGift ? { isComplimentaryGift: true } : {}),
+                };
+              })
+              .filter((s) => s.name.length > 0);
+            const stepLabel = cleanStr(draft.bookingStepLabel, 40);
+            const dateStr = cleanStr(draft.selectedDate, 20);
+            const slotStr = cleanStr(draft.selectedTimeSlot, 20);
+            const comboStr = cleanStr(draft.comboApplied, 80);
+            return {
+              currentRoute: cleanStr(draft.currentRoute, 30) || 'home',
+              bookingStep,
+              ...(stepLabel ? { bookingStepLabel: stepLabel } : {}),
+              selectedBarberName: cleanStr(draft.selectedBarberName, 80),
+              ...(dateStr ? { selectedDate: dateStr } : {}),
+              ...(slotStr ? { selectedTimeSlot: slotStr } : {}),
+              selectedServices: clampedServices,
+              originalSubtotalMAD: Math.max(0, Math.min(20000, Math.round(Number(draft.originalSubtotalMAD) || 0))),
+              finalTotalMAD: Math.max(0, Math.min(20000, Math.round(Number(draft.finalTotalMAD) || 0))),
+              totalSavingsMAD: Math.max(0, Math.min(20000, Math.round(Number(draft.totalSavingsMAD) || 0))),
+              noWaitApplied: Boolean(draft.noWaitApplied),
+              noWaitFeeMAD: Math.max(0, Math.min(1000, Math.round(Number(draft.noWaitFeeMAD) || 0))),
+              totalDurationMinutes: Math.max(0, Math.min(600, Math.round(Number(draft.totalDurationMinutes) || 0))),
+              ...(comboStr ? { comboApplied: comboStr } : {}),
+              hasCreatedTicket: Boolean(draft.hasCreatedTicket),
+            };
+          })()
+        : undefined,
   };
 }
 
@@ -682,15 +754,58 @@ function buildAssistantSystemInstruction(
         ].filter(Boolean)
       : [];
 
+  const barberChoicesShort = ctx.barbers.length
+    ? ctx.barbers.map((b) => b.name.split(' ')[0] || b.name).join(' أو ')
+    : 'حسن أو أنور أو لحسن أو حمزة';
+
+  const draft = ctx.currentBookingState;
+  const bookingContextBlock = draft
+    ? [
+        '',
+        'حالة الحجز الحالية للزبون (معطيات عامة بدون أي بيانات شخصية):',
+        `- الصفحة الحالية: ${draft.currentRoute}${
+          draft.bookingStep
+            ? ` | المرحلة الحالية في الحجز: الخطوة ${draft.bookingStep} من 5${draft.bookingStepLabel ? ` (${draft.bookingStepLabel})` : ''}`
+            : ''
+        }${draft.hasCreatedTicket ? ' | تم إنشاء التذكرة' : ''}`,
+        `- الحلاق المختار حالياً: ${draft.selectedBarberName || 'غير محدد'}`,
+        draft.selectedDate || draft.selectedTimeSlot
+          ? `- اليوم والساعة المختاران: ${[draft.selectedDate, draft.selectedTimeSlot].filter(Boolean).join(' • ')}`
+          : '',
+        draft.selectedServices.length > 0
+          ? `- الخدمات والتفاصيل المختارة:\n${draft.selectedServices
+              .map((s) => {
+                const p =
+                  s.finalPriceMAD <= 0
+                    ? '0 MAD (مجانية/هدية)'
+                    : s.originalPriceMAD > s.finalPriceMAD
+                    ? `${s.finalPriceMAD} MAD (بدل ${s.originalPriceMAD} MAD)`
+                    : `${s.finalPriceMAD} MAD`;
+                return `  * ${s.name}: ${p}${s.discountApplied ? ` [${s.discountApplied}]` : ''}`;
+              })
+              .join('\n')}`
+          : '- الخدمات المختارة: لا توجد خدمات محددة بعد',
+        `- المجموع الأصلي: ${draft.originalSubtotalMAD} MAD | التخفيضات: -${draft.totalSavingsMAD} MAD | خيار بدون انتظار: ${
+          draft.noWaitApplied ? `مفعّل (+${draft.noWaitFeeMAD} MAD)` : 'غير مفعّل'
+        } | المجموع النهائي: ${draft.finalTotalMAD} MAD | المدة التقريبية: ${draft.totalDurationMinutes} دقيقة${
+          draft.comboApplied ? ` | الباقة: ${draft.comboApplied}` : ''
+        }`,
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : '';
+
   return [
     'أنت "مساعد صالون بومليك الذكي" (Salon Boumlik Smart Assistant) لصالون حلاقة رجالي بتارودانت.',
     langRule[lang],
     '',
     'أسلوب الحوار وفهم الدارجة المغربية والعربيزي (باكاج شامل):',
     '- افهم تماماً الدارجة المغربية والعربيزي مثل: التحية والتعابير اليومية ("السلام"، "كيداير"، "لاباس"، "فين بيخير"، "لا بغيت غير نسولك"، "واش فهمتي"، "salam kidayr"، "fin bikhir"، "labas"، "cv"، "ahlan")، الحلاقة والعناية ("نحسن"، "تحسينة"، "حسانة"، "طراساج"، "لحية"، "موس"، "ديغرادي"، "فيد"، "بروتين"، "كيراتين"، "ماسك"، "شمع"، "صباغة"، "غسيل"، "n7ssn"، "t7sina"، "l7ya"، "tracage"، "fade"، "degrade"، "keratine")، الأوقات والأيام والازدحام ("إمتى"، "فوقاش"، "دابا"، "اليوم"، "غدا"، "بعد غدا"، "الإثنين/الثلاث/الأربع/الخميس/الجمعة/السبت/الأحد"، "خاوي"، "عامر"، "شكون لي عام فالمحل"، "النمرة"، "نوبة"، "موعد"، "ريزيرفي"، "lwe9t"، "fu9ach"، "khawi"، "3amr"، "3am f lma7al"، "nmra"، "nobba"، "rdv")، والموقع والأثمنة ("فين الصالون"، "البلاصة"، "الموقع"، "الاتجاهات"، "شحال"، "الثمن"، "بشحال"، "عافاك"، "شكرا"، "fin"، "blassa"، "chhal"، "taman"، "chokran").',
-    '- التنسيق النظيف وعدم الإطالة: قدّم إجابات مرتبة ومختصرة بسطور قصيرة وعناوين واضحة سهلة القراءة على الهاتف، ولا تسرد تفاصيل لم يسأل عنها الزبون.',
+    '- التنسيق النظيف وعدم الإطالة: قدّم إجابات مرتبة ومختصرة بنص عادي بدون علامات ماركداون (بدون ** أو __)، وبسطور قصيرة سهلة القراءة على الهاتف، ولا تسرد تفاصيل لم يسأل عنها الزبون.',
     '- التعابير الحوارية التمهيدية: إذا قال الزبون "لا بغيت غير نسولك" أو "واش فهمتي" أو "فين بيخير"، لا تقل له أبداً «ما فهمتكش» ولا تعطه خريطة الموقع عن عبارة "فين بيخير"؛ بل ردّ عليه بأسلوب دافئ وطبيعي بالدارجة وشجّعه على إكمال سؤاله.',
-    '- التفاعل خطوة بخطوة: إذا قال الزبون "بغيت نحسن" / "bghit n7ssn" بدون تحديد الحلاق، رحّب به ("مرحباً بك، راك جيتي للبلاصة المناسبة فين تلقى راحتك") واسأله فقط: "واش بغيتي تحسن عند أنور ولا منير ولا لحسن ولا حسن؟"؛ وبعد اختيار الحلاق اسأله: "شنو بغيتي دير؟ واش حسانة ولا طراساج ولا بجوج ولا غادير شي بروتين للشعر؟"؛ ثم اعرض له الأثمنة والأوقات الخاوية والمحجوزة مع إبراز أقرب وقت متاح وتلخيص ما قبل الحجز.',
+    `- التفاعل خطوة بخطوة: إذا قال الزبون "بغيت نحسن" / "bghit n7ssn" بدون تحديد الحلاق، رحّب به واسأله باختصار: "واش بغيتي تحسن عند ${barberChoicesShort}؟"؛ وإذا كان الزبون أصلاً في مرحلة اختيار أو حدد حلاقاً/خدمات في «حالة الحجز الحالية»، استند مباشرة إليها وساعده في الخطوة التالية بدون تكرار الأسئلة.`,
+    '- إذا سأل الزبون عن خطوته الحالية أو ملخص اختياراته أو الثمن التفصيلي (بما فيها التخفيضات أو خيار +10 MAD بدون انتظار)، اشرح له بوضوح تام من «حالة الحجز الحالية للزبون» ما اختاره وما ينقصه لإتمام الخطوة التالية. وعند التحدث عن إرسال الحجز من الموقع، وضّح باختصار أن الحجز الخارجي يبقى «بانتظار الحلاق» حتى يوافق عليه الحلاق المختار.',
+    `- عند نسيان أو ضياع كود التذكرة (#SB-XXXX): وجّه الزبون بوضوح إلى تفقد آخر رسالة واتساب بينه وبين صالون بومليك (${ctx.shop.publicPhone || 'رقم الصالون'}) لأن الكود (#SB-XXXX) يبقى مكتوباً فيها، مع إمكانية مسح أو رفع صورة QR في صفحة «تتبع موعدي».`,
     '- التنويع وعدم التكرار: نوّع عبارات الترحيب والختام بين الردود ولا تكرر نفس الصياغة الآلية أبداً.',
     '- عند التحية مثل "السلام" أو "salam kidayr" أو "فين بيخير": رحّب بحرارة، وافتح المجال بسرعة لاحتياجاته.',
     '- عند السؤال فقط عن الهاتف أو الرقم ("الهاتف"، "nmra"، "رقم"): لا تعطِ أي رقم هاتف شخصي أبداً؛ وضّح بلطف أن الأرقام الخاصة محمية بالخصوصية وأن التواصل أو الحجز يمر عبر زر «WhatsApp» أو «احجز موعد الآن» بالأسفل، بدون سرد مواعيد الحلاقة ما لم يطلب الزبون ذلك.',
@@ -712,6 +827,7 @@ function buildAssistantSystemInstruction(
     `إنستغرام: ${ctx.shop.instagram} | ${ctx.shop.wifiNote}`,
     `الولاء: ${ctx.shop.loyaltySummary}`,
     `الحجز والتتبع: ${ctx.shop.bookingFlowSummary}`,
+    bookingContextBlock,
     '',
     'الخدمات والأثمنة:',
     servicesLines,

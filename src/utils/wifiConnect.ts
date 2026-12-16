@@ -53,6 +53,34 @@ export function formatWifiCredentialsSummary(lang: Language): string {
       `ⵜⴰⴳⵓⵔⵉ ⵏ ⵓⵣⵔⴰⵢ: ${SALON_WIFI_CONFIG.password}`,
     ].join('\n');
   }
+  if (lang === 'zh') {
+    return [
+      `网络名称 (SSID)：${SALON_WIFI_CONFIG.ssid}`,
+      `加密方式：${SALON_WIFI_CONFIG.security}`,
+      `密码：${SALON_WIFI_CONFIG.password}`,
+    ].join('\n');
+  }
+  if (lang === 'pt') {
+    return [
+      `Rede (SSID): ${SALON_WIFI_CONFIG.ssid}`,
+      `Segurança: ${SALON_WIFI_CONFIG.security}`,
+      `Senha: ${SALON_WIFI_CONFIG.password}`,
+    ].join('\n');
+  }
+  if (lang === 'de') {
+    return [
+      `Netzwerk (SSID): ${SALON_WIFI_CONFIG.ssid}`,
+      `Sicherheit: ${SALON_WIFI_CONFIG.security}`,
+      `Passwort: ${SALON_WIFI_CONFIG.password}`,
+    ].join('\n');
+  }
+  if (lang === 'hi') {
+    return [
+      `नेटवर्क (SSID): ${SALON_WIFI_CONFIG.ssid}`,
+      `सुरक्षा: ${SALON_WIFI_CONFIG.security}`,
+      `पासवर्ड: ${SALON_WIFI_CONFIG.password}`,
+    ].join('\n');
+  }
   return [
     `Network (SSID): ${SALON_WIFI_CONFIG.ssid}`,
     `Security: ${SALON_WIFI_CONFIG.security}`,

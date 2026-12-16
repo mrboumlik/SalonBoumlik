@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -7,6 +7,7 @@ import { Hero } from './components/Hero';
 import { ServicesSection } from './components/ServicesSection';
 import { LoyaltyProgramSection } from './components/LoyaltyProgramSection';
 import { BookingSection } from './components/BookingSection';
+import { QuickBarberQrBookingView } from './components/QuickBarberQrBookingView';
 import { TeamSection } from './components/TeamSection';
 import { GallerySection } from './components/GallerySection';
 import { ReviewsSection } from './components/ReviewsSection';
@@ -23,7 +24,7 @@ import { QuickScrollControl } from './components/QuickScrollControl';
 import { SalonQuickSummaryStrip } from './components/SalonQuickSummaryStrip';
 import { SalonBoumlikCrest } from './components/BrandMark';
 import {
-  getRememberedPhones,
+  getRememberedVerifiedPairs,
   useClientAppointmentReminders,
 } from './utils/clientReminderWatcher';
 import { BASE_SERVICES, calculateCartPricing } from './utils/pricingEngine';
@@ -35,7 +36,9 @@ import {
 } from './utils/shopPricingStore';
 import { showToast } from './utils/notifications';
 import { useBarberRoster } from './utils/barberRosterStore';
+import { getMergedBarbers, useBarberProfiles } from './utils/barberProfileStore';
 import { getBarberIdentityTokens } from './utils/barberIdentity';
+import type { AssistantBookingState } from './utils/assistantLocalGuide';
 import { HairColorConfig } from './types';
 import {
   Phone,
@@ -84,6 +87,7 @@ function SalonBoumlikApp() {
   const { lang, isRtl } = useLanguage();
   const salonSettings = useSalonProfileSettings();
   const barberRoster = useBarberRoster();
+  const barberProfiles = useBarberProfiles();
 
   // Dedicated Multi-Page Route State (clean URLs for every website section + /admin)
   const [currentRoute, setCurrentRoute] = useState<AppRouteKey>(() => {
@@ -103,6 +107,17 @@ function SalonBoumlikApp() {
         window.location.hash,
         window.location.search
       ).trackQuery || ''
+    );
+  });
+
+  const [qrBarberId, setQrBarberId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return (
+      resolveRouteFromLocation(
+        window.location.pathname,
+        window.location.hash,
+        window.location.search
+      ).qrBarberId || null
     );
   });
 
@@ -126,8 +141,8 @@ function SalonBoumlikApp() {
 
   // Shared client phone across BookingSection & LoyaltyProgramSection
   const [activeClientPhone, setActiveClientPhone] = useState<string>(() => {
-    const phones = getRememberedPhones();
-    return phones.length > 0 ? phones[phones.length - 1] : '';
+    const pairs = getRememberedVerifiedPairs();
+    return pairs.length > 0 ? pairs[pairs.length - 1].phone : '';
   });
 
   const shopPricingConfig = useShopPricingConfig();
@@ -163,6 +178,74 @@ function SalonBoumlikApp() {
     proteinGiftServiceId,
   });
 
+  // Live PII-free booking draft state mirrored to SalonSmartAssistant
+  const [liveBookingDraft, setLiveBookingDraft] = useState<AssistantBookingState | null>(null);
+  useEffect(() => {
+    if (currentRoute !== 'booking') {
+      setLiveBookingDraft(null);
+    }
+  }, [currentRoute]);
+
+  const mergedBarbers = useMemo(
+    () => getMergedBarbers(barberProfiles, barberRoster),
+    [barberProfiles, barberRoster]
+  );
+
+  const assistantBookingState = useMemo<AssistantBookingState>(() => {
+    if (currentRoute === 'booking' && liveBookingDraft) {
+      return liveBookingDraft;
+    }
+    const activeBarber =
+      mergedBarbers.find((b) => b.id === selectedBarberId) || mergedBarbers[0];
+    const barberName = activeBarber
+      ? pickLang(lang, activeBarber.name)
+      : selectedBarberId;
+    const totalDurationMinutes = pricingResult.items.reduce((sum, item) => {
+      if (item.serviceId === 'no-wait-fee' || item.isLockedNoWaitFee) return sum;
+      const baseSrv = BASE_SERVICES.find((s) => s.id === item.serviceId);
+      const resolvedDur =
+        todayShopPricing.durationMap[item.serviceId] ??
+        baseSrv?.durationMinutes ??
+        20;
+      return sum + resolvedDur;
+    }, 0);
+
+    return {
+      currentRoute,
+      bookingStep: null,
+      selectedBarberId: activeBarber?.id || selectedBarberId,
+      selectedBarberName: barberName,
+      selectedServices: pricingResult.items.map((item) => ({
+        name: item.name,
+        originalPriceMAD: item.originalPrice,
+        finalPriceMAD: item.finalPrice,
+        ...(item.discountApplied ? { discountApplied: item.discountApplied } : {}),
+        ...(item.serviceId === 'no-wait-fee' || item.isLockedNoWaitFee
+          ? { isNoWaitFee: true }
+          : {}),
+        ...(item.isComplimentaryGift ? { isComplimentaryGift: true } : {}),
+      })),
+      originalSubtotalMAD: pricingResult.originalSubtotal,
+      finalTotalMAD: pricingResult.finalTotal,
+      totalSavingsMAD: pricingResult.totalSavings,
+      noWaitApplied: Boolean(pricingResult.noWaitSummary?.applied),
+      noWaitFeeMAD: pricingResult.noWaitSummary?.applied
+        ? pricingResult.noWaitSummary.feeMAD
+        : 0,
+      totalDurationMinutes,
+      ...(pricingResult.comboApplied ? { comboApplied: pricingResult.comboApplied } : {}),
+      hasCreatedTicket: false,
+    };
+  }, [
+    currentRoute,
+    liveBookingDraft,
+    mergedBarbers,
+    selectedBarberId,
+    lang,
+    pricingResult,
+    todayShopPricing.durationMap,
+  ]);
+
   // Keep live PWA reminder notifications active for tracked client tickets
   useClientAppointmentReminders(lang);
 
@@ -174,7 +257,12 @@ function SalonBoumlikApp() {
   // Central SPA Navigation Helper (Clean Path URLs + Top Scroll + State Reset)
   const navigateToRoute = (
     route: AppRouteKey,
-    options?: { trackQuery?: string; replace?: boolean; preserveScroll?: boolean }
+    options?: {
+      trackQuery?: string;
+      qrBarberId?: string | null;
+      replace?: boolean;
+      preserveScroll?: boolean;
+    }
   ) => {
     setIsDrawerOpen(false);
     setIsAdminTrackOpen(false);
@@ -185,7 +273,13 @@ function SalonBoumlikApp() {
       setTrackSearchInitial('');
     }
 
-    const targetPath = ROUTE_PATHS[route] || '/';
+    const nextQrBarber =
+      route === 'booking' && options?.qrBarberId ? options.qrBarberId : null;
+    setQrBarberId(nextQrBarber);
+
+    const targetPath = nextQrBarber
+      ? `/b/${encodeURIComponent(nextQrBarber)}`
+      : ROUTE_PATHS[route] || '/';
     if (typeof window !== 'undefined') {
       const targetUrl =
         route === 'track' && options?.trackQuery
@@ -221,6 +315,7 @@ function SalonBoumlikApp() {
         window.location.search
       );
       setCurrentRoute(resolved.route);
+      setQrBarberId(resolved.qrBarberId || null);
       if (resolved.trackQuery) {
         setTrackSearchInitial(resolved.trackQuery);
       }
@@ -343,6 +438,10 @@ function SalonBoumlikApp() {
                 amz: '🎁 ⵜⴻⵜⵜⵓⵔⵏⴰ ⵜⴽⵔⴹⴰ ⴼⴰⴱⵓⵔ (0 MAD) ⴷ ⵓⴱⵔⵓⵜⵉⵏ',
                 en: '🎁 Free Haircut (0 MAD) auto-added with Protein — swap or remove anytime',
                 es: '🎁 Corte GRATIS (0 MAD) añadido con Proteína — cámbialo o quítalo cuando quieras',
+                zh: '🎁 已随蛋白护理自动赠送「免费理发 (0 MAD)」— 可随时更换或取消',
+                pt: '🎁 Corte GRÁTIS (0 MAD) adicionado com Proteína — troque ou remova quando quiser',
+                de: '🎁 Gratis-Haarschnitt (0 MAD) zur Protein-Pflege hinzugefügt — jederzeit änderbar',
+                hi: '🎁 प्रोटीन के साथ मुफ़्त हेयरकट (0 MAD) अपने आप जुड़ गया — कभी भी बदलें या हटाएं',
               }),
               '',
               'success'
@@ -389,6 +488,10 @@ function SalonBoumlikApp() {
         amz: `🎁 ⵉⵜⵜⵓⵙⵏⴼⵍ ⵜⵉⴽⴽⵉ ⵖⵔ «${srvLabel}»`,
         en: `🎁 Protein gift swapped to «${srvLabel} (0 MAD)»`,
         es: `🎁 Regalo cambiado a «${srvLabel} (0 MAD)»`,
+        zh: `🎁 蛋白护理赠品已更换为「${srvLabel} (0 MAD)」`,
+        pt: `🎁 Brinde da Proteína trocado para «${srvLabel} (0 MAD)»`,
+        de: `🎁 Protein-Geschenk geändert zu „${srvLabel} (0 MAD)“`,
+        hi: `🎁 प्रोटीन उपहार «${srvLabel} (0 MAD)» में बदला गया`,
       }),
       '',
       'success'
@@ -443,6 +546,10 @@ function SalonBoumlikApp() {
         amz: 'ⵜⵉⵏⴰⴼⵓⵜⵉⵏ ⴷ ⵡⴰⵜⵉⴳⵏ',
         en: 'Services & Pricing',
         es: 'Servicios y Tarifas',
+        zh: '服务与价格',
+        pt: 'Serviços e Preços',
+        de: 'Leistungen & Preise',
+        hi: 'सेवाएँ और मूल्य',
       }),
       summary: pickLang(lang, {
         ar: 'قصات رجالية، تدريج دقيق، لحية وعناية بالبشرة بأثمنة واضحة.',
@@ -450,13 +557,21 @@ function SalonBoumlikApp() {
         amz: 'ⵜⴰⴽⵔⴹⴰ, ⵜⴰⵎⴰⵔⵜ ⴷ ⵓⵙⵓⵊⵊⵉ ⵙ ⵡⴰⵜⵉⴳⵏ ⵉⴼⴰⵡⵏ.',
         en: 'Clean fades, beard sculpting, and grooming packages with clear rates.',
         es: 'Cortes, degradados, barba y cuidados con tarifas claras.',
+        zh: '男士理发、渐变修剪、胡须护理与面部护理，价格透明。',
+        pt: 'Cortes, degradês, barba e cuidados com preços transparentes.',
+        de: 'Präzise Fades, Bartpflege und Gesichtsbehandlungen zu klaren Preisen.',
+        hi: 'साफ़ फ़ेड्स, दाढ़ी स्टाइलिंग और ग्रूमिंग पैकेज स्पष्ट कीमतों के साथ।',
       }),
       metaLine: pickLang(lang, {
-        ar: 'ابتداءً من 30 درهم',
-        fr: 'À partir de 30 MAD',
-        amz: 'ⵙⴳ 30 MAD',
-        en: 'From 30 MAD',
-        es: 'Desde 30 MAD',
+        ar: 'ابتداءً من 30 درهم مغربي (MAD)',
+        fr: 'À partir de 30 MAD (Dirham)',
+        amz: 'ⵙⴳ 30 MAD (ⴷⵉⵔⵀⴰⵎ)',
+        en: 'From 30 MAD (Moroccan Dirham)',
+        es: 'Desde 30 MAD (Dírham)',
+        zh: '30 摩洛哥迪拉姆 (MAD) 起',
+        pt: 'A partir de 30 MAD (Dirham)',
+        de: 'Ab 30 MAD (Dirham)',
+        hi: '30 मोरक्को दिरहम (MAD) से शुरू',
       }),
       ctaLabel: pickLang(lang, {
         ar: 'تصفح اللائحة',
@@ -464,6 +579,10 @@ function SalonBoumlikApp() {
         amz: 'ⵥⵕ ⴰⵜⵉⴳⵏ',
         en: 'View menu',
         es: 'Ver carta',
+        zh: '查看价目表',
+        pt: 'Ver preços',
+        de: 'Preise ansehen',
+        hi: 'मेनू देखें',
       }),
     },
     {
@@ -476,6 +595,10 @@ function SalonBoumlikApp() {
         amz: 'ⵉⵎⴽⵔⴰⴹⵏ ⵏⵏⵖ',
         en: 'Our Barbers',
         es: 'Nuestros Barberos',
+        zh: '理发师团队',
+        pt: 'Nossos Barbeiros',
+        de: 'Unsere Barbiere',
+        hi: 'हमारे नाई',
       }),
       summary: pickLang(lang, {
         ar: '4 حلاقين محترفين يتقنون جميع الخدمات بنفس الدقة والجودة.',
@@ -483,6 +606,10 @@ function SalonBoumlikApp() {
         amz: '4 ⵉⵎⴽⵔⴰⴹⵏ ⵉⵎⵙⵙⵏⵜⴰⵏ ⵉ ⵎⴰⵕⵕⴰ ⵜⵉⵡⵓⵔⵉⵡⵉⵏ.',
         en: '4 experienced barbers delivering consistent precision.',
         es: '4 barberos expertos para cada corte y estilo.',
+        zh: '4 位经验丰富的专业理发师，提供一致的高水准服务。',
+        pt: '4 barbeiros experientes garantindo precisão em cada corte.',
+        de: '4 erfahrene Barbiere für gleichbleibende Präzision.',
+        hi: '4 अनुभवी नाई जो हर सेवा में समान सटीकता देते हैं।',
       }),
       metaLine: '',
       showBarberTones: true,
@@ -492,6 +619,10 @@ function SalonBoumlikApp() {
         amz: 'ⵥⵕ ⵜⴰⵔⴰⴱⴱⵓⵜ',
         en: 'Meet team',
         es: 'Ver equipo',
+        zh: '选择理发师',
+        pt: 'Conhecer equipe',
+        de: 'Team ansehen',
+        hi: 'टीम देखें',
       }),
     },
     {
@@ -504,6 +635,10 @@ function SalonBoumlikApp() {
         amz: 'ⵜⴰⵙⴽⴰⵍⴰ',
         en: 'Work Gallery',
         es: 'Galería',
+        zh: '作品展示',
+        pt: 'Galeria de Trabalhos',
+        de: 'Galerie',
+        hi: 'कार्य गैलरी',
       }),
       summary: pickLang(lang, {
         ar: 'نماذج حقيقية لقصات التدريج وتفاصيل اللحية وأجواء الصالون.',
@@ -511,6 +646,10 @@ function SalonBoumlikApp() {
         amz: 'ⵜⵉⵡⵍⴰⴼⵉⵏ ⵏ ⵜⴽⵔⴹⵉⵡⵉⵏ ⴷ ⵓⵙⴰⵍⵓⵏ.',
         en: 'Real client fades, beard line-ups, and salon atmosphere.',
         es: 'Cortes reales, perfilados de barba y salón.',
+        zh: '真实渐变发型、胡须修整与门店环境实拍。',
+        pt: 'Cortes reais, acabamentos de barba e ambiente do salão.',
+        de: 'Echte Fades, Bart-Konturen und Salon-Atmosphäre.',
+        hi: 'असली फ़ेड्स, दाढ़ी की फ़िनिशिंग और सैलून का माहौल।',
       }),
       metaLine: '@SalonBoumlik',
       ctaLabel: pickLang(lang, {
@@ -519,6 +658,10 @@ function SalonBoumlikApp() {
         amz: 'ⵥⵕ ⵜⵉⵡⵍⴰⴼⵉⵏ',
         en: 'View photos',
         es: 'Ver fotos',
+        zh: '查看照片',
+        pt: 'Ver fotos',
+        de: 'Fotos ansehen',
+        hi: 'फ़ोटो देखें',
       }),
     },
     {
@@ -531,6 +674,10 @@ function SalonBoumlikApp() {
         amz: 'ⵜⴰⵖⵓⵏⵉ',
         en: 'Loyalty Rewards',
         es: 'Fidelidad',
+        zh: '会员积分',
+        pt: 'Fidelidade e Prêmios',
+        de: 'Treueprogramm',
+        hi: 'लॉयल्टी रिवॉर्ड्स',
       }),
       summary: pickLang(lang, {
         ar: 'نقاط مضمونة مع كل زيارة مؤكدة ومكافآت تبدأ بعد 5 زيارات.',
@@ -538,6 +685,10 @@ function SalonBoumlikApp() {
         amz: 'ⵙⵎⵓⵏ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵉ ⵜⵙⵎⵖⵓⵔⵉⵏ ⵙⴳ 5 ⵏ ⵜⵉⵔⵣⴰ.',
         en: 'Earn points every visit and unlock rewards after 5 confirmed cuts.',
         es: 'Suma puntos en cada visita y canjea premios desde 5 citas.',
+        zh: '每次确认到店即可积分，满 5 次即可解锁专属奖励。',
+        pt: 'Acumule pontos em cada visita e ganhe descontos após 5 cortes.',
+        de: 'Sammeln Sie bei jedem Besuch Punkte und sichern Sie sich Prämien ab 5 Besuchen.',
+        hi: 'हर पक्की विज़िट पर अंक अर्जित करें और 5 विज़िट के बाद इनाम पाएं।',
       }),
       metaLine: pickLang(lang, {
         ar: '+3 إلى +22 نقطة / زيارة',
@@ -545,6 +696,10 @@ function SalonBoumlikApp() {
         amz: '+3–22 pts / ⵜⵉⵔⵣⵉ',
         en: '+3 to +22 pts / visit',
         es: '+3 a +22 pts / visita',
+        zh: '+3 至 +22 积分 / 次',
+        pt: '+3 a +22 pts / visita',
+        de: '+3 bis +22 Pkt. / Besuch',
+        hi: '+3 से +22 अंक / विज़िट',
       }),
       ctaLabel: pickLang(lang, {
         ar: 'رصيد نقاطي',
@@ -552,6 +707,10 @@ function SalonBoumlikApp() {
         amz: 'ⵜⵉⵙⵎⵖⵓⵔⵉⵏ',
         en: 'Check points',
         es: 'Ver puntos',
+        zh: '查看积分',
+        pt: 'Meus pontos',
+        de: 'Punktestand',
+        hi: 'मेरे अंक',
       }),
     },
     {
@@ -564,6 +723,10 @@ function SalonBoumlikApp() {
         amz: 'ⵉⵙⵓⵜⴰⴳ 5.0',
         en: 'Client Reviews',
         es: 'Reseñas 5.0',
+        zh: '顾客评价 5.0',
+        pt: 'Avaliações 5.0',
+        de: 'Bewertungen 5.0',
+        hi: 'ग्राहक समीक्षाएं 5.0',
       }),
       summary: pickLang(lang, {
         ar: 'تقييم 5.0 ★ على خرائط Google بفضل ثقة زبنائنا في تارودانت.',
@@ -571,6 +734,10 @@ function SalonBoumlikApp() {
         amz: 'ⵜⴰⵏⵏⴰⵢⵜ 5.0 ★ ⴳ Google Maps ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ.',
         en: 'Verified 5.0 ★ rating on Google Maps in Taroudant.',
         es: 'Valoración verificada de 5.0 ★ en Google Maps.',
+        zh: '塔鲁丹特 Google 地图 5.0 ★ 真实高分评价。',
+        pt: 'Nota verificada 5.0 ★ no Google Maps em Taroudant.',
+        de: 'Verifizierte 5,0 ★ Bewertung auf Google Maps in Taroudant.',
+          hi: 'तारूदांत में Google Maps पर सत्यापित 5.0 ★ रेटिंग।',
       }),
       metaLine: '5.0 ★ Google',
       ctaLabel: pickLang(lang, {
@@ -579,6 +746,10 @@ function SalonBoumlikApp() {
         amz: 'ⵖⵔ ⵉⵙⵓⵜⴰⴳ',
         en: 'Read reviews',
         es: 'Leer reseñas',
+        zh: '阅读评价',
+        pt: 'Ler avaliações',
+        de: 'Bewertungen lesen',
+        hi: 'समीक्षाएं पढ़ें',
       }),
     },
     {
@@ -591,13 +762,21 @@ function SalonBoumlikApp() {
         amz: 'ⴰⵎⵢⴰⵡⴰⴹ',
         en: 'Contact & Map',
         es: 'Contacto y Mapa',
+        zh: '联系与地址',
+        pt: 'Contato e Mapa',
+        de: 'Kontakt & Anfahrt',
+        hi: 'संपर्क और मानचित्र',
       }),
       summary: pickLang(lang, {
         ar: 'اتصال مباشر، واتساب، رموز QR وخريطة شارع بئر أنزران بتارودانت.',
         fr: 'Téléphone, WhatsApp, QR codes et accès Rue Bir Anzarane.',
         amz: 'ⵜⵉⵍⵉⴼⵓⵏ, ⵡⴰⵜⵙⴰⴱ, QR ⴷ ⵜⴽⴰⵕⴹⴰ ⵏ ⵜⴰⵔⵓⴷⴰⵏⵜ.',
         en: 'Direct call, WhatsApp, QR pass hub, and Taroudant directions.',
-        es: 'Teléfono, WhatsApp, códigos QR y mapa en Taroudant.',
+        es: 'Teléfono, WhatsApp, códigos QR y mapa en Calle Bir Anzarane, Taroudant.',
+        zh: '电话直拨、WhatsApp、二维码及塔鲁丹特 比尔·安扎兰路 (Rue Bir Anzarane) 门店路线。',
+        pt: 'Telefone, WhatsApp, QR codes e localização em Taroudant.',
+        de: 'Telefon, WhatsApp, QR-Codes und Anfahrt in Taroudant.',
+        hi: 'सीधा कॉल, व्हाट्सएप, क्यूआर कोड और तारूदांत (बिर अनज़ारान रोड) मानचित्र।',
       }),
       metaLine: pickLang(lang, {
         ar: 'تارودانت',
@@ -605,6 +784,10 @@ function SalonBoumlikApp() {
         amz: 'ⵜⴰⵔⵓⴷⴰⵏⵜ',
         en: 'Taroudant',
         es: 'Taroudant',
+        zh: '塔鲁丹特',
+        pt: 'Taroudant',
+        de: 'Taroudant',
+        hi: 'तारूदांत',
       }),
       ctaLabel: pickLang(lang, {
         ar: 'بيانات التواصل',
@@ -612,6 +795,10 @@ function SalonBoumlikApp() {
         amz: 'ⵏⵢⴰⵍⴽⴰⵎ',
         en: 'Get in touch',
         es: 'Contactar',
+        zh: '联系我们',
+        pt: 'Entrar em contato',
+        de: 'Kontakt aufnehmen',
+        hi: 'संपर्क करें',
       }),
     },
   ];
@@ -623,6 +810,10 @@ function SalonBoumlikApp() {
       amz: 'ⴹⴼⵕ ⴰⵙⵉⵀⵍ',
       en: 'Track Booking',
       es: 'Seguir reserva',
+      zh: '查询我的预约',
+      pt: 'Acompanhar reserva',
+      de: 'Buchung verfolgen',
+      hi: 'मेरी बुकिंग ट्रैक करें',
     }),
     mobileTrackShort: pickLang(lang, {
       ar: 'تتبّع',
@@ -630,6 +821,10 @@ function SalonBoumlikApp() {
       amz: 'ⴹⴼⵕ',
       en: 'Track',
       es: 'Seguir',
+      zh: '查询',
+      pt: 'Rastrear',
+      de: 'Status',
+      hi: 'ट्रैक',
     }),
     mobileCallAria: pickLang(lang, {
       ar: 'اتصال بالصالون',
@@ -637,6 +832,10 @@ function SalonBoumlikApp() {
       amz: 'ⵜⵉⵍⵉⴼⵓⵏ',
       en: 'Call salon',
       es: 'Llamar al salón',
+      zh: '致电门店',
+      pt: 'Ligar para o salão',
+      de: 'Salon anrufen',
+      hi: 'सैलून को कॉल करें',
     }),
     mobileBookLabel: pickLang(lang, {
       ar: 'احجز موعد',
@@ -644,6 +843,10 @@ function SalonBoumlikApp() {
       amz: 'ⵃⵊⵣ',
       en: 'Book Now',
       es: 'Reservar',
+      zh: '立即预约',
+      pt: 'Reservar',
+      de: 'Jetzt buchen',
+      hi: 'अभी बुक करें',
     }),
     mobileBarAria: pickLang(lang, {
       ar: 'إجراءات سريعة',
@@ -651,6 +854,10 @@ function SalonBoumlikApp() {
       amz: 'ⵉⵙⵡⵓⵔⵉⵜⵏ ⵉⵣⵔⴱⵏ',
       en: 'Quick actions',
       es: 'Acciones rápidas',
+      zh: '快捷操作',
+      pt: 'Ações rápidas',
+      de: 'Schnellaktionen',
+      hi: 'त्वरित कार्य',
     }),
     directoryHeading: pickLang(lang, {
       ar: 'أقسام الصالون',
@@ -658,6 +865,10 @@ function SalonBoumlikApp() {
       amz: 'ⵉⴳⵣⵎⴰⵏ ⵏ ⵓⵙⴰⵍⵓⵏ',
       en: 'Explore the Salon',
       es: 'Explorar el salón',
+      zh: '探索门店服务',
+      pt: 'Explorar o salão',
+      de: 'Salon entdecken',
+      hi: 'सैलून एक्सप्लोर करें',
     }),
     homeBackLabel: pickLang(lang, {
       ar: 'الرئيسية',
@@ -665,6 +876,10 @@ function SalonBoumlikApp() {
       amz: 'ⴰⵙⵏⵓⴱⴳ',
       en: 'Home',
       es: 'Inicio',
+      zh: '首页',
+      pt: 'Início',
+      de: 'Startseite',
+      hi: 'होम',
     }),
     aboutQuickLink: pickLang(lang, {
       ar: 'من نحن',
@@ -672,6 +887,10 @@ function SalonBoumlikApp() {
       amz: 'ⵖⵉⴼⵏⵖ',
       en: 'About',
       es: 'Nosotros',
+      zh: '关于我们',
+      pt: 'Sobre nós',
+      de: 'Über uns',
+      hi: 'हमारे बारे में',
     }),
     faqQuickLink: pickLang(lang, {
       ar: 'الأسئلة الشائعة',
@@ -679,6 +898,10 @@ function SalonBoumlikApp() {
       amz: 'ⵉⵙⵇⵙⵉⵜⵏ',
       en: 'FAQ',
       es: 'FAQ',
+      zh: '常见问题',
+      pt: 'Perguntas',
+      de: 'FAQ',
+      hi: 'सामान्य प्रश्न',
     }),
     privacyQuickLink: pickLang(lang, {
       ar: 'الخصوصية',
@@ -686,6 +909,10 @@ function SalonBoumlikApp() {
       amz: 'ⵜⵓⵙⵍⵉⴳⵜ',
       en: 'Privacy',
       es: 'Privacidad',
+      zh: '隐私政策',
+      pt: 'Privacidade',
+      de: 'Datenschutz',
+      hi: 'गोपनीयता',
     }),
   };
 
@@ -705,7 +932,17 @@ function SalonBoumlikApp() {
               <div className="rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 px-7 py-6 shadow-xl text-center space-y-2.5">
                 <div className="w-7 h-7 rounded-full border-2 border-amber-600 border-t-transparent animate-spin mx-auto" />
                 <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
-                  جاري فتح فضاء الإدارة... • Chargement...
+                  {pickLang(lang, {
+                    ar: 'جاري فتح فضاء الإدارة...',
+                    fr: 'Chargement de l’espace admin...',
+                    amz: 'ⴰⵍⴷⴰⵢ ⵏ ⵜⵎⵙⵙⵓⴳⵓⵔⵜ...',
+                    en: 'Opening admin workspace...',
+                    es: 'Abriendo panel de gestión...',
+                    zh: '正在打开管理后台...',
+                    pt: 'Abrindo painel administrativo...',
+                    de: 'Admin-Bereich wird geladen...',
+                    hi: 'एडमिन पैनल खुल रहा है...',
+                  })}
                 </p>
               </div>
             </div>
@@ -726,6 +963,7 @@ function SalonBoumlikApp() {
           isOpen={isAdminTrackOpen}
           onClose={() => setIsAdminTrackOpen(false)}
           initialSearch={trackSearchInitial}
+          allowStaffAccess
         />
       </div>
     );
@@ -766,12 +1004,20 @@ function SalonBoumlikApp() {
       />
 
       {/* 2. Main Routed Page Content */}
-      <main className="flex-1 relative z-10 pb-20 sm:pb-10">
+      <main
+        className={`flex-1 relative z-10 ${
+          currentRoute === 'home'
+            ? 'pb-20 sm:pb-12'
+            : currentRoute === 'booking'
+            ? 'pb-20 sm:pb-16'
+            : 'pb-16 sm:pb-14'
+        }`}
+      >
         {currentRoute !== 'home' && (
           <div className="bg-[#FAF9F6] dark:bg-[#0B0C10] border-b border-stone-200/70 dark:border-zinc-800/80">
             <nav
               aria-label="Breadcrumb"
-              className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-1.5 text-xs font-semibold text-stone-500 dark:text-zinc-400"
+              className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-1.5 text-xs font-semibold text-stone-500 dark:text-zinc-400"
             >
               <a
                 href={ROUTE_PATHS.home}
@@ -803,7 +1049,7 @@ function SalonBoumlikApp() {
             {/* Editorial Showcase Grid: 2 Columns Mobile, 3 Columns Desktop */}
             <section
               aria-label={ui.directoryHeading}
-              className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 space-y-6"
+              className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 space-y-6"
             >
               {/* Clean Section Heading + Quiet Inline Utility Links */}
               <div className="flex flex-wrap items-baseline justify-between gap-3 px-0.5">
@@ -942,7 +1188,39 @@ function SalonBoumlikApp() {
           />
         )}
 
-        {currentRoute === 'booking' && (
+        {currentRoute === 'booking' && qrBarberId && (
+          <QuickBarberQrBookingView
+            qrBarberId={qrBarberId}
+            pricingResult={pricingResult}
+            colorConfig={colorConfig}
+            onChangeColorConfig={setColorConfig}
+            proteinPrice={proteinPrice}
+            selectedServiceIds={selectedServiceIds}
+            onToggleServiceId={handleToggleServiceId}
+            onSetServiceIds={setSelectedServiceIds}
+            proteinGiftServiceId={proteinGiftServiceId}
+            noWaitRequested={noWaitRequested}
+            onToggleNoWaitRequested={() => setNoWaitRequested((p) => !p)}
+            onSelectQrBarber={(barberId) => {
+              setSelectedBarberId(barberId);
+              navigateToRoute('booking', { qrBarberId: barberId });
+            }}
+            onExitToFullBooking={(preferredBarberId) => {
+              if (preferredBarberId) setSelectedBarberId(preferredBarberId);
+              navigateToRoute('booking', { qrBarberId: null });
+            }}
+            onOpenTrackBooking={(ticket) =>
+              navigateToRoute('track', { trackQuery: ticket })
+            }
+            onBookingConfirmed={(booking) => {
+              if (booking.clientPhone) setActiveClientPhone(booking.clientPhone);
+            }}
+            onClientIdentified={(phone) => setActiveClientPhone(phone)}
+            onBookingStateChange={setLiveBookingDraft}
+          />
+        )}
+
+        {currentRoute === 'booking' && !qrBarberId && (
           <BookingSection
             isEmbeddedModal={false}
             onRequestClose={() => navigateToRoute('home')}
@@ -968,6 +1246,7 @@ function SalonBoumlikApp() {
             onOpenTrackBooking={(ticket) =>
               navigateToRoute('track', { trackQuery: ticket })
             }
+            onBookingStateChange={setLiveBookingDraft}
           />
         )}
 
@@ -985,7 +1264,7 @@ function SalonBoumlikApp() {
           <TeamSection
             onSelectBarberToBook={(barberId) => {
               setSelectedBarberId(barberId);
-              navigateToRoute('booking');
+              navigateToRoute('booking', { qrBarberId: barberId });
             }}
           />
         )}
@@ -1042,52 +1321,54 @@ function SalonBoumlikApp() {
         onOpenTrackBooking={() => navigateToRoute('track')}
         onSelectBarberForBooking={(barberId) => {
           setSelectedBarberId(barberId);
-          navigateToRoute('booking');
+          navigateToRoute('booking', { qrBarberId: barberId });
         }}
         selectedServiceIds={selectedServiceIds}
         onSelectServiceForBooking={handleSelectServiceForBooking}
       />
 
-      {/* 5. Floating Mobile Quick Action Bar */}
-      <aside
-        aria-label={ui.mobileBarAria}
-        className="sm:hidden fixed bottom-3 inset-x-3 z-40 max-w-md mx-auto bg-white dark:bg-[#13151B] p-2 rounded-2xl border border-stone-200 dark:border-zinc-800 shadow-lg flex items-center gap-2"
-      >
-        <a
-          href={normalizeSalonTelHref(salonSettings.salonPhone)}
-          aria-label={ui.mobileCallAria}
-          title={formatSalonDisplayPhone(salonSettings.salonPhone)}
-          className="min-h-[44px] min-w-[44px] rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 flex items-center justify-center active:scale-95 transition-all flex-shrink-0"
+      {/* 5. Floating Mobile Quick Action Bar (Home View Only) */}
+      {currentRoute === 'home' && !isDrawerOpen && (
+        <aside
+          aria-label={ui.mobileBarAria}
+          className="sm:hidden fixed bottom-3 inset-x-3 z-40 max-w-md mx-auto bg-white dark:bg-[#13151B] p-2 rounded-2xl border border-stone-200 dark:border-zinc-800 shadow-lg flex items-center gap-2"
         >
-          <Phone className="w-4 h-4 text-amber-700 dark:text-amber-400" />
-        </a>
+          <a
+            href={normalizeSalonTelHref(salonSettings.salonPhone)}
+            aria-label={ui.mobileCallAria}
+            title={formatSalonDisplayPhone(salonSettings.salonPhone)}
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 flex items-center justify-center active:scale-95 transition-all flex-shrink-0"
+          >
+            <Phone className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+          </a>
 
-        <a
-          href={ROUTE_PATHS.track}
-          onClick={(e) => {
-            e.preventDefault();
-            navigateToRoute('track');
-          }}
-          className="min-h-[44px] px-3.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer whitespace-nowrap flex-shrink-0"
-          title={ui.mobileTrackTitle}
-          aria-label={ui.mobileTrackTitle}
-        >
-          <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-          <span>{ui.mobileTrackShort}</span>
-        </a>
+          <a
+            href={ROUTE_PATHS.track}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToRoute('track');
+            }}
+            className="min-h-[44px] px-3.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer whitespace-nowrap flex-shrink-0"
+            title={ui.mobileTrackTitle}
+            aria-label={ui.mobileTrackTitle}
+          >
+            <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
+            <span>{ui.mobileTrackShort}</span>
+          </a>
 
-        <a
-          href={ROUTE_PATHS.booking}
-          onClick={(e) => {
-            e.preventDefault();
-            navigateToRoute('booking');
-          }}
-          className="flex-1 min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap"
-        >
-          <Scissors className="w-4 h-4 flex-shrink-0" />
-          <span>{ui.mobileBookLabel}</span>
-        </a>
-      </aside>
+          <a
+            href={ROUTE_PATHS.booking}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToRoute('booking');
+            }}
+            className="flex-1 min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap"
+          >
+            <Scissors className="w-4 h-4 flex-shrink-0" />
+            <span>{ui.mobileBookLabel}</span>
+          </a>
+        </aside>
+      )}
 
       {/* 6. Right-Side High-Contrast Quick Scroll Control */}
       <QuickScrollControl hidden={isDrawerOpen} />
@@ -1102,7 +1383,17 @@ function SalonBoumlikApp() {
       {/* 8. Smart Customer Assistant */}
       <SalonSmartAssistant
         selectedBarberId={selectedBarberId}
-        onOpenBooking={() => navigateToRoute('booking')}
+        bookingState={assistantBookingState}
+        hasMobileBottomBar={currentRoute === 'home' && !isDrawerOpen}
+        onOpenBooking={(barberId) => {
+          if (barberId) {
+            setSelectedBarberId(barberId);
+            navigateToRoute('booking', { qrBarberId: barberId });
+          } else {
+            navigateToRoute('booking');
+          }
+        }}
+        onOpenTrackBooking={() => navigateToRoute('track')}
         hidden={isDrawerOpen}
       />
     </div>

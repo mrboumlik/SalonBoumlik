@@ -33,7 +33,7 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { BrandMark } from './BrandMark';
 import { createNewBooking } from '../utils/bookingStore';
-import { pickLang } from '../utils/i18n';
+import { formatDurationMinutes, pickLang } from '../utils/i18n';
 import { calculateCartPricing } from '../utils/pricingEngine';
 import { getEffectiveStandaloneNoWaitRules, useShopPricingConfig } from '../utils/shopPricingStore';
 import { PrivacyNoticeBanner } from './PrivacyNoticeBanner';
@@ -121,6 +121,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       amz: 'ⴰⵎⵣⴷⴰⵖ',
       en: 'Client',
       es: 'Cliente',
+      zh: '尊贵顾客',
+      pt: 'Cliente',
+      de: 'Kunde',
+      hi: 'ग्राहक',
     });
     const finalClientName = clientName.trim() || defaultClientName;
     const finalClientPhone = clientPhone.trim() || '';
@@ -214,6 +218,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   amz: 'ⵉⵎⵓⵙⵙⵓ ⵏ ⵓⵙⵔⵓⵙ ⵉⵙⵎⴷ',
                   en: 'Booking Request Saved',
                   es: 'Solicitud Registrada',
+                  zh: '预约请求已保存',
+                  pt: 'Pedido de Reserva Guardado',
+                  de: 'Buchungsanfrage gespeichert',
+                  hi: 'बुकिंग अनुरोध सहेजा गया',
                 })}
               </span>
               <h3 className="text-2xl sm:text-3xl font-extrabold text-white font-display mt-2">
@@ -226,6 +234,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   amz: 'ⵜⴰⴱⵔⴰⵜ ⵏ ⵡⴰⵜⵙⴰⴱ ⵜⵍⵍⴰ ⵖⵔ ⵓⵎⴽⵕⴰⴹ ⴷ ⵃⴰⵙⴰⵏ.',
                   en: 'Your booking request is ready. Send it directly on WhatsApp and notify Hassan.',
                   es: 'Tu solicitud está lista. Envíala directamente por WhatsApp y avisa a Hassan.',
+                  zh: '您的预约详情已准备好。可直接通过 WhatsApp 发送给理发师并通知 Hassan。',
+                  pt: 'O seu pedido está pronto. Envie diretamente por WhatsApp e notifique Hassan.',
+                  de: 'Ihre Anfrage ist bereit. Senden Sie sie direkt per WhatsApp und benachrichtigen Sie Hassan.',
+                  hi: 'आपकी बुकिंग जानकारी तैयार है। इसे सीधे WhatsApp पर भेजें और हसन को सूचित करें।',
                 })}
               </p>
             </div>
@@ -259,6 +271,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       amz: 'ⴰⵙⴰⴽⵓⴷ :',
                       en: 'Date:',
                       es: 'Fecha:',
+                      zh: '日期：',
+                      pt: 'Data:',
+                      de: 'Datum:',
+                      hi: 'तिथि:',
                     })}
                   </span>
                   <div className="font-semibold text-white mt-0.5">{confirmedBooking.date}</div>
@@ -271,6 +287,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       amz: 'ⴰⴽⵓⴷ :',
                       en: 'Time:',
                       es: 'Hora:',
+                      zh: '时间：',
+                      pt: 'Hora:',
+                      de: 'Uhrzeit:',
+                      hi: 'समय:',
                     })}
                   </span>
                   <div className="font-semibold text-amber-300 mt-0.5">{confirmedBooking.timeSlot}</div>
@@ -283,6 +303,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       amz: 'ⴰⵎⴽⵕⴰⴹ :',
                       en: 'Selected Barber:',
                       es: 'Barbero elegido:',
+                      zh: '所选理发师：',
+                      pt: 'Barbeiro selecionado:',
+                      de: 'Gewählter Friseur:',
+                      hi: 'चयनित बार्बर:',
                     })}
                   </span>
                   <div className="font-semibold text-white mt-0.5">{confirmedBooking.barberName}</div>
@@ -295,32 +319,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       amz: 'ⵜⵉⵙⵉⵜ :',
                       en: 'Drink:',
                       es: 'Bebida:',
+                      zh: '饮品选择：',
+                      pt: 'Bebida:',
+                      de: 'Getränk:',
+                      hi: 'पेय विकल्प:',
                     })}
                   </span>
                   <div className="font-semibold text-amber-300 mt-0.5">
-                    {confirmedBooking.drinkPreference === 'coffee'
-                      ? pickLang(lang, {
-                          ar: '☕ قهوة',
-                          fr: '☕ Café',
-                          amz: '☕ ⵜⴰⴽⴰⴼⵉⵜ',
-                          en: '☕ Coffee',
-                          es: '☕ Café',
-                        })
-                      : confirmedBooking.drinkPreference === 'tea'
-                      ? pickLang(lang, {
-                          ar: '🍃 أتاي فقط',
-                          fr: '🍃 Thé',
-                          amz: '🍃 ⴰⵜⴰⵢ',
-                          en: '🍃 Tea',
-                          es: '🍃 Té',
-                        })
-                      : pickLang(lang, {
-                          ar: '🚫 والو',
-                          fr: '🚫 Rien',
-                          amz: '🚫 ⵡⴰⵍⵓ',
-                          en: '🚫 None',
-                          es: '🚫 Nada',
-                        })}
+                    {getDrinkLabel(confirmedBooking.drinkPreference, lang)}
                   </div>
                 </div>
               </div>
@@ -333,6 +339,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     amz: 'ⵜⵉⵡⵓⵔⵉⵡⵉⵏ :',
                     en: 'Selected services:',
                     es: 'Servicios seleccionados:',
+                    zh: '已选服务：',
+                    pt: 'Serviços selecionados:',
+                    de: 'Ausgewählte Leistungen:',
+                    hi: 'चयनित सेवाएं:',
                   })}
                 </span>
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -377,6 +387,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             amz: 'ⴰⵣⵏ ⴳ ⵡⴰⵜⵙⴰⴱ ⵉ ⵃⴰⵙⴰⵏ (0635392503)',
                             en: 'Send booking to Hassan (Founder) on WhatsApp',
                             es: 'Enviar reserva a Hassan (Fundador) por WhatsApp',
+                            zh: '通过 WhatsApp 发送预约给 Hassan（创始人）',
+                            pt: 'Enviar reserva para Hassan (Fundador) no WhatsApp',
+                            de: 'Buchung per WhatsApp an Hassan (Gründer) senden',
+                            hi: 'हसन (संस्थापक) को WhatsApp पर बुकिंग भेजें',
                           })
                         : pickLang(lang, {
                             ar: `1. إرسال الحجز للحلاق ${confirmedBooking.barberName} على الواتساب`,
@@ -384,6 +398,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             amz: `1. ⴰⵣⵏ ⴳ ⵡⴰⵜⵙⴰⴱ ⵉ ${confirmedBooking.barberName}`,
                             en: `1. Send booking to ${confirmedBooking.barberName} on WhatsApp`,
                             es: `1. Enviar reserva a ${confirmedBooking.barberName} por WhatsApp`,
+                            zh: `1. 通过 WhatsApp 发送预约给 ${confirmedBooking.barberName}`,
+                            pt: `1. Enviar reserva para ${confirmedBooking.barberName} no WhatsApp`,
+                            de: `1. Buchung per WhatsApp an ${confirmedBooking.barberName} senden`,
+                            hi: `1. ${confirmedBooking.barberName} को WhatsApp पर बुकिंग भेजें`,
                           })}
                     </span>
                   </a>
@@ -407,6 +425,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           amz: '2. ⴰⵣⵏ ⵜⴰⵏⵏⴰⵢⵜ ⵉ ⵃⴰⵙⴰⵏ (ⴰⵎⵙⴱⴷⴰⴷ - 0635392503)',
                           en: '2. Notify Hassan (Owner - 0635392503) for follow-up',
                           es: '2. Avisar a Hassan (Propietario - 0635392503) para seguimiento',
+                          zh: '2. 通知店长 Hassan (0635392503) 跟进预约',
+                          pt: '2. Notificar Hassan (Proprietário - 0635392503)',
+                          de: '2. Hassan (Inhaber - 0635392503) benachrichtigen',
+                          hi: '2. फॉलो-अप के लिए हसन (मालिक - 0635392503) को सूचित करें',
                         })}
                       </span>
                     </a>
@@ -423,7 +445,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     </a>
 
                     <a
-                      href={createGoogleCalendarUrl(confirmedBooking)}
+                      href={createGoogleCalendarUrl(confirmedBooking, lang)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-semibold text-xs flex items-center justify-center gap-2 border border-zinc-800 transition-colors"
@@ -443,6 +465,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         amz: 'ⵜⵜⵓⵃⴹⴰⵏ ⵉⵏⵖⵎⵉⵙⵏ ⴳ ⵓⵎⵙⵙⵓⴷⵙ ⵏⵏⴽ',
                         en: 'Booking secured and saved locally on your device',
                         es: 'Reserva asegurada y guardada en tu dispositivo',
+                        zh: '预约详情已安全保存在您的本地设备，防止丢失',
+                        pt: 'Reserva guardada localmente no seu dispositivo',
+                        de: 'Buchung sicher lokal auf Ihrem Gerät gespeichert',
+                        hi: 'आपकी बुकिंग विवरण आपके डिवाइस पर सुरक्षित सहेजे गए हैं',
                       })}
                     </span>
                   </div>
@@ -460,6 +486,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 amz: 'ⵔⴳⵍ',
                 en: 'Close',
                 es: 'Cerrar',
+                zh: '关闭',
+                pt: 'Fechar',
+                de: 'Schließen',
+                hi: 'बंद करें',
               })}
             </button>
 
@@ -478,6 +508,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   amz: 'ⴰⵙⵔⵓⵙ ⵏ ⵓⵎⴰⴳⴰⵔ ⴷ ⵡⴰⵜⵉⴳ',
                   en: 'WhatsApp Booking & Quote',
                   es: 'Reserva y Presupuesto WhatsApp',
+                  zh: 'WhatsApp 预约与报价',
+                  pt: 'Reserva e Orçamento WhatsApp',
+                  de: 'WhatsApp-Buchung & Angebot',
+                  hi: 'WhatsApp बुकिंग और कोटेशन',
                 })}
               </h3>
               <p className="text-xs text-zinc-400 mt-1">
@@ -508,7 +542,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <span>1. {t.selectServicesTitle} ({selectedServices.length})</span>
                   </label>
                   <span className="text-xs text-amber-400 font-bold">
-                    ~{totalDuration} min
+                    {formatDurationMinutes(lang, totalDuration, { approx: true, compact: true })}
                   </span>
                 </div>
 
@@ -534,7 +568,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           </div>
                           <div className="truncate">
                             <span className="font-semibold text-zinc-100">{service.name[lang] || service.name.fr}</span>
-                            <span className="block text-[10px] text-zinc-500">~{service.durationMinutes} min</span>
+                            <span className="block text-[10px] text-zinc-500">
+                              {formatDurationMinutes(lang, service.durationMinutes, { approx: true, compact: true })}
+                            </span>
                           </div>
                         </div>
                         <span className="text-[10px] text-amber-400 font-bold uppercase flex-shrink-0">
@@ -560,6 +596,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       amz: 'ⵉⵇⵇⴰⵏ ⴷ',
                       en: 'Mandatory',
                       es: 'Obligatorio',
+                      zh: '必选',
+                      pt: 'Obrigatório',
+                      de: 'Pflichtfeld',
+                      hi: 'अनिवार्य',
                     })}
                   </span>
                 </div>
@@ -624,6 +664,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                                 amz: 'ⴰⵎⵙⴱⴷⴰⴷ',
                                 en: 'Owner',
                                 es: 'Propietario',
+                                zh: '店长',
+                                pt: 'Proprietário',
+                                de: 'Inhaber',
+                                hi: 'मालिक',
                               })
                             : pickLang(lang, {
                                 ar: 'حلاق',
@@ -631,6 +675,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                                 amz: 'ⴰⵎⴽⵕⴰⴹ',
                                 en: 'Barber',
                                 es: 'Barbero',
+                                zh: '理发师',
+                                pt: 'Barbeiro',
+                                de: 'Friseur',
+                                hi: 'बार्बर',
                               })}
                         </div>
                       </div>
@@ -709,6 +757,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       amz: '6. ⵉⵏⵖⵎⵉⵙⵏ ⵏ ⵓⵎⵣⴷⴰⵖ',
                       en: '6. Client Contact Details',
                       es: '6. Datos de Contacto',
+                      zh: '6. 顾客联系信息',
+                      pt: '6. Dados de Contacto',
+                      de: '6. Kontaktdaten',
+                      hi: '6. ग्राहक संपर्क विवरण',
                     })}
                   </label>
                   <span className="text-[10px] text-zinc-400">
@@ -718,6 +770,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       amz: 'ⵙ ⵜⵉⵣⵣⵍⴰ',
                       en: 'Quick & Optional',
                       es: 'Rápido y opcional',
+                      zh: '快捷可选',
+                      pt: 'Rápido e opcional',
+                      de: 'Schnell & optional',
+                      hi: 'त्वरित और वैकल्पिक',
                     })}
                   </span>
                 </div>
@@ -804,6 +860,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       amz: 'ⵓⵙⵔⵉⴷ ⵖⵔ ⵡⴰⵜⵙⴰⴱ ⵏ ⵃⴰⵙⴰⵏ (0635392503)',
                       en: 'Direct WhatsApp to Hassan (0635392503) with full booking summary',
                       es: 'WhatsApp directo a Hassan (0635392503) con resumen completo',
+                      zh: '连同完整预约摘要直接发送 WhatsApp 给 Hassan (0635392503)',
+                      pt: 'WhatsApp direto para Hassan (0635392503) com resumo completo',
+                      de: 'Direkt per WhatsApp an Hassan (0635392503) inkl. Übersicht',
+                      hi: 'पूर्ण बुकिंग सारांश के साथ हसन (0635392503) को सीधे WhatsApp भेजें',
                     })}
                   </span>
                 </div>

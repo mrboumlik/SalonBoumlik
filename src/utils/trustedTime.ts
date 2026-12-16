@@ -324,6 +324,15 @@ export function formatMoroccoDateTime(
   };
 }
 
+export function formatServerTimestampCasablanca(
+  isoOrDate: string | Date | undefined | null
+): string {
+  if (!isoOrDate) return '';
+  const { dateStr, timeStr } = formatMoroccoDateTime(isoOrDate, '');
+  if (!dateStr || !timeStr) return '';
+  return `${dateStr} · ${timeStr}`;
+}
+
 export function formatClockOffsetHumanAr(offsetMs: number): string {
   const absSec = Math.round(Math.abs(offsetMs) / 1000);
   if (absSec < 60) return `${absSec} ثانية`;
