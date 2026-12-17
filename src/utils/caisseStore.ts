@@ -5697,6 +5697,7 @@ export interface ShopDrawerSummary {
   totalOnlineBankClientDepositMAD: number;
   totalIncomeMAD: number;
   totalExpensesMAD: number;
+  totalBalanceReturnMAD: number;
   totalShopShareMAD: number;
   netTotalMAD: number;
   entryCount: number;
@@ -5882,6 +5883,7 @@ export function computeShopDrawerTotals(params: {
   );
   const totalIncomeMAD = byBarber.reduce((s, r) => s + r.incomeMAD, 0);
   const totalExpensesMAD = byBarber.reduce((s, r) => s + r.expensesMAD, 0);
+  const totalBalanceReturnMAD = byBarber.reduce((s, r) => s + r.balanceReturnMAD, 0);
   const totalShopShareMAD = byBarber.reduce((s, r) => s + r.shopShareMAD, 0);
   const netTotalMAD = byBarber.reduce((s, r) => s + r.netDrawerContributionMAD, 0);
   const entryCount = byBarber.reduce((s, r) => s + r.entryCount, 0);
@@ -5901,6 +5903,7 @@ export function computeShopDrawerTotals(params: {
     totalOnlineBankClientDepositMAD,
     totalIncomeMAD,
     totalExpensesMAD,
+    totalBalanceReturnMAD,
     totalShopShareMAD,
     netTotalMAD: Math.round(netTotalMAD),
     entryCount,

@@ -4878,6 +4878,22 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </div>
               )}
 
+              {activeDrawerSummary.totalBalanceReturnMAD > 0 && (
+                <div className="p-3 rounded-xl bg-teal-50/80 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-teal-700 text-white font-black text-[10px]">
+                      فلوسو (إيداع الحلاق فـ المجر)
+                    </span>
+                    <span className="font-bold text-teal-950 dark:text-teal-200">
+                      مجموع ما أضافه الحلاقون من أموالهم الخاصة للمجر (لا تُحسب كمدخول حلاقة):
+                    </span>
+                  </div>
+                  <div className="font-mono font-black text-teal-800 dark:text-teal-300 tabular-nums">
+                    <span dir="ltr">{formatMAD(activeDrawerSummary.totalBalanceReturnMAD, 'drawer_income')}</span>
+                  </div>
+                </div>
+              )}
+
               {/* Per-Person / Source Breakdown ("التفريق") */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs font-black text-zinc-900 dark:text-white">
@@ -4939,6 +4955,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               {row.clientDepositMAD > 0 && (
                                 <div className="text-[10px] text-teal-700 dark:text-teal-300 font-bold">
                                   فلوسو: +{formatMAD(row.clientDepositMAD, rowBoxKey)}
+                                </div>
+                              )}
+                              {row.balanceReturnMAD > 0 && (
+                                <div className="text-[10px] text-teal-700 dark:text-teal-300 font-bold">
+                                  فلوسو (إيداع الحلاق): +{formatMAD(row.balanceReturnMAD, rowBoxKey)}
                                 </div>
                               )}
                               {row.onlineBankIncomeMAD > 0 && (
