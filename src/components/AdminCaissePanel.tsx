@@ -1058,6 +1058,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         displayedCashClientDepositMAD: activeBarberOpenDailyStats.cashClientDepositMAD,
         displayedOnlineBankClientDepositMAD: activeBarberOpenDailyStats.onlineBankClientDepositMAD,
         displayedExpensesMAD: activeBarberOpenDailyStats.expensesMAD,
+        displayedBalanceReturnMAD: activeBarberOpenDailyStats.balanceReturnMAD,
         displayedFloatInMAD: activeBarberOpenDailyStats.floatInMAD,
         displayedFloatOutMAD: activeBarberOpenDailyStats.floatOutMAD,
         displayedFloatMAD: activeBarberOpenDailyStats.floatMAD,
@@ -1082,6 +1083,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         displayedCashClientDepositMAD: selectedDayStats.cashClientDepositMAD,
         displayedOnlineBankClientDepositMAD: selectedDayStats.onlineBankClientDepositMAD,
         displayedExpensesMAD: selectedDayStats.expensesMAD,
+        displayedBalanceReturnMAD: selectedDayStats.balanceReturnMAD,
         displayedFloatInMAD: selectedDayStats.floatInMAD,
         displayedFloatOutMAD: selectedDayStats.floatOutMAD,
         displayedFloatMAD: selectedDayStats.floatMAD,
@@ -1152,6 +1154,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       displayedCashClientDepositMAD: postCashClientDeposit,
       displayedOnlineBankClientDepositMAD: roundedPostOnlineClientDeposit,
       displayedExpensesMAD: Math.max(0, Math.round(postExpenses - postBalanceReturn)),
+      displayedBalanceReturnMAD: Math.round(postBalanceReturn),
       displayedFloatInMAD: Math.round(postFloatIn),
       displayedFloatOutMAD: Math.round(postFloatOut),
       displayedFloatMAD: postFloat,
@@ -4909,12 +4912,15 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
                         <th className="py-2.5 px-3 text-start">الحلاق / المصدر</th>
                         <th className="py-2.5 px-2 text-start">الصرف</th>
-                        <th className="py-2.5 px-2 text-start">المداخيل</th>
-                        <th className="py-2.5 px-2 text-start">السحوبات</th>
+                        <th className="py-2.5 px-2 text-start">شحال دخل (المداخيل)</th>
+                        <th className="py-2.5 px-2 text-start text-teal-700 dark:text-teal-300 font-bold">
+                          لي زاد لحسابو (فلوسو)
+                        </th>
+                        <th className="py-2.5 px-2 text-start">شحال هز (السحوبات)</th>
                         {sessionRole === 'master' && (
-                          <th className="py-2.5 px-2 text-start">حصة المحل</th>
+                          <th className="py-2.5 px-2 text-start">فلوس المحل</th>
                         )}
-                        <th className="py-2.5 px-3 text-start">صافي فـ المجر</th>
+                        <th className="py-2.5 px-3 text-start">شحال بقى في المجر</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 font-mono tabular-nums">
@@ -4954,18 +4960,24 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               <div>{formatMAD(row.incomeMAD, rowBoxKey)}</div>
                               {row.clientDepositMAD > 0 && (
                                 <div className="text-[10px] text-teal-700 dark:text-teal-300 font-bold">
-                                  فلوسو: +{formatMAD(row.clientDepositMAD, rowBoxKey)}
-                                </div>
-                              )}
-                              {row.balanceReturnMAD > 0 && (
-                                <div className="text-[10px] text-teal-700 dark:text-teal-300 font-bold">
-                                  فلوسو (إيداع الحلاق): +{formatMAD(row.balanceReturnMAD, rowBoxKey)}
+                                  فلوس الزبون: +{formatMAD(row.clientDepositMAD, rowBoxKey)}
                                 </div>
                               )}
                               {row.onlineBankIncomeMAD > 0 && (
                                 <div className="text-[10px] text-sky-700 dark:text-sky-300 font-bold">
                                   للبنك: {formatMAD(row.onlineBankIncomeMAD, rowBoxKey)}
                                 </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-2 font-bold">
+                              {row.balanceReturnMAD > 0 ? (
+                                <span className="font-mono font-black text-teal-700 dark:text-teal-300">
+                                  +{formatMAD(row.balanceReturnMAD, rowBoxKey)}
+                                </span>
+                              ) : (
+                                <span className="text-zinc-400 dark:text-zinc-500 font-normal">
+                                  {formatMAD(0, rowBoxKey)}
+                                </span>
                               )}
                             </td>
                             <td className="py-2.5 px-2 text-rose-600 dark:text-rose-400 font-bold">
@@ -5002,13 +5014,20 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           <div>{formatMAD(activeDrawerSummary.totalIncomeMAD, 'drawer_income')}</div>
                           {activeDrawerSummary.totalClientDepositMAD > 0 && (
                             <div className="text-[10px] text-teal-700 dark:text-teal-300">
-                              فلوسو: +{formatMAD(activeDrawerSummary.totalClientDepositMAD, 'drawer_income')}
+                              فلوس الزبون: +{formatMAD(activeDrawerSummary.totalClientDepositMAD, 'drawer_income')}
                             </div>
                           )}
                           {activeDrawerSummary.totalOnlineBankIncomeMAD > 0 && (
                             <div className="text-[10px] text-sky-700 dark:text-sky-300">
                               للبنك: {formatMAD(activeDrawerSummary.totalOnlineBankIncomeMAD, 'drawer_income')}
                             </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 text-teal-700 dark:text-teal-300 font-black">
+                          {activeDrawerSummary.totalBalanceReturnMAD > 0 ? (
+                            `+${formatMAD(activeDrawerSummary.totalBalanceReturnMAD, 'drawer_income')}`
+                          ) : (
+                            formatMAD(0, 'drawer_income')
                           )}
                         </td>
                         <td className="py-2.5 px-2 text-rose-600 dark:text-rose-400">
@@ -5920,6 +5939,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">
                         {hasOpen ? 'في المجر' : 'مصفّى'}
                       </span>
+                      {openStats.balanceReturnMAD > 0 && (
+                        <span
+                          dir="ltr"
+                          className="text-[10px] font-mono font-bold text-teal-700 dark:text-teal-300 block"
+                        >
+                          لي زاد لحسابو: +{formatMAD(openStats.balanceReturnMAD, boxKey)}
+                        </span>
+                      )}
                       {openStats.onlineBankIncomeMAD > 0 && (
                         <span
                           dir="ltr"
@@ -7903,7 +7930,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               const onlineBankVal = Math.round(displayedDayIntakeStats.displayedOnlineBankMAD);
               const floatVal = Math.round(displayedDayIntakeStats.displayedFloatMAD);
               const expenseVal = Math.round(displayedDayIntakeStats.displayedExpensesMAD);
-              const totalVal = incomeVal + clientDepCashVal - onlineBankVal + floatVal - expenseVal;
+              const balanceReturnVal = Math.round(displayedDayIntakeStats.displayedBalanceReturnMAD ?? 0);
+              const totalVal = incomeVal + clientDepCashVal + balanceReturnVal - onlineBankVal + floatVal - expenseVal;
               const halfIncomeVal = incomeVal / 2;
               const fmtNum = (n: number) =>
                 formulaVisible ? n.toLocaleString('en-US') : '•••';
@@ -7923,7 +7951,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     {clientDepCashVal > 0 && (
                       <>
                         <span className="text-zinc-400">+</span>
-                        <span className="text-teal-700 dark:text-teal-300">فلوسو</span>
+                        <span className="text-teal-700 dark:text-teal-300">فلوس الزبون</span>
+                      </>
+                    )}
+                    {balanceReturnVal > 0 && (
+                      <>
+                        <span className="text-zinc-400">+</span>
+                        <span className="text-teal-700 dark:text-teal-300">لي زاد لحسابو</span>
                       </>
                     )}
                     <span className="text-zinc-400">+</span>
@@ -7962,6 +7996,17 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           className="px-1.5 py-0.5 rounded-md bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-500/35"
                         >
                           {fmtNum(clientDepCashVal)}
+                        </span>
+                      </>
+                    )}
+                    {balanceReturnVal > 0 && (
+                      <>
+                        <span className="text-zinc-500 dark:text-zinc-400">+</span>
+                        <span
+                          title="لي زاد لحسابو (فلوسو في المجر)"
+                          className="px-1.5 py-0.5 rounded-md bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-500/35"
+                        >
+                          {fmtNum(balanceReturnVal)}
                         </span>
                       </>
                     )}
@@ -8056,6 +8101,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     مرجوع −{formatMAD(displayedDayIntakeStats.displayedFloatOutMAD, 'float_cycle_card')}
                   </span>
                 </div>
+                {displayedDayIntakeStats.displayedBalanceReturnMAD > 0 && (
+                  <div className="text-[10.5px] font-mono text-teal-700 dark:text-teal-300 font-bold flex items-center justify-between pt-1 border-t border-amber-200/50 dark:border-amber-500/20">
+                    <span>لي زاد لحسابو (فلوسو):</span>
+                    <span dir="ltr" className="font-black">+{formatMAD(displayedDayIntakeStats.displayedBalanceReturnMAD, 'float_cycle_card')}</span>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-amber-200/70 dark:border-amber-500/25">
@@ -8095,6 +8146,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               const incomeMAD = Math.round(row?.incomeMAD ?? 0);
               const shopShareMAD = Math.round(row?.shopShareMAD ?? 0);
               const expensesMAD = Math.round(row?.expensesMAD ?? 0);
+              const balanceReturnMAD = Math.round(row?.balanceReturnMAD ?? 0);
               const remainingDrawerMAD = Math.round(row?.netDrawerContributionMAD ?? 0);
               return {
                 barber: b,
@@ -8102,6 +8154,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 incomeMAD,
                 shopShareMAD,
                 expensesMAD,
+                balanceReturnMAD,
                 remainingDrawerMAD,
               };
             });
@@ -8112,6 +8165,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             );
             const combinedExpensesMAD = barberBreakdownRows.reduce(
               (sum, r) => sum + r.expensesMAD,
+              0
+            );
+            const combinedBalanceReturnMAD = barberBreakdownRows.reduce(
+              (sum, r) => sum + r.balanceReturnMAD,
               0
             );
             const combinedShopShareMAD = barberBreakdownRows.reduce(
@@ -8243,6 +8300,34 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </div>
 
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1">
+                          <span className="text-teal-700 dark:text-teal-300 font-bold truncate">
+                            {pickLang(lang, {
+                              ar: 'لي زاد لحسابو (فلوسو)',
+                              fr: 'Ajouté à son compte',
+                              amz: 'ⵎⴰⵏⵛⴽ ⵉⵔⵏⴰ ⵉ ⵓⵎⵉⴹⴰⵏ',
+                              en: 'Added to account (own funds)',
+                              es: 'Añadido a su cuenta',
+                              zh: '转入自己账户',
+                              pt: 'Adicionado à conta',
+                              de: 'Auf eigenes Konto',
+                              hi: 'अपने खाते में जोड़ा',
+                            })}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className={`font-mono font-black tabular-nums ${
+                              item.balanceReturnMAD > 0
+                                ? 'text-teal-700 dark:text-teal-300 font-black'
+                                : 'text-zinc-400 dark:text-zinc-500'
+                            }`}
+                          >
+                            {item.balanceReturnMAD > 0
+                              ? `+${formatMAD(item.balanceReturnMAD, boxKey)}`
+                              : formatMAD(0, boxKey)}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0 sm:gap-1">
                           <span className="text-zinc-600 dark:text-zinc-400 font-bold truncate">
                             {pickLang(lang, {
                               ar: 'شحال هز',
@@ -8338,6 +8423,31 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     >
                       {formatMAD(combinedIncomeMAD, boxKey)}
                     </span>
+
+                    {combinedBalanceReturnMAD > 0 && (
+                      <>
+                        <span className="text-zinc-400 font-black">+</span>
+                        <span className="text-teal-700 dark:text-teal-300">
+                          {pickLang(lang, {
+                            ar: 'لي زادو لحسابهم:',
+                            fr: 'Ajouté à leurs comptes :',
+                            amz: 'ⵎⴰⵏⵛⴽ ⵔⵏⴰⵏ :',
+                            en: 'Added to account:',
+                            es: 'Añadido a cuentas:',
+                            zh: '转入各自账户：',
+                            pt: 'Adicionado às contas:',
+                            de: 'Auf Konten zugebucht:',
+                            hi: 'खातों में जोड़ा गया:',
+                          })}
+                        </span>
+                        <span
+                          dir="ltr"
+                          className="px-1.5 py-0.5 rounded-md bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-500/35 font-mono font-black tabular-nums"
+                        >
+                          +{formatMAD(combinedBalanceReturnMAD, boxKey)}
+                        </span>
+                      </>
+                    )}
 
                     <span className="text-zinc-400 font-black">−</span>
 
