@@ -72,6 +72,14 @@ const PATHNAME_TO_ROUTE: Record<string, AppRouteKey> = {
   '/privacy': 'privacy',
   '/terms': 'terms',
   '/admin': 'admin',
+  '/caisse': 'admin',
+  '/staff': 'admin',
+  '/barber': 'admin',
+  '/security': 'admin',
+  '/pin': 'admin',
+  '/biometric': 'admin',
+  '/internal': 'admin',
+  '/private': 'admin',
 };
 
 const HASH_TO_ROUTE: Record<string, AppRouteKey> = {
@@ -98,7 +106,11 @@ const HASH_TO_ROUTE: Record<string, AppRouteKey> = {
 };
 
 export function normalizePathname(pathname: string): string {
-  const raw = (pathname || '/').split('?')[0].split('#')[0].trim().toLowerCase();
+  if (!pathname) return '/';
+  if (/^\/https?:/i.test(pathname) || /^\/https?\//i.test(pathname)) {
+    return '/';
+  }
+  const raw = pathname.split('?')[0].split('#')[0].trim().toLowerCase();
   if (!raw || raw === '/') return '/';
   return raw.replace(/\/+$/, '') || '/';
 }
@@ -132,10 +144,18 @@ export function resolveRouteFromLocation(
   hash: string = '',
   search: string = ''
 ): { route: AppRouteKey; canonicalPath: string; trackQuery?: string; qrBarberId?: string } {
+  // If malformed /https://... or /http://... URL, resolve safely to home
+  if (/^\/https?:/i.test(pathname) || /^\/https?\//i.test(pathname)) {
+    return { route: 'home', canonicalPath: '/' };
+  }
+
   const cleanHash = (hash || '').trim();
   const lowerHash = cleanHash.toLowerCase();
 
-  if (lowerHash.includes('admin')) {
+  if (
+    lowerHash.includes('admin') ||
+    /^\/(?:admin|private|internal|staff|barber|caisse|security|pin|biometric)(?:\/|$)/i.test(pathname)
+  ) {
     return { route: 'admin', canonicalPath: ROUTE_PATHS.admin };
   }
 

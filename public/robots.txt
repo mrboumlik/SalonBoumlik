@@ -1,17 +1,37 @@
 User-agent: *
 Allow: /
+Allow: /assets/
+Allow: /*.js$
+Allow: /*.css$
+Allow: /*.png$
+Allow: /*.jpg$
+Allow: /*.jpeg$
+Allow: /*.svg$
+Allow: /*.webp$
+Allow: /*.ico$
+Allow: /sitemap.xml
+Allow: /robots.txt
 
 # Prevent indexing of admin, staff, security, biometric, PIN, and financial views
 Disallow: /admin
 Disallow: /admin/
 Disallow: /private
+Disallow: /private/
 Disallow: /internal
+Disallow: /internal/
 Disallow: /staff
+Disallow: /staff/
 Disallow: /barber
+Disallow: /barber/
 Disallow: /caisse
+Disallow: /caisse/
 Disallow: /security
+Disallow: /security/
 Disallow: /pin
+Disallow: /pin/
 Disallow: /biometric
+Disallow: /biometric/
 Disallow: /api/
+Disallow: /api/*
 
 Sitemap: https://www.salonboumlik.com/sitemap.xml

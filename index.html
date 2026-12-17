@@ -63,16 +63,29 @@
         try {
           var pathname = (window.location && window.location.pathname) ? window.location.pathname : '/';
           var hash = (window.location && window.location.hash) ? window.location.hash : '';
+
+          // 1. Immediately clean up any malformed /https://... or /http://... paths
+          if (/^\/https?:/i.test(pathname) || /^\/https?\//i.test(pathname)) {
+            window.location.replace('https://www.salonboumlik.com/');
+            return;
+          }
+
+          // 2. Strict protection for private/admin/caisse/pin/staff routes
           var isPrivate =
             /^\/(?:admin|private|internal|staff|barber|caisse|security|pin|biometric)(?:\/|$)/i.test(pathname) ||
             hash.toLowerCase().indexOf('admin') !== -1;
+          var robotsMeta = document.getElementById('sb-robots-meta');
+          var canonicalLink = document.getElementById('sb-canonical-link');
+
           if (isPrivate) {
-            var robotsMeta = document.getElementById('sb-robots-meta');
             if (robotsMeta) robotsMeta.setAttribute('content', 'noindex, nofollow, noarchive');
-            var canonicalLink = document.getElementById('sb-canonical-link');
             if (canonicalLink && canonicalLink.parentNode) {
               canonicalLink.parentNode.removeChild(canonicalLink);
             }
+          } else if (canonicalLink) {
+            // 3. Early accurate canonical URL for public routes (/about, /faq, /contact, /privacy, etc.)
+            var clean = pathname.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+            canonicalLink.setAttribute('href', 'https://www.salonboumlik.com' + (clean === '/' ? '/' : clean));
           }
         } catch (e) {}
       })();

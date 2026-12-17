@@ -309,6 +309,14 @@ function SalonBoumlikApp() {
   // Sync browser Back/Forward + migrate legacy hash deep links (#admin, #section-*, #checkin=*, #track=*)
   useEffect(() => {
     const syncLocation = () => {
+      // If someone arrived on a malformed /https://... or /http://... URL, clean it up immediately to root
+      if (
+        /^\/https?:/i.test(window.location.pathname) ||
+        /^\/https?\//i.test(window.location.pathname)
+      ) {
+        window.history.replaceState(null, '', '/');
+      }
+
       const resolved = resolveRouteFromLocation(
         window.location.pathname,
         window.location.hash,
@@ -350,7 +358,11 @@ function SalonBoumlikApp() {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const currentPath = ROUTE_PATHS[currentRoute] || '/';
-    const isPrivate = currentRoute === 'admin' || isPrivateAnalyticsPath(currentPath);
+    const isPrivate =
+      currentRoute === 'admin' ||
+      isPrivateAnalyticsPath(currentPath) ||
+      (typeof window !== 'undefined' && isPrivateAnalyticsPath(window.location.pathname)) ||
+      (typeof window !== 'undefined' && window.location.hash.toLowerCase().includes('admin'));
     const seo = getRouteSeoMeta(currentRoute, lang);
 
     document.title = seo.title;
