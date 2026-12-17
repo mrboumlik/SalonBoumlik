@@ -80,13 +80,18 @@ import {
   buildClientTicketWhatsAppMessage,
   buildWhatsAppInquiryMessage,
 } from '../utils/whatsappAutomation';
-import { CIH_BANK_DETAILS, processCihReceiptFile } from '../utils/cihReceipt';
+import { processCihReceiptFile } from '../utils/cihReceipt';
 import { CihBankLogo } from './CihBankLogo';
+import { CihBankTransferDetails } from './CihBankTransferDetails';
 import { LoyaltyProgressCard } from './LoyaltyProgressCard';
 import { AppointmentBooking, BookingAccessProof, BookingStatus, CrmClientProfile, Language } from '../types';
 import { SALON_INFO } from '../data/barbershopData';
 import { pickLang } from '../utils/i18n';
 import { getGiftLabel } from '../utils/pricingEngine';
+import {
+  resolveConfigText,
+  useBookingAndTrackingConfig,
+} from '../utils/bookingTrackingStore';
 import {
   formatSalonDisplayPhone,
   normalizeSalonWhatsappDigits,
@@ -105,9 +110,16 @@ interface TrackBookingModalProps {
   allowStaffAccess?: boolean;
 }
 
-const CheckInQrPassBox: React.FC<{ booking: AppointmentBooking; lang: Language }> = ({
+const CheckInQrPassBox: React.FC<{
+  booking: AppointmentBooking;
+  lang: Language;
+  customTitle?: string;
+  customDescription?: string;
+}> = ({
   booking,
   lang,
+  customTitle,
+  customDescription,
 }) => {
   const [qrUrl, setQrUrl] = useState<string>('');
 
@@ -142,17 +154,18 @@ const CheckInQrPassBox: React.FC<{ booking: AppointmentBooking; lang: Language }
         <div className="font-black text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
           <ScanLine className="w-4 h-4 shrink-0" />
           <span>
-            {pickLang(lang, {
-              ar: 'رمز الوصول السريع (Check-In QR)',
-              fr: 'QR Code Check-In (Arrivée Rapide)',
-              amz: 'ⴰⵙⵏⵉ ⵏ ⵓⴽⵛⵓⵎ (Check-In QR)',
-              en: 'Fast Arrival Check-In QR',
-              es: 'QR Check-In de Llegada Rápida',
-              zh: '快速签到二维码 (Check-In QR)',
-              pt: 'QR Code Check-In (Chegada Rápida)',
-              de: 'Schnell-Check-In QR-Code',
-              hi: 'त्वरित आगमन चेक-इन QR',
-            })}
+            {customTitle ||
+              pickLang(lang, {
+                ar: 'رمز الوصول السريع (Check-In QR)',
+                fr: 'QR Code Check-In (Arrivée Rapide)',
+                amz: 'ⴰⵙⵏⵉ ⵏ ⵓⴽⵛⵓⵎ (Check-In QR)',
+                en: 'Fast Arrival Check-In QR',
+                es: 'QR Check-In de Llegada Rápida',
+                zh: '快速签到二维码 (Check-In QR)',
+                pt: 'QR Code Check-In (Chegada Rápida)',
+                de: 'Schnell-Check-In QR-Code',
+                hi: 'त्वरित आगमन चेक-इन QR',
+              })}
           </span>
         </div>
         <p className="text-[11px] text-stone-600 dark:text-zinc-400 leading-relaxed">
@@ -180,7 +193,8 @@ const CheckInQrPassBox: React.FC<{ booking: AppointmentBooking; lang: Language }
                 de: 'Wartet auf Freigabe — nach Bestätigung diesen QR-Code bei Ankunft vorzeigen.',
                 hi: 'नाई की स्वीकृति की प्रतीक्षा है — स्वीकृति के बाद पहुंचने पर यह QR दिखाएं।',
               })
-            : pickLang(lang, {
+            : customDescription ||
+              pickLang(lang, {
                 ar: 'أظهر هذا الرمز للحلاق عند وصولك لتسجيل الحضور فوراً.',
                 fr: 'Présentez ce QR au barbier à votre arrivée pour un check-in instantané.',
                 amz: 'ⵙⵙⴽⵏ QR ⴰⴷ ⵉ ⵓⵎⴽⵕⴰⴹ ⵉⵖ ⵜⵍⴽⵎⴷ.',
@@ -247,6 +261,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
   const isActive = isOpen || Boolean(inlinePage);
   const { lang, t, isRtl } = useLanguage();
   const salonSettings = useSalonProfileSettings();
+  const trackingConfig = useBookingAndTrackingConfig();
   const liveSalonDisplayPhone = formatSalonDisplayPhone(salonSettings.salonPhone);
   const liveSalonWhatsappDigits = normalizeSalonWhatsappDigits(salonSettings.salonWhatsapp);
   const [searchTerm, setSearchTerm] = useState(initialSearch);
@@ -273,7 +288,6 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
 
   // Post-booking CIH Payment & Receipt Upload state
   const [expandedCihId, setExpandedCihId] = useState<string | null>(null);
-  const [copiedCihField, setCopiedCihField] = useState<'holder' | 'account' | null>(null);
   const [uploadingCihId, setUploadingCihId] = useState<string | null>(null);
   const [cihUploadError, setCihUploadError] = useState<string | null>(null);
   const [showLoyaltyHistoryLog, setShowLoyaltyHistoryLog] = useState<boolean>(false);
@@ -472,6 +486,42 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
         );
       }
       return;
+    }
+
+    // Case 2b: Single-field lookup fallback if Admin hid the secondary input
+    const showPhoneCfg = trackingConfig.lookupRules.visiblePhoneLookup !== false;
+    const showCodeCfg = trackingConfig.lookupRules.visibleCodeLookup !== false;
+    if (!showCodeCfg && showPhoneCfg && phoneDigits.length >= 9) {
+      const otpOrLocalMatches = findPublicClientBookings(cleanPhone, source);
+      if (otpOrLocalMatches.length > 0) {
+        setFoundBookings(otpOrLocalMatches);
+        setVerifiedAccessProof({ phone: cleanPhone });
+        setVerificationNotice(null);
+        return;
+      }
+      const savedPair = getRememberedVerifiedPairs().find((p) => p.phone === phoneDigits);
+      if (savedPair) {
+        const proof: BookingAccessProof = { phone: cleanPhone, ticketCode: savedPair.ticket };
+        const matches = findVerifiedClientBookings(proof, source);
+        setFoundBookings(matches);
+        setVerifiedAccessProof(matches.length > 0 ? proof : null);
+        setVerificationNotice(null);
+        return;
+      }
+    }
+    if (!showPhoneCfg && showCodeCfg && cleanTicket.length >= 3) {
+      const cleanTicketNorm = cleanTicket.toUpperCase().replace('#', '');
+      const savedPair = getRememberedVerifiedPairs().find(
+        (p) => p.ticket === cleanTicketNorm || p.ticket.endsWith(cleanTicketNorm)
+      );
+      if (savedPair) {
+        const proof: BookingAccessProof = { phone: savedPair.phone, ticketCode: cleanTicket };
+        const matches = findVerifiedClientBookings(proof, source);
+        setFoundBookings(matches);
+        setVerifiedAccessProof(matches.length > 0 ? proof : null);
+        setVerificationNotice(null);
+        return;
+      }
     }
 
     // Case 3: Partial query (phone-only or ticket-only without checkInToken) -> block enumeration
@@ -820,12 +870,6 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
     void safeCopyToClipboard(ticket);
     setCopiedTicket(ticket);
     setTimeout(() => setCopiedTicket(null), 2000);
-  };
-
-  const handleCopyCihDetail = (field: 'holder' | 'account', value: string) => {
-    void safeCopyToClipboard(value);
-    setCopiedCihField(field);
-    setTimeout(() => setCopiedCihField(null), 2000);
   };
 
   const handlePostBookingCihUpload = async (
@@ -1409,6 +1453,33 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
     }
   };
 
+  const trackingElMap = trackingConfig.trackingElements.reduce<
+    Record<string, (typeof trackingConfig.trackingElements)[number]>
+  >((acc, el) => {
+    acc[el.id] = el;
+    return acc;
+  }, {});
+  const isElVisible = (id: string) => trackingElMap[id]?.visible !== false;
+  const getElLabel = (id: string, fallback: string) =>
+    resolveConfigText(trackingElMap[id]?.label, lang, fallback);
+  const getElDesc = (id: string, fallback = '') =>
+    resolveConfigText(trackingElMap[id]?.description, lang, fallback);
+
+  const visibleTrackingNotices = trackingConfig.trackingNotices.filter(
+    (n) =>
+      n.visible &&
+      (resolveConfigText(n.title, lang).trim().length > 0 ||
+        resolveConfigText(n.notice, lang).trim().length > 0)
+  );
+  const visiblePaymentMethods = trackingConfig.paymentMethods.filter((m) => m.visible);
+  const cihMethodConfig = visiblePaymentMethods.find((m) => m.id === 'cih_bank');
+  const otherVisiblePaymentMethods = visiblePaymentMethods.filter((m) => m.id !== 'cih_bank');
+
+  const showPhoneLookupCfg = trackingConfig.lookupRules.visiblePhoneLookup !== false;
+  const showCodeLookupCfg = trackingConfig.lookupRules.visibleCodeLookup !== false;
+  const effectiveShowPhone = showPhoneLookupCfg || (!showPhoneLookupCfg && !showCodeLookupCfg);
+  const effectiveShowTicket = showCodeLookupCfg || (!showPhoneLookupCfg && !showCodeLookupCfg);
+
   const ui = {
     title: pickLang(lang, {
       fr: 'Suivi de Votre Réservation en Temps Réel',
@@ -1444,17 +1515,21 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
           de: 'Telefonnummer + Ticket (#SB-1024) eingeben oder QR scannen',
           hi: 'अपना फ़ोन नंबर + टिकट (#SB-1024) दर्ज करें, या QR स्कैन करें',
         }),
-    placeholder: pickLang(lang, {
-      fr: 'Rechercher par #SB-XXXX ou Téléphone...',
-      ar: 'ابحث برقم التذكرة أو رقم الهاتف...',
-      en: 'Search by #SB-XXXX or Phone...',
-      amz: 'ⵔⵣⵓ ⵙ #SB-XXXX ⵏⵖ ⵜⵉⵍⵉⴼⵓⵏ...',
-      es: 'Buscar por #SB-XXXX o teléfono...',
-      zh: '按 #SB-XXXX 或手机号搜索...',
-      pt: 'Buscar por #SB-XXXX ou Telefone...',
-      de: 'Suche nach #SB-XXXX oder Telefon...',
-      hi: '#SB-XXXX या फ़ोन से खोजें...',
-    }),
+    placeholder: resolveConfigText(
+      trackingConfig.lookupRules.lookupPlaceholder,
+      lang,
+      pickLang(lang, {
+        fr: 'Rechercher par #SB-XXXX ou Téléphone...',
+        ar: 'ابحث برقم التذكرة أو رقم الهاتف...',
+        en: 'Search by #SB-XXXX or Phone...',
+        amz: 'ⵔⵣⵓ ⵙ #SB-XXXX ⵏⵖ ⵜⵉⵍⵉⴼⵓⵏ...',
+        es: 'Buscar por #SB-XXXX o teléfono...',
+        zh: '按 #SB-XXXX 或手机号搜索...',
+        pt: 'Buscar por #SB-XXXX ou Telefone...',
+        de: 'Suche nach #SB-XXXX oder Telefon...',
+        hi: '#SB-XXXX या फ़ोन से खोजें...',
+      })
+    ),
     searchBtn: pickLang(lang, {
       fr: 'Vérifier',
       ar: 'تحقق الآن',
@@ -1604,58 +1679,90 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                   }}
                   className="space-y-2.5"
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="relative">
-                      <Phone className={`w-4 h-4 text-stone-400 dark:text-zinc-400 absolute top-1/2 -translate-y-1/2 ${isRtl ? 'right-3.5' : 'left-3.5'}`} />
-                      <input
-                        type="tel"
-                        dir="ltr"
-                        value={phoneSearchTerm}
-                        onChange={(e) => {
-                          setPhoneSearchTerm(e.target.value);
-                          setInitialCheckInToken(undefined);
-                          if (verificationNotice) setVerificationNotice(null);
-                        }}
-                        placeholder={pickLang(lang, {
-                          ar: 'رقم الهاتف (06...)',
-                          fr: 'Téléphone (06...)',
-                          amz: 'ⵜⵉⵍⵉⴼⵓⵏ (06...)',
-                          en: 'Phone number (06...)',
-                          es: 'Teléfono (06...)',
-                          zh: '手机号 (06...)',
-                          pt: 'Telefone (06...)',
-                          de: 'Telefonnummer (06...)',
-                          hi: 'फ़ोन नंबर (06...)',
-                        })}
-                        className={`w-full bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white placeholder-stone-400 dark:placeholder-zinc-500 focus:outline-none focus:border-red-500 font-mono ${isRtl ? 'pr-10 pl-3 text-right' : 'pl-10 pr-3'}`}
-                      />
-                    </div>
+                  <div
+                    className={`grid gap-2 ${
+                      effectiveShowPhone && effectiveShowTicket
+                        ? 'grid-cols-1 sm:grid-cols-2'
+                        : 'grid-cols-1'
+                    }`}
+                  >
+                    {effectiveShowPhone && (
+                      <div
+                        className={`relative ${
+                          effectiveShowTicket &&
+                          trackingConfig.lookupRules.defaultLookupMethod === 'code'
+                            ? 'sm:order-2'
+                            : 'sm:order-1'
+                        }`}
+                      >
+                        <Phone className={`w-4 h-4 text-stone-400 dark:text-zinc-400 absolute top-1/2 -translate-y-1/2 ${isRtl ? 'right-3.5' : 'left-3.5'}`} />
+                        <input
+                          type="tel"
+                          dir="ltr"
+                          value={phoneSearchTerm}
+                          onChange={(e) => {
+                            setPhoneSearchTerm(e.target.value);
+                            setInitialCheckInToken(undefined);
+                            if (verificationNotice) setVerificationNotice(null);
+                          }}
+                          placeholder={
+                            !effectiveShowTicket
+                              ? ui.placeholder
+                              : pickLang(lang, {
+                                  ar: 'رقم الهاتف (06...)',
+                                  fr: 'Téléphone (06...)',
+                                  amz: 'ⵜⵉⵍⵉⴼⵓⵏ (06...)',
+                                  en: 'Phone number (06...)',
+                                  es: 'Teléfono (06...)',
+                                  zh: '手机号 (06...)',
+                                  pt: 'Telefone (06...)',
+                                  de: 'Telefonnummer (06...)',
+                                  hi: 'फ़ोन नंबर (06...)',
+                                })
+                          }
+                          className={`w-full bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white placeholder-stone-400 dark:placeholder-zinc-500 focus:outline-none focus:border-red-500 font-mono ${isRtl ? 'pr-10 pl-3 text-right' : 'pl-10 pr-3'}`}
+                        />
+                      </div>
+                    )}
 
-                    <div className="relative">
-                      <Ticket className={`w-4 h-4 text-stone-400 dark:text-zinc-400 absolute top-1/2 -translate-y-1/2 ${isRtl ? 'right-3.5' : 'left-3.5'}`} />
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={ticketSearchTerm}
-                        onChange={(e) => {
-                          setTicketSearchTerm(e.target.value);
-                          setInitialCheckInToken(undefined);
-                          if (verificationNotice) setVerificationNotice(null);
-                        }}
-                        placeholder={pickLang(lang, {
-                          ar: 'رمز التذكرة (#SB-1234)',
-                          fr: 'N° Ticket (#SB-1234)',
-                          amz: 'ⵜⵉⴽⵉ (#SB-1234)',
-                          en: 'Ticket code (#SB-1234)',
-                          es: 'Código ticket (#SB-1234)',
-                          zh: '票号 (#SB-1234)',
-                          pt: 'Código do ticket (#SB-1234)',
-                          de: 'Ticketcode (#SB-1234)',
-                          hi: 'टिकट कोड (#SB-1234)',
-                        })}
-                        className={`w-full bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white placeholder-stone-400 dark:placeholder-zinc-500 focus:outline-none focus:border-red-500 font-mono uppercase ${isRtl ? 'pr-10 pl-3 text-right' : 'pl-10 pr-3'}`}
-                      />
-                    </div>
+                    {effectiveShowTicket && (
+                      <div
+                        className={`relative ${
+                          effectiveShowPhone &&
+                          trackingConfig.lookupRules.defaultLookupMethod === 'code'
+                            ? 'sm:order-1'
+                            : 'sm:order-2'
+                        }`}
+                      >
+                        <Ticket className={`w-4 h-4 text-stone-400 dark:text-zinc-400 absolute top-1/2 -translate-y-1/2 ${isRtl ? 'right-3.5' : 'left-3.5'}`} />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={ticketSearchTerm}
+                          onChange={(e) => {
+                            setTicketSearchTerm(e.target.value);
+                            setInitialCheckInToken(undefined);
+                            if (verificationNotice) setVerificationNotice(null);
+                          }}
+                          placeholder={
+                            !effectiveShowPhone
+                              ? ui.placeholder
+                              : pickLang(lang, {
+                                  ar: 'رمز التذكرة (#SB-1234)',
+                                  fr: 'N° Ticket (#SB-1234)',
+                                  amz: 'ⵜⵉⴽⵉ (#SB-1234)',
+                                  en: 'Ticket code (#SB-1234)',
+                                  es: 'Código ticket (#SB-1234)',
+                                  zh: '票号 (#SB-1234)',
+                                  pt: 'Código do ticket (#SB-1234)',
+                                  de: 'Ticketcode (#SB-1234)',
+                                  hi: 'टिकट कोड (#SB-1234)',
+                                })
+                          }
+                          className={`w-full bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 rounded-xl py-2.5 text-xs text-slate-900 dark:text-white placeholder-stone-400 dark:placeholder-zinc-500 focus:outline-none focus:border-red-500 font-mono uppercase ${isRtl ? 'pr-10 pl-3 text-right' : 'pl-10 pr-3'}`}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -1935,6 +2042,30 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
               : 'p-5 sm:p-6 pt-3 space-y-4 max-h-[60vh] overflow-y-auto'
           }
         >
+          {visibleTrackingNotices.length > 0 && (
+            <div className="space-y-2">
+              {visibleTrackingNotices.map((item) => {
+                const noticeTitle = resolveConfigText(item.title, lang);
+                const noticeBody = resolveConfigText(item.notice, lang);
+                const toneClass =
+                  item.type === 'warning'
+                    ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+                    : item.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-300 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
+                    : 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/35 text-blue-900 dark:text-blue-200';
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3 rounded-xl border text-xs space-y-0.5 ${toneClass}`}
+                  >
+                    {noticeTitle && <div className="font-black">{noticeTitle}</div>}
+                    {noticeBody && <p className="text-[11px] leading-relaxed">{noticeBody}</p>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {isSyncingFirestore && foundBookings.length === 0 ? (
             <div className="text-center py-8 text-stone-500 dark:text-zinc-400 text-xs">
               <RefreshCw className="w-7 h-7 text-amber-600 dark:text-amber-400 mx-auto mb-2 animate-spin" />
@@ -1954,13 +2085,15 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
             </div>
           ) : foundBookings.length === 0 && hasSearched && searchedCrmFallback ? (
             <div className="space-y-4">
-              <LoyaltyProgressCard
-                clientName={searchedCrmFallback.clientName}
-                crmProfile={searchedCrmFallback}
-                loyaltyProgress={loyaltyProgress}
-                pointsSummary={pointsSummary}
-                lang={lang}
-              />
+              {isElVisible('loyalty_card') && (
+                <LoyaltyProgressCard
+                  clientName={searchedCrmFallback.clientName}
+                  crmProfile={searchedCrmFallback}
+                  loyaltyProgress={loyaltyProgress}
+                  pointsSummary={pointsSummary}
+                  lang={lang}
+                />
+              )}
 
               <div className="p-5 rounded-2xl bg-amber-50/70 dark:bg-gradient-to-br dark:from-amber-500/12 dark:via-zinc-900/95 dark:to-zinc-900 border border-amber-300 dark:border-amber-500/35 space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-2">
@@ -2152,7 +2285,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
           ) : (
             <>
               {/* Visual Circular Loyalty Progress Component + Multi-Tier Verified Loyalty Program */}
-              {primaryMatchedBooking && primaryClientDigits.length >= 4 && (
+              {isElVisible('loyalty_card') && primaryMatchedBooking && primaryClientDigits.length >= 4 && (
                 <>
                 <LoyaltyProgressCard
                   clientName={primaryMatchedBooking.clientName}
@@ -2170,17 +2303,20 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                       <div className="min-w-0">
                         <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                           <span>
-                            {pickLang(lang, {
-                              ar: 'برنامج الولاء والمكافآت',
-                              fr: 'Programme de Fidélité',
-                              amz: 'ⴰⵖⴰⵡⴰⵙ ⵏ ⵜⵏⴼⵍⵓⵙⵜ',
-                              en: 'Loyalty Program',
-                              es: 'Programa de Fidelidad',
-                              zh: '会员积分与奖励计划',
-                              pt: 'Programa de Fidelidade',
-                              de: 'Treueprogramm & Prämien',
-                              hi: 'लॉयल्टी और रिवॉर्ड प्रोग्राम',
-                            })}
+                            {getElLabel(
+                              'loyalty_card',
+                              pickLang(lang, {
+                                ar: 'برنامج الولاء والمكافآت',
+                                fr: 'Programme de Fidélité',
+                                amz: 'ⴰⵖⴰⵡⴰⵙ ⵏ ⵜⵏⴼⵍⵓⵙⵜ',
+                                en: 'Loyalty Program',
+                                es: 'Programa de Fidelidad',
+                                zh: '会员积分与奖励计划',
+                                pt: 'Programa de Fidelidade',
+                                de: 'Treueprogramm & Prämien',
+                                hi: 'लॉयल्टी और रिवॉर्ड प्रोग्राम',
+                              })
+                            )}
                           </span>
                           {crmClientProfile?.isVip && (
                             <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">· 👑 VIP</span>
@@ -2447,17 +2583,17 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="text-right rtl:text-left">
-                        <div className="font-mono font-black text-base text-amber-700 dark:text-amber-400 tabular-nums">
+                      <div className="text-end flex-shrink-0">
+                        <bdi dir="ltr" className="font-mono font-black text-base text-amber-700 dark:text-amber-400 tabular-nums">
                           {pointsSummary.pointsBalance} <span className="text-[11px] font-bold">pts</span>
-                        </div>
+                        </bdi>
                       </div>
                     </div>
 
                     {/* Progress bar toward next redeemable points tier */}
                     {pointsSummary.nextTier && (
                       <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[10px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-stone-500 dark:text-zinc-400 tabular-nums">
                           <span>
                             {(() => {
                               const rewardDesc =
@@ -2477,9 +2613,9 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                               });
                             })()}
                           </span>
-                          <span className="text-amber-700 dark:text-amber-300 font-bold">
+                          <bdi dir="ltr" className="font-mono text-amber-700 dark:text-amber-300 font-bold flex-shrink-0">
                             {pointsSummary.pointsBalance} / {pointsSummary.nextTier.pointsCost}
-                          </span>
+                          </bdi>
                         </div>
                         <div className="h-1.5 w-full rounded-full bg-stone-200 dark:bg-zinc-800 overflow-hidden">
                           <div
@@ -2536,7 +2672,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                             type="button"
                             disabled={!canRedeem || Boolean(redeemingTierId)}
                             onClick={() => handleRedeemPointsTier(tier)}
-                            className={`p-2.5 rounded-xl border text-left rtl:text-right transition-all flex flex-col justify-between gap-1 ${
+                            className={`p-2.5 rounded-xl border text-start transition-all flex flex-col justify-between gap-1 ${
                               canRedeem
                                 ? 'bg-amber-100/80 hover:bg-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border-amber-400/60 text-slate-900 dark:text-white cursor-pointer shadow-xs'
                                 : 'bg-white dark:bg-black/40 border-stone-200 dark:border-zinc-800 text-stone-500 dark:text-zinc-500 opacity-75 cursor-not-allowed'
@@ -2603,10 +2739,10 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowLoyaltyHistoryLog((prev) => !prev)}
-                      className="w-full flex items-center justify-between gap-2 text-left rtl:text-right cursor-pointer"
+                      className="w-full flex items-center justify-between gap-2 text-start cursor-pointer"
                     >
-                      <span className="text-[11px] font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <History className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      <span className="text-[11px] font-black text-slate-900 dark:text-white flex items-center gap-1.5 min-w-0">
+                        <History className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
                         <span>
                           {pickLang(lang, {
                             ar: `سجل نقاط الولاء والزيارات المؤكدة (${loyaltyHistoryEntries.length})`,
@@ -2622,9 +2758,9 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                         </span>
                       </span>
                       {showLoyaltyHistoryLog ? (
-                        <ChevronUp className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-400" />
+                        <ChevronUp className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-400 flex-shrink-0" />
                       ) : (
-                        <ChevronDown className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-400" />
+                        <ChevronDown className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-400 flex-shrink-0" />
                       )}
                     </button>
 
@@ -2703,23 +2839,23 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                                   >
                                     #{visitNumber}{isMilestoneVisit ? ' 🏆' : ''}
                                   </span>
-                                  <div className="min-w-0">
-                                    <div className="font-bold text-slate-900 dark:text-white truncate">
-                                      {serviceLabels}
-                                    </div>
-                                    <div className="text-[10px] text-stone-500 dark:text-zinc-400 flex flex-wrap items-center gap-2 font-mono tabular-nums">
-                                      <span>{visit.ticketNumber}</span>
-                                      <span>•</span>
-                                      <span>{visit.barberName}</span>
-                                      <span>•</span>
-                                      <span dir="ltr">{confirmedDateText}</span>
+                                    <div className="min-w-0">
+                                      <div className="font-bold text-slate-900 dark:text-white truncate">
+                                        {serviceLabels}
+                                      </div>
+                                      <div className="text-[10px] text-stone-500 dark:text-zinc-400 flex flex-wrap items-center gap-2 tabular-nums">
+                                        <bdi dir="ltr" className="font-mono">{visit.ticketNumber}</bdi>
+                                        <span aria-hidden="true">•</span>
+                                        <span>{visit.barberName}</span>
+                                        <span aria-hidden="true">•</span>
+                                        <bdi dir="ltr" className="font-mono">{confirmedDateText}</bdi>
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
 
-                                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums flex-shrink-0">
+                                <bdi dir="ltr" className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums flex-shrink-0">
                                   +{computeBookingLoyaltyPoints(visit).points} pts · {visit.finalTotalMAD ?? 0} MAD
-                                </span>
+                                </bdi>
                               </div>
                             );
                           })}
@@ -2887,7 +3023,9 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                   </div>
                 )}
 
-                {/* Details Grid */}
+                {/* Details Grid + Cart Summary */}
+                {isElVisible('booking_details') && (
+                  <>
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="p-2.5 rounded-xl bg-white dark:bg-black/40 border border-stone-200 dark:border-zinc-800/80">
                     <span className="text-[10px] text-stone-500 dark:text-zinc-400 uppercase font-semibold block">
@@ -2907,35 +3045,43 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                     <span dir="ltr" className="text-[11px] font-mono text-stone-500 dark:text-zinc-400 block">{booking.clientPhone}</span>
                   </div>
 
+                  {isElVisible('barber_chair') && (
                   <div className="p-2.5 rounded-xl bg-white dark:bg-black/40 border border-stone-200 dark:border-zinc-800/80">
                     <span className="text-[10px] text-stone-500 dark:text-zinc-400 uppercase font-semibold block">
-                      {pickLang(lang, {
-                        ar: 'الحلاق المختار',
-                        fr: 'Barbier Assigné',
-                        amz: 'ⴰⵎⵥⵥⴰⵡ',
-                        en: 'Assigned Barber',
-                        es: 'Barbero Asignado',
-                        zh: '指定理发师',
-                        pt: 'Barbeiro Escolhido',
-                        de: 'Zugewiesener Barbier',
-                        hi: 'चयनित नाई',
-                      })}
+                      {getElLabel(
+                        'barber_chair',
+                        pickLang(lang, {
+                          ar: 'الحلاق المختار',
+                          fr: 'Barbier Assigné',
+                          amz: 'ⴰⵎⵥⵥⴰⵡ',
+                          en: 'Assigned Barber',
+                          es: 'Barbero Asignado',
+                          zh: '指定理发师',
+                          pt: 'Barbeiro Escolhido',
+                          de: 'Zugewiesener Barbier',
+                          hi: 'चयनित नाई',
+                        })
+                      )}
                     </span>
                     <span className="font-bold text-red-600 dark:text-red-400 truncate block">{booking.barberName}</span>
                     <span className="text-[11px] text-stone-500 dark:text-zinc-400 block">
-                      {pickLang(lang, {
-                        ar: 'كرسي خاص',
-                        fr: 'Fauteuil réservé',
-                        amz: 'ⴰⵙⵖⵉⵎ ⵉⵜⵜⵓⵃⵣⴰⵏ',
-                        en: 'Reserved Chair',
-                        es: 'Sillón reservado',
-                        zh: '专属理发椅',
-                        pt: 'Cadeira Reservada',
-                        de: 'Reservierter Stuhl',
-                        hi: 'आरक्षित कुर्सी',
-                      })}
+                      {getElDesc(
+                        'barber_chair',
+                        pickLang(lang, {
+                          ar: 'كرسي خاص',
+                          fr: 'Fauteuil réservé',
+                          amz: 'ⴰⵙⵖⵉⵎ ⵉⵜⵜⵓⵃⵣⴰⵏ',
+                          en: 'Reserved Chair',
+                          es: 'Sillón reservado',
+                          zh: '专属理发椅',
+                          pt: 'Cadeira Reservada',
+                          de: 'Reservierter Stuhl',
+                          hi: 'आरक्षित कुर्सी',
+                        })
+                      )}
                     </span>
                   </div>
+                  )}
 
                   <div className="p-2.5 rounded-xl bg-white dark:bg-black/40 border border-stone-200 dark:border-zinc-800/80">
                     <span className="text-[10px] text-stone-500 dark:text-zinc-400 uppercase font-semibold block">
@@ -2968,7 +3114,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                         hi: 'समय स्लॉट',
                       })}
                     </span>
-                    <span className="font-mono font-bold text-blue-600 dark:text-blue-400 block">
+                    <span className="font-bold text-blue-600 dark:text-blue-400 block">
                       {booking.timeSlot === 'FLEXIBLE'
                         ? pickLang(lang, {
                             ar: 'مرن (بانتظار تحديد الحلاق)',
@@ -2981,7 +3127,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                             de: 'Flexibel (Barbier-Auswahl)',
                             hi: 'लचीला (नाई द्वारा तय)',
                           })
-                        : booking.timeSlot}
+                        : <bdi dir="ltr" className="font-mono tabular-nums">{booking.timeSlot}</bdi>}
                     </span>
                   </div>
                 </div>
@@ -3040,12 +3186,12 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                         })}
                       </span>
                       <ChevronDown
-                        className={`w-3.5 h-3.5 text-stone-400 transition-transform duration-200 ${
+                        className={`w-3.5 h-3.5 text-stone-400 flex-shrink-0 transition-transform duration-200 ${
                           expandedBookingDetailsMap[booking.id] ? 'rotate-180' : ''
                         }`}
                       />
                     </button>
-                    <div className="text-right">
+                    <div className="text-end flex-shrink-0">
                       {(booking.totalSavingsMAD || 0) > 0 && (
                         <span className="text-[10px] text-emerald-700 dark:text-emerald-400 block font-normal">
                           {pickLang(lang, {
@@ -3061,9 +3207,9 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                           })}
                         </span>
                       )}
-                      <span className="text-base text-red-600 dark:text-red-500 font-black font-mono">
+                      <bdi dir="ltr" className="text-base text-red-600 dark:text-red-500 font-black font-mono tabular-nums">
                         {booking.finalTotalMAD ?? 0} MAD
-                      </span>
+                      </bdi>
                     </div>
                   </div>
 
@@ -3123,34 +3269,47 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                     </div>
                   )}
                 </div>
+                  </>
+                )}
 
                 {/* Unique Arrival Check-In QR Pass */}
-                <CheckInQrPassBox booking={booking} lang={lang} />
+                {isElVisible('checkin_qr') && (
+                  <CheckInQrPassBox
+                    booking={booking}
+                    lang={lang}
+                    customTitle={getElLabel('checkin_qr', '') || undefined}
+                    customDescription={getElDesc('checkin_qr', '') || undefined}
+                  />
+                )}
 
-                {/* Post-Booking CIH Payment Info & Receipt Upload (Expandable) */}
+                {/* Post-Booking CIH & Configured Payment Info + Receipt Upload (Expandable) */}
+                {isElVisible('payment_status') && visiblePaymentMethods.length > 0 && (
                 <div className="rounded-xl bg-white dark:bg-black/50 border border-stone-200 dark:border-zinc-800 overflow-hidden">
                   <button
                     type="button"
                     onClick={() =>
                       setExpandedCihId((prev) => (prev === booking.id ? null : booking.id))
                     }
-                    className="w-full p-3 flex items-center justify-between gap-2 text-left rtl:text-right hover:bg-stone-50 dark:hover:bg-zinc-900/70 transition-colors cursor-pointer"
+                    className="w-full p-3 flex items-center justify-between gap-2 text-start hover:bg-stone-50 dark:hover:bg-zinc-900/70 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <CihBankLogo className="w-7 h-7" />
                       <div className="min-w-0">
                         <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
-                          {pickLang(lang, {
-                            ar: 'معلومات الأداء البنكي ورفع إيصال CIH',
-                            fr: 'Infos Bancaires CIH & Envoi du Reçu',
-                            amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵏ CIH ⴷ ⵜⵏⴼⵓⵍⵜ',
-                            en: 'CIH Bank Info & Receipt Upload',
-                            es: 'Datos CIH y Envío de Recibo',
-                            zh: 'CIH 银行账户信息与回执上传',
-                            pt: 'Dados Bancários CIH e Envio de Comprovante',
-                            de: 'CIH-Bankdaten & Beleg-Upload',
-                            hi: 'CIH बैंक जानकारी और रसीद अपलोड',
-                          })}
+                          {getElLabel(
+                            'payment_status',
+                            pickLang(lang, {
+                              ar: 'معلومات الأداء البنكي ورفع إيصال CIH',
+                              fr: 'Infos Bancaires CIH & Envoi du Reçu',
+                              amz: 'ⵉⵏⵖⵎⵉⵙⵏ ⵏ CIH ⴷ ⵜⵏⴼⵓⵍⵜ',
+                              en: 'CIH Bank Info & Receipt Upload',
+                              es: 'Datos CIH y Envío de Recibo',
+                              zh: 'CIH 银行账户信息与回执上传',
+                              pt: 'Dados Bancários CIH e Envio de Comprovante',
+                              de: 'CIH-Bankdaten & Beleg-Upload',
+                              hi: 'CIH बैंक जानकारी और रसीद अपलोड',
+                            })
+                          )}
                         </span>
                         <span className="text-[10px] text-stone-500 dark:text-zinc-400 block truncate">
                           {booking.cihReceiptName
@@ -3165,17 +3324,20 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                                 de: 'Beleg angehängt — Zum Ändern tippen',
                                 hi: 'रसीद संलग्न — अपडेट करने के लिए टैप करें',
                               })
-                            : pickLang(lang, {
-                                ar: 'اضغط لعرض رقم الحساب أو رفع الإيصال بعد الحجز',
-                                fr: 'Voir le compte CIH ou envoyer votre reçu',
-                                amz: 'ⵥⵕ ⵓⵟⵟⵓⵏ ⵏ CIH ⵏⵖ ⴰⵣⵏ ⵜⴰⵏⴼⵓⵍⵜ',
-                                en: 'View CIH account or upload receipt',
-                                es: 'Ver cuenta CIH o subir recibo',
-                                zh: '查看 CIH 账号或预约后上传回执',
-                                pt: 'Ver conta CIH ou enviar comprovante',
-                                de: 'CIH-Konto ansehen oder Beleg hochladen',
-                                hi: 'CIH खाता देखें या रसीद अपलोड करें',
-                              })}
+                            : getElDesc(
+                                'payment_status',
+                                pickLang(lang, {
+                                  ar: 'اضغط لعرض رقم الحساب أو رفع الإيصال بعد الحجز',
+                                  fr: 'Voir le compte CIH ou envoyer votre reçu',
+                                  amz: 'ⵥⵕ ⵓⵟⵟⵓⵏ ⵏ CIH ⵏⵖ ⴰⵣⵏ ⵜⴰⵏⴼⵓⵍⵜ',
+                                  en: 'View CIH account or upload receipt',
+                                  es: 'Ver cuenta CIH o subir recibo',
+                                  zh: '查看 CIH 账号或预约后上传回执',
+                                  pt: 'Ver conta CIH ou enviar comprovante',
+                                  de: 'CIH-Konto ansehen oder Beleg hochladen',
+                                  hi: 'CIH खाता देखें या रसीद अपलोड करें',
+                                })
+                              )}
                         </span>
                       </div>
                     </div>
@@ -3196,284 +3358,195 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
 
                   {expandedCihId === booking.id && (
                     <div className="p-3.5 pt-2 border-t border-stone-200 dark:border-zinc-800/80 space-y-3 bg-stone-50 dark:bg-zinc-950/70 text-xs">
-                      <div className="flex items-center gap-2.5">
-                        <CihBankLogo className="w-10 h-10" />
-                        <div>
-                          <div className="font-black text-slate-900 dark:text-white text-xs">CIH Bank — Salon Boumlik</div>
-                          <div className="text-[11px] text-emerald-700 dark:text-emerald-300/90 leading-relaxed">
-                            {pickLang(lang, {
-                              ar: 'التحويل البنكي CIH (اختياري) - مستحسن لتأكيد الموعد مسبقاً دون الحاجة للتنقل للمحل',
-                              fr: 'Virement CIH (optionnel) — recommandé pour confirmer à l’avance sans vous déplacer au salon.',
-                              amz: 'ⴰⵙⵉⵡⴹ ⵏ CIH (ⴰⴼⵔⴰⵏ) - ⵉⵜⵜⵓⵙⵓⵜⵔ ⵉ ⵓⵙⵏⵜⵎ ⵏ ⵓⵙⵉⵀⵍ.',
-                              en: 'CIH transfer (optional) — recommended to confirm in advance without visiting the salon.',
-                              es: 'Transferencia CIH (opcional) — recomendada para confirmar por adelantado.',
-                              zh: 'CIH 银行转账（可选）— 建议提前转账以快速确认预约，无需提前到店。',
-                              pt: 'Transferência CIH (opcional) — recomendada para confirmar antecipadamente sem ir ao salão.',
-                              de: 'CIH-Überweisung (optional) — empfohlen zur Vorab-Bestätigung ohne Besuch vor Ort.',
-                              hi: 'CIH ट्रांसफर (वैकल्पिक) — पहले से अपॉइंटमेंट कन्फर्म करने के लिए अनुशंसित।',
-                            })}
+                      {cihMethodConfig && (
+                        <>
+                          <div className="flex items-center gap-2.5">
+                            <CihBankLogo className="w-10 h-10" />
+                            <div>
+                              <div className="font-black text-slate-900 dark:text-white text-xs">
+                                {resolveConfigText(cihMethodConfig.name, lang, 'CIH Bank — Salon Boumlik')}
+                              </div>
+                              <div className="text-[11px] text-emerald-700 dark:text-emerald-300/90 leading-relaxed">
+                                {resolveConfigText(
+                                  cihMethodConfig.instructions,
+                                  lang,
+                                  pickLang(lang, {
+                                    ar: 'التحويل البنكي CIH (اختياري) - مستحسن لتأكيد الموعد مسبقاً دون الحاجة للتنقل للمحل',
+                                    fr: 'Virement CIH (optionnel) — recommandé pour confirmer à l’avance sans vous déplacer au salon.',
+                                    amz: 'ⴰⵙⵉⵡⴹ ⵏ CIH (ⴰⴼⵔⴰⵏ) - ⵉⵜⵜⵓⵙⵓⵜⵔ ⵉ ⵓⵙⵏⵜⵎ ⵏ ⵓⵙⵉⵀⵍ.',
+                                    en: 'CIH transfer (optional) — recommended to confirm in advance without visiting the salon.',
+                                    es: 'Transferencia CIH (opcional) — recomendada para confirmar por adelantado.',
+                                    zh: 'CIH 银行转账（可选）— 建议提前转账以快速确认预约，无需提前到店。',
+                                    pt: 'Transferência CIH (opcional) — recomendada para confirmar antecipadamente sem ir ao salão.',
+                                    de: 'CIH-Überweisung (optional) — empfohlen zur Vorab-Bestätigung ohne Besuch vor Ort.',
+                                    hi: 'CIH ट्रांसफर (वैकल्पिक) — पहले से अपॉइंटमेंट कन्फर्म करने के लिए अनुशंसित।',
+                                  })
+                                )}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </div>
 
-                      {/* Account Holder + Account Number with Copy Buttons */}
-                      <div className="p-3 rounded-xl bg-white dark:bg-black/70 border border-stone-200 dark:border-zinc-800 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-stone-500 dark:text-zinc-400 font-semibold text-[11px]">
-                            {pickLang(lang, {
-                              ar: 'صاحب الحساب:',
-                              fr: 'Titulaire :',
-                              amz: 'ⴱⴰⴱ ⵏ ⵓⵎⵉⴹⴰⵏ:',
-                              en: 'Account Holder:',
-                              es: 'Titular:',
-                              zh: '户名：',
-                              pt: 'Titular:',
-                              de: 'Kontoinhaber:',
-                              hi: 'खाताधारक:',
-                            })}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <span dir="ltr" className="font-mono font-black text-slate-900 dark:text-white text-xs">
-                              {CIH_BANK_DETAILS.accountHolder}
+                          {/* Dynamic CIH Account Holder + Account Number + On-Demand QR */}
+                          <CihBankTransferDetails lang={lang} method={cihMethodConfig} />
+
+                          {booking.cihReceiptPreview && (
+                            <div className="rounded-xl overflow-hidden border border-emerald-300 dark:border-emerald-500/30 bg-white dark:bg-black p-2 text-center space-y-1.5">
+                              <img
+                                src={booking.cihReceiptPreview}
+                                alt={booking.cihReceiptName || 'CIH Receipt'}
+                                className="max-h-36 mx-auto rounded-lg object-contain"
+                              />
+                              <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300 truncate">
+                                {booking.cihReceiptName}
+                              </div>
+                            </div>
+                          )}
+
+                          {cihUploadError && (
+                            <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-300 text-[11px]">
+                              {cihUploadError}
+                            </div>
+                          )}
+
+                          <label
+                            className={`w-full py-2.5 px-3.5 rounded-xl border border-dashed border-emerald-500/60 text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+                              uploadingCihId === booking.id
+                                ? 'bg-stone-100 dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 cursor-wait'
+                                : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 cursor-pointer'
+                            }`}
+                          >
+                            {uploadingCihId === booking.id ? (
+                              <>
+                                <RefreshCw className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
+                                <span>
+                                  {pickLang(lang, {
+                                    ar: 'جاري رفع ومزامنة الإيصال...',
+                                    fr: 'Envoi vers le salon...',
+                                    amz: 'ⴰⵙⵙⴽⵛⵎ ⵏ ⵜⵏⴼⵓⵍⵜ...',
+                                    en: 'Uploading receipt...',
+                                    es: 'Subiendo recibo...',
+                                    zh: '正在上传并同步回执...',
+                                    pt: 'Enviando comprovante...',
+                                    de: 'Beleg wird hochgeladen...',
+                                    hi: 'रसीद अपलोड हो रही है...',
+                                  })}
+                                </span>
+                              </>
+                            ) : booking.cihReceiptName ? (
+                              <>
+                                <FileCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                <span>
+                                  {pickLang(lang, {
+                                    ar: 'تحديث أو استبدال إيصال CIH (.jpg, .png, .pdf)',
+                                    fr: 'Mettre à jour le reçu CIH (.jpg, .png, .pdf)',
+                                    amz: 'ⵙⴷⵖⵉ ⵜⴰⵏⴼⵓⵍⵜ CIH (.jpg, .png, .pdf)',
+                                    en: 'Update CIH receipt (.jpg, .png, .pdf)',
+                                    es: 'Actualizar recibo CIH (.jpg, .png, .pdf)',
+                                    zh: '更新或替换 CIH 回执 (.jpg, .png, .pdf)',
+                                    pt: 'Atualizar comprovante CIH (.jpg, .png, .pdf)',
+                                    de: 'CIH-Beleg aktualisieren (.jpg, .png, .pdf)',
+                                    hi: 'CIH रसीद अपडेट करें (.jpg, .png, .pdf)',
+                                  })}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                                <span>
+                                  {pickLang(lang, {
+                                    ar: 'رفع إيصال التحويل CIH (.jpg, .png, .pdf)',
+                                    fr: 'Envoyer le reçu CIH (.jpg, .png, .pdf)',
+                                    amz: 'ⵙⵙⴽⵛⵎ ⵜⴰⵏⴼⵓⵍⵜ CIH (.jpg, .png, .pdf)',
+                                    en: 'Upload CIH transfer receipt (.jpg, .png, .pdf)',
+                                    es: 'Subir recibo CIH (.jpg, .png, .pdf)',
+                                    zh: '上传 CIH 转账回执 (.jpg, .png, .pdf)',
+                                    pt: 'Enviar comprovante CIH (.jpg, .png, .pdf)',
+                                    de: 'CIH-Beleg hochladen (.jpg, .png, .pdf)',
+                                    hi: 'CIH ट्रांसफर रसीद अपलोड करें (.jpg, .png, .pdf)',
+                                  })}
+                                </span>
+                              </>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*,.pdf"
+                              disabled={uploadingCihId === booking.id}
+                              onChange={(e) => handlePostBookingCihUpload(booking.id, e)}
+                              className="hidden"
+                            />
+                          </label>
+
+                          <a
+                            href={`https://wa.me/${normalizeSalonWhatsappDigits(salonSettings.salonWhatsapp)}?text=${encodeURIComponent(
+                              buildWhatsAppInquiryMessage({
+                                lang,
+                                requestType: 'cih',
+                                ticketNumber: booking.ticketNumber,
+                                servicesText: (booking.cartItemsSummary || []).map((s) => s.name).join(' + ') || undefined,
+                                estimatedPriceMAD: booking.finalTotalMAD || undefined,
+                                barberName: booking.barberName,
+                                clientName: booking.clientName,
+                                date: booking.date,
+                                timeSlot: booking.timeSlot,
+                              })
+                            )}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>
+                              {pickLang(lang, {
+                                ar: 'أو إرسال الإيصال عبر واتساب الصالون مباشرة',
+                                fr: 'Ou envoyer le reçu sur WhatsApp',
+                                amz: 'ⵏⵖ ⴰⵣⵏ ⵜⴰⵏⴼⵓⵍⵜ ⴳ WhatsApp',
+                                en: 'Or send receipt via Salon WhatsApp',
+                                es: 'O enviar recibo por WhatsApp',
+                                zh: '或通过沙龙 WhatsApp 直接发送回执',
+                                pt: 'Ou enviar comprovante pelo WhatsApp do Salão',
+                                de: 'Oder Beleg direkt per Salon-WhatsApp senden',
+                                hi: 'या सैलून WhatsApp पर रसीद भेजें',
+                              })}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyCihDetail('holder', CIH_BANK_DETAILS.accountHolder)}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
-                                copiedCihField === 'holder'
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200'
-                              }`}
-                            >
-                              {copiedCihField === 'holder' ? (
-                                <>
-                                  <Check className="w-3 h-3" />
-                                  <span>
-                                    {pickLang(lang, {
-                                      ar: 'تم النسخ',
-                                      fr: 'Copié',
-                                      amz: 'ⵉⵜⵜⵓⵏⵖⵍ',
-                                      en: 'Copied',
-                                      es: 'Copiado',
-                                      zh: '已复制',
-                                      pt: 'Copiado',
-                                      de: 'Kopiert',
-                                      hi: 'कॉपी किया गया',
-                                    })}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3 h-3" />
-                                  <span>
-                                    {pickLang(lang, {
-                                      ar: 'نسخ',
-                                      fr: 'Copier',
-                                      amz: 'ⵏⵖⵍ',
-                                      en: 'Copy',
-                                      es: 'Copiar',
-                                      zh: '复制',
-                                      pt: 'Copiar',
-                                      de: 'Kopieren',
-                                      hi: 'कॉपी करें',
-                                    })}
-                                  </span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 dark:border-zinc-800/80">
-                          <span className="text-stone-500 dark:text-zinc-400 font-semibold text-[11px]">
-                            {pickLang(lang, {
-                              ar: 'رقم الحساب :',
-                              fr: 'N° Compte :',
-                              amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵓⵎⵉⴹⴰⵏ:',
-                              en: 'Account Number:',
-                              es: 'N° Cuenta:',
-                              zh: '账号：',
-                              pt: 'N° da Conta:',
-                              de: 'Kontonummer:',
-                              hi: 'खाता संख्या:',
-                            })}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <span dir="ltr" className="font-mono font-black text-amber-700 dark:text-amber-300 tracking-wider text-xs sm:text-sm">
-                              {CIH_BANK_DETAILS.accountNumber}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyCihDetail('account', CIH_BANK_DETAILS.accountNumber)}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
-                                copiedCihField === 'account'
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200'
-                              }`}
-                            >
-                              {copiedCihField === 'account' ? (
-                                <>
-                                  <Check className="w-3 h-3" />
-                                  <span>
-                                    {pickLang(lang, {
-                                      ar: 'تم النسخ',
-                                      fr: 'Copié',
-                                      amz: 'ⵉⵜⵜⵓⵏⵖⵍ',
-                                      en: 'Copied',
-                                      es: 'Copiado',
-                                      zh: '已复制',
-                                      pt: 'Copiado',
-                                      de: 'Kopiert',
-                                      hi: 'कॉपी किया गया',
-                                    })}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3 h-3" />
-                                  <span>
-                                    {pickLang(lang, {
-                                      ar: 'نسخ',
-                                      fr: 'Copier',
-                                      amz: 'ⵏⵖⵍ',
-                                      en: 'Copy',
-                                      es: 'Copiar',
-                                      zh: '复制',
-                                      pt: 'Copiar',
-                                      de: 'Kopieren',
-                                      hi: 'कॉपी करें',
-                                    })}
-                                  </span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {booking.cihReceiptPreview && (
-                        <div className="rounded-xl overflow-hidden border border-emerald-300 dark:border-emerald-500/30 bg-white dark:bg-black p-2 text-center space-y-1.5">
-                          <img
-                            src={booking.cihReceiptPreview}
-                            alt={booking.cihReceiptName || 'CIH Receipt'}
-                            className="max-h-36 mx-auto rounded-lg object-contain"
-                          />
-                          <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300 truncate">
-                            {booking.cihReceiptName}
-                          </div>
-                        </div>
+                          </a>
+                        </>
                       )}
 
-                      {cihUploadError && (
-                        <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-300 text-[11px]">
-                          {cihUploadError}
-                        </div>
-                      )}
-
-                      <label
-                        className={`w-full py-2.5 px-3.5 rounded-xl border border-dashed border-emerald-500/60 text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
-                          uploadingCihId === booking.id
-                            ? 'bg-stone-100 dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 cursor-wait'
-                            : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 cursor-pointer'
-                        }`}
-                      >
-                        {uploadingCihId === booking.id ? (
-                          <>
-                            <RefreshCw className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
-                            <span>
-                              {pickLang(lang, {
-                                ar: 'جاري رفع ومزامنة الإيصال...',
-                                fr: 'Envoi vers le salon...',
-                                amz: 'ⴰⵙⵙⴽⵛⵎ ⵏ ⵜⵏⴼⵓⵍⵜ...',
-                                en: 'Uploading receipt...',
-                                es: 'Subiendo recibo...',
-                                zh: '正在上传并同步回执...',
-                                pt: 'Enviando comprovante...',
-                                de: 'Beleg wird hochgeladen...',
-                                hi: 'रसीद अपलोड हो रही है...',
-                              })}
-                            </span>
-                          </>
-                        ) : booking.cihReceiptName ? (
-                          <>
-                            <FileCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                            <span>
-                              {pickLang(lang, {
-                                ar: 'تحديث أو استبدال إيصال CIH (.jpg, .png, .pdf)',
-                                fr: 'Mettre à jour le reçu CIH (.jpg, .png, .pdf)',
-                                amz: 'ⵙⴷⵖⵉ ⵜⴰⵏⴼⵓⵍⵜ CIH (.jpg, .png, .pdf)',
-                                en: 'Update CIH receipt (.jpg, .png, .pdf)',
-                                es: 'Actualizar recibo CIH (.jpg, .png, .pdf)',
-                                zh: '更新或替换 CIH 回执 (.jpg, .png, .pdf)',
-                                pt: 'Atualizar comprovante CIH (.jpg, .png, .pdf)',
-                                de: 'CIH-Beleg aktualisieren (.jpg, .png, .pdf)',
-                                hi: 'CIH रसीद अपडेट करें (.jpg, .png, .pdf)',
-                              })}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                            <span>
-                              {pickLang(lang, {
-                                ar: 'رفع إيصال التحويل CIH (.jpg, .png, .pdf)',
-                                fr: 'Envoyer le reçu CIH (.jpg, .png, .pdf)',
-                                amz: 'ⵙⵙⴽⵛⵎ ⵜⴰⵏⴼⵓⵍⵜ CIH (.jpg, .png, .pdf)',
-                                en: 'Upload CIH transfer receipt (.jpg, .png, .pdf)',
-                                es: 'Subir recibo CIH (.jpg, .png, .pdf)',
-                                zh: '上传 CIH 转账回执 (.jpg, .png, .pdf)',
-                                pt: 'Enviar comprovante CIH (.jpg, .png, .pdf)',
-                                de: 'CIH-Beleg hochladen (.jpg, .png, .pdf)',
-                                hi: 'CIH ट्रांसफर रसीद अपलोड करें (.jpg, .png, .pdf)',
-                              })}
-                            </span>
-                          </>
-                        )}
-                        <input
-                          type="file"
-                          accept="image/*,.pdf"
-                          disabled={uploadingCihId === booking.id}
-                          onChange={(e) => handlePostBookingCihUpload(booking.id, e)}
-                          className="hidden"
-                        />
-                      </label>
-
-                      <a
-                        href={`https://wa.me/${normalizeSalonWhatsappDigits(salonSettings.salonWhatsapp)}?text=${encodeURIComponent(
-                          buildWhatsAppInquiryMessage({
-                            lang,
-                            requestType: 'cih',
-                            ticketNumber: booking.ticketNumber,
-                            servicesText: (booking.cartItemsSummary || []).map((s) => s.name).join(' + ') || undefined,
-                            estimatedPriceMAD: booking.finalTotalMAD || undefined,
-                            barberName: booking.barberName,
-                            clientName: booking.clientName,
-                            date: booking.date,
-                            timeSlot: booking.timeSlot,
-                          })
-                        )}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>
-                          {pickLang(lang, {
-                            ar: 'أو إرسال الإيصال عبر واتساب الصالون مباشرة',
-                            fr: 'Ou envoyer le reçu sur WhatsApp',
-                            amz: 'ⵏⵖ ⴰⵣⵏ ⵜⴰⵏⴼⵓⵍⵜ ⴳ WhatsApp',
-                            en: 'Or send receipt via Salon WhatsApp',
-                            es: 'O enviar recibo por WhatsApp',
-                            zh: '或通过沙龙 WhatsApp 直接发送回执',
-                            pt: 'Ou enviar comprovante pelo WhatsApp do Salão',
-                            de: 'Oder Beleg direkt per Salon-WhatsApp senden',
-                            hi: 'या सैलून WhatsApp पर रसीद भेजें',
-                          })}
-                        </span>
-                      </a>
+                      {otherVisiblePaymentMethods.map((pm) => {
+                        const pmTitle = resolveConfigText(pm.name, lang);
+                        const pmBadge = resolveConfigText(pm.badge, lang);
+                        const pmInstructions = resolveConfigText(pm.instructions, lang);
+                        return (
+                          <div
+                            key={pm.id}
+                            className="p-3 rounded-xl bg-white dark:bg-black/40 border border-stone-200 dark:border-zinc-800 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-black text-slate-900 dark:text-white text-xs">
+                                {pmTitle}
+                              </span>
+                              {pmBadge && (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 font-bold">
+                                  {pmBadge}
+                                </span>
+                              )}
+                            </div>
+                            {pm.holderName || pm.accountNumber || pm.qrImageUrl ? (
+                              <CihBankTransferDetails lang={lang} compact method={pm} showInstructions />
+                            ) : (
+                              pmInstructions && (
+                                <p className="text-[11px] text-stone-600 dark:text-zinc-300 leading-relaxed">
+                                  {pmInstructions}
+                                </p>
+                              )
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* Post-Visit Quick Rating / Feedback (Shown once appointment is completed) */}
                 {booking.status === 'completed' && (() => {
@@ -3619,6 +3692,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                 })()}
 
                 {/* Direct Help Button & Client-Side Cancellation Action */}
+                {isElVisible('quick_actions') && (
                 <div className="pt-2 border-t border-stone-200 dark:border-zinc-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <a
                     href={`https://wa.me/${normalizeSalonWhatsappDigits(salonSettings.salonWhatsapp)}?text=${encodeURIComponent(
@@ -3719,34 +3793,39 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                     )
                   )}
                 </div>
+                )}
               </div>
             ))}
             </>
           )}
 
           {/* Full Past Booking History (CRM Archive) & Loyalty Progress Card */}
-          {foundBookings.length > 0 && fullClientCrmHistory.length > 0 && (
+          {isElVisible('booking_history') && foundBookings.length > 0 && fullClientCrmHistory.length > 0 && (
             <div className="p-4 rounded-2xl bg-stone-50 dark:bg-zinc-900/70 border border-amber-300 dark:border-amber-500/30 space-y-3 text-xs">
               <button
                 type="button"
                 onClick={() => setShowFullHistoryArchive((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-2 text-left rtl:text-right cursor-pointer"
+                className="w-full flex items-center justify-between gap-2 text-start cursor-pointer"
               >
                 <div className="flex items-center gap-2">
                   <History className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
                   <div>
                     <span className="font-black text-slate-900 dark:text-white block">
-                      {pickLang(lang, {
-                        ar: `سجل الحجوزات السابق والولاء (${fullClientCrmHistory.length})`,
-                        fr: `Historique Complet & Fidélité CRM (${fullClientCrmHistory.length})`,
-                        amz: `ⴰⵎⵣⵔⵓⵢ ⵏ ⵉⵙⵉⵀⵍⵏ (${fullClientCrmHistory.length})`,
-                        en: `Full History & Loyalty (${fullClientCrmHistory.length})`,
-                        es: `Historial Completo y Fidelidad (${fullClientCrmHistory.length})`,
-                        zh: `完整历史与会员记录 (${fullClientCrmHistory.length})`,
-                        pt: `Histórico Completo e Fidelidade (${fullClientCrmHistory.length})`,
-                        de: `Gesamthistorie & Treue (${fullClientCrmHistory.length})`,
-                        hi: `पूरा इतिहास और लॉयल्टी (${fullClientCrmHistory.length})`,
-                      })}
+                      {getElLabel(
+                        'booking_history',
+                        pickLang(lang, {
+                          ar: 'سجل الحجوزات السابق والولاء',
+                          fr: 'Historique Complet & Fidélité CRM',
+                          amz: 'ⴰⵎⵣⵔⵓⵢ ⵏ ⵉⵙⵉⵀⵍⵏ',
+                          en: 'Full History & Loyalty',
+                          es: 'Historial Completo y Fidelidad',
+                          zh: '完整历史与会员记录',
+                          pt: 'Histórico Completo e Fidelidade',
+                          de: 'Gesamthistorie & Treue',
+                          hi: 'पूरा इतिहास और लॉयल्टी',
+                        })
+                      )}{' '}
+                      ({fullClientCrmHistory.length})
                     </span>
                     <span className="text-[10px] text-stone-500 dark:text-zinc-400">
                       {crmClientProfile?.isVip ? '👑 VIP • ' : ''}

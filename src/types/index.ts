@@ -226,7 +226,8 @@ export type CaisseEntryType =
   | 'float_return'
   | 'credit_repayment'
   | 'barber_adjustment'
-  | 'barber_balance_return';
+  | 'barber_balance_return'
+  | 'client_deposit';
 
 export type CaisseCreditStatus = 'none' | 'open' | 'partial' | 'paid';
 
@@ -633,6 +634,7 @@ export interface CaisseDailyArchive {
   expensesMAD: number;
   floatMAD: number;
   creditsIssuedMAD: number;
+  clientDepositMAD?: number;
   entryCount: number;
   entriesSummary: {
     id: string;
@@ -647,7 +649,7 @@ export interface CaisseDailyArchive {
 
 export type ManualCreditStatus = 'open' | 'partial' | 'paid';
 
-export type ClientCreditTransactionType = 'add' | 'payment' | 'clear' | 'edit';
+export type ClientCreditTransactionType = 'add' | 'payment' | 'clear' | 'edit' | 'deposit';
 
 export interface ClientCreditTransaction {
   id: string;
@@ -755,5 +757,36 @@ export interface BarberDailyNote {
   barberRepliedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type CaisseEntryRequestKind = 'edit' | 'delete';
+export type CaisseEntryRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface CaisseEntryChangeRequest {
+  id: string;
+  entryId: string;
+  requestKind: CaisseEntryRequestKind;
+  barberId: CaisseBarberId;
+  barberName: string;
+  entryDate: string;
+  originalAmountMAD: number;
+  originalType: CaisseEntryType;
+  originalNote?: string;
+  proposedAmountMAD?: number;
+  proposedNote?: string;
+  proposedBarberId?: CaisseBarberId;
+  proposedBarberName?: string;
+  proposedType?: CaisseEntryType;
+  proposedPaymentMethod?: PaymentMethod;
+  reason?: string;
+  status: CaisseEntryRequestStatus;
+  requestedByRole: StaffRole;
+  requestedByName: string;
+  reviewerNote?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  firestoreServerCreatedAt?: string;
 }
 

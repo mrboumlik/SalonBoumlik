@@ -111,7 +111,12 @@ function coerceClientCreditTransactions(rawInput: unknown): ClientCreditTransact
     const createdAt = asIsoString(raw.createdAt, '') || getTrustedNowIso();
     const rawType = asStr(raw.type, 'add');
     const type: ClientCreditTransactionType =
-      rawType === 'payment' || rawType === 'clear' || rawType === 'edit' ? rawType : 'add';
+      rawType === 'payment' ||
+      rawType === 'clear' ||
+      rawType === 'edit' ||
+      rawType === 'deposit'
+        ? rawType
+        : 'add';
     const barberId = asStr(raw.barberId, 'hassan') || 'hassan';
     const amountMAD = asFiniteNum(raw.amountMAD, 0);
     list.push({
@@ -1830,6 +1835,9 @@ export interface UnifiedClientCreditAccount {
   manualRecords: ClientCreditRecord[];
   caisseEntries: CaisseEntry[];
   openCaisseEntries: CaisseEntry[];
+  depositEntries: CaisseEntry[];
+  clientDepositMAD: number;
+  clientDepositCount: number;
   openManualMAD: number;
   openCaisseMAD: number;
   totalOwedMAD: number;
@@ -1856,6 +1864,7 @@ export function buildUnifiedClientCreditAccounts(
     manualRecords: ClientCreditRecord[];
     caisseEntries: CaisseEntry[];
     repaymentEntries: CaisseEntry[];
+    depositEntries: CaisseEntry[];
   }
 
   const buckets = new Map<string, MutableBucket>();
@@ -1909,6 +1918,7 @@ export function buildUnifiedClientCreditAccounts(
         manualRecords: [],
         caisseEntries: [],
         repaymentEntries: [],
+        depositEntries: [],
       };
       buckets.set(preferredKey, bucket);
     }
@@ -1947,6 +1957,37 @@ export function buildUnifiedClientCreditAccounts(
     bucket.caisseEntries.push(ce);
   });
 
+  // Caisse client_deposit ("فلوسو" / non-revenue advance deposits) linked to client profile
+  caisseEntries.forEach((ce) => {
+    if (ce.type !== 'client_deposit') return;
+    const phones = ce.clientPhone ? [ce.clientPhone] : [];
+    const norm = normalizeCreditPhoneKey(ce.clientPhone);
+    const cleanName = (ce.clientName || '').trim().toLowerCase();
+    let bucket: MutableBucket | undefined;
+    if (norm.length >= 6 && normToBucketKey.has(norm)) {
+      bucket = buckets.get(normToBucketKey.get(norm)!);
+    } else if (!norm && cleanName) {
+      for (const b of buckets.values()) {
+        if (b.names.some((n) => n.trim().toLowerCase() === cleanName)) {
+          bucket = b;
+          break;
+        }
+      }
+    }
+    if (!bucket) {
+      const key =
+        norm.length >= 6
+          ? `phone:${norm}`
+          : cleanName
+          ? `name:${cleanName}`
+          : `deposit:${ce.id}`;
+      bucket = getOrCreateBucket(key, phones, ce.clientName);
+    } else if (ce.clientName && ce.clientName.trim() && ce.clientName.trim() !== 'زبون') {
+      bucket.names.push(ce.clientName.trim());
+    }
+    bucket.depositEntries.push(ce);
+  });
+
   // Attach credit_repayment Caisse entries matching existing client phones
   caisseEntries.forEach((ce) => {
     if (ce.type !== 'credit_repayment') return;
@@ -1981,6 +2022,10 @@ export function buildUnifiedClientCreditAccounts(
         openCaisseEntries.reduce((s, ce) => s + getEffectiveCaisseCreditRemaining(ce), 0) * 100
       ) / 100;
     const totalOwedMAD = Math.round((openManualMAD + openCaisseMAD) * 100) / 100;
+    const clientDepositMAD =
+      Math.round(
+        bucket.depositEntries.reduce((s, d) => s + (Number(d.amountPaidMAD) || 0), 0) * 100
+      ) / 100;
 
     // Per-barber open breakdowns
     const barberMap = new Map<string, UnifiedCreditBarberBreakdown>();
@@ -2032,12 +2077,17 @@ export function buildUnifiedClientCreditAccounts(
       }
     });
 
+    bucket.depositEntries.forEach((de) => {
+      const canonical = resolveCaisseBarberId(de.barberId, de.barberName, rosterMembers);
+      involvedBarbers.add(canonical);
+    });
+
     const barberBreakdowns = Array.from(barberMap.values())
       .filter((b) => b.totalMAD > 0)
       .sort((a, b) => b.totalMAD - a.totalMAD);
     const openBarberIds = barberBreakdowns.map((b) => b.barberId);
 
-    // Unified chronological transaction timeline across manual + Caisse entries
+    // Unified chronological transaction timeline across manual + Caisse entries + client deposits
     const txList: ClientCreditTransaction[] = [];
     const seenTxIds = new Set<string>();
 
@@ -2104,6 +2154,29 @@ export function buildUnifiedClientCreditAccounts(
       }
     });
 
+    bucket.depositEntries.forEach((dep) => {
+      const canonical = resolveCaisseBarberId(dep.barberId, dep.barberName, rosterMembers);
+      const meta = getCaisseBarberMeta(canonical, rosterMembers);
+      const txId = `caisse_dep_${dep.id}`;
+      if (!seenTxIds.has(txId)) {
+        seenTxIds.add(txId);
+        txList.push({
+          id: txId,
+          type: 'deposit',
+          amountMAD: clampCreditAmount(dep.amountPaidMAD),
+          barberId: canonical,
+          barberName: meta.arName,
+          date: dep.date || asIsoString(dep.createdAt, '').slice(0, 10),
+          note: dep.note || 'فلوسو (رصيد مسبق في الحساب)',
+          paymentMethod: dep.paymentMethod || 'cash',
+          source: 'caisse',
+          sourceId: dep.id,
+          createdAt: dep.createdAt || `${dep.date}T12:00:00.000Z`,
+          createdBy: dep.createdByName || meta.arName,
+        });
+      }
+    });
+
     txList.sort((a, b) => safeCompareDesc(a.createdAt, b.createdAt));
 
     const allDates = [
@@ -2111,6 +2184,7 @@ export function buildUnifiedClientCreditAccounts(
         (r) => asDateString(r.creditDate, '') || asIsoString(r.createdAt, '').slice(0, 10)
       ),
       ...bucket.caisseEntries.map((c) => asDateString(c.date, '')),
+      ...bucket.depositEntries.map((d) => asDateString(d.date, '')),
       ...txList.map((t) => asDateString(t.date, '')),
     ]
       .filter(Boolean)
@@ -2121,6 +2195,7 @@ export function buildUnifiedClientCreditAccounts(
       txList[0]?.createdAt ||
       bucket.manualRecords[0]?.updatedAt ||
       bucket.caisseEntries[0]?.updatedAt ||
+      bucket.depositEntries[0]?.updatedAt ||
       '';
 
     const status: ManualCreditStatus =
@@ -2140,6 +2215,9 @@ export function buildUnifiedClientCreditAccounts(
       manualRecords: sortByCreatedAtDesc(bucket.manualRecords),
       caisseEntries: sortByCreatedAtDesc(bucket.caisseEntries),
       openCaisseEntries: sortByCreatedAtDesc(openCaisseEntries),
+      depositEntries: sortByCreatedAtDesc(bucket.depositEntries),
+      clientDepositMAD,
+      clientDepositCount: bucket.depositEntries.length,
       openManualMAD,
       openCaisseMAD,
       totalOwedMAD,
@@ -2154,8 +2232,8 @@ export function buildUnifiedClientCreditAccounts(
   });
 
   return accounts.sort((a, b) => {
-    const aOpen = a.totalOwedMAD > 0 ? 1 : 0;
-    const bOpen = b.totalOwedMAD > 0 ? 1 : 0;
+    const aOpen = a.totalOwedMAD > 0 ? 2 : a.clientDepositMAD > 0 ? 1 : 0;
+    const bOpen = b.totalOwedMAD > 0 ? 2 : b.clientDepositMAD > 0 ? 1 : 0;
     if (aOpen !== bOpen) return bOpen - aOpen;
     return safeCompareDesc(a.latestActivityIso, b.latestActivityIso);
   });

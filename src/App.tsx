@@ -1025,13 +1025,13 @@ function SalonBoumlikApp() {
                   e.preventDefault();
                   navigateToRoute('home');
                 }}
-                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-stone-200/60 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-stone-200/60 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer flex-shrink-0"
               >
-                <Home className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <Home className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
                 <span>{ui.homeBackLabel}</span>
               </a>
               <BreadcrumbSep className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-600 flex-shrink-0" />
-              <span className="font-black text-slate-900 dark:text-white truncate">
+              <span className="font-black text-slate-900 dark:text-white truncate min-w-0">
                 {getRouteLabel(currentRoute, lang)}
               </span>
             </nav>
@@ -1149,7 +1149,7 @@ function SalonBoumlikApp() {
 
                         <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-400 whitespace-nowrap flex-shrink-0">
                           <span className="hidden sm:inline">{card.ctaLabel}</span>
-                          <RouteArrow className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
+                          <RouteArrow className="w-3.5 h-3.5 flex-shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
                         </span>
                       </div>
                     </a>
@@ -1339,7 +1339,7 @@ function SalonBoumlikApp() {
             title={formatSalonDisplayPhone(salonSettings.salonPhone)}
             className="min-h-[44px] min-w-[44px] rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 flex items-center justify-center active:scale-95 transition-all flex-shrink-0"
           >
-            <Phone className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+            <Phone className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
           </a>
 
           <a
@@ -1348,12 +1348,12 @@ function SalonBoumlikApp() {
               e.preventDefault();
               navigateToRoute('track');
             }}
-            className="min-h-[44px] px-3.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer whitespace-nowrap flex-shrink-0"
+            className="min-h-[44px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer flex-shrink-0 max-w-[42%]"
             title={ui.mobileTrackTitle}
             aria-label={ui.mobileTrackTitle}
           >
             <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-            <span>{ui.mobileTrackShort}</span>
+            <span className="truncate">{ui.mobileTrackShort}</span>
           </a>
 
           <a
@@ -1362,10 +1362,10 @@ function SalonBoumlikApp() {
               e.preventDefault();
               navigateToRoute('booking');
             }}
-            className="flex-1 min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap"
+            className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
           >
             <Scissors className="w-4 h-4 flex-shrink-0" />
-            <span>{ui.mobileBookLabel}</span>
+            <span className="truncate leading-tight">{ui.mobileBookLabel}</span>
           </a>
         </aside>
       )}

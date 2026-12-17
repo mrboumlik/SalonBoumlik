@@ -22,7 +22,7 @@ import {
 } from '../utils/wifiConnect';
 
 export const AmenitiesSection: React.FC = () => {
-  const { lang, t } = useLanguage();
+  const { lang, t, isRtl } = useLanguage();
   const [wifiModalOpen, setWifiModalOpen] = useState(false);
   const [copiedWifi, setCopiedWifi] = useState(false);
 
@@ -203,7 +203,7 @@ export const AmenitiesSection: React.FC = () => {
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto space-y-3 mb-14">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-xs font-bold text-amber-300">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
             <span>{t.amenitiesTitle}</span>
           </div>
 
@@ -289,8 +289,8 @@ export const AmenitiesSection: React.FC = () => {
                           onClick={handleCopyPassword}
                           className="py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                         >
-                          <Wifi className="w-3 h-3" />
-                          <span>
+                          <Wifi className="w-3 h-3 flex-shrink-0" />
+                          <span className="min-w-0 leading-tight text-center">
                             {pickLang(lang, {
                               ar: 'اتصال سريع',
                               fr: 'Connexion rapide',
@@ -311,13 +311,13 @@ export const AmenitiesSection: React.FC = () => {
                         >
                           {copiedWifi ? (
                             <>
-                              <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                              <span className="text-emerald-400">{t.copied}</span>
+                              <CheckCircle2 className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+                              <span className="text-emerald-400 min-w-0 leading-tight text-center">{t.copied}</span>
                             </>
                           ) : (
                             <>
-                              <Copy className="w-3 h-3" />
-                              <span>{t.copyPassword}</span>
+                              <Copy className="w-3 h-3 flex-shrink-0" />
+                              <span className="min-w-0 leading-tight text-center">{t.copyPassword}</span>
                             </>
                           )}
                         </button>
@@ -332,8 +332,8 @@ export const AmenitiesSection: React.FC = () => {
                       onClick={item.action}
                       className="w-full py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-zinc-700"
                     >
-                      <QrCode className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{item.actionText ? pickLang(lang, item.actionText) : 'QR Code'}</span>
+                      <QrCode className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                      <span className="leading-tight text-center">{item.actionText ? pickLang(lang, item.actionText) : 'QR Code'}</span>
                     </button>
                   </div>
                 )}
@@ -348,7 +348,7 @@ export const AmenitiesSection: React.FC = () => {
             <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center flex-shrink-0 shadow-lg">
               <Coffee className="w-7 h-7" />
             </div>
-            <div className="space-y-1 text-center md:text-left">
+            <div className="space-y-1 text-center md:text-start">
               <h4 className="text-base sm:text-lg font-bold text-white font-display">
                 {t.drinkSelectionTitle}
               </h4>
@@ -385,11 +385,14 @@ export const AmenitiesSection: React.FC = () => {
 
       {/* Wi-Fi QR Lightbox with newly uploaded QR asset */}
       {wifiModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sb-modal-backdrop animate-in fade-in duration-150">
+        <div
+          dir={isRtl ? 'rtl' : 'ltr'}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 sb-modal-backdrop animate-in fade-in duration-150"
+        >
           <div className="bg-zinc-950 border border-amber-500/40 rounded-3xl max-w-xs sm:max-w-sm w-full p-6 text-center space-y-4 shadow-2xl relative">
             <button
               onClick={() => setWifiModalOpen(false)}
-              className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white rounded-xl bg-zinc-900"
+              className="absolute top-4 end-4 p-2 text-zinc-400 hover:text-white rounded-xl bg-zinc-900 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -435,12 +438,12 @@ export const AmenitiesSection: React.FC = () => {
               />
             </div>
 
-            <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-left text-xs space-y-1.5">
-              <div className="flex justify-between">
+            <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-start text-xs space-y-1.5">
+              <div className="flex justify-between gap-2">
                 <span className="text-zinc-400">{t.wifiNetworkTitle} :</span>
                 <span className="font-mono font-bold text-amber-300" dir="ltr">{SALON_WIFI_CONFIG.ssid}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-zinc-400">
                   {pickLang(lang, {
                     ar: 'الحماية :',
@@ -455,11 +458,11 @@ export const AmenitiesSection: React.FC = () => {
                   })}
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-400" dir="ltr">
-                  <Shield className="w-3 h-3" />
+                  <Shield className="w-3 h-3 flex-shrink-0" />
                   <span>{SALON_WIFI_CONFIG.security}</span>
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-zinc-400">{t.wifiPasswordTitle} :</span>
                 <span className="font-mono font-bold text-white" dir="ltr">{SALON_WIFI_CONFIG.password}</span>
               </div>
@@ -471,8 +474,8 @@ export const AmenitiesSection: React.FC = () => {
                 onClick={handleCopyPassword}
                 className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
               >
-                <Wifi className="w-4 h-4" />
-                <span>
+                <Wifi className="w-4 h-4 flex-shrink-0" />
+                <span className="min-w-0 leading-tight text-center">
                   {pickLang(lang, {
                     ar: 'اتصال مباشر',
                     fr: 'Connexion directe',
@@ -493,13 +496,13 @@ export const AmenitiesSection: React.FC = () => {
               >
                 {copiedWifi ? (
                   <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{t.copied}</span>
+                    <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                    <span className="min-w-0 leading-tight text-center">{t.copied}</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-4 h-4" />
-                    <span>{t.copyPassword}</span>
+                    <Copy className="w-4 h-4 flex-shrink-0" />
+                    <span className="min-w-0 leading-tight text-center">{t.copyPassword}</span>
                   </>
                 )}
               </button>

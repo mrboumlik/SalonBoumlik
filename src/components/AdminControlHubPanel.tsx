@@ -25,6 +25,7 @@ import {
   UserPlus,
   Users,
   Wallet,
+  Sliders,
 } from 'lucide-react';
 import {
   AppointmentBooking,
@@ -92,7 +93,8 @@ export type AdminHubTargetSection =
   | 'loyalty'
   | 'waitlist'
   | 'reviews'
-  | 'shifts';
+  | 'shifts'
+  | 'booking_tracking_config';
 
 interface AdminControlHubPanelProps {
   bookings: AppointmentBooking[];
@@ -1540,6 +1542,26 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
                 pt: 'Lista de espera',
                 de: 'Warteliste',
                 hi: 'प्रतीक्षा सूची',
+              })}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('booking_tracking_config')}
+            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1"
+          >
+            <Sliders className="w-3.5 h-3.5 text-amber-600" />
+            <span>
+              {pickLang(lang, {
+                ar: 'الحجز والتتبع',
+                fr: 'Config RDV',
+                amz: 'ⵓⵙⵉⵀⴰⵔ',
+                en: 'Booking & Tracking',
+                es: 'Config Citas',
+                zh: '预约与追踪',
+                pt: 'Config. Marcações',
+                de: 'Buchung & Tracking',
+                hi: 'बुकिंग और ट्रैकिंग',
               })}
             </span>
           </button>

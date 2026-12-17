@@ -86,6 +86,11 @@ import { processCihReceiptFile } from '../utils/cihReceipt';
 import { CihBankLogo } from './CihBankLogo';
 import { CihBankTransferDetails } from './CihBankTransferDetails';
 import {
+  BookingFormFieldConfig,
+  resolveConfigText,
+  useBookingAndTrackingConfig,
+} from '../utils/bookingTrackingStore';
+import {
   ALL_SALON_CONFIGURABLE_HOURS,
   STANDARD_DAY_SLOTS,
   useBarberSchedules,
@@ -274,9 +279,45 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const [date, setDate] = useState(() => getInitialBookingDate());
   const [timeSlot, setTimeSlot] = useState('');
   const [notes, setNotes] = useState('');
+  const [drinkPreference, setDrinkPreference] = useState('');
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string | boolean>>({});
+  const [expandedPaymentMethodId, setExpandedPaymentMethodId] = useState<string | null>(null);
   const [cihReceiptName, setCihReceiptName] = useState('');
   const [cihReceiptPreview, setCihReceiptPreview] = useState('');
   const [cihReceiptUploadedAt, setCihReceiptUploadedAt] = useState('');
+
+  const bookingTrackingConfig = useBookingAndTrackingConfig();
+  const fieldConfigByKey = React.useMemo(() => {
+    const map = new Map<string, BookingFormFieldConfig>();
+    bookingTrackingConfig.bookingFields.forEach((f) => map.set(f.key, f));
+    return map;
+  }, [bookingTrackingConfig.bookingFields]);
+  const clientNameFieldCfg = fieldConfigByKey.get('clientName');
+  const clientPhoneFieldCfg = fieldConfigByKey.get('clientPhone');
+  const barberFieldCfg = fieldConfigByKey.get('barberSelection');
+  const dateTimeFieldCfg = fieldConfigByKey.get('dateTimeSelection');
+  const serviceFieldCfg = fieldConfigByKey.get('serviceSelection');
+  const drinkFieldCfg = fieldConfigByKey.get('drinkPreference');
+  const notesFieldCfg = fieldConfigByKey.get('clientNotes');
+  const emailFieldCfg = fieldConfigByKey.get('clientEmail');
+  const visibleCustomFields = React.useMemo(
+    () => bookingTrackingConfig.bookingFields.filter((f) => f.isCustom && f.visible),
+    [bookingTrackingConfig.bookingFields]
+  );
+  const visibleBookingBanners = React.useMemo(
+    () =>
+      bookingTrackingConfig.bookingBanners.filter(
+        (b) =>
+          b.visible &&
+          (resolveConfigText(b.title, lang).trim().length > 0 ||
+            resolveConfigText(b.message, lang).trim().length > 0)
+      ),
+    [bookingTrackingConfig.bookingBanners, lang]
+  );
+  const visiblePaymentMethods = React.useMemo(
+    () => bookingTrackingConfig.paymentMethods.filter((m) => m.visible),
+    [bookingTrackingConfig.paymentMethods]
+  );
 
   // Device & hashed IP anti-spam identifiers (never block offline)
   const [deviceFingerprint] = useState<string>(() => getOrCreateDeviceFingerprint());
@@ -2341,8 +2382,13 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const validateClientInfoStep = () => {
     const errors: { clientName?: string; clientPhone?: string; submit?: string } = {};
 
+    const isNameVisible = clientNameFieldCfg ? clientNameFieldCfg.visible : true;
+    const isNameRequired = clientNameFieldCfg ? clientNameFieldCfg.required : true;
+    const isPhoneVisible = clientPhoneFieldCfg ? clientPhoneFieldCfg.visible : true;
+    const isPhoneRequired = clientPhoneFieldCfg ? clientPhoneFieldCfg.required : true;
+
     const trimmedName = clientName.trim();
-    if (!trimmedName || (!allowAdminBypass && trimmedName.length < 2)) {
+    if (isNameVisible && isNameRequired && (!trimmedName || (!allowAdminBypass && trimmedName.length < 2))) {
       errors.clientName = pickLang(lang, {
         ar: 'يرجى إدخال اسمك الكامل (حرفان على الأقل)',
         fr: 'Veuillez saisir votre nom complet (min. 2 caractères).',
@@ -2356,9 +2402,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       });
     }
 
-    const phoneErr = getMoroccanPhoneError(clientPhone);
-    if (phoneErr) {
-      errors.clientPhone = phoneErr;
+    if (isPhoneVisible && (isPhoneRequired || clientPhone.trim().length > 0)) {
+      const phoneErr = getMoroccanPhoneError(clientPhone);
+      if (phoneErr && (isPhoneRequired || clientPhone.trim().length > 0)) {
+        errors.clientPhone = phoneErr;
+      }
     }
 
     if (!allowAdminBypass && !errors.clientName && !errors.clientPhone) {
@@ -2879,8 +2927,13 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       });
     }
 
+    const isNameVisible = clientNameFieldCfg ? clientNameFieldCfg.visible : true;
+    const isNameRequired = clientNameFieldCfg ? clientNameFieldCfg.required : true;
+    const isPhoneVisible = clientPhoneFieldCfg ? clientPhoneFieldCfg.visible : true;
+    const isPhoneRequired = clientPhoneFieldCfg ? clientPhoneFieldCfg.required : true;
+
     const trimmedName = clientName.trim();
-    if (!trimmedName || (!allowAdminBypass && trimmedName.length < 2)) {
+    if (isNameVisible && isNameRequired && (!trimmedName || (!allowAdminBypass && trimmedName.length < 2))) {
       errors.clientName = pickLang(lang, {
         ar: 'يرجى إدخال اسمك الكامل (حرفان على الأقل)',
         fr: 'Veuillez saisir votre nom complet (min. 2 caractères).',
@@ -2894,9 +2947,37 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       });
     }
 
-    const phoneErr = getMoroccanPhoneError(clientPhone);
-    if (phoneErr) {
-      errors.clientPhone = phoneErr;
+    if (isPhoneVisible && (isPhoneRequired || clientPhone.trim().length > 0)) {
+      const phoneErr = getMoroccanPhoneError(clientPhone);
+      if (phoneErr) {
+        errors.clientPhone = phoneErr;
+      }
+    }
+
+    if (!errors.submit) {
+      if (notesFieldCfg?.visible && notesFieldCfg.required && !notes.trim()) {
+        const lbl = resolveConfigText(notesFieldCfg.label, lang, 'Notes');
+        errors.submit = `${pickLang(lang, { ar: 'يرجى ملء الحقل المطلوب:', fr: 'Champ requis manquant :', amz: 'ⵉⵍⵍⴰ ⵓⴳⵔ ⵉⴱⵣⵣⵉⵣ:', en: 'Please fill required field:', es: 'Campo obligatorio:', zh: '请填写必填项：', pt: 'Campo obrigatório:', de: 'Pflichtfeld ausfüllen:', hi: 'कृपया आवश्यक फ़ील्ड भरें:' })} ${lbl}`;
+        setShowStep2Extras(true);
+      } else if (emailFieldCfg?.visible && emailFieldCfg.required && !clientEmail.trim()) {
+        const lbl = resolveConfigText(emailFieldCfg.label, lang, 'Email');
+        errors.submit = `${pickLang(lang, { ar: 'يرجى ملء الحقل المطلوب:', fr: 'Champ requis manquant :', amz: 'ⵉⵍⵍⴰ ⵓⴳⵔ ⵉⴱⵣⵣⵉⵣ:', en: 'Please fill required field:', es: 'Campo obligatorio:', zh: '请填写必填项：', pt: 'Campo obrigatório:', de: 'Pflichtfeld ausfüllen:', hi: 'कृपया आवश्यक फ़ील्ड भरें:' })} ${lbl}`;
+        setShowStep2Extras(true);
+      } else if (drinkFieldCfg?.visible && drinkFieldCfg.required && !drinkPreference.trim()) {
+        const lbl = resolveConfigText(drinkFieldCfg.label, lang, 'Drink');
+        errors.submit = `${pickLang(lang, { ar: 'يرجى اختيار:', fr: 'Veuillez choisir :', amz: 'ⴼⵔⵏ :', en: 'Please choose:', es: 'Por favor elige:', zh: '请选择：', pt: 'Selecione:', de: 'Bitte wählen:', hi: 'कृपया चुनें:' })} ${lbl}`;
+      } else {
+        for (const cf of visibleCustomFields) {
+          if (!cf.required) continue;
+          const val = customFieldValues[cf.key];
+          const isMissing = cf.type === 'checkbox' ? val !== true : !String(val || '').trim();
+          if (isMissing) {
+            const lbl = resolveConfigText(cf.label, lang, cf.key);
+            errors.submit = `${pickLang(lang, { ar: 'يرجى إكمال الحقل المطلوب:', fr: 'Champ requis manquant :', amz: 'ⵉⵍⵍⴰ ⵓⴳⵔ ⵉⴱⵣⵣⵉⵣ:', en: 'Please complete required field:', es: 'Completa el campo obligatorio:', zh: '请填写必填项：', pt: 'Preencha o campo obrigatório:', de: 'Pflichtfeld ausfüllen:', hi: 'कृपया आवश्यक फ़ील्ड पूरा करें:' })} ${lbl}`;
+            break;
+          }
+        }
+      }
     }
 
     if (!allowAdminBypass && !errors.clientPhone && !errors.clientName) {
@@ -3081,7 +3162,30 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
           })
         : undefined;
 
-      const trimmedClientNotes = notes.trim().slice(0, 400);
+      const customExtrasParts: string[] = [];
+      if (drinkFieldCfg?.visible && drinkPreference) {
+        const drinkLabel = resolveConfigText(drinkFieldCfg.label, lang, 'المشروب');
+        const matchedOpt = drinkFieldCfg.choiceOptions?.find((o) => o.value === drinkPreference);
+        const optDisplay = matchedOpt
+          ? resolveConfigText(matchedOpt.label, lang, drinkPreference)
+          : drinkPreference;
+        customExtrasParts.push(`${drinkLabel}: ${optDisplay}`);
+      }
+      for (const cf of visibleCustomFields) {
+        const val = customFieldValues[cf.key];
+        if (cf.type === 'checkbox') {
+          if (val === true) {
+            customExtrasParts.push(`${resolveConfigText(cf.label, lang, cf.key)}: ✓`);
+          }
+        } else if (String(val || '').trim()) {
+          const rawStr = String(val).trim();
+          const matchedOpt = cf.choiceOptions?.find((o) => o.value === rawStr);
+          const displayVal = matchedOpt ? resolveConfigText(matchedOpt.label, lang, rawStr) : rawStr;
+          customExtrasParts.push(`${resolveConfigText(cf.label, lang, cf.key)}: ${displayVal}`);
+        }
+      }
+      const combinedNotesText = [notes.trim(), ...customExtrasParts].filter(Boolean).join(' • ');
+      const trimmedClientNotes = combinedNotesText.slice(0, 400);
       const effectiveTimeSlot =
         timeSlot && timeSlot !== 'FLEXIBLE'
           ? timeSlot
@@ -3100,12 +3204,12 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         timeSlot: effectiveTimeSlot,
         isFlexibleTime: false,
         totalDurationMinutes: totalSelectedMinutes,
-        clientName: clientName.trim(),
-        clientPhone: clientPhone.trim(),
+        clientName: clientName.trim() || 'Client',
+        clientPhone: clientPhone.trim() || '-',
         clientEmail: clientEmail.trim() || undefined,
         clientLanguage: lang,
         clientNotes: trimmedClientNotes || undefined,
-        notes: [trimmedClientNotes, loyaltyTag || ''].filter(Boolean).join(' | '),
+        notes: [trimmedClientNotes, loyaltyTag || ''].filter(Boolean).join(' | ').slice(0, 500),
         originalTotalMAD: effectiveServicesOriginalSubtotal,
         finalTotalMAD: grandTotal,
         totalSavingsMAD: effectiveTotalSavings + crmCustomDiscount,
@@ -3597,6 +3701,70 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       ? !timeSlot.trim()
       : hasReachedBookingCap || isClientBanned || hasInvalidStep5Slot);
 
+  const wizardEnterHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  wizardEnterHandlerRef.current = (e: KeyboardEvent) => {
+    if (
+      e.key !== 'Enter' ||
+      e.repeat ||
+      e.isComposing ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      e.shiftKey
+    ) {
+      return;
+    }
+    if (createdBooking || isReturningLookupOpen || isBarberSwitcherOpen || showNotifConsentModal) {
+      return;
+    }
+
+    const rawTarget = e.target instanceof HTMLElement ? e.target : null;
+    const isInsideWizard = Boolean(
+      (rawTarget && bookingCardRef.current?.contains(rawTarget)) ||
+        (isEmbeddedModal && (!rawTarget || rawTarget === document.body))
+    );
+    if (!isInsideWizard) return;
+
+    if (rawTarget) {
+      const tag = rawTarget.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT' || rawTarget.isContentEditable) return;
+      if (rawTarget.closest('a, [role="dialog"], [data-wizard-native="true"]')) return;
+      if (currentStep === 3 && timeOptionMode === 'waitlist' && expandedTimeOption === 'waitlist') {
+        return;
+      }
+      if (creditDisputeOpen || settlementOptionOpen) return;
+      if (rawTarget.closest('button') && !rawTarget.closest('[data-wizard-option="true"]')) {
+        return;
+      }
+    }
+
+    if (currentStep < 5) {
+      e.preventDefault();
+      e.stopPropagation();
+      handleNextStep();
+      return;
+    }
+
+    if (currentStep === 5) {
+      if (isConfirmDisabled) {
+        e.preventDefault();
+        if (!isSubmitting) validateForm();
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isSubmitting && validateForm()) {
+        void submitBookingRecord(isWhatsappConfirmActive ? 'whatsapp' : 'site');
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => wizardEnterHandlerRef.current(e);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
+
   const waConfirmUrl = buildBookingWhatsAppConfirmUrl(liveSalonWhatsappDigits, {
     lang,
     verificationCode,
@@ -3973,6 +4141,28 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
             </div>
           )}
 
+          {/* Configured Admin Booking Banners */}
+          {!createdBooking && visibleBookingBanners.length > 0 && (
+            <div className="space-y-2">
+              {visibleBookingBanners.map((banner) => {
+                const titleText = resolveConfigText(banner.title, lang);
+                const msgText = resolveConfigText(banner.message, lang);
+                const toneClasses =
+                  banner.type === 'warning'
+                    ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-300 dark:border-amber-500/40 text-amber-950 dark:text-amber-100'
+                    : banner.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-500/40 text-emerald-950 dark:text-emerald-100'
+                    : 'bg-sky-50 dark:bg-sky-950/30 border-sky-200 dark:border-sky-500/35 text-sky-950 dark:text-sky-100';
+                return (
+                  <div key={banner.id} className={`px-3.5 py-2.5 rounded-2xl border text-xs space-y-0.5 ${toneClasses}`}>
+                    {titleText && <div className="font-black">{titleText}</div>}
+                    {msgText && <p className="text-[11px] opacity-90 leading-relaxed">{msgText}</p>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {/* 5-Step Visual Progress Bar & Interactive Stepper */}
           <div className="space-y-2.5" role="region" aria-label="Booking Progress">
             {/* Numeric Progress Header + Full-Width Bar */}
@@ -4186,21 +4376,27 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
 
                   {/* Essential Client Coordinates: Full Name & Moroccan / International Phone */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(clientNameFieldCfg ? clientNameFieldCfg.visible : true) && (
                     <div>
                       <label className="block text-[11px] text-zinc-600 dark:text-zinc-300 font-semibold mb-1.5 flex items-center gap-1">
                         <User className={`w-3.5 h-3.5 ${fieldErrors.clientName ? 'text-red-500' : 'text-amber-500'}`} />
                         <span className={fieldErrors.clientName ? 'text-red-600 dark:text-red-400 font-bold' : ''}>
-                          {pickLang(lang, {
-                            ar: 'الاسم الكامل *',
-                            fr: 'Nom complet *',
-                            amz: 'ⵉⵙⵎ ⵓⵎⵎⵉⴷ *',
-                            en: 'Full Name *',
-                            es: 'Nombre completo *',
-                            zh: '姓名 *',
-                            pt: 'Nome completo *',
-                            de: 'Vollständiger Name *',
-                            hi: 'पूरा नाम *',
-                          })}
+                          {resolveConfigText(
+                            clientNameFieldCfg?.label,
+                            lang,
+                            pickLang(lang, {
+                              ar: 'الاسم الكامل',
+                              fr: 'Nom complet',
+                              amz: 'ⵉⵙⵎ ⵓⵎⵎⵉⴷ',
+                              en: 'Full Name',
+                              es: 'Nombre completo',
+                              zh: '姓名',
+                              pt: 'Nome completo',
+                              de: 'Vollständiger Name',
+                              hi: 'पूरा नाम',
+                            })
+                          )}
+                          {(clientNameFieldCfg ? clientNameFieldCfg.required : true) ? ' *' : ''}
                         </span>
                       </label>
                       <input
@@ -4224,25 +4420,34 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                           }
                           flushEarlyClientSave();
                         }}
-                        placeholder={pickLang(lang, {
-                          ar: 'مثال: حسن ايت بومليك',
-                          fr: 'Ex: Hassan Ait Boumlik',
-                          amz: 'ⴰⵎⴷⵢⴰ: ⵃⴰⵙⴰⵏ ⴰⵢⵜ ⴱⵓⵎⵍⵉⴽ',
-                          en: 'e.g. Hassan Ait Boumlik',
-                          es: 'Ej: Hassan Ait Boumlik',
-                          zh: '例如：Hassan Ait Boumlik',
-                          pt: 'Ex.: Hassan Ait Boumlik',
-                          de: 'z. B. Hassan Ait Boumlik',
-                          hi: 'उदा. हसन ऐत बूमलिक',
-                        })}
+                        placeholder={resolveConfigText(
+                          clientNameFieldCfg?.placeholder,
+                          lang,
+                          pickLang(lang, {
+                            ar: 'مثال: حسن ايت بومليك',
+                            fr: 'Ex: Hassan Ait Boumlik',
+                            amz: 'ⴰⵎⴷⵢⴰ: ⵃⴰⵙⴰⵏ ⴰⵢⵜ ⴱⵓⵎⵍⵉⴽ',
+                            en: 'e.g. Hassan Ait Boumlik',
+                            es: 'Ej: Hassan Ait Boumlik',
+                            zh: '例如：Hassan Ait Boumlik',
+                            pt: 'Ex.: Hassan Ait Boumlik',
+                            de: 'z. B. Hassan Ait Boumlik',
+                            hi: 'उदा. हसन ऐत बूमलिक',
+                          })
+                        )}
                         aria-invalid={Boolean(fieldErrors.clientName)}
-                        required
+                        required={clientNameFieldCfg ? clientNameFieldCfg.required : true}
                         className={`w-full min-h-[46px] bg-stone-50 dark:bg-[#12141B] border rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none transition-colors ${
                           fieldErrors.clientName
                             ? 'border-red-500 dark:border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
                             : 'border-stone-200 dark:border-zinc-800 focus:border-amber-500'
                         }`}
                       />
+                      {resolveConfigText(clientNameFieldCfg?.helper, lang) && (
+                        <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                          {resolveConfigText(clientNameFieldCfg?.helper, lang)}
+                        </p>
+                      )}
                       {fieldErrors.clientName && (
                         <p role="alert" className="mt-1 text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
                           <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
@@ -4250,7 +4455,9 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                         </p>
                       )}
                     </div>
+                    )}
 
+                    {(clientPhoneFieldCfg ? clientPhoneFieldCfg.visible : true) && (
                     <div>
                       <label className="block text-[11px] text-zinc-600 dark:text-zinc-300 font-semibold mb-1.5 flex items-center gap-1">
                         <Phone className={`w-3.5 h-3.5 ${fieldErrors.clientPhone ? 'text-red-500' : 'text-amber-500'}`} />
@@ -4267,17 +4474,21 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                 de: 'Telefon / WhatsApp (Optional)',
                                 hi: 'फ़ोन / WhatsApp (वैकल्पिक)',
                               })
-                            : pickLang(lang, {
-                                ar: 'رقم الهاتف (مغربي أو دولي) *',
-                                fr: 'Téléphone / WhatsApp *',
-                                amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ *',
-                                en: 'Phone / WhatsApp *',
-                                es: 'Teléfono / WhatsApp *',
-                                zh: '手机号 / WhatsApp *',
-                                pt: 'Telefone / WhatsApp *',
-                                de: 'Telefon / WhatsApp *',
-                                hi: 'फ़ोन / WhatsApp *',
-                              })}
+                            : `${resolveConfigText(
+                                clientPhoneFieldCfg?.label,
+                                lang,
+                                pickLang(lang, {
+                                  ar: 'رقم الهاتف (مغربي أو دولي)',
+                                  fr: 'Téléphone / WhatsApp',
+                                  amz: 'ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ',
+                                  en: 'Phone / WhatsApp',
+                                  es: 'Teléfono / WhatsApp',
+                                  zh: '手机号 / WhatsApp',
+                                  pt: 'Telefone / WhatsApp',
+                                  de: 'Telefon / WhatsApp',
+                                  hi: 'फ़ोन / WhatsApp',
+                                })
+                              )}${(clientPhoneFieldCfg ? clientPhoneFieldCfg.required : true) ? ' *' : ''}`}
                         </span>
                       </label>
                       <input
@@ -4298,15 +4509,20 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                           }
                         }}
                         onBlur={() => flushEarlyClientSave()}
-                        placeholder="06 35 39 25 03 / +33..."
+                        placeholder={resolveConfigText(clientPhoneFieldCfg?.placeholder, lang, '06 35 39 25 03 / +33...')}
                         aria-invalid={Boolean(fieldErrors.clientPhone)}
-                        required={!allowAdminBypass}
+                        required={!allowAdminBypass && (clientPhoneFieldCfg ? clientPhoneFieldCfg.required : true)}
                         className={`w-full min-h-[46px] bg-stone-50 dark:bg-[#12141B] border rounded-xl px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white font-mono placeholder-zinc-400 focus:outline-none transition-colors ${
                           fieldErrors.clientPhone
                             ? 'border-red-500 dark:border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
                             : 'border-stone-200 dark:border-zinc-800 focus:border-amber-500'
                         }`}
                       />
+                      {resolveConfigText(clientPhoneFieldCfg?.helper, lang) && (
+                        <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                          {resolveConfigText(clientPhoneFieldCfg?.helper, lang)}
+                        </p>
+                      )}
                       {fieldErrors.clientPhone && (
                         <p role="alert" className="mt-1 text-[11px] font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
                           <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
@@ -4314,6 +4530,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                         </p>
                       )}
                     </div>
+                    )}
                   </div>
 
                   {clientName.trim().length >= 2 && cleanDigits.length >= 8 && !isClientBanned && (
@@ -4557,6 +4774,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   >
                     <button
                       type="button"
+                      data-wizard-native="true"
                       onClick={handleNextStep}
                       className="w-full min-h-[46px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all cursor-pointer"
                     >
@@ -4592,22 +4810,33 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   className="space-y-4 pt-0.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
-                      <User className="w-4 h-4 text-amber-500" />
-                      <span>
-                        {pickLang(lang, {
-                          ar: '2. اختر الحلاق المفضل:',
-                          fr: '2. Choisissez votre barbier :',
-                          amz: '2. ⴼⵔⵏ ⴰⵎⴽⵔⴰⴹ:',
-                          en: '2. Choose your barber:',
-                          es: '2. Elige tu barbero:',
-                          zh: '2. 选择您的理发师：',
-                          pt: '2. Escolha o seu barbeiro:',
-                          de: '2. Wählen Sie Ihren Friseur:',
-                          hi: '2. अपना नाई चुनें:',
-                        })}
-                      </span>
-                    </label>
+                    <div>
+                      <label className="text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
+                        <User className="w-4 h-4 text-amber-500" />
+                        <span>
+                          {resolveConfigText(
+                            barberFieldCfg?.label,
+                            lang,
+                            pickLang(lang, {
+                              ar: '2. اختر الحلاق المفضل:',
+                              fr: '2. Choisissez votre barbier :',
+                              amz: '2. ⴼⵔⵏ ⴰⵎⴽⵔⴰⴹ:',
+                              en: '2. Choose your barber:',
+                              es: '2. Elige tu barbero:',
+                              zh: '2. 选择您的理发师：',
+                              pt: '2. Escolha o seu barbeiro:',
+                              de: '2. Wählen Sie Ihren Friseur:',
+                              hi: '2. अपना नाई चुनें:',
+                            })
+                          )}
+                        </span>
+                      </label>
+                      {resolveConfigText(barberFieldCfg?.helper, lang) && (
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          {resolveConfigText(barberFieldCfg?.helper, lang)}
+                        </p>
+                      )}
+                    </div>
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 dark:text-zinc-400 tabular-nums">
                       <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                       <span>
@@ -4645,8 +4874,9 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                         <button
                           key={barber.id}
                           type="button"
+                          data-wizard-option="true"
                           onClick={() => onSelectBarberId(barber.id)}
-                          className={`p-3 rounded-2xl border text-left rtl:text-right flex flex-col gap-2 transition-all cursor-pointer group relative overflow-hidden min-h-[108px] ${
+                          className={`p-3 rounded-2xl border text-start flex flex-col gap-2 transition-all cursor-pointer group relative overflow-hidden min-h-[108px] ${
                             isSelected
                               ? 'bg-amber-50/70 dark:bg-amber-500/10 border-2 border-amber-500 shadow-sm'
                               : 'bg-stone-50/70 dark:bg-[#12141B] border-stone-200 dark:border-zinc-800 hover:border-amber-500/40'
@@ -4668,7 +4898,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                               )}
                               {!bAvail?.isSalonClosedDay && (
                                 <span
-                                  className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
+                                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
                                     bAvail?.isBarberOffDay || openCount === 0
                                       ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
                                       : 'bg-stone-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
@@ -4756,6 +4986,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   <div className={stickyNavClass}>
                     <button
                       type="button"
+                      data-wizard-native="true"
                       onClick={handlePrevStep}
                       className="col-span-1 min-h-[46px] py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
@@ -4776,6 +5007,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </button>
                     <button
                       type="button"
+                      data-wizard-native="true"
                       onClick={handleNextStep}
                       className="col-span-2 min-h-[46px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all cursor-pointer"
                     >
@@ -4867,22 +5099,33 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     return (
                       <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label className="text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
-                            <Calendar className="w-4 h-4 text-amber-500" />
-                            <span>
-                              {pickLang(lang, {
-                                ar: '3. التاريخ والتوقيت:',
-                                fr: '3. Date & créneau horaire :',
-                                amz: '3. ⴰⵙⴰⴽⵓⴷ ⴷ ⵓⴽⵓⴷ:',
-                                en: '3. Date & Time Slot:',
-                                es: '3. Fecha y horario:',
-                                zh: '3. 日期与时段：',
-                                pt: '3. Data e horário:',
-                                de: '3. Datum & Uhrzeit:',
-                                hi: '3. तारीख़ और समय:',
-                              })}
-                            </span>
-                          </label>
+                          <div>
+                            <label className="text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100 flex items-center gap-1.5">
+                              <Calendar className="w-4 h-4 text-amber-500" />
+                              <span>
+                                {resolveConfigText(
+                                  dateTimeFieldCfg?.label,
+                                  lang,
+                                  pickLang(lang, {
+                                    ar: '3. التاريخ والتوقيت:',
+                                    fr: '3. Date & créneau horaire :',
+                                    amz: '3. ⴰⵙⴰⴽⵓⴷ ⴷ ⵓⴽⵓⴷ:',
+                                    en: '3. Date & Time Slot:',
+                                    es: '3. Fecha y horario:',
+                                    zh: '3. 日期与时段：',
+                                    pt: '3. Data e horário:',
+                                    de: '3. Datum & Uhrzeit:',
+                                    hi: '3. तारीख़ और समय:',
+                                  })
+                                )}
+                              </span>
+                            </label>
+                            {resolveConfigText(dateTimeFieldCfg?.helper, lang) && (
+                              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                                {resolveConfigText(dateTimeFieldCfg?.helper, lang)}
+                              </p>
+                            )}
+                          </div>
                           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 tabular-nums">
                             <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                             <span>
@@ -5449,6 +5692,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                                 <button
                                                   key={slot.time}
                                                   type="button"
+                                                  data-wizard-option="true"
                                                   onClick={() => {
                                                     setTimeOptionMode('specific');
                                                     if (allowAdminBypass || slot.available) {
@@ -6034,6 +6278,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   <div className={stickyNavClass}>
                     <button
                       type="button"
+                      data-wizard-native="true"
                       onClick={handlePrevStep}
                       className="col-span-1 min-h-[46px] py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
@@ -6054,6 +6299,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </button>
                     <button
                       type="button"
+                      data-wizard-native="true"
                       onClick={handleNextStep}
                       className="col-span-2 min-h-[46px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all cursor-pointer"
                     >
@@ -6221,22 +6467,34 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                       className="space-y-3"
                     >
                       <div className="flex items-center justify-between text-xs sm:text-sm font-bold text-zinc-800 dark:text-zinc-100">
-                        <span className="flex items-center gap-1.5">
-                          <Scissors className={`w-4 h-4 ${fieldErrors.services ? 'text-red-500' : 'text-amber-500'}`} />
-                          <span className={fieldErrors.services ? 'text-red-600 dark:text-red-400' : ''}>
-                            {pickLang(lang, {
-                              ar: `4. الخدمات والأسعار (${effectiveSelectedCount})`,
-                              fr: `4. Prestations & Tarifs (${effectiveSelectedCount})`,
-                              amz: `4. ⵜⵉⵡⵓⵔⵉⵡⵉⵏ (${effectiveSelectedCount})`,
-                              en: `4. Services & Prices (${effectiveSelectedCount})`,
-                              es: `4. Servicios y Tarifas (${effectiveSelectedCount})`,
-                              zh: `4. 服务与价格 (${effectiveSelectedCount})`,
-                              pt: `4. Serviços e Preços (${effectiveSelectedCount})`,
-                              de: `4. Leistungen & Preise (${effectiveSelectedCount})`,
-                              hi: `4. सेवाएं और कीमतें (${effectiveSelectedCount})`,
-                            })}
+                        <div>
+                          <span className="flex items-center gap-1.5">
+                            <Scissors className={`w-4 h-4 ${fieldErrors.services ? 'text-red-500' : 'text-amber-500'}`} />
+                            <span className={fieldErrors.services ? 'text-red-600 dark:text-red-400' : ''}>
+                              {resolveConfigText(
+                                serviceFieldCfg?.label,
+                                lang,
+                                pickLang(lang, {
+                                  ar: '4. الخدمات والأسعار',
+                                  fr: '4. Prestations & Tarifs',
+                                  amz: '4. ⵜⵉⵡⵓⵔⵉⵡⵉⵏ',
+                                  en: '4. Services & Prices',
+                                  es: '4. Servicios y Tarifas',
+                                  zh: '4. 服务与价格',
+                                  pt: '4. Serviços e Preços',
+                                  de: '4. Leistungen & Preise',
+                                  hi: '4. सेवाएं और कीमतें',
+                                })
+                              )}{' '}
+                              ({effectiveSelectedCount})
+                            </span>
                           </span>
-                        </span>
+                          {resolveConfigText(serviceFieldCfg?.helper, lang) && (
+                            <p className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400 mt-0.5">
+                              {resolveConfigText(serviceFieldCfg?.helper, lang)}
+                            </p>
+                          )}
+                        </div>
                     {effectiveTotalSavings > 0 && (
                       <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400 font-bold tabular-nums">
                         <span>
@@ -7094,6 +7352,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   >
                     <button
                       type="button"
+                      data-wizard-native="true"
                       onClick={handlePrevStep}
                       className="min-h-[46px] py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1 shrink-0 transition-colors cursor-pointer"
                     >
@@ -7132,6 +7391,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </div>
                     <button
                       type="button"
+                      data-wizard-native="true"
                       onClick={handleNextStep}
                       className="flex-1 min-h-[46px] py-2.5 px-3.5 sm:px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all cursor-pointer"
                     >
@@ -7430,7 +7690,163 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     </AnimatePresence>
                   </div>
 
-                  {/* Clean Collapsible Optional Extras (Notes, Optional Email & CIH Bank Transfer) */}
+                  {/* Dynamic Drink Preference & Custom Booking Fields (When Enabled in Admin Config) */}
+                  {(Boolean(drinkFieldCfg?.visible) || visibleCustomFields.length > 0) && (
+                    <div className="p-3.5 rounded-2xl border border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-[#12141B] space-y-3">
+                      {drinkFieldCfg?.visible && (
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 flex items-center gap-1.5">
+                            <span>
+                              {resolveConfigText(drinkFieldCfg.label, lang, 'المشروب المفضل')}
+                              {drinkFieldCfg.required ? ' *' : ''}
+                            </span>
+                          </label>
+                          <select
+                            value={drinkPreference}
+                            onChange={(e) => setDrinkPreference(e.target.value)}
+                            className="w-full min-h-[42px] bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
+                          >
+                            <option value="">
+                              {resolveConfigText(drinkFieldCfg.placeholder, lang, '—')}
+                            </option>
+                            {(drinkFieldCfg.choiceOptions || [])
+                              .filter((o) => o.visible !== false)
+                              .map((opt) => (
+                                <option key={opt.id} value={opt.value}>
+                                  {resolveConfigText(opt.label, lang, opt.value)}
+                                </option>
+                              ))}
+                          </select>
+                          {resolveConfigText(drinkFieldCfg.helper, lang) && (
+                            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                              {resolveConfigText(drinkFieldCfg.helper, lang)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {visibleCustomFields.map((cf) => {
+                        const labelText = resolveConfigText(cf.label, lang, cf.key);
+                        const placeholderText = resolveConfigText(cf.placeholder, lang, '');
+                        const helperText = resolveConfigText(cf.helper, lang, '');
+                        const currentVal = customFieldValues[cf.key];
+
+                        if (cf.type === 'checkbox') {
+                          return (
+                            <div key={cf.id} className="space-y-1">
+                              <label className="flex items-center gap-2.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={currentVal === true}
+                                  onChange={(e) =>
+                                    setCustomFieldValues((prev) => ({
+                                      ...prev,
+                                      [cf.key]: e.target.checked,
+                                    }))
+                                  }
+                                  className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                                />
+                                <span>
+                                  {labelText}
+                                  {cf.required ? ' *' : ''}
+                                </span>
+                              </label>
+                              {helperText && (
+                                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{helperText}</p>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        if (cf.type === 'select') {
+                          const opts = (cf.choiceOptions || []).filter((o) => o.visible !== false);
+                          return (
+                            <div key={cf.id} className="space-y-1.5">
+                              <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
+                                {labelText}
+                                {cf.required ? ' *' : ''}
+                              </label>
+                              <select
+                                value={String(currentVal || '')}
+                                onChange={(e) =>
+                                  setCustomFieldValues((prev) => ({
+                                    ...prev,
+                                    [cf.key]: e.target.value,
+                                  }))
+                                }
+                                className="w-full min-h-[42px] bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
+                              >
+                                <option value="">{placeholderText || '—'}</option>
+                                {opts.map((opt) => (
+                                  <option key={opt.id} value={opt.value}>
+                                    {resolveConfigText(opt.label, lang, opt.value)}
+                                  </option>
+                                ))}
+                              </select>
+                              {helperText && (
+                                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{helperText}</p>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        if (cf.type === 'textarea') {
+                          return (
+                            <div key={cf.id} className="space-y-1.5">
+                              <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
+                                {labelText}
+                                {cf.required ? ' *' : ''}
+                              </label>
+                              <textarea
+                                rows={2}
+                                maxLength={250}
+                                value={String(currentVal || '')}
+                                onChange={(e) =>
+                                  setCustomFieldValues((prev) => ({
+                                    ...prev,
+                                    [cf.key]: e.target.value,
+                                  }))
+                                }
+                                placeholder={placeholderText}
+                                className="w-full min-h-[52px] resize-y bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-amber-500"
+                              />
+                              {helperText && (
+                                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{helperText}</p>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div key={cf.id} className="space-y-1.5">
+                            <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
+                              {labelText}
+                              {cf.required ? ' *' : ''}
+                            </label>
+                            <input
+                              type={cf.type === 'tel' || cf.type === 'email' ? cf.type : 'text'}
+                              dir={cf.type === 'tel' || cf.type === 'email' ? 'ltr' : undefined}
+                              value={String(currentVal || '')}
+                              onChange={(e) =>
+                                setCustomFieldValues((prev) => ({
+                                  ...prev,
+                                  [cf.key]: e.target.value,
+                                }))
+                              }
+                              placeholder={placeholderText}
+                              className="w-full min-h-[42px] bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-amber-500"
+                            />
+                            {helperText && (
+                              <p className="text-[10px] text-zinc-500 dark:text-zinc-400">{helperText}</p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Clean Collapsible Optional Extras (Notes, Optional Email & Bank / Payment Methods) */}
+                  {(notesFieldCfg?.visible !== false || emailFieldCfg?.visible !== false || visiblePaymentMethods.length > 0) && (
                   <div className="rounded-2xl border border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-[#12141B] overflow-hidden">
                     <button
                       type="button"
@@ -7479,7 +7895,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                           className="overflow-hidden border-t border-stone-200 dark:border-zinc-800"
                         >
                           <div className="p-3.5 space-y-3.5">
-                            {/* Optional Client Notes */}
+                            {/* Client Notes */}
+                            {(notesFieldCfg ? notesFieldCfg.visible : true) && (
                             <div className="space-y-1.5">
                               <div className="flex items-center justify-between gap-2">
                                 <label
@@ -7488,17 +7905,24 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                 >
                                   <Pencil className="w-3 h-3 text-amber-500" />
                                   <span>
-                                    {pickLang(lang, {
-                                      ar: 'ملاحظات للحلاق (اختياري)',
-                                      fr: 'Notes pour le barbier (Optionnel)',
-                                      amz: 'ⵜⵉⵏⵏⴰⵢⵉⵏ (ⵓⵔ ⵉⴱⵣⵣⵉⵣ)',
-                                      en: 'Notes for Barber (Optional)',
-                                      es: 'Notas (Opcional)',
-                                      zh: '理发师备注（可选）',
-                                      pt: 'Notas para o barbeiro (Opcional)',
-                                      de: 'Notizen für den Barbier (Optional)',
-                                      hi: 'नाई के लिए नोट्स (वैकल्पिक)',
-                                    })}
+                                    {resolveConfigText(
+                                      notesFieldCfg?.label,
+                                      lang,
+                                      pickLang(lang, {
+                                        ar: 'ملاحظات للحلاق',
+                                        fr: 'Notes pour le barbier',
+                                        amz: 'ⵜⵉⵏⵏⴰⵢⵉⵏ',
+                                        en: 'Notes for Barber',
+                                        es: 'Notas',
+                                        zh: '理发师备注',
+                                        pt: 'Notas para o barbeiro',
+                                        de: 'Notizen für den Barbier',
+                                        hi: 'नाई के लिए नोट्स',
+                                      })
+                                    )}
+                                    {notesFieldCfg?.required
+                                      ? ' *'
+                                      : ` (${pickLang(lang, { ar: 'اختياري', fr: 'Optionnel', amz: 'ⴰⴼⵔⴰⵏ', en: 'Optional', es: 'Opcional', zh: '可选', pt: 'Opcional', de: 'Optional', hi: 'वैकल्पिक' })})`}
                                   </span>
                                 </label>
                                 <span className="text-[10px] font-mono text-zinc-400 tabular-nums">
@@ -7511,37 +7935,55 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                 maxLength={400}
                                 value={notes}
                                 onChange={(e) => setNotes(e.target.value)}
-                                placeholder={pickLang(lang, {
-                                  ar: 'مثال: تدرج منخفض، تحديد اللحية بالموس...',
-                                  fr: 'Ex: dégradé bas, contours barbe...',
-                                  amz: 'ⴰⵔⴰ ⵜⵉⵏⵏⴰⵢⵉⵏ ⵏⵏⴽ...',
-                                  en: 'e.g., low fade, sharp beard line...',
-                                  es: 'Ej: degradado bajo, perfilado barba...',
-                                  zh: '例：低渐变、修剪胡须轮廓...',
-                                  pt: 'Ex: degradê baixo, contorno da barba...',
-                                  de: 'z. B. Low Fade, scharfe Bartkonturen...',
-                                  hi: 'उदा: लो फ़ेड, शार्प बियर्ड लाइन...',
-                                })}
+                                placeholder={resolveConfigText(
+                                  notesFieldCfg?.placeholder,
+                                  lang,
+                                  pickLang(lang, {
+                                    ar: 'مثال: تدرج منخفض، تحديد اللحية بالموس...',
+                                    fr: 'Ex: dégradé bas, contours barbe...',
+                                    amz: 'ⴰⵔⴰ ⵜⵉⵏⵏⴰⵢⵉⵏ ⵏⵏⴽ...',
+                                    en: 'e.g., low fade, sharp beard line...',
+                                    es: 'Ej: degradado bajo, perfilado barba...',
+                                    zh: '例：低渐变、修剪胡须轮廓...',
+                                    pt: 'Ex: degradê baixo, contorno da barba...',
+                                    de: 'z. B. Low Fade, scharfe Bartkonturen...',
+                                    hi: 'उदा: लो फ़ेड, शार्प बियर्ड लाइन...',
+                                  })
+                                )}
                                 className="w-full min-h-[52px] resize-y bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-amber-500 transition-colors"
                               />
+                              {resolveConfigText(notesFieldCfg?.helper, lang) && (
+                                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                                  {resolveConfigText(notesFieldCfg?.helper, lang)}
+                                </p>
+                              )}
                             </div>
+                            )}
 
-                            {/* Optional Email */}
+                            {/* Email */}
+                            {(emailFieldCfg ? emailFieldCfg.visible : true) && (
                             <div>
                               <label className="block text-[11px] text-zinc-600 dark:text-zinc-300 font-semibold mb-1 flex items-center gap-1">
                                 <Mail className="w-3 h-3 text-zinc-400" />
                                 <span>
-                                  {pickLang(lang, {
-                                    ar: 'الإيميل (اختياري)',
-                                    fr: 'Email (Optionnel)',
-                                    amz: 'ⵉⵎⴰⵢⵍ (ⴰⴼⵔⴰⵏ)',
-                                    en: 'Email (Optional)',
-                                    es: 'Correo (Opcional)',
-                                    zh: '邮箱（可选）',
-                                    pt: 'E-mail (Opcional)',
-                                    de: 'E-Mail (Optional)',
-                                    hi: 'ईमेल (वैकल्पिक)',
-                                  })}
+                                  {resolveConfigText(
+                                    emailFieldCfg?.label,
+                                    lang,
+                                    pickLang(lang, {
+                                      ar: 'الإيميل',
+                                      fr: 'Email',
+                                      amz: 'ⵉⵎⴰⵢⵍ',
+                                      en: 'Email',
+                                      es: 'Correo',
+                                      zh: '邮箱',
+                                      pt: 'E-mail',
+                                      de: 'E-Mail',
+                                      hi: 'ईमेल',
+                                    })
+                                  )}
+                                  {emailFieldCfg?.required
+                                    ? ' *'
+                                    : ` (${pickLang(lang, { ar: 'اختياري', fr: 'Optionnel', amz: 'ⴰⴼⵔⴰⵏ', en: 'Optional', es: 'Opcional', zh: '可选', pt: 'Opcional', de: 'Optional', hi: 'वैकल्पिक' })})`}
                                 </span>
                               </label>
                               <input
@@ -7549,161 +7991,231 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                 dir="ltr"
                                 value={clientEmail}
                                 onChange={(e) => setClientEmail(e.target.value)}
-                                placeholder="nom@exemple.com"
+                                placeholder={resolveConfigText(emailFieldCfg?.placeholder, lang, 'nom@exemple.com')}
                                 className="w-full min-h-[42px] bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-amber-500"
                               />
+                              {resolveConfigText(emailFieldCfg?.helper, lang) && (
+                                <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                                  {resolveConfigText(emailFieldCfg?.helper, lang)}
+                                </p>
+                              )}
                             </div>
+                            )}
 
-                            {/* OPTIONAL CIH BANK TRANSFER DEPOSIT */}
-                            <div
-                              className={`rounded-2xl border bg-white dark:bg-zinc-950 overflow-hidden transition-all ${
-                                wantCihOnlinePayment || cihReceiptName
-                                  ? 'border-amber-400/70 dark:border-amber-500/40'
-                                  : 'border-stone-200 dark:border-zinc-800'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => setWantCihOnlinePayment((prev) => !prev)}
-                                className="w-full p-3 flex items-center justify-between gap-3 text-left rtl:text-right hover:bg-stone-50 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer"
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <CihBankLogo />
-                                  <div className="min-w-0">
-                                    <h4 className="text-xs font-black text-zinc-900 dark:text-white">
-                                      {pickLang(lang, {
-                                        ar: 'الدفع أونلاين عبر CIH Bank (اختياري)',
-                                        fr: 'Payer via CIH Bank (Optionnel)',
-                                        amz: 'ⴰⴼⵔⴰ ⵙ CIH Bank (ⴰⴼⵔⴰⵏ)',
-                                        en: 'Pay online via CIH Bank (Optional)',
-                                        es: 'Pagar por CIH Bank (Opcional)',
-                                        zh: '通过 CIH Bank 在线支付（可选）',
-                                        pt: 'Pagar online via CIH Bank (Opcional)',
-                                        de: 'Online via CIH Bank zahlen (Optional)',
-                                        hi: 'CIH बैंक से ऑनलाइन भुगतान (वैकल्पिक)',
-                                      })}
-                                    </h4>
-                                  </div>
-                                </div>
-                                <span
-                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black border shrink-0 ${
-                                    wantCihOnlinePayment || cihReceiptName
-                                      ? 'bg-amber-500 text-black border-amber-400'
-                                      : 'bg-stone-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border-stone-200 dark:border-zinc-700'
-                                  }`}
-                                >
-                                  {wantCihOnlinePayment || cihReceiptName
-                                    ? pickLang(lang, { ar: 'مفتوح ✓', fr: 'Ouvert ✓', amz: 'ⵉⵕⵥⵎ ✓', en: 'Open ✓', es: 'Abierto ✓', zh: '已展开 ✓', pt: 'Aberto ✓', de: 'Offen ✓', hi: 'खुला ✓' })
-                                    : pickLang(lang, { ar: 'عرض الحساب', fr: 'Afficher', amz: 'ⵙⴽⵏ', en: 'Show', es: 'Ver', zh: '查看账户', pt: 'Mostrar', de: 'Anzeigen', hi: 'दिखाएं' })}
-                                </span>
-                              </button>
+                            {/* CONFIGURED BANK TRANSFER & PAYMENT METHODS */}
+                            {visiblePaymentMethods.map((method) => {
+                              const methodName = resolveConfigText(method.name, lang, method.id);
+                              const methodBadge = resolveConfigText(method.badge, lang);
+                              const methodInstructions = resolveConfigText(method.instructions, lang);
 
-                              <AnimatePresence initial={false}>
-                                {(wantCihOnlinePayment || Boolean(cihReceiptName)) && (
-                                  <motion.div
-                                    key="cih-expandable-content"
-                                    initial={{ height: 0, opacity: 0 }}
-                                    animate={{ height: 'auto', opacity: 1 }}
-                                    exit={{ height: 0, opacity: 0 }}
-                                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                                    className="overflow-hidden"
+                              if (method.id === 'cih_bank') {
+                                return (
+                                  <div
+                                    key={method.id}
+                                    className={`rounded-2xl border bg-white dark:bg-zinc-950 overflow-hidden transition-all ${
+                                      wantCihOnlinePayment || cihReceiptName
+                                        ? 'border-amber-400/70 dark:border-amber-500/40'
+                                        : 'border-stone-200 dark:border-zinc-800'
+                                    }`}
                                   >
-                                    <div className="p-3 pt-2.5 border-t border-stone-200 dark:border-zinc-800/80 space-y-2.5">
-                                      <CihBankTransferDetails lang={lang} />
+                                    <button
+                                      type="button"
+                                      onClick={() => setWantCihOnlinePayment((prev) => !prev)}
+                                      className="w-full p-3 flex items-center justify-between gap-3 text-start hover:bg-stone-50 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer"
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <CihBankLogo />
+                                        <div className="min-w-0">
+                                          <h4 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                                            <span>{methodName}</span>
+                                            {methodBadge && (
+                                              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                                ({methodBadge})
+                                              </span>
+                                            )}
+                                          </h4>
+                                        </div>
+                                      </div>
+                                      <span
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black border shrink-0 ${
+                                          wantCihOnlinePayment || cihReceiptName
+                                            ? 'bg-amber-500 text-black border-amber-400'
+                                            : 'bg-stone-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 border-stone-200 dark:border-zinc-700'
+                                        }`}
+                                      >
+                                        {wantCihOnlinePayment || cihReceiptName
+                                          ? pickLang(lang, { ar: 'مفتوح ✓', fr: 'Ouvert ✓', amz: 'ⵉⵕⵥⵎ ✓', en: 'Open ✓', es: 'Abierto ✓', zh: '已展开 ✓', pt: 'Aberto ✓', de: 'Offen ✓', hi: 'खुला ✓' })
+                                          : pickLang(lang, { ar: 'عرض الحساب', fr: 'Afficher', amz: 'ⵙⴽⵏ', en: 'Show', es: 'Ver', zh: '查看账户', pt: 'Mostrar', de: 'Anzeigen', hi: 'दिखाएं' })}
+                                      </span>
+                                    </button>
 
-                                      <div className="space-y-2">
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                          <label className="flex-1 min-w-[200px] py-2 px-3 rounded-xl bg-stone-50 dark:bg-zinc-900 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-dashed border-amber-500/60 text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center justify-center gap-2 cursor-pointer transition-colors">
-                                            {cihReceiptName ? (
-                                              <>
-                                                <FileCheck className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                                                <span className="truncate">{cihReceiptName}</span>
-                                              </>
-                                            ) : (
-                                              <>
-                                                <Upload className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                                    <AnimatePresence initial={false}>
+                                      {(wantCihOnlinePayment || Boolean(cihReceiptName)) && (
+                                        <motion.div
+                                          key="cih-expandable-content"
+                                          initial={{ height: 0, opacity: 0 }}
+                                          animate={{ height: 'auto', opacity: 1 }}
+                                          exit={{ height: 0, opacity: 0 }}
+                                          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                                          className="overflow-hidden"
+                                        >
+                                          <div className="p-3 pt-2.5 border-t border-stone-200 dark:border-zinc-800/80 space-y-2.5">
+                                            <CihBankTransferDetails lang={lang} method={method} showInstructions />
+
+                                            <div className="space-y-2">
+                                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <label className="flex-1 min-w-[200px] py-2 px-3 rounded-xl bg-stone-50 dark:bg-zinc-900 hover:bg-stone-100 dark:hover:bg-zinc-800 border border-dashed border-amber-500/60 text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                                                  {cihReceiptName ? (
+                                                    <>
+                                                      <FileCheck className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                                                      <span className="truncate">{cihReceiptName}</span>
+                                                    </>
+                                                  ) : (
+                                                    <>
+                                                      <Upload className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                                                      <span>
+                                                        {pickLang(lang, {
+                                                          ar: 'إرفاق إيصال CIH (اختياري)',
+                                                          fr: 'Joindre reçu CIH (Optionnel)',
+                                                          amz: 'ⵙⵙⴽⵛⵎ ⵜⴰⵏⴼⵓⵍⵜ ⵏ CIH',
+                                                          en: 'Attach CIH receipt (Optional)',
+                                                          es: 'Adjuntar recibo CIH',
+                                                          zh: '上传 CIH 转账凭证（可选）',
+                                                          pt: 'Anexar comprovativo CIH (Opcional)',
+                                                          de: 'CIH-Beleg anhängen (Optional)',
+                                                          hi: 'CIH रसीद संलग्न करें (वैकल्पिक)',
+                                                        })}
+                                                      </span>
+                                                    </>
+                                                  )}
+                                                  <input
+                                                    type="file"
+                                                    accept="image/*,.pdf"
+                                                    onChange={handleCihReceiptUpload}
+                                                    className="hidden"
+                                                  />
+                                                </label>
+
+                                                {cihReceiptName && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setCihReceiptName('');
+                                                      setCihReceiptPreview('');
+                                                      setCihReceiptUploadedAt('');
+                                                    }}
+                                                    className="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 cursor-pointer"
+                                                    title="Delete receipt"
+                                                  >
+                                                    <Trash2 className="w-4 h-4" />
+                                                  </button>
+                                                )}
+                                              </div>
+
+                                              <a
+                                                href={`https://wa.me/${liveSalonWhatsappDigits}?text=${encodeURIComponent(
+                                                  buildWhatsAppInquiryMessage({
+                                                    lang,
+                                                    requestType: 'cih',
+                                                    servicesText: effectiveCartItems.map((item) => item.name).join(' + ') || undefined,
+                                                    estimatedPriceMAD: effectiveServicesFinalTotal > 0 ? effectiveServicesFinalTotal : undefined,
+                                                    barberName: barberNameLocalized,
+                                                    clientName: clientName.trim() || undefined,
+                                                    date,
+                                                    timeSlot: displayTimeSlotLabel,
+                                                  })
+                                                )}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
+                                              >
+                                                <MessageCircle className="w-4 h-4 flex-shrink-0" />
                                                 <span>
                                                   {pickLang(lang, {
-                                                    ar: 'إرفاق إيصال CIH (اختياري)',
-                                                    fr: 'Joindre reçu CIH (Optionnel)',
-                                                    amz: 'ⵙⵙⴽⵛⵎ ⵜⴰⵏⴼⵓⵍⵜ ⵏ CIH',
-                                                    en: 'Attach CIH receipt (Optional)',
-                                                    es: 'Adjuntar recibo CIH',
-                                                    zh: '上传 CIH 转账凭证（可选）',
-                                                    pt: 'Anexar comprovativo CIH (Opcional)',
-                                                    de: 'CIH-Beleg anhängen (Optional)',
-                                                    hi: 'CIH रसीद संलग्न करें (वैकल्पिक)',
+                                                    ar: 'إرسال الإيصال عبر واتساب الصالون',
+                                                    fr: 'Envoyer reçu sur WhatsApp',
+                                                    amz: 'ⴰⵣⵏ ⵜⴰⵏⴼⵓⵍⵜ ⴳ WhatsApp',
+                                                    en: 'Send receipt via WhatsApp',
+                                                    es: 'Enviar recibo por WhatsApp',
+                                                    zh: '通过 WhatsApp 发送凭证',
+                                                    pt: 'Enviar comprovativo via WhatsApp',
+                                                    de: 'Beleg per WhatsApp senden',
+                                                    hi: 'WhatsApp पर रसीद भेजें',
                                                   })}
                                                 </span>
-                                              </>
-                                            )}
-                                            <input
-                                              type="file"
-                                              accept="image/*,.pdf"
-                                              onChange={handleCihReceiptUpload}
-                                              className="hidden"
-                                            />
-                                          </label>
+                                              </a>
+                                            </div>
+                                          </div>
+                                        </motion.div>
+                                      )}
+                                    </AnimatePresence>
+                                  </div>
+                                );
+                              }
 
-                                          {cihReceiptName && (
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setCihReceiptName('');
-                                                setCihReceiptPreview('');
-                                                setCihReceiptUploadedAt('');
-                                              }}
-                                              className="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 cursor-pointer"
-                                              title="Delete receipt"
-                                            >
-                                              <Trash2 className="w-4 h-4" />
-                                            </button>
-                                          )}
-                                        </div>
-
-                                        <a
-                                          href={`https://wa.me/${liveSalonWhatsappDigits}?text=${encodeURIComponent(
-                                            buildWhatsAppInquiryMessage({
-                                              lang,
-                                              requestType: 'cih',
-                                              servicesText: effectiveCartItems.map((item) => item.name).join(' + ') || undefined,
-                                              estimatedPriceMAD: effectiveServicesFinalTotal > 0 ? effectiveServicesFinalTotal : undefined,
-                                              barberName: barberNameLocalized,
-                                              clientName: clientName.trim() || undefined,
-                                              date,
-                                              timeSlot: displayTimeSlotLabel,
-                                            })
-                                          )}`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
-                                        >
-                                          <MessageCircle className="w-4 h-4 flex-shrink-0" />
-                                          <span>
-                                            {pickLang(lang, {
-                                              ar: 'إرسال الإيصال عبر واتساب الصالون',
-                                              fr: 'Envoyer reçu sur WhatsApp',
-                                              amz: 'ⴰⵣⵏ ⵜⴰⵏⴼⵓⵍⵜ ⴳ WhatsApp',
-                                              en: 'Send receipt via WhatsApp',
-                                              es: 'Enviar recibo por WhatsApp',
-                                              zh: '通过 WhatsApp 发送凭证',
-                                              pt: 'Enviar comprovativo via WhatsApp',
-                                              de: 'Beleg per WhatsApp senden',
-                                              hi: 'WhatsApp पर रसीद भेजें',
-                                            })}
+                              const isExpandedExtra = expandedPaymentMethodId === method.id;
+                              const hasAccountDetails =
+                                Boolean(method.accountNumber?.trim()) &&
+                                method.id !== 'cash_at_salon';
+                              return (
+                                <div
+                                  key={method.id}
+                                  className="rounded-2xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedPaymentMethodId((prev) => (prev === method.id ? null : method.id))
+                                    }
+                                    className="w-full p-3 flex items-center justify-between gap-2 text-start hover:bg-stone-50 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer"
+                                  >
+                                    <div className="min-w-0">
+                                      <h4 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                                        <span>{methodName}</span>
+                                        {methodBadge && (
+                                          <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                                            ({methodBadge})
                                           </span>
-                                        </a>
-                                      </div>
+                                        )}
+                                      </h4>
+                                      {!isExpandedExtra && methodInstructions && (
+                                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                                          {methodInstructions}
+                                        </p>
+                                      )}
                                     </div>
-                                  </motion.div>
-                                )}
-                              </AnimatePresence>
-                            </div>
+                                    <ChevronDown
+                                      className={`w-4 h-4 text-zinc-400 shrink-0 transition-transform ${
+                                        isExpandedExtra ? 'rotate-180 text-sky-600' : ''
+                                      }`}
+                                    />
+                                  </button>
+                                  {isExpandedExtra && (
+                                    <div className="p-3 pt-2 border-t border-stone-200 dark:border-zinc-800 space-y-2">
+                                      {hasAccountDetails ? (
+                                        <CihBankTransferDetails lang={lang} method={method} showInstructions compact />
+                                      ) : (
+                                        <div className="text-xs text-zinc-700 dark:text-zinc-300 space-y-1">
+                                          {method.holderName && <div className="font-bold">{method.holderName}</div>}
+                                          {method.accountNumber && (
+                                            <div className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                                              {method.accountNumber}
+                                            </div>
+                                          )}
+                                          {methodInstructions && <p className="text-[11px] leading-relaxed">{methodInstructions}</p>}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         </motion.div>
                       )}
                     </AnimatePresence>
                   </div>
+                  )}
 
                   {hasInvalidStep5Slot && (
                     <div role="alert" className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-500/50 text-amber-900 dark:text-amber-200 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
@@ -7957,6 +8469,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   <div className={stickyNavClass}>
                     <button
                       type="button"
+                      data-wizard-native="true"
                       onClick={handlePrevStep}
                       className="col-span-1 min-h-[46px] py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                     >
@@ -8021,6 +8534,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     ) : (
                       <button
                         type="button"
+                        data-wizard-native="true"
                         onClick={handleConfirmBooking}
                         disabled={isConfirmDisabled}
                         className="col-span-2 min-h-[46px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-black font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 active:scale-[0.99] transition-all cursor-pointer"
@@ -8154,7 +8668,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                   <div
                     ref={ticketCardRef}
                     data-ticket-card="true"
-                    className="p-5 rounded-3xl bg-[#12141B] border-2 shadow-2xl space-y-4 text-left relative overflow-hidden"
+                    className="p-5 rounded-3xl bg-[#12141B] border-2 shadow-2xl space-y-4 text-start relative overflow-hidden"
                     style={{
                       borderColor: activeBarberColor,
                     }}
@@ -8244,13 +8758,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                         <div className="text-sm font-bold text-white truncate">
                           {createdBooking.clientName}
                         </div>
-                        <div className="text-xs text-amber-400 font-mono font-semibold">
-                          📅 <bdi dir="ltr">{createdBooking.date}</bdi>
+                        <div className="text-xs text-amber-400 font-semibold">
+                          📅 <bdi dir="ltr" className="font-mono tabular-nums">{createdBooking.date}</bdi>
                         </div>
-                        <div className="text-xs text-blue-400 font-mono font-bold">
+                        <div className="text-xs text-blue-400 font-bold">
                           ⏰{' '}
-                          {createdBooking.timeSlot === 'FLEXIBLE'
-                            ? pickLang(lang, {
+                          {createdBooking.timeSlot === 'FLEXIBLE' ? (
+                            <span>
+                              {pickLang(lang, {
                                 ar: 'أقرب وقت متاح',
                                 fr: 'Premier créneau disponible',
                                 amz: 'ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ',
@@ -8260,8 +8775,11 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                 pt: 'Primeiro horário disponível',
                                 de: 'Nächstmöglicher Termin',
                                 hi: 'सबसे पहला उपलब्ध समय',
-                              })
-                            : createdBooking.timeSlot}
+                              })}
+                            </span>
+                          ) : (
+                            <bdi dir="ltr" className="font-mono tabular-nums">{createdBooking.timeSlot}</bdi>
+                          )}
                         </div>
                         {(() => {
                           const serverTsStr = formatServerTimestampCasablanca(

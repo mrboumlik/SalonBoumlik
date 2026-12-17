@@ -22,6 +22,9 @@ import {
   CaisseDailyArchive,
   CaisseDailySettlement,
   CaisseEntry,
+  CaisseEntryChangeRequest,
+  CaisseEntryRequestKind,
+  CaisseEntryRequestStatus,
   CaisseEntryType,
   CaissePeriodBalanceResolution,
   CaissePeriodReport,
@@ -69,6 +72,7 @@ const CAISSE_SETTLEMENTS_COLLECTION = 'caisse_settlements';
 const CAISSE_CYCLES_COLLECTION = 'caisse_cycles';
 const CAISSE_PERIOD_REPORTS_COLLECTION = 'caisse_period_reports';
 const CAISSE_ARCHIVES_COLLECTION = 'caisse_daily_archives';
+const CAISSE_ENTRY_REQUESTS_COLLECTION = 'caisse_entry_requests';
 const BARBER_DAILY_NOTES_COLLECTION = 'barber_daily_notes';
 const CAISSE_OFFLINE_QUEUE_KEY = 'salon_boumlik_caisse_offline_queue_v1';
 const CAISSE_ENTRIES_SNAPSHOT_CACHE_KEY = 'salon_boumlik_caisse_entries_cache_v1';
@@ -201,6 +205,11 @@ export function getCaisseBarbersFromRoster(
   if (rosterMembers && rosterMembers.length > 0) {
     rosterMembers
       .filter((m) => m.role !== 'caisse' && m.status !== 'archived')
+      .sort((a, b) => {
+        const aHassan = a.id === 'hassan' || a.isOwner ? 1 : 0;
+        const bHassan = b.id === 'hassan' || b.isOwner ? 1 : 0;
+        return bHassan - aHassan;
+      })
       .forEach((m) => {
         seen.add(m.id);
         list.push(getCaisseBarberMeta(m.id, rosterMembers));
@@ -244,6 +253,10 @@ function sanitizeId(raw: string, fallbackPrefix: string): string {
 
 export function isFloatEntryType(type: CaisseEntryType | string | undefined): boolean {
   return type === 'float_adjustment' || type === 'float_return';
+}
+
+export function isClientDepositEntryType(type: CaisseEntryType | string | undefined): boolean {
+  return type === 'client_deposit';
 }
 
 export function matchesCaisseBarber(
@@ -603,6 +616,9 @@ function coerceCaisseArchiveDoc(rawInput: unknown, docId: string): CaisseDailyAr
     expensesMAD: asFiniteNum(raw.expensesMAD, 0),
     floatMAD: asFiniteNum(raw.floatMAD, 0),
     creditsIssuedMAD: asFiniteNum(raw.creditsIssuedMAD, 0),
+    ...(raw.clientDepositMAD !== undefined
+      ? { clientDepositMAD: asFiniteNum(raw.clientDepositMAD, 0) }
+      : {}),
     entryCount: asFiniteNum(raw.entryCount, 0),
     entriesSummary: Array.isArray(raw.entriesSummary) ? raw.entriesSummary : [],
     archivedAt: asIsoString(raw.archivedAt, ''),
@@ -2680,7 +2696,11 @@ export function queueCaisseEntryInstant(input: CreateCaisseEntryInput): CaisseEn
   if (input.note && input.note.trim()) {
     payload.note = input.note.trim().slice(0, 400);
   }
-  if (input.type === 'income' || input.type === 'credit_repayment') {
+  if (
+    input.type === 'income' ||
+    input.type === 'credit_repayment' ||
+    input.type === 'client_deposit'
+  ) {
     if (input.paymentMethod === 'online_bank') {
       payload.paymentMethod = 'online_bank';
     } else if (input.paymentMethod === 'cash') {
@@ -2843,7 +2863,11 @@ export async function updateCaisseEntry(
       updatePayload.note = patch.note.trim() ? patch.note.trim().slice(0, 400) : deleteField();
     }
     if (patch.paymentMethod !== undefined) {
-      if (resolvedPatchType === 'income' || resolvedPatchType === 'credit_repayment') {
+      if (
+        resolvedPatchType === 'income' ||
+        resolvedPatchType === 'credit_repayment' ||
+        resolvedPatchType === 'client_deposit'
+      ) {
         updatePayload.paymentMethod =
           patch.paymentMethod === 'online_bank' ? 'online_bank' : 'cash';
       } else {
@@ -2897,7 +2921,9 @@ export async function updateCaisseEntry(
         }
         if (patch.paymentMethod !== undefined) {
           merged.paymentMethod =
-            resolvedPatchType === 'income' || resolvedPatchType === 'credit_repayment'
+            resolvedPatchType === 'income' ||
+            resolvedPatchType === 'credit_repayment' ||
+            resolvedPatchType === 'client_deposit'
               ? patch.paymentMethod === 'online_bank'
                 ? 'online_bank'
                 : 'cash'
@@ -3723,6 +3749,9 @@ export interface BarberDayStats {
   repaymentIncomeMAD: number;
   onlineBankIncomeMAD: number;
   cashIncomeMAD: number;
+  clientDepositMAD: number;
+  cashClientDepositMAD: number;
+  onlineBankClientDepositMAD: number;
   creditsIssuedMAD: number;
   grossExpensesMAD: number;
   balanceReturnMAD: number;
@@ -3756,6 +3785,9 @@ export function computeBarberDayStats(
   let directIncomeMAD = 0;
   let repaymentIncomeMAD = 0;
   let onlineBankIncomeMAD = 0;
+  let clientDepositMAD = 0;
+  let cashClientDepositMAD = 0;
+  let onlineBankClientDepositMAD = 0;
   let creditsIssuedMAD = 0;
   let expensesMAD = 0;
   let balanceReturnMAD = 0;
@@ -3773,6 +3805,11 @@ export function computeBarberDayStats(
       const paid = Number(e.amountPaidMAD) || 0;
       repaymentIncomeMAD += paid;
       if (e.paymentMethod === 'online_bank') onlineBankIncomeMAD += paid;
+    } else if (e.type === 'client_deposit') {
+      const dep = Number(e.amountPaidMAD) || 0;
+      clientDepositMAD += dep;
+      if (e.paymentMethod === 'online_bank') onlineBankClientDepositMAD += dep;
+      else cashClientDepositMAD += dep;
     } else if (e.type === 'expense') {
       expensesMAD += Number(e.amountPaidMAD) || 0;
     } else if (e.type === 'barber_balance_return') {
@@ -3791,6 +3828,9 @@ export function computeBarberDayStats(
   const incomeMAD = clampAmount(directIncomeMAD + repaymentIncomeMAD);
   const cleanOnlineBankIncomeMAD = clampAmount(onlineBankIncomeMAD);
   const cashIncomeMAD = Math.max(0, clampAmount(incomeMAD - cleanOnlineBankIncomeMAD));
+  const cleanClientDepositMAD = clampAmount(clientDepositMAD);
+  const cleanCashClientDepositMAD = clampAmount(cashClientDepositMAD);
+  const cleanOnlineBankClientDepositMAD = clampAmount(onlineBankClientDepositMAD);
   const pct = Math.max(0, Math.min(100, commissionPercent));
   const barberGrossShareMAD = Math.round(incomeMAD * (pct / 100));
   const shopShareMAD = Math.max(0, Math.round(incomeMAD - barberGrossShareMAD));
@@ -3803,7 +3843,12 @@ export function computeBarberDayStats(
       ? Math.round(barberGrossShareMAD + floatMAD - expensesMAD + balanceReturnMAD + roundedAdj)
       : Math.round(barberGrossShareMAD - expensesMAD + balanceReturnMAD + roundedAdj);
   const drawerCashMAD = Math.round(
-    incomeMAD - cleanOnlineBankIncomeMAD + floatMAD - expensesMAD + balanceReturnMAD
+    incomeMAD -
+      cleanOnlineBankIncomeMAD +
+      cleanCashClientDepositMAD +
+      floatMAD -
+      expensesMAD +
+      balanceReturnMAD
   );
 
   return {
@@ -3814,6 +3859,9 @@ export function computeBarberDayStats(
     repaymentIncomeMAD: clampAmount(repaymentIncomeMAD),
     onlineBankIncomeMAD: cleanOnlineBankIncomeMAD,
     cashIncomeMAD,
+    clientDepositMAD: cleanClientDepositMAD,
+    cashClientDepositMAD: cleanCashClientDepositMAD,
+    onlineBankClientDepositMAD: cleanOnlineBankClientDepositMAD,
     creditsIssuedMAD: clampAmount(creditsIssuedMAD),
     grossExpensesMAD,
     balanceReturnMAD: roundedBalanceReturnMAD,
@@ -4186,6 +4234,9 @@ export interface BarberCycleBalance {
   incomeMAD: number;
   onlineBankIncomeMAD: number;
   cashIncomeMAD: number;
+  clientDepositMAD: number;
+  cashClientDepositMAD: number;
+  onlineBankClientDepositMAD: number;
   grossExpensesMAD: number;
   balanceReturnMAD: number;
   expensesMAD: number;
@@ -4212,6 +4263,9 @@ export function summarizeBarberEntriesWithSettings(
   incomeMAD: number;
   onlineBankIncomeMAD: number;
   cashIncomeMAD: number;
+  clientDepositMAD: number;
+  cashClientDepositMAD: number;
+  onlineBankClientDepositMAD: number;
   grossExpensesMAD: number;
   balanceReturnMAD: number;
   expensesMAD: number;
@@ -4229,6 +4283,9 @@ export function summarizeBarberEntriesWithSettings(
   const uniqueDates = Array.from(new Set(targetEntries.map((e) => e.date))).sort();
   let incomeMAD = 0;
   let onlineBankIncomeMAD = 0;
+  let clientDepositMAD = 0;
+  let cashClientDepositMAD = 0;
+  let onlineBankClientDepositMAD = 0;
   let grossExpensesMAD = 0;
   let balanceReturnMAD = 0;
   let floatInMAD = 0;
@@ -4246,6 +4303,9 @@ export function summarizeBarberEntriesWithSettings(
     const ds = computeBarberDayStats(barberId, d, targetEntries, dayPct, rosterMembers);
     incomeMAD += ds.incomeMAD;
     onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
+    clientDepositMAD += ds.clientDepositMAD;
+    cashClientDepositMAD += ds.cashClientDepositMAD;
+    onlineBankClientDepositMAD += ds.onlineBankClientDepositMAD;
     grossExpensesMAD += ds.grossExpensesMAD;
     balanceReturnMAD += ds.balanceReturnMAD;
     floatInMAD += ds.floatInMAD;
@@ -4267,6 +4327,9 @@ export function summarizeBarberEntriesWithSettings(
     incomeMAD: roundedIncome,
     onlineBankIncomeMAD: roundedOnlineBank,
     cashIncomeMAD: Math.max(0, roundedIncome - roundedOnlineBank),
+    clientDepositMAD: Math.round(clientDepositMAD),
+    cashClientDepositMAD: Math.round(cashClientDepositMAD),
+    onlineBankClientDepositMAD: Math.round(onlineBankClientDepositMAD),
     grossExpensesMAD: Math.round(grossExpensesMAD),
     balanceReturnMAD: Math.round(balanceReturnMAD),
     expensesMAD,
@@ -4338,6 +4401,9 @@ export function computeBarberCycleBalance(
     incomeMAD: summary.incomeMAD,
     onlineBankIncomeMAD: summary.onlineBankIncomeMAD,
     cashIncomeMAD: summary.cashIncomeMAD,
+    clientDepositMAD: summary.clientDepositMAD,
+    cashClientDepositMAD: summary.cashClientDepositMAD,
+    onlineBankClientDepositMAD: summary.onlineBankClientDepositMAD,
     grossExpensesMAD: summary.grossExpensesMAD,
     balanceReturnMAD: summary.balanceReturnMAD,
     expensesMAD: summary.expensesMAD,
@@ -4913,12 +4979,15 @@ export async function resyncBarberDayArchiveAndSettlement(params: {
         let balanceReturnMAD = 0;
         let floatMAD = 0;
         let creditsIssuedMAD = 0;
+        let clientDepositMAD = 0;
         for (const e of dayEntries) {
           if (e.type === 'income') {
             incomeMAD += Number(e.amountPaidMAD) || 0;
             creditsIssuedMAD += Number(e.creditAmountMAD) || 0;
           } else if (e.type === 'credit_repayment') {
             repaymentIncomeMAD += Number(e.amountPaidMAD) || 0;
+          } else if (e.type === 'client_deposit') {
+            clientDepositMAD += Number(e.amountPaidMAD) || 0;
           } else if (e.type === 'expense') {
             grossExpensesMAD += Number(e.amountPaidMAD) || 0;
           } else if (e.type === 'barber_balance_return') {
@@ -4940,6 +5009,7 @@ export async function resyncBarberDayArchiveAndSettlement(params: {
           expensesMAD: clampAmount(Math.max(0, grossExpensesMAD - balanceReturnMAD), 1000000),
           floatMAD: clampAmount(floatMAD, 1000000),
           creditsIssuedMAD: clampAmount(creditsIssuedMAD, 1000000),
+          ...(clientDepositMAD > 0 ? { clientDepositMAD: clampAmount(clientDepositMAD, 1000000) } : {}),
           entryCount: dayEntries.length,
           entriesSummary: dayEntries.slice(0, 100).map((e) => ({
             id: e.id.slice(0, 64),
@@ -5505,6 +5575,9 @@ export function computeBarberOpenDailyStats(params: {
   let directIncomeMAD = 0;
   let repaymentIncomeMAD = 0;
   let onlineBankIncomeMAD = 0;
+  let clientDepositMAD = 0;
+  let cashClientDepositMAD = 0;
+  let onlineBankClientDepositMAD = 0;
   let creditsIssuedMAD = 0;
   let grossExpensesMAD = 0;
   let balanceReturnMAD = 0;
@@ -5524,6 +5597,9 @@ export function computeBarberOpenDailyStats(params: {
     directIncomeMAD += ds.directIncomeMAD;
     repaymentIncomeMAD += ds.repaymentIncomeMAD;
     onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
+    clientDepositMAD += ds.clientDepositMAD;
+    cashClientDepositMAD += ds.cashClientDepositMAD;
+    onlineBankClientDepositMAD += ds.onlineBankClientDepositMAD;
     creditsIssuedMAD += ds.creditsIssuedMAD;
     grossExpensesMAD += ds.grossExpensesMAD;
     balanceReturnMAD += ds.balanceReturnMAD;
@@ -5551,6 +5627,9 @@ export function computeBarberOpenDailyStats(params: {
     repaymentIncomeMAD: Math.round(repaymentIncomeMAD),
     onlineBankIncomeMAD: roundedOnlineBank,
     cashIncomeMAD: Math.max(0, roundedIncome - roundedOnlineBank),
+    clientDepositMAD: Math.round(clientDepositMAD),
+    cashClientDepositMAD: Math.round(cashClientDepositMAD),
+    onlineBankClientDepositMAD: Math.round(onlineBankClientDepositMAD),
     creditsIssuedMAD: Math.round(creditsIssuedMAD),
     grossExpensesMAD: Math.round(grossExpensesMAD),
     balanceReturnMAD: Math.round(balanceReturnMAD),
@@ -5588,6 +5667,9 @@ export interface ShopDrawerBarberRow {
   repaymentIncomeMAD: number;
   onlineBankIncomeMAD: number;
   cashIncomeMAD: number;
+  clientDepositMAD: number;
+  cashClientDepositMAD: number;
+  onlineBankClientDepositMAD: number;
   incomeMAD: number;
   grossExpensesMAD: number;
   balanceReturnMAD: number;
@@ -5610,6 +5692,9 @@ export interface ShopDrawerSummary {
   totalRepaymentIncomeMAD: number;
   totalOnlineBankIncomeMAD: number;
   totalCashIncomeMAD: number;
+  totalClientDepositMAD: number;
+  totalCashClientDepositMAD: number;
+  totalOnlineBankClientDepositMAD: number;
   totalIncomeMAD: number;
   totalExpensesMAD: number;
   totalShopShareMAD: number;
@@ -5664,6 +5749,9 @@ export function computeShopDrawerTotals(params: {
         repaymentIncomeMAD: openStats.repaymentIncomeMAD,
         onlineBankIncomeMAD: openStats.onlineBankIncomeMAD,
         cashIncomeMAD: openStats.cashIncomeMAD,
+        clientDepositMAD: openStats.clientDepositMAD,
+        cashClientDepositMAD: openStats.cashClientDepositMAD,
+        onlineBankClientDepositMAD: openStats.onlineBankClientDepositMAD,
         incomeMAD: openStats.incomeMAD,
         grossExpensesMAD: openStats.grossExpensesMAD,
         balanceReturnMAD: openStats.balanceReturnMAD,
@@ -5711,6 +5799,9 @@ export function computeShopDrawerTotals(params: {
     let directIncomeMAD = 0;
     let repaymentIncomeMAD = 0;
     let onlineBankIncomeMAD = 0;
+    let clientDepositMAD = 0;
+    let cashClientDepositMAD = 0;
+    let onlineBankClientDepositMAD = 0;
     let incomeMAD = 0;
     let grossExpensesMAD = 0;
     let balanceReturnMAD = 0;
@@ -5727,6 +5818,9 @@ export function computeShopDrawerTotals(params: {
       directIncomeMAD += ds.directIncomeMAD;
       repaymentIncomeMAD += ds.repaymentIncomeMAD;
       onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
+      clientDepositMAD += ds.clientDepositMAD;
+      cashClientDepositMAD += ds.cashClientDepositMAD;
+      onlineBankClientDepositMAD += ds.onlineBankClientDepositMAD;
       incomeMAD += ds.incomeMAD;
       grossExpensesMAD += ds.grossExpensesMAD;
       balanceReturnMAD += ds.balanceReturnMAD;
@@ -5751,6 +5845,9 @@ export function computeShopDrawerTotals(params: {
       repaymentIncomeMAD: Math.round(repaymentIncomeMAD),
       onlineBankIncomeMAD: roundedOnlineBank,
       cashIncomeMAD: Math.max(0, roundedIncome - roundedOnlineBank),
+      clientDepositMAD: Math.round(clientDepositMAD),
+      cashClientDepositMAD: Math.round(cashClientDepositMAD),
+      onlineBankClientDepositMAD: Math.round(onlineBankClientDepositMAD),
       incomeMAD: roundedIncome,
       grossExpensesMAD: Math.round(grossExpensesMAD),
       balanceReturnMAD: Math.round(balanceReturnMAD),
@@ -5759,7 +5856,12 @@ export function computeShopDrawerTotals(params: {
       shopShareMAD: Math.round(shopShareMAD),
       barberNetShareMAD: Math.round(barberNetShareMAD),
       netDrawerContributionMAD: Math.round(
-        floatMAD + incomeMAD - roundedOnlineBank - grossExpensesMAD + balanceReturnMAD
+        floatMAD +
+          incomeMAD -
+          roundedOnlineBank +
+          cashClientDepositMAD -
+          grossExpensesMAD +
+          balanceReturnMAD
       ),
       entryCount: scopedEntries.length,
     };
@@ -5772,6 +5874,12 @@ export function computeShopDrawerTotals(params: {
   const totalRepaymentIncomeMAD = byBarber.reduce((s, r) => s + r.repaymentIncomeMAD, 0);
   const totalOnlineBankIncomeMAD = byBarber.reduce((s, r) => s + r.onlineBankIncomeMAD, 0);
   const totalCashIncomeMAD = byBarber.reduce((s, r) => s + r.cashIncomeMAD, 0);
+  const totalClientDepositMAD = byBarber.reduce((s, r) => s + r.clientDepositMAD, 0);
+  const totalCashClientDepositMAD = byBarber.reduce((s, r) => s + r.cashClientDepositMAD, 0);
+  const totalOnlineBankClientDepositMAD = byBarber.reduce(
+    (s, r) => s + r.onlineBankClientDepositMAD,
+    0
+  );
   const totalIncomeMAD = byBarber.reduce((s, r) => s + r.incomeMAD, 0);
   const totalExpensesMAD = byBarber.reduce((s, r) => s + r.expensesMAD, 0);
   const totalShopShareMAD = byBarber.reduce((s, r) => s + r.shopShareMAD, 0);
@@ -5788,6 +5896,9 @@ export function computeShopDrawerTotals(params: {
     totalRepaymentIncomeMAD,
     totalOnlineBankIncomeMAD,
     totalCashIncomeMAD,
+    totalClientDepositMAD,
+    totalCashClientDepositMAD,
+    totalOnlineBankClientDepositMAD,
     totalIncomeMAD,
     totalExpensesMAD,
     totalShopShareMAD,
@@ -5796,5 +5907,381 @@ export function computeShopDrawerTotals(params: {
     byBarber,
   };
 }
+
+// ---------- Caisse Entry Edit/Delete Change Requests (Master Admin Hassan Approval) ----------
+
+let entryRequestsCache: CaisseEntryChangeRequest[] = [];
+let hasEntryRequestsHydrated = false;
+const entryRequestsListeners = new Set<(reqs: CaisseEntryChangeRequest[]) => void>();
+let entryRequestsUnsub: (() => void) | null = null;
+let entryRequestsRefreshUnsub: (() => void) | null = null;
+
+function coerceCaisseEntryRequestDoc(rawInput: unknown, docId: string): CaisseEntryChangeRequest {
+  const raw = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Record<string, unknown>;
+  const id = asStr(raw.id, docId) || docId;
+  const createdAt = asIsoString(raw.createdAt, '') || asIsoString(raw.updatedAt, '');
+  const updatedAt = asIsoString(raw.updatedAt, createdAt);
+  return {
+    id,
+    entryId: asStr(raw.entryId, ''),
+    requestKind: raw.requestKind === 'delete' ? 'delete' : 'edit',
+    barberId: asStr(raw.barberId, 'hassan'),
+    barberName: asStr(raw.barberName, 'Hassan ait boumlik'),
+    entryDate: asDateString(raw.entryDate, ''),
+    originalAmountMAD: asFiniteNum(raw.originalAmountMAD, 0),
+    originalType: (asStr(raw.originalType, 'income') || 'income') as CaisseEntryType,
+    originalNote: raw.originalNote !== undefined ? asStr(raw.originalNote, '') : undefined,
+    proposedAmountMAD:
+      raw.proposedAmountMAD !== undefined ? asFiniteNum(raw.proposedAmountMAD, 0) : undefined,
+    proposedNote: raw.proposedNote !== undefined ? asStr(raw.proposedNote, '') : undefined,
+    proposedBarberId:
+      raw.proposedBarberId !== undefined ? asStr(raw.proposedBarberId, '') : undefined,
+    proposedBarberName:
+      raw.proposedBarberName !== undefined ? asStr(raw.proposedBarberName, '') : undefined,
+    proposedType:
+      raw.proposedType !== undefined ? (asStr(raw.proposedType, 'income') as CaisseEntryType) : undefined,
+    proposedPaymentMethod:
+      raw.proposedPaymentMethod === 'online_bank'
+        ? 'online_bank'
+        : raw.proposedPaymentMethod === 'cash'
+        ? 'cash'
+        : undefined,
+    reason: raw.reason !== undefined ? asStr(raw.reason, '') : undefined,
+    status: (asStr(raw.status, 'pending') || 'pending') as CaisseEntryRequestStatus,
+    requestedByRole: (asStr(raw.requestedByRole, 'caisse') || 'caisse') as StaffRole,
+    requestedByName: asStr(raw.requestedByName, 'Staff'),
+    reviewerNote: raw.reviewerNote !== undefined ? asStr(raw.reviewerNote, '') : undefined,
+    reviewedBy: raw.reviewedBy !== undefined ? asStr(raw.reviewedBy, '') : undefined,
+    reviewedAt: raw.reviewedAt !== undefined ? asIsoString(raw.reviewedAt, '') : undefined,
+    createdAt,
+    updatedAt,
+    firestoreServerCreatedAt:
+      raw.firestoreServerCreatedAt !== undefined && raw.firestoreServerCreatedAt !== null
+        ? asIsoString(raw.firestoreServerCreatedAt, '') || undefined
+        : undefined,
+  };
+}
+
+function sortEntryRequestsDesc(list: CaisseEntryChangeRequest[]): CaisseEntryChangeRequest[] {
+  return [...list].sort((a, b) => {
+    const cmp = safeCompareDesc(a.createdAt || a.updatedAt, b.createdAt || b.updatedAt);
+    if (cmp !== 0) return cmp;
+    return safeCompareDesc(a.id, b.id);
+  });
+}
+
+function notifyEntryRequestsListeners() {
+  entryRequestsListeners.forEach((cb) => {
+    try {
+      cb(entryRequestsCache);
+    } catch (err) {
+      console.warn('Caisse entry requests listener error:', err);
+    }
+  });
+}
+
+function ensureEntryRequestsListener() {
+  if (!entryRequestsRefreshUnsub) {
+    entryRequestsRefreshUnsub = registerRealtimeRefreshHandler(
+      'caisse_entry_requests',
+      'caisse',
+      async () => {
+        if (entryRequestsListeners.size === 0) return;
+        ensureEntryRequestsListener();
+        try {
+          const snap = await getCollectionDocsFast(CAISSE_ENTRY_REQUESTS_COLLECTION);
+          entryRequestsCache = sortEntryRequestsDesc(
+            snap.docs.map((d) => coerceCaisseEntryRequestDoc(d.data({ serverTimestamps: 'estimate' }), d.id))
+          );
+          hasEntryRequestsHydrated = true;
+          notifyEntryRequestsListeners();
+        } catch (err) {
+          console.warn('Caisse entry requests refresh warning:', err);
+        }
+      }
+    );
+  }
+  if (entryRequestsUnsub) return;
+
+  entryRequestsUnsub = onSnapshot(
+    collection(db, CAISSE_ENTRY_REQUESTS_COLLECTION),
+    (snapshot) => {
+      resetResilientRetry('caisse_entry_requests');
+      entryRequestsCache = sortEntryRequestsDesc(
+        snapshot.docs.map((d) => coerceCaisseEntryRequestDoc(d.data({ serverTimestamps: 'estimate' }), d.id))
+      );
+      hasEntryRequestsHydrated = true;
+      notifyEntryRequestsListeners();
+    },
+    (error) => {
+      if (entryRequestsUnsub) {
+        try {
+          entryRequestsUnsub();
+        } catch {
+          // Ignore
+        }
+        entryRequestsUnsub = null;
+      }
+      scheduleResilientRetry(
+        'caisse_entry_requests',
+        () => entryRequestsListeners.size > 0,
+        () => ensureEntryRequestsListener(),
+        error
+      );
+    }
+  );
+}
+
+export function subscribeToCaisseEntryRequests(
+  cb: (reqs: CaisseEntryChangeRequest[]) => void
+): () => void {
+  entryRequestsListeners.add(cb);
+  ensureEntryRequestsListener();
+  if (hasEntryRequestsHydrated) cb(entryRequestsCache);
+  return () => {
+    entryRequestsListeners.delete(cb);
+    if (entryRequestsListeners.size === 0) {
+      resetResilientRetry('caisse_entry_requests');
+      if (entryRequestsUnsub) {
+        entryRequestsUnsub();
+        entryRequestsUnsub = null;
+      }
+      if (entryRequestsRefreshUnsub) {
+        entryRequestsRefreshUnsub();
+        entryRequestsRefreshUnsub = null;
+      }
+      hasEntryRequestsHydrated = false;
+    }
+  };
+}
+
+export function useCaisseEntryRequests(enabled = true): CaisseEntryChangeRequest[] {
+  const [reqs, setReqs] = useState<CaisseEntryChangeRequest[]>(() =>
+    enabled ? entryRequestsCache : []
+  );
+  useEffect(() => {
+    if (!enabled) {
+      setReqs([]);
+      return;
+    }
+    return subscribeToCaisseEntryRequests(setReqs);
+  }, [enabled]);
+  return reqs;
+}
+
+export async function submitCaisseEntryChangeRequest(params: {
+  entry: CaisseEntry;
+  requestKind: CaisseEntryRequestKind;
+  requestedByRole: StaffRole;
+  requestedByName: string;
+  proposedAmountMAD?: number;
+  proposedNote?: string;
+  proposedBarberId?: CaisseBarberId;
+  proposedBarberName?: string;
+  proposedType?: CaisseEntryType;
+  proposedPaymentMethod?: PaymentMethod;
+  reason?: string;
+}): Promise<CaisseEntryChangeRequest> {
+  const nowIso = getTrustedNowIso().slice(0, 64);
+  const id = sanitizeId(
+    `creq_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`,
+    'creq'
+  );
+  const payload: CaisseEntryChangeRequest = {
+    id,
+    entryId: sanitizeId(params.entry.id, 'ce'),
+    requestKind: params.requestKind,
+    barberId: params.entry.barberId,
+    barberName: String(params.entry.barberName || params.entry.barberId).trim().slice(0, 100),
+    entryDate: String(params.entry.date || getSalonBusinessDate()).slice(0, 20),
+    originalAmountMAD: clampAmount(params.entry.amountPaidMAD),
+    originalType: params.entry.type,
+    status: 'pending',
+    requestedByRole: params.requestedByRole,
+    requestedByName: String(params.requestedByName || 'Caisse').trim().slice(0, 100),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  if (params.entry.note && params.entry.note.trim()) {
+    payload.originalNote = params.entry.note.trim().slice(0, 400);
+  }
+  if (params.requestKind === 'edit') {
+    if (params.proposedAmountMAD !== undefined) {
+      payload.proposedAmountMAD = clampAmount(params.proposedAmountMAD);
+    }
+    if (params.proposedNote !== undefined && params.proposedNote.trim()) {
+      payload.proposedNote = params.proposedNote.trim().slice(0, 400);
+    }
+    if (params.proposedBarberId) {
+      payload.proposedBarberId = params.proposedBarberId;
+    }
+    if (params.proposedBarberName && params.proposedBarberName.trim()) {
+      payload.proposedBarberName = params.proposedBarberName.trim().slice(0, 100);
+    }
+    if (params.proposedType) {
+      payload.proposedType = params.proposedType;
+    }
+    if (params.proposedPaymentMethod) {
+      payload.proposedPaymentMethod = params.proposedPaymentMethod;
+    }
+  }
+  if (params.reason && params.reason.trim()) {
+    payload.reason = params.reason.trim().slice(0, 400);
+  }
+
+  const path = `${CAISSE_ENTRY_REQUESTS_COLLECTION}/${id}`;
+  try {
+    await setDoc(doc(db, CAISSE_ENTRY_REQUESTS_COLLECTION, id), {
+      ...payload,
+      firestoreServerCreatedAt: serverTimestamp(),
+    });
+    entryRequestsCache = sortEntryRequestsDesc([
+      payload,
+      ...entryRequestsCache.filter((r) => r.id !== id),
+    ]);
+    hasEntryRequestsHydrated = true;
+    notifyEntryRequestsListeners();
+    emitRealtimeSyncHint('caisse');
+    return payload;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function approveCaisseEntryChangeRequest(params: {
+  request: CaisseEntryChangeRequest;
+  entry?: CaisseEntry;
+  reviewedBy: string;
+  reviewerNote?: string;
+  rosterMembers?: RosterMemberAccount[];
+}): Promise<void> {
+  const { request, entry, reviewedBy, reviewerNote, rosterMembers } = params;
+  const nowIso = getTrustedNowIso().slice(0, 64);
+  const cleanReviewer = String(reviewedBy || 'Hassan ait boumlik').trim().slice(0, 100);
+
+  if (request.requestKind === 'delete') {
+    await deleteCaisseEntry(request.entryId);
+    await resyncBarberDayArchiveAndSettlement({
+      barberId: request.barberId,
+      date: request.entryDate,
+      rosterMembers,
+    });
+  } else {
+    const nextBarberId = request.proposedBarberId || request.barberId;
+    const nextBarberMeta = getCaisseBarberMeta(nextBarberId, rosterMembers);
+    const nextAmount =
+      request.proposedAmountMAD !== undefined
+        ? clampAmount(request.proposedAmountMAD)
+        : clampAmount(entry?.amountPaidMAD ?? request.originalAmountMAD);
+    const nextExpected =
+      entry && entry.creditAmountMAD > 0
+        ? clampAmount(nextAmount + (Number(entry.creditAmountMAD) || 0))
+        : nextAmount;
+
+    await updateCaisseEntry(request.entryId, {
+      barberId: nextBarberId,
+      barberName: request.proposedBarberName || nextBarberMeta.name,
+      ...(request.proposedType ? { type: request.proposedType } : {}),
+      amountPaidMAD: nextAmount,
+      expectedAmountMAD: nextExpected,
+      note: request.proposedNote !== undefined ? request.proposedNote : entry?.note || '',
+      ...(request.proposedPaymentMethod
+        ? { paymentMethod: request.proposedPaymentMethod }
+        : {}),
+    });
+
+    await resyncBarberDayArchiveAndSettlement({
+      barberId: request.barberId,
+      date: request.entryDate,
+      rosterMembers,
+    });
+    if (nextBarberId !== request.barberId) {
+      await resyncBarberDayArchiveAndSettlement({
+        barberId: nextBarberId,
+        date: request.entryDate,
+        rosterMembers,
+      });
+    }
+  }
+
+  const updatePayload: Record<string, unknown> = {
+    status: 'approved',
+    reviewedBy: cleanReviewer,
+    reviewedAt: nowIso,
+    updatedAt: nowIso,
+  };
+  if (reviewerNote !== undefined) {
+    const cleanNote = reviewerNote.trim().slice(0, 400);
+    updatePayload.reviewerNote = cleanNote ? cleanNote : deleteField();
+  }
+
+  const path = `${CAISSE_ENTRY_REQUESTS_COLLECTION}/${request.id}`;
+  try {
+    await updateDoc(doc(db, CAISSE_ENTRY_REQUESTS_COLLECTION, request.id), updatePayload);
+    entryRequestsCache = sortEntryRequestsDesc(
+      entryRequestsCache.map((r) =>
+        r.id === request.id
+          ? {
+              ...r,
+              status: 'approved',
+              reviewedBy: cleanReviewer,
+              reviewedAt: nowIso,
+              updatedAt: nowIso,
+              ...(reviewerNote?.trim() ? { reviewerNote: reviewerNote.trim().slice(0, 400) } : {}),
+            }
+          : r
+      )
+    );
+    notifyEntryRequestsListeners();
+    emitRealtimeSyncHint('caisse');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function rejectCaisseEntryChangeRequest(params: {
+  requestId: string;
+  reviewedBy: string;
+  reviewerNote?: string;
+}): Promise<void> {
+  const nowIso = getTrustedNowIso().slice(0, 64);
+  const cleanReviewer = String(params.reviewedBy || 'Hassan ait boumlik').trim().slice(0, 100);
+  const updatePayload: Record<string, unknown> = {
+    status: 'rejected',
+    reviewedBy: cleanReviewer,
+    reviewedAt: nowIso,
+    updatedAt: nowIso,
+  };
+  if (params.reviewerNote !== undefined) {
+    const cleanNote = params.reviewerNote.trim().slice(0, 400);
+    updatePayload.reviewerNote = cleanNote ? cleanNote : deleteField();
+  }
+
+  const path = `${CAISSE_ENTRY_REQUESTS_COLLECTION}/${params.requestId}`;
+  try {
+    await updateDoc(doc(db, CAISSE_ENTRY_REQUESTS_COLLECTION, params.requestId), updatePayload);
+    entryRequestsCache = sortEntryRequestsDesc(
+      entryRequestsCache.map((r) =>
+        r.id === params.requestId
+          ? {
+              ...r,
+              status: 'rejected',
+              reviewedBy: cleanReviewer,
+              reviewedAt: nowIso,
+              updatedAt: nowIso,
+              ...(params.reviewerNote?.trim()
+                ? { reviewerNote: params.reviewerNote.trim().slice(0, 400) }
+                : {}),
+            }
+          : r
+      )
+    );
+    notifyEntryRequestsListeners();
+    emitRealtimeSyncHint('caisse');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 
 

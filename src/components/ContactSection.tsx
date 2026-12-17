@@ -1010,8 +1010,8 @@ Salon Boumlik Taroudant`;
                         rel="noopener noreferrer"
                         className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all text-center"
                       >
-                        <MessageCircle className="w-4 h-4" />
-                        <span>{ui.sendWaBtn}</span>
+                        <MessageCircle className="w-4 h-4 flex-shrink-0" />
+                        <span className="leading-tight">{ui.sendWaBtn}</span>
                       </a>
 
                       <a
@@ -1020,8 +1020,8 @@ Salon Boumlik Taroudant`;
                         rel="noopener noreferrer"
                         className="py-3 px-4 rounded-xl bg-slate-900 dark:bg-zinc-800 hover:bg-slate-800 dark:hover:bg-zinc-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all text-center"
                       >
-                        <Mail className="w-4 h-4" />
-                        <span>{ui.sendGmailBtn}</span>
+                        <Mail className="w-4 h-4 flex-shrink-0" />
+                        <span className="leading-tight">{ui.sendGmailBtn}</span>
                       </a>
                     </div>
                   </div>
@@ -1045,7 +1045,7 @@ Salon Boumlik Taroudant`;
             <button
               type="button"
               onClick={() => setActiveQrModal(null)}
-              className="absolute top-4 right-4 rtl:right-auto rtl:left-4 p-2 text-stone-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white rounded-xl bg-stone-100 dark:bg-zinc-900 cursor-pointer"
+              className="absolute top-4 end-4 p-2 text-stone-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white rounded-xl bg-stone-100 dark:bg-zinc-900 cursor-pointer"
               aria-label="Close"
             >
               <X className="w-5 h-5" />
@@ -1109,7 +1109,7 @@ Salon Boumlik Taroudant`;
                     className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Wifi className="w-4 h-4 flex-shrink-0" />
-                    <span>{ui.wifiQuickConnectBtn}</span>
+                    <span className="min-w-0 leading-tight text-center">{ui.wifiQuickConnectBtn}</span>
                   </a>
                   <button
                     type="button"
@@ -1117,7 +1117,7 @@ Salon Boumlik Taroudant`;
                     className="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     {copiedWifiPass ? <Check className="w-4 h-4 flex-shrink-0" /> : <Copy className="w-4 h-4 flex-shrink-0" />}
-                    <span>{copiedWifiPass ? ui.wifiCopiedBtn : ui.wifiCopyBtn}</span>
+                    <span className="min-w-0 leading-tight text-center">{copiedWifiPass ? ui.wifiCopiedBtn : ui.wifiCopyBtn}</span>
                   </button>
                 </div>
 
@@ -1134,8 +1134,8 @@ Salon Boumlik Taroudant`;
                 rel="noopener noreferrer"
                 className="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
               >
-                <span>{activeQrModal.actionLabel}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <span className="leading-tight text-center">{activeQrModal.actionLabel}</span>
+                <ExternalLink className="w-3.5 h-3.5 flex-shrink-0" />
               </a>
             )}
 

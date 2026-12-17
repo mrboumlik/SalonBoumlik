@@ -1043,11 +1043,11 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
               >
                 <div className="rounded-2xl border border-amber-300/80 dark:border-amber-500/40 bg-white dark:bg-[#13151B] p-3.5 space-y-2.5 shadow-sm">
                   <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-                  <Search className="w-3.5 h-3.5" />
-                  <span>{labels.searchResultsHeader}</span>
+                <span className="text-[11px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5 min-w-0">
+                  <Search className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span className="truncate">{labels.searchResultsHeader}</span>
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-[10px] font-mono font-bold text-amber-800 dark:text-amber-300 tabular-nums">
+                <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-[10px] font-mono font-bold text-amber-800 dark:text-amber-300 tabular-nums flex-shrink-0">
                   {matchingServices.length}
                 </span>
               </div>
@@ -1085,7 +1085,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                             </span>
                             {srv.staffFavorite && (
                               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-bold">
-                                <Award className="w-2.5 h-2.5" />
+                                <Award className="w-2.5 h-2.5 flex-shrink-0" />
                                 <span>{labels.staffFavBadge}</span>
                               </span>
                             )}
@@ -1093,13 +1093,13 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                           <p className="text-[11px] text-stone-600 dark:text-zinc-400 line-clamp-1">
                             {srv.description[lang] || srv.description.fr}
                           </p>
-                          <div className="flex items-center gap-2.5 pt-0.5 text-[11px] font-mono">
-                            <span className="font-black text-amber-700 dark:text-amber-400">
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+                            <bdi dir="ltr" className="font-mono font-black text-amber-700 dark:text-amber-400 tabular-nums">
                               {formatServicePrice(srv)}
-                            </span>
-                            <span className="text-stone-400">•</span>
-                            <span className="inline-flex items-center gap-1 text-stone-500 dark:text-zinc-400">
-                              <Clock className="w-3 h-3" />
+                            </bdi>
+                            <span className="text-stone-400" aria-hidden="true">•</span>
+                            <span className="inline-flex items-center gap-1 text-stone-500 dark:text-zinc-400 font-medium tabular-nums">
+                              <Clock className="w-3 h-3 flex-shrink-0" />
                               <span>
                                 {formatDuration(
                                   resolvedTodayPricing.durationMap[srv.id] ?? srv.durationMinutes
@@ -1115,7 +1115,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                           className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-white text-xs font-black flex items-center gap-1 flex-shrink-0 cursor-pointer transition-all shadow-2xs"
                         >
                           <span>{labels.bookServiceBtn}</span>
-                          <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                          <ArrowRight className="w-3.5 h-3.5 flex-shrink-0 rtl:rotate-180" />
                         </button>
                       </div>
                     );
@@ -1129,8 +1129,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                     }}
                     className="w-full py-2 px-3 rounded-xl bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-xs font-bold text-slate-700 dark:text-zinc-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <Scissors className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    <span>{labels.openFullCatalogBtn}</span>
+                    <Scissors className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                    <span className="leading-tight text-center">{labels.openFullCatalogBtn}</span>
                   </button>
                 </div>
               )}
@@ -1149,8 +1149,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
               }}
               className="w-full min-h-[46px] p-3.5 rounded-2xl bg-amber-600 hover:bg-amber-500 active:scale-[0.99] text-white font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer touch-manipulation"
             >
-              <Calendar className="w-4 h-4" />
-              <span>{labels.bookNow}</span>
+              <Calendar className="w-4 h-4 flex-shrink-0" />
+              <span className="leading-tight text-center">{labels.bookNow}</span>
             </button>
 
             {onOpenTrackBooking && (
@@ -1162,8 +1162,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                 }}
                 className="w-full min-h-[44px] p-3 rounded-2xl bg-white dark:bg-[#13151B] hover:bg-stone-100 dark:hover:bg-zinc-900 active:scale-[0.99] border border-stone-200 dark:border-zinc-800 text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer touch-manipulation"
               >
-                <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400" />
-                <span>{labels.trackTicket}</span>
+                <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
+                <span className="leading-tight text-center">{labels.trackTicket}</span>
               </button>
             )}
           </div>
@@ -1269,9 +1269,9 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                             )}
                           </span>
                         </div>
-                        <span className="font-mono text-xs font-black text-amber-700 dark:text-amber-400 flex-shrink-0">
+                        <bdi dir="ltr" className="font-mono text-xs font-black text-amber-700 dark:text-amber-400 flex-shrink-0 tabular-nums">
                           {formatServicePrice(srv)}
-                        </span>
+                        </bdi>
                       </button>
                     );
                   })}
@@ -1285,8 +1285,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   }}
                   className="w-full py-2 px-3 rounded-xl bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-xs font-bold text-slate-700 dark:text-zinc-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <Scissors className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  <span>{labels.openFullCatalogBtn}</span>
+                  <Scissors className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                  <span className="leading-tight text-center">{labels.openFullCatalogBtn}</span>
                 </button>
               </div>
             </SmoothCategoryAccordion>
@@ -1333,10 +1333,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                         {barber.phone && (
                           <a
                             href={`tel:${barber.phone}`}
-                            className="flex-1 py-1.5 px-2.5 rounded-lg bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-zinc-200 text-center font-mono flex items-center justify-center gap-1.5 transition-colors"
+                            className="flex-1 min-w-0 py-1.5 px-2.5 rounded-lg bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-zinc-200 text-center font-mono flex items-center justify-center gap-1.5 transition-colors"
                           >
-                            <Phone className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                            <span dir="ltr">{barber.phone}</span>
+                            <Phone className="w-3 h-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                            <bdi dir="ltr" className="tabular-nums">{barber.phone}</bdi>
                           </a>
                         )}
 
@@ -1352,7 +1352,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                             )}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center justify-center gap-1 transition-colors"
+                            className="py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center justify-center gap-1 transition-colors leading-tight text-center"
                           >
                             <span>WhatsApp</span>
                           </a>
@@ -1365,7 +1365,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                               onSelectBarberForBooking(barber.id);
                               handleCloseDrawer();
                             }}
-                            className="py-1.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold transition-colors cursor-pointer"
+                            className="py-1.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold transition-colors cursor-pointer leading-tight text-center"
                           >
                             {labels.chooseBarber}
                           </button>
@@ -1388,9 +1388,9 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
               <div className="space-y-3">
                 <div className="p-3.5 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold text-xs">
-                      <Instagram className="w-4 h-4" />
-                      <span>@SalonBoumlik</span>
+                    <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold text-xs min-w-0">
+                      <Instagram className="w-4 h-4 flex-shrink-0" />
+                      <bdi dir="ltr">@SalonBoumlik</bdi>
                     </div>
                     <span className="text-[10px] font-bold text-stone-500 dark:text-zinc-400">
                       {pickLang(lang, {
@@ -1500,8 +1500,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                     }}
                     className="w-full py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <ImageIcon className="w-3.5 h-3.5" />
-                    <span>
+                    <ImageIcon className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span className="leading-tight text-center">
                       {pickLang(lang, {
                         ar: 'فتح صفحة المعرض الكاملة',
                         fr: 'Ouvrir toute la galerie',
@@ -1529,13 +1529,13 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
             >
               <div className="space-y-2.5 text-xs">
                 <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-stone-500 dark:text-zinc-400">{labels.ssidLabel}</span>
                     <span className="font-mono font-bold text-slate-900 dark:text-white" dir="ltr">
                       {SALON_WIFI_CONFIG.ssid}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between pt-1.5 border-t border-stone-200 dark:border-zinc-800">
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-200 dark:border-zinc-800">
                     <span className="text-stone-500 dark:text-zinc-400">
                       {pickLang(lang, {
                         ar: 'الحماية:',
@@ -1550,11 +1550,11 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                       })}
                     </span>
                     <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400" dir="ltr">
-                      <Shield className="w-3 h-3" />
+                      <Shield className="w-3 h-3 flex-shrink-0" />
                       <span>{SALON_WIFI_CONFIG.security}</span>
                     </span>
                   </div>
-                  <div className="flex items-center justify-between pt-1.5 border-t border-stone-200 dark:border-zinc-800">
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-200 dark:border-zinc-800">
                     <span className="text-stone-500 dark:text-zinc-400">{labels.passLabel}</span>
                     <div className="flex items-center gap-2">
                       <span className="font-mono font-bold text-amber-700 dark:text-amber-400" dir="ltr">
@@ -1563,7 +1563,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                       <button
                         type="button"
                         onClick={copyWifiPassword}
-                        className="p-1 rounded bg-white hover:bg-stone-100 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 cursor-pointer"
+                        className="p-1 rounded bg-white hover:bg-stone-100 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 cursor-pointer flex-shrink-0"
                         aria-label={labels.passLabel}
                       >
                         {wifiCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
@@ -1576,10 +1576,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   <a
                     href={buildSalonWifiUri()}
                     onClick={handleQuickConnectWifi}
-                    className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Wifi className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>
+                    <span className="min-w-0 leading-tight text-center">
                       {pickLang(lang, {
                         ar: 'اتصال مباشر',
                         fr: 'Connexion Wi-Fi',
@@ -1596,10 +1596,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   <button
                     type="button"
                     onClick={copyWifiPassword}
-                    className="py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="py-2 px-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     {wifiCopied ? <Check className="w-3.5 h-3.5 flex-shrink-0" /> : <Copy className="w-3.5 h-3.5 flex-shrink-0" />}
-                    <span>
+                    <span className="min-w-0 leading-tight text-center">
                       {wifiCopied
                         ? pickLang(lang, {
                             ar: 'تم النسخ!',
@@ -1669,9 +1669,9 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   rel="noopener noreferrer"
                   className="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
                 >
-                  <MapPin className="w-4 h-4" />
-                  <span>{labels.openMaps}</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
+                  <MapPin className="w-4 h-4 flex-shrink-0" />
+                  <span className="leading-tight text-center">{labels.openMaps}</span>
+                  <ExternalLink className="w-3.5 h-3.5 flex-shrink-0" />
                 </a>
               </div>
             </SmoothCategoryAccordion>
@@ -1720,7 +1720,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
             >
               <span>{labels.otherLanguagesLabel}</span>
               <ChevronDown
-                className={`w-3 h-3 transition-transform duration-200 ${
+                className={`w-3 h-3 flex-shrink-0 transition-transform duration-200 ${
                   showOtherDrawerLangs ? 'rotate-180' : ''
                 }`}
               />
@@ -1793,7 +1793,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
             SALON BOUMLIK
           </span>
 
-          <span className="text-[10px] text-stone-500 dark:text-zinc-400 font-mono">
+          <span className="text-[10px] text-stone-500 dark:text-zinc-400 font-semibold">
             {labels.cityBadge}
           </span>
         </div>

@@ -40,7 +40,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-2.5 mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-xs font-bold text-amber-700 dark:text-amber-400">
-            <Users className="w-3.5 h-3.5" />
+            <Users className="w-3.5 h-3.5 flex-shrink-0" />
             <span>{t.ourTeamTitle}</span>
           </div>
 
@@ -95,8 +95,8 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
             rel="noopener noreferrer"
             className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer flex-shrink-0"
           >
-            <span>@salonboumlik</span>
-            <ExternalLink className="w-3.5 h-3.5" />
+            <bdi dir="ltr">@salonboumlik</bdi>
+            <ExternalLink className="w-3.5 h-3.5 flex-shrink-0" />
           </a>
         </div>
 
@@ -121,7 +121,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                 {isOwner && (
                   <div className="mb-3 flex justify-center">
                     <span className="inline-flex items-center gap-1 bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-lg">
-                      <Crown className="w-3 h-3" />
+                      <Crown className="w-3 h-3 flex-shrink-0" />
                       <span>
                         {pickLang(lang, {
                           ar: 'المؤسس والمالك',
@@ -158,9 +158,9 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
 
                   {/* Name & (Founder-Only Role/Experience) */}
                   <div className="text-center space-y-1 mb-3">
-                    <h3 className="text-base font-black text-slate-900 dark:text-white inline-flex items-center justify-center gap-1.5">
+                    <h3 className="text-base font-black text-slate-900 dark:text-white inline-flex items-center justify-center gap-1.5 max-w-full">
                       <span className={`w-2 h-2 rounded-full flex-shrink-0 ${barberTone.dotClass}`} />
-                      <span>{localizedBarberName}</span>
+                      <span className="min-w-0">{localizedBarberName}</span>
                     </h3>
                     {isOwner && barber.role && (
                       <div className="text-xs font-bold text-amber-700 dark:text-amber-400">
@@ -177,11 +177,11 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                   {/* Rating */}
                   <div className="flex items-center justify-center gap-1 text-amber-500 dark:text-amber-400 text-xs mb-3">
                     {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-3.5 h-3.5 fill-amber-500 dark:fill-amber-400" />
+                      <Star key={i} className="w-3.5 h-3.5 fill-amber-500 dark:fill-amber-400 flex-shrink-0" />
                     ))}
-                    <span className="font-bold text-slate-900 dark:text-white ms-1">
+                    <bdi dir="ltr" className="font-bold text-slate-900 dark:text-white ms-1 tabular-nums">
                       {barber.rating}.0
-                    </span>
+                    </bdi>
                   </div>
 
                   {/* Founder-Only Collapsible Expertise & Bio */}
@@ -310,8 +310,8 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                         : 'bg-slate-900 hover:bg-slate-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-white'
                     }`}
                   >
-                    <Scissors className="w-3.5 h-3.5" />
-                    <span>
+                    <Scissors className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span className="leading-tight text-center">
                       {pickLang(lang, {
                         ar: `احجز مع ${firstName}`,
                         amz: `ⵃⵊⵣ ⴷ ${firstName}`,
@@ -339,8 +339,8 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                     rel="noopener noreferrer"
                     className="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
                   >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>WhatsApp {firstName}</span>
+                    <MessageCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span className="leading-tight text-center">WhatsApp {firstName}</span>
                   </a>
                 </div>
               </div>

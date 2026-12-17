@@ -496,7 +496,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
             }`}
           >
             <Award
-              className={`w-3.5 h-3.5 ${
+              className={`w-3.5 h-3.5 flex-shrink-0 ${
                 onlyStaffFavorites ? 'text-white' : 'text-amber-600 dark:text-amber-400'
               }`}
             />
@@ -548,7 +548,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   onClick={() => setIsSummaryExpanded((p) => !p)}
                   className="flex items-center gap-2 text-xs font-black text-slate-900 dark:text-white cursor-pointer"
                 >
-                  <ShoppingCart className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <ShoppingCart className="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-amber-400" />
                   <span>
                     {serviceCartItems.length}{' '}
                     {pickLang(lang, {
@@ -564,21 +564,21 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                     })}
                   </span>
                   {totalEstimatedDuration > 0 && (
-                    <span className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
+                    <span className="text-[11px] font-semibold tabular-nums text-stone-500 dark:text-zinc-400">
                       · {formatDuration(totalEstimatedDuration)}
                     </span>
                   )}
                   {isSummaryExpanded ? (
-                    <ChevronUp className="w-3.5 h-3.5 text-stone-400" />
+                    <ChevronUp className="w-3.5 h-3.5 flex-shrink-0 text-stone-400" />
                   ) : (
-                    <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                    <ChevronDown className="w-3.5 h-3.5 flex-shrink-0 text-stone-400" />
                   )}
                 </button>
 
                 <div className="flex items-center gap-2.5">
                   {noWaitSummary?.applied && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                      <Lock className="w-3 h-3" />
+                      <Lock className="w-3 h-3 flex-shrink-0" />
                       <span>
                         {pickLang(lang, {
                           ar: `دون انتظار +${noWaitSummary.feeMAD} MAD`,
@@ -622,7 +622,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                         hi: 'बुक करें',
                       })}
                     </span>
-                    <ArrowRight className="w-3 h-3 rtl:rotate-180" />
+                    <ArrowRight className="w-3 h-3 flex-shrink-0 rtl:rotate-180" />
                   </button>
                 </div>
               </div>
@@ -652,7 +652,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                             className="text-stone-400 hover:text-rose-500 cursor-pointer"
                             aria-label={`Remove ${item.name}`}
                           >
-                            <X className="w-3 h-3" />
+                            <X className="w-3 h-3 flex-shrink-0" />
                           </button>
                         </span>
                       ))}
@@ -932,15 +932,15 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                           {name}
                         </h3>
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5">
-                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-stone-600 dark:text-zinc-300">
-                            <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                          <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-stone-600 dark:text-zinc-300">
+                            <Clock className="w-3 h-3 flex-shrink-0 text-amber-600 dark:text-amber-400" />
                             <span>{formatDuration(resolvedDuration)}</span>
                           </span>
                           {service.staffFavorite && (
                             <>
                               <span>·</span>
                               <span className="font-bold text-amber-700 dark:text-amber-400 inline-flex items-center gap-1">
-                                <Award className="w-3 h-3" />
+                                <Award className="w-3 h-3 flex-shrink-0" />
                                 <span>{staffFavoriteBadgeLabel}</span>
                               </span>
                             </>
@@ -1005,7 +1005,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                           })}
                         </span>
                         <ChevronDown
-                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                          className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-200 ${
                             expandedDescIds[service.id] ? 'rotate-180' : ''
                           }`}
                         />
@@ -1265,14 +1265,14 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
           <div className="lg:col-span-5 xl:col-span-4 sticky top-20">
             <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-sm space-y-5">
               {/* Cart Header */}
-              <div className="flex items-center justify-between border-b border-stone-200 dark:border-zinc-800 pb-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/20 flex items-center justify-center text-amber-700 dark:text-amber-400">
+              <div className="flex items-center justify-between gap-2 border-b border-stone-200 dark:border-zinc-800 pb-4">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/20 flex items-center justify-center flex-shrink-0 text-amber-700 dark:text-amber-400">
                     <ShoppingCart className="w-4 h-4" />
                   </div>
-                  <div>
-                    <h3 className="font-black text-slate-900 dark:text-white text-base">{ui.cartTitle}</h3>
-                    <div className="flex items-center gap-2 text-[11px] text-stone-500 dark:text-zinc-400">
+                  <div className="min-w-0">
+                    <h3 className="font-black text-slate-900 dark:text-white text-base truncate">{ui.cartTitle}</h3>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500 dark:text-zinc-400">
                       <span>
                         {serviceCartItems.length}{' '}
                         {pickLang(lang, {
@@ -1290,8 +1290,8 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       {totalEstimatedDuration > 0 && (
                         <>
                           <span>•</span>
-                          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-mono font-semibold">
-                            <Clock className="w-3 h-3" />
+                          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-semibold tabular-nums">
+                            <Clock className="w-3 h-3 flex-shrink-0" />
                             <span>{formatDuration(totalEstimatedDuration)}</span>
                           </span>
                         </>
@@ -1304,9 +1304,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   <button
                     type="button"
                     onClick={handleClearSelection}
-                    className="text-xs text-stone-500 dark:text-zinc-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors flex items-center gap-1 cursor-pointer"
+                    className="text-xs text-stone-500 dark:text-zinc-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors flex items-center gap-1 flex-shrink-0 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
                     <span>
                       {pickLang(lang, {
                         ar: 'تفريغ',
@@ -1331,9 +1331,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   onClick={onToggleNoWaitRequested}
                   className="w-full p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/35 text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2 cursor-pointer"
                 >
-                  <span className="flex items-center gap-1.5">
-                    <Unlock className="w-3.5 h-3.5" />
-                    <span>
+                  <span className="flex items-center gap-1.5 min-w-0 text-start">
+                    <Unlock className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span className="leading-snug">
                       {pickLang(lang, {
                         ar: `تفعيل «موعد دون انتظار» (+${noWaitSummary.feeMAD} MAD)`,
                         fr: `Activer « Sans attente » (+${noWaitSummary.feeMAD} MAD)`,
@@ -1347,7 +1347,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       })}
                     </span>
                   </span>
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5 flex-shrink-0" />
                 </button>
               )}
 
@@ -1358,7 +1358,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   <p>{ui.emptyCart}</p>
                 </div>
               ) : (
-                <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-[320px] overflow-y-auto pe-1">
                   {pricingResult.items.map((item) => {
                     const isNoWaitRow = item.serviceId === 'no-wait-fee' || Boolean(item.isLockedNoWaitFee);
                     const isLockedRow = isNoWaitRow && Boolean(noWaitSummary?.locked);
@@ -1384,7 +1384,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                               const resolvedCartDuration =
                                 resolvedTodayPricing.durationMap[item.serviceId] ?? matched?.durationMinutes;
                               return resolvedCartDuration ? (
-                                <span className="text-[10px] font-mono text-stone-500 dark:text-zinc-400 flex-shrink-0">
+                                <span className="text-[10px] font-medium tabular-nums text-stone-500 dark:text-zinc-400 flex-shrink-0">
                                   ({formatDuration(resolvedCartDuration)})
                                 </span>
                               ) : null;
@@ -1448,7 +1448,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                               className="p-1 text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
                               aria-label="Toggle No-Wait"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
                             </button>
                           ) : (
                             <button
@@ -1457,7 +1457,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                               className="p-1 text-stone-400 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer"
                               aria-label="Remove"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
                             </button>
                           )}
                         </div>
@@ -1496,7 +1496,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                         </span>
                       )}
                       <ChevronDown
-                        className={`w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 transition-transform duration-200 ${
+                        className={`w-3.5 h-3.5 flex-shrink-0 text-emerald-700 dark:text-emerald-400 transition-transform duration-200 ${
                           isDiscountsExpanded ? 'rotate-180' : ''
                         }`}
                       />
@@ -1522,7 +1522,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   {pricingResult.totalSavings > 0 && (
                     <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/30 flex items-center justify-between text-xs font-bold">
                       <span className="text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        <Sparkles className="w-4 h-4 flex-shrink-0 text-amber-600 dark:text-amber-400" />
                         <span>{ui.savingsLabel}</span>
                       </span>
                       <span dir="ltr" className="font-mono text-base font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
@@ -1531,8 +1531,8 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
                       <span className="text-xs text-stone-600 dark:text-zinc-400 block">
                         {ui.totalLabel}{' '}
                         <span className="text-[10px] text-stone-500 dark:text-zinc-500 font-medium">
@@ -1545,7 +1545,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                         </span>
                       )}
                     </div>
-                    <span dir="ltr" className="font-mono text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tabular-nums">
+                    <span dir="ltr" className="font-mono text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tabular-nums flex-shrink-0">
                       {pricingResult.finalTotal}{' '}
                       <span className="text-amber-700 dark:text-amber-400 text-lg">MAD</span>
                     </span>
@@ -1556,8 +1556,8 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                     onClick={onProceedToBooking}
                     className="w-full py-3.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                   >
-                    <span>{ui.proceedBtn}</span>
-                    <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                    <span className="leading-tight text-center">{ui.proceedBtn}</span>
+                    <ArrowRight className="w-4 h-4 flex-shrink-0 rtl:rotate-180" />
                   </button>
                 </div>
               )}

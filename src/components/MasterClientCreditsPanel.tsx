@@ -20,6 +20,7 @@ import {
   Trash2,
   User,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { AppointmentBooking, CaisseEntry, ClientCreditRecord, CreditSettlementRequest, PaymentMethod } from '../types';
@@ -199,7 +200,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
   // Filters & search
   const [searchQuery, setSearchQuery] = useState('');
   const [quickClientSearch, setQuickClientSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'open_all' | 'all' | 'paid'>('open_all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open_all' | 'paid' | 'deposits'>('all');
   const [barberFilter, setBarberFilter] = useState<string>('all');
 
   // Unified account inline payment & expandable details
@@ -406,10 +407,29 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
     [unifiedAccounts]
   );
 
+  const paidUnifiedAccountsCount = useMemo(
+    () => unifiedAccounts.filter((acc) => acc.totalOwedMAD <= 0).length,
+    [unifiedAccounts]
+  );
+
+  const depositAccountsCount = useMemo(
+    () => unifiedAccounts.filter((acc) => acc.clientDepositMAD > 0).length,
+    [unifiedAccounts]
+  );
+
+  const totalClientDepositsMAD = useMemo(
+    () =>
+      Math.round(
+        unifiedAccounts.reduce((sum, acc) => sum + (acc.clientDepositMAD || 0), 0) * 100
+      ) / 100,
+    [unifiedAccounts]
+  );
+
   const filteredUnifiedAccounts = useMemo(() => {
     return unifiedAccounts.filter((acc) => {
       if (statusFilter === 'open_all' && acc.totalOwedMAD <= 0) return false;
       if (statusFilter === 'paid' && acc.totalOwedMAD > 0) return false;
+      if (statusFilter === 'deposits' && acc.clientDepositMAD <= 0) return false;
 
       if (barberFilter !== 'all') {
         const barberMatches =
@@ -930,13 +950,21 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
           </span>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
           <div className="p-3 rounded-xl bg-orange-50 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/30">
             <span className="text-[10px] font-bold text-orange-700 dark:text-orange-300 block">
               إجمالي الكريدي المستحق
             </span>
             <span className="text-xl font-black font-mono tabular-nums text-orange-800 dark:text-orange-200">
               {grandTotalOwedMAD.toLocaleString('en-US')} MAD
+            </span>
+          </div>
+          <div className="p-3 rounded-xl bg-teal-50 dark:bg-teal-500/10 border border-teal-200 dark:border-teal-500/30">
+            <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300 block">
+              فلوسو (رصيد الزبناء — أمانة)
+            </span>
+            <span className="text-xl font-black font-mono tabular-nums text-teal-800 dark:text-teal-200">
+              {totalClientDepositsMAD.toLocaleString('en-US')} MAD
             </span>
           </div>
           <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
@@ -957,10 +985,10 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
           </div>
           <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
             <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 block">
-              عدد الزبناء (الملفات الموحدة)
+              عدد الزبناء (مفتوح / الكل)
             </span>
             <span className="text-xl font-black font-mono tabular-nums text-zinc-900 dark:text-white">
-              {openUnifiedAccountsCount}
+              {openUnifiedAccountsCount} / {unifiedAccounts.length}
             </span>
           </div>
         </div>
@@ -1858,12 +1886,15 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
             className="w-full sm:w-80"
           />
 
-          <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end">
+          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-end">
             {(
               [
-                { id: 'open_all', label: `مفتوح (${openUnifiedAccountsCount})` },
-                { id: 'paid', label: 'خالص ✓' },
                 { id: 'all', label: `الكل (${unifiedAccounts.length})` },
+                { id: 'open_all', label: `مفتوح (${openUnifiedAccountsCount})` },
+                { id: 'paid', label: `خالص ✓ (${paidUnifiedAccountsCount})` },
+                ...(depositAccountsCount > 0
+                  ? [{ id: 'deposits' as const, label: `فلوسو (${depositAccountsCount})` }]
+                  : []),
               ] as const
             ).map((tab) => (
               <button
@@ -1872,7 +1903,9 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                 onClick={() => setStatusFilter(tab.id)}
                 className={`px-3 py-1.5 rounded-lg font-bold border cursor-pointer transition-colors ${
                   statusFilter === tab.id
-                    ? 'bg-zinc-900 dark:bg-amber-500 text-white dark:text-zinc-950 border-zinc-900 dark:border-amber-500'
+                    ? tab.id === 'deposits'
+                      ? 'bg-teal-600 text-white border-teal-600'
+                      : 'bg-zinc-900 dark:bg-amber-500 text-white dark:text-zinc-950 border-zinc-900 dark:border-amber-500'
                     : 'bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
                 }`}
               >
@@ -2282,7 +2315,9 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                       }`}
                     >
                       {detailAccount.totalOwedMAD <= 0
-                        ? 'خالص ✓'
+                        ? detailAccount.clientDepositMAD > 0
+                          ? 'خالص ✓ · عندو فلوسو'
+                          : 'خالص ✓'
                         : detailAccount.status === 'partial'
                         ? 'دفعة جزئية'
                         : 'كريدي مفتوح'}
@@ -2307,6 +2342,15 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                   <div className="px-3 py-1.5 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/35 font-mono font-black text-sm text-orange-800 dark:text-orange-200 tabular-nums">
                     {detailAccount.totalOwedMAD} MAD
                   </div>
+                  {detailAccount.clientDepositMAD > 0 && (
+                    <div
+                      className="px-3 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-500/15 border border-teal-300 dark:border-teal-500/40 font-mono font-black text-sm text-teal-800 dark:text-teal-200 tabular-nums inline-flex items-center gap-1"
+                      title="فلوسو (رصيد الزبون الخاص — أمانة)"
+                    >
+                      <Wallet className="w-3.5 h-3.5 shrink-0" />
+                      <span>فلوسو: {detailAccount.clientDepositMAD} MAD</span>
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -2365,6 +2409,28 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
 
               {/* Modal Body */}
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                {detailAccount.clientDepositMAD > 0 && (
+                  <div className="px-3.5 py-2.5 rounded-xl bg-teal-50/90 dark:bg-teal-950/30 border border-teal-300 dark:border-teal-500/40 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Wallet className="w-4 h-4 text-teal-700 dark:text-teal-300 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-black text-teal-900 dark:text-teal-100">
+                          فلوسو (رصيد الزبون الخاص — أمانة)
+                        </div>
+                        <div className="text-[10.5px] text-teal-700 dark:text-teal-300">
+                          مبلغ محطوط في حساب الزبون ({detailAccount.clientDepositCount} عملية إيداع من لاكيس) — لا يُحسب كمدخول حلاقة
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      dir="ltr"
+                      className="font-mono font-black text-sm text-teal-800 dark:text-teal-200 tabular-nums shrink-0"
+                    >
+                      +{detailAccount.clientDepositMAD} MAD
+                    </span>
+                  </div>
+                )}
+
                 {/* Per-Barber Remaining Summary */}
                 {detailAccount.barberBreakdowns.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2690,7 +2756,9 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`px-2 py-0.5 rounded-md font-black text-[11px] font-mono tabular-nums ${
-                                  tx.type === 'add'
+                                  tx.type === 'deposit'
+                                    ? 'bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-200 border border-teal-300/70 dark:border-teal-500/35'
+                                    : tx.type === 'add'
                                     ? 'bg-orange-100 dark:bg-orange-500/20 text-orange-800 dark:text-orange-200'
                                     : tx.type === 'payment'
                                     ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
@@ -2699,7 +2767,9 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                                     : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
                                 }`}
                               >
-                                {tx.type === 'add'
+                                {tx.type === 'deposit'
+                                  ? `فلوسو +${tx.amountMAD} MAD`
+                                  : tx.type === 'add'
                                   ? `إضافة +${tx.amountMAD} MAD`
                                   : tx.type === 'payment'
                                   ? `أداء -${tx.amountMAD} MAD`
@@ -2710,7 +2780,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                               <span className="font-bold text-zinc-900 dark:text-white">
                                 {tx.barberName}
                               </span>
-                              {tx.type === 'payment' && (
+                              {(tx.type === 'payment' || tx.type === 'deposit') && (
                                 <span
                                   className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                                     tx.paymentMethod === 'online_bank'
@@ -2869,8 +2939,8 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
         </ModalPortal>
       )}
 
-      {/* Unified Client Credit Cards (Tap Any Client for Full Detail Modal) */}
-      <div className="space-y-2.5">
+      {/* Unified Client Credit Grid Squares (Tap Any Square for Full Detail Modal) */}
+      <div>
         {filteredUnifiedAccounts.length === 0 ? (
           <div className="p-8 text-center rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400 space-y-2">
             <p>
@@ -2889,8 +2959,10 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
             )}
           </div>
         ) : (
-          filteredUnifiedAccounts.map((acc) => {
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {filteredUnifiedAccounts.map((acc) => {
             const isPaid = acc.totalOwedMAD <= 0;
+            const hasDeposit = (acc.clientDepositMAD || 0) > 0;
             const activeBarberRow =
               barberFilter !== 'all'
                 ? acc.barberBreakdowns.find((b) =>
@@ -2931,102 +3003,118 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                     openDetailModal(acc);
                   }
                 }}
-                className={`p-3.5 sm:p-4 rounded-2xl border transition-all text-xs space-y-2.5 cursor-pointer ${
+                className={`p-3.5 rounded-2xl border transition-all text-xs flex flex-col justify-between gap-2.5 cursor-pointer ${
                   isPaid
-                    ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-500/30 opacity-90 hover:border-emerald-400'
+                    ? hasDeposit
+                      ? 'bg-teal-50/75 dark:bg-teal-950/20 border-teal-300 dark:border-teal-500/40 hover:border-teal-500'
+                      : 'bg-emerald-50/75 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-500/35 hover:border-emerald-400'
                     : 'bg-white dark:bg-[#141720] border-stone-200 dark:border-zinc-800 hover:border-orange-300 dark:hover:border-orange-500/50 shadow-2xs'
                 }`}
               >
-                <div className="flex flex-wrap items-start justify-between gap-2.5">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                <div className="space-y-2.5 min-w-0">
+                  {/* Top Row: Avatar + Name + Status Badge */}
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                          isPaid
+                            ? hasDeposit
+                              ? 'bg-teal-100 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300'
+                              : 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-orange-100 dark:bg-orange-500/20 text-orange-700 dark:text-orange-300'
+                        }`}
+                      >
+                        {hasDeposit && isPaid ? <Wallet className="w-4 h-4" /> : <User className="w-4 h-4" />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-black text-sm text-zinc-900 dark:text-white truncate">
+                          {acc.clientName}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1 text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                          {acc.allPhones.length > 0 ? (
+                            <span dir="ltr" className="font-mono font-bold text-zinc-700 dark:text-zinc-300 truncate">
+                              {acc.primaryPhone || acc.allPhones[0]}
+                            </span>
+                          ) : (
+                            <span>بدون هاتف</span>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono">{acc.latestDate}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0 border ${
                         isPaid
-                          ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-orange-100 dark:bg-orange-500/20 text-orange-700 dark:text-orange-300'
+                          ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-500/40'
+                          : acc.status === 'partial'
+                          ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-500/40'
+                          : 'bg-orange-100 dark:bg-orange-500/20 text-orange-800 dark:text-orange-200 border-orange-300 dark:border-orange-500/40'
                       }`}
                     >
-                      <User className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-black text-sm text-zinc-900 dark:text-white truncate">
-                          {acc.clientName}
-                        </span>
-                        <span
-                          className={`text-[10.5px] font-bold ${
-                            isPaid
-                              ? 'text-emerald-700 dark:text-emerald-300'
-                              : acc.status === 'partial'
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-orange-700 dark:text-orange-300'
-                          }`}
-                        >
-                          {isPaid ? 'خالص ✓' : acc.status === 'partial' ? 'دفعة جزئية' : 'كريدي مفتوح'}
-                        </span>
-                        {acc.barberBreakdowns.length > 1 && (
-                          <span className="text-[10.5px] font-black text-amber-800 dark:text-amber-200">
-                            · عند {acc.barberBreakdowns.length} حلاقين
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Per-Barber Breakdown */}
-                      {acc.barberBreakdowns.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
-                          {acc.barberBreakdowns.map((b) => (
-                            <span
-                              key={b.barberId}
-                              className="font-bold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1"
-                            >
-                              <span>{b.arName}:</span>
-                              <span dir="ltr" className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
-                                {b.totalMAD} MAD
-                              </span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {acc.allPhones.length > 0 ? (
-                          <span dir="ltr" className="font-mono font-bold text-zinc-700 dark:text-zinc-300">
-                            {acc.allPhones.join(' · ')}
-                          </span>
-                        ) : (
-                          <span>بدون رقم هاتف</span>
-                        )}
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono">{acc.latestDate}</span>
-                        {primaryManual?.lastPaymentMethod === 'online_bank' && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-sky-700 dark:text-sky-300 font-bold inline-flex items-center gap-1">
-                              <Landmark className="w-3 h-3 shrink-0" />
-                              <span>أونلاين / الكونط</span>
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                      {isPaid ? 'خالص ✓' : acc.status === 'partial' ? 'دفعة جزئية' : 'كريدي'}
+                    </span>
                   </div>
 
-                  {/* Card Actions & Per-Client "+" Credit Entry */}
-                  <div
-                    className="flex flex-wrap items-center gap-1.5"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="px-3 py-1.5 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 font-mono font-black text-sm text-orange-800 dark:text-orange-200 tabular-nums">
+                  {/* Financial Highlight Strip (Owed + فلوسو Wallet) */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <div
+                      className={`px-2.5 py-1.5 rounded-xl border font-mono font-black text-sm tabular-nums ${
+                        isPaid
+                          ? 'bg-emerald-100/80 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-200'
+                          : 'bg-orange-50 dark:bg-orange-500/15 border-orange-200 dark:border-orange-500/35 text-orange-800 dark:text-orange-200'
+                      }`}
+                    >
                       {isPaid ? '0 MAD' : `${acc.totalOwedMAD} MAD`}
                     </div>
 
+                    {hasDeposit && (
+                      <div
+                        className="px-2.5 py-1.5 rounded-xl bg-teal-100/80 dark:bg-teal-500/20 border border-teal-300 dark:border-teal-500/40 font-mono font-black text-xs text-teal-900 dark:text-teal-200 tabular-nums inline-flex items-center gap-1"
+                        title="رصيد الزبون الخاص (فلوسو — أمانة)"
+                      >
+                        <Wallet className="w-3.5 h-3.5 shrink-0" />
+                        <span>فلوسو: +{acc.clientDepositMAD} MAD</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Per-Barber Breakdown Chips */}
+                  {acc.barberBreakdowns.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                      {acc.barberBreakdowns.map((b) => (
+                        <span
+                          key={b.barberId}
+                          className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 font-bold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1"
+                        >
+                          <span>{b.arName}:</span>
+                          <span dir="ltr" className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
+                            {b.totalMAD} MAD
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {primaryManual?.lastPaymentMethod === 'online_bank' && (
+                    <div className="text-[10.5px] text-sky-700 dark:text-sky-300 font-bold inline-flex items-center gap-1">
+                      <Landmark className="w-3 h-3 shrink-0" />
+                      <span>أونلاين / الكونط</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Compact Square Footer Actions */}
+                <div className="space-y-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => openDetailModal(acc)}
-                      className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                      className="flex-1 min-h-[32px] px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-[11px] inline-flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <History className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
-                      <span>الملف والسجل</span>
+                      <History className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 shrink-0" />
+                      <span>الملف ({acc.transactions.length})</span>
                     </button>
 
                     <button
@@ -3034,7 +3122,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                       onClick={() => openDetailModal(acc, 'add')}
                       title="إضافة كريدي جديد لهذا الزبون"
                       aria-label={`إضافة كريدي جديد لـ ${acc.clientName}`}
-                      className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-black text-[11px] inline-flex items-center gap-1 shadow-xs cursor-pointer"
+                      className="min-h-[32px] px-2.5 py-1 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-black text-[11px] inline-flex items-center gap-1 shadow-xs cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>إضافة</span>
@@ -3052,35 +3140,27 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                             }))
                           }
                           title="اختيار طريقة الأداء: نقداً أو أونلاين لكونط حسن"
-                          className={`min-h-[34px] px-2.5 py-1.5 rounded-xl border font-black text-[11px] flex items-center gap-1 cursor-pointer transition-colors ${
+                          className={`min-h-[32px] px-2 py-1 rounded-xl border font-black text-[10.5px] flex items-center gap-1 cursor-pointer transition-colors ${
                             chosenPayMethod === 'online_bank'
                               ? 'bg-sky-100 dark:bg-sky-500/20 border-sky-500 text-sky-950 dark:text-sky-100'
                               : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:border-sky-300'
                           }`}
                         >
-                          <Landmark className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {chosenPayMethod === 'online_bank' ? 'أونلاين / الكونط ✓' : 'نقداً | أونلاين'}
-                          </span>
+                          <Landmark className="w-3 h-3 shrink-0" />
+                          <span>{chosenPayMethod === 'online_bank' ? 'أونلاين' : 'نقداً'}</span>
                         </button>
                         <button
                           type="button"
                           disabled={busyId === acc.accountKey}
                           onClick={() => void handlePayUnifiedAccount(acc, payableTargetMAD)}
-                          className={`min-h-[34px] px-3 py-1.5 rounded-xl text-white font-black flex items-center gap-1 cursor-pointer ${
+                          className={`min-h-[32px] px-2.5 py-1 rounded-xl text-white font-black text-[11px] flex items-center gap-1 cursor-pointer ${
                             chosenPayMethod === 'online_bank'
                               ? 'bg-sky-600 hover:bg-sky-500'
                               : 'bg-emerald-600 hover:bg-emerald-500'
                           }`}
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>
-                            {activeBarberRow
-                              ? `خلص (${activeBarberRow.arName})`
-                              : chosenPayMethod === 'online_bank'
-                              ? 'خلص الكل أونلاين'
-                              : 'خلص الكل'}
-                          </span>
+                          <span>{activeBarberRow ? `خلص (${activeBarberRow.arName})` : 'خلص'}</span>
                         </button>
                         <button
                           type="button"
@@ -3088,9 +3168,9 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                             setPayingAccountKey(isPayingThis ? null : acc.accountKey);
                             setPayAmountInput('');
                           }}
-                          className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 font-bold cursor-pointer"
+                          className="min-h-[32px] px-2 py-1 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 font-bold text-[10.5px] cursor-pointer"
                         >
-                          دفعة جزئية
+                          دفعة
                         </button>
                       </>
                     )}
@@ -3100,11 +3180,10 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                         href={waUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1 shadow-xs transition-colors"
+                        className="min-h-[32px] p-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center justify-center shadow-xs transition-colors"
                         title="تذكير مباشر عبر واتساب"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">واتساب</span>
                       </a>
                     )}
 
@@ -3118,253 +3197,139 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                             handleOpenEditCaisseCredit(primaryCaisse);
                           }
                         }}
-                        className="min-h-[34px] p-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
+                        className="min-h-[32px] p-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 cursor-pointer"
                         title="تعديل"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
-                </div>
 
-                {isPayingThis && !isPaid && payableTargetMAD > 0 && (
-                  <div
-                    className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <PaymentMethodToggle
-                      compact
-                      value={chosenPayMethod}
-                      onChange={(next) =>
-                        setAccountPayMethodByKey((prev) => ({
-                          ...prev,
-                          [acc.accountKey]: next,
-                        }))
-                      }
-                    />
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-zinc-600 dark:text-zinc-300">
-                        شحال عطا دابا (MAD):
-                      </span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={payableTargetMAD}
-                        value={payAmountInput}
-                        onChange={(e) => setPayAmountInput(e.target.value)}
-                        placeholder={`أقصى مبلغ: ${payableTargetMAD}`}
-                        className="w-32 bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono font-bold text-zinc-900 dark:text-white"
+                  {isPayingThis && !isPaid && payableTargetMAD > 0 && (
+                    <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
+                      <PaymentMethodToggle
+                        compact
+                        value={chosenPayMethod}
+                        onChange={(next) =>
+                          setAccountPayMethodByKey((prev) => ({
+                            ...prev,
+                            [acc.accountKey]: next,
+                          }))
+                        }
                       />
-                      <button
-                        type="button"
-                        disabled={busyId === acc.accountKey}
-                        onClick={() => void handlePayUnifiedAccount(acc)}
-                        className={`px-3 py-1.5 rounded-lg text-white font-black cursor-pointer ${
-                          chosenPayMethod === 'online_bank'
-                            ? 'bg-sky-600 hover:bg-sky-500'
-                            : 'bg-emerald-600 hover:bg-emerald-500'
-                        }`}
-                      >
-                        تأكيد الدفعة ✓
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPayingAccountKey(null)}
-                        className="px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
-                      >
-                        إلغاء
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Progressive "Hide Until Tapped" Transaction Log & Underlying Sub-Records */}
-                <div
-                  className="pt-1.5 border-t border-zinc-100 dark:border-zinc-800/80"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedAccountDetails((prev) => ({
-                        ...prev,
-                        [acc.accountKey]: !prev[acc.accountKey],
-                      }))
-                    }
-                    className="w-full flex items-center justify-between gap-2 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-orange-700 dark:hover:text-orange-300 cursor-pointer py-0.5"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <History className="w-3.5 h-3.5 text-orange-500 shrink-0" />
-                      <span>
-                        سجل المعاملات والتفاصيل ({acc.transactions.length})
-                      </span>
-                    </span>
-                    {isDetailsExpanded ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-
-                  {isDetailsExpanded && (
-                    <div className="mt-2.5 space-y-2.5">
-                      {acc.transactions.length > 0 && (
-                        <div className="space-y-1">
-                          {acc.transactions.map((tx) => (
-                            <div
-                              key={tx.id}
-                              className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-950/75 border border-zinc-200/80 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
-                            >
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span
-                                  className={`px-2 py-0.5 rounded-md font-black font-mono tabular-nums ${
-                                    tx.type === 'add'
-                                      ? 'bg-orange-100 dark:bg-orange-500/20 text-orange-800 dark:text-orange-200'
-                                      : tx.type === 'payment'
-                                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
-                                      : tx.type === 'clear'
-                                      ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200'
-                                      : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
-                                  }`}
-                                >
-                                  {tx.type === 'add'
-                                    ? `+${tx.amountMAD} MAD`
-                                    : tx.type === 'payment'
-                                    ? `أداء -${tx.amountMAD} MAD`
-                                    : tx.type === 'clear'
-                                    ? `فك -${tx.amountMAD} MAD`
-                                    : `تعديل ${tx.amountMAD} MAD`}
-                                </span>
-                                <span className="font-bold text-zinc-800 dark:text-zinc-200">
-                                  {tx.barberName}
-                                </span>
-                                {tx.type === 'payment' && (
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                      tx.paymentMethod === 'online_bank'
-                                        ? 'bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200'
-                                        : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                                    }`}
-                                  >
-                                    {tx.paymentMethod === 'online_bank'
-                                      ? 'أونلاين / الكونط'
-                                      : 'نقداً / لاكيس'}
-                                  </span>
-                                )}
-                                {tx.source === 'caisse' && (
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
-                                    لاكيس
-                                  </span>
-                                )}
-                                {tx.note && (
-                                  <span className="text-zinc-600 dark:text-zinc-400">
-                                    · {tx.note}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2 text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">
-                                {tx.balanceAfterMAD !== undefined && (
-                                  <span className="font-bold text-zinc-700 dark:text-zinc-300 tabular-nums">
-                                    الباقي: {tx.balanceAfterMAD} MAD
-                                  </span>
-                                )}
-                                <span dir="ltr">{formatTxTimestamp(tx.createdAt, tx.date)}</span>
-                                <span className="font-sans">({tx.createdBy})</span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Underlying Manual & Caisse Records Management (Edit / Delete) */}
-                      {(acc.manualRecords.length > 0 || acc.openCaisseEntries.length > 0) && (
-                        <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-800 space-y-1.5">
-                          <div className="text-[10px] font-black text-zinc-500 dark:text-zinc-400">
-                            الملفات المرتبطة بالحساب (تعديل أو حذف):
-                          </div>
-                          {acc.manualRecords.map((rec) => (
-                            <div
-                              key={rec.id}
-                              className="p-2 rounded-lg bg-amber-50/50 dark:bg-zinc-900/70 border border-amber-200/70 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
-                            >
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-bold text-zinc-800 dark:text-zinc-200">
-                                  سجل الكريدي · {rec.barberName || getCaisseBarberMeta(rec.barberId || 'hassan', roster).arName}
-                                </span>
-                                <span className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
-                                  {getEffectiveManualCreditRemaining(rec)} MAD
-                                </span>
-                                {rec.note && (
-                                  <span className="text-zinc-500 dark:text-zinc-400">· {rec.note}</span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleStartEdit(rec)}
-                                  className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                                  title="تعديل"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busyId === rec.id}
-                                  onClick={() => setConfirmDeleteCredit(rec)}
-                                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                                  title="حذف"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                          {acc.openCaisseEntries.map((ce) => (
-                            <div
-                              key={ce.id}
-                              className="p-2 rounded-lg bg-emerald-50/40 dark:bg-zinc-900/70 border border-emerald-200/70 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-[11px]"
-                            >
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-bold text-zinc-800 dark:text-zinc-200">
-                                  لاكيس · {getCaisseBarberMeta(ce.barberId, roster).arName}
-                                </span>
-                                <span className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
-                                  {getEffectiveCaisseCreditRemaining(ce)} MAD
-                                </span>
-                                <span className="font-mono text-zinc-400">· {ce.date}</span>
-                                {ce.note && (
-                                  <span className="text-zinc-500 dark:text-zinc-400">· {ce.note}</span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditCaisseCredit(ce)}
-                                  className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                                  title="تعديل"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busyId === ce.id}
-                                  onClick={() => setConfirmDeleteCaisseCredit(ce)}
-                                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                                  title="حذف"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={1}
+                          max={payableTargetMAD}
+                          value={payAmountInput}
+                          onChange={(e) => setPayAmountInput(e.target.value)}
+                          placeholder={`المبلغ (أقصى ${payableTargetMAD})`}
+                          className="flex-1 min-w-[90px] bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2 py-1 font-mono font-bold text-zinc-900 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={busyId === acc.accountKey}
+                          onClick={() => void handlePayUnifiedAccount(acc)}
+                          className={`px-2.5 py-1 rounded-lg text-white font-black cursor-pointer ${
+                            chosenPayMethod === 'online_bank'
+                              ? 'bg-sky-600 hover:bg-sky-500'
+                              : 'bg-emerald-600 hover:bg-emerald-500'
+                          }`}
+                        >
+                          تأكيد ✓
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPayingAccountKey(null)}
+                          className="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
                     </div>
                   )}
+
+                  {/* Quick Inline History Peek Toggle */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedAccountDetails((prev) => ({
+                          ...prev,
+                          [acc.accountKey]: !prev[acc.accountKey],
+                        }))
+                      }
+                      className="w-full flex items-center justify-between gap-2 text-[10.5px] font-bold text-zinc-500 dark:text-zinc-400 hover:text-orange-700 dark:hover:text-orange-300 cursor-pointer py-0.5"
+                    >
+                      <span>سجل العمليات ديالو ({acc.transactions.length})</span>
+                      {isDetailsExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+
+                    {isDetailsExpanded && (
+                      <div className="mt-2 space-y-1.5 max-h-56 overflow-y-auto">
+                        {acc.transactions.slice(0, 8).map((tx) => (
+                          <div
+                            key={tx.id}
+                            className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-950/75 border border-zinc-200/80 dark:border-zinc-800 space-y-1 text-[10.5px]"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span
+                                className={`px-1.5 py-0.5 rounded font-black font-mono tabular-nums ${
+                                  tx.type === 'deposit'
+                                    ? 'bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-200'
+                                    : tx.type === 'add'
+                                    ? 'bg-orange-100 dark:bg-orange-500/20 text-orange-800 dark:text-orange-200'
+                                    : tx.type === 'payment'
+                                    ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
+                                    : tx.type === 'clear'
+                                    ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                                    : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                                }`}
+                              >
+                                {tx.type === 'deposit'
+                                  ? `فلوسو +${tx.amountMAD} MAD`
+                                  : tx.type === 'add'
+                                  ? `+${tx.amountMAD} MAD`
+                                  : tx.type === 'payment'
+                                  ? `أداء -${tx.amountMAD} MAD`
+                                  : tx.type === 'clear'
+                                  ? `فك -${tx.amountMAD} MAD`
+                                  : `تعديل ${tx.amountMAD} MAD`}
+                              </span>
+                              <span dir="ltr" className="font-mono text-[10px] text-zinc-500">
+                                {formatTxTimestamp(tx.createdAt, tx.date)}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1 text-[10px] text-zinc-600 dark:text-zinc-300">
+                              <span className="font-bold">{tx.barberName}</span>
+                              {(tx.type === 'payment' || tx.type === 'deposit') && (
+                                <span
+                                  className={`px-1 py-0.5 rounded font-bold ${
+                                    tx.paymentMethod === 'online_bank'
+                                      ? 'bg-sky-100 dark:bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                                      : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                                  }`}
+                                >
+                                  {tx.paymentMethod === 'online_bank' ? 'أونلاين' : 'نقداً'}
+                                </span>
+                              )}
+                              {tx.note && <span className="truncate">· {tx.note}</span>}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );
-          })
+          })}
+          </div>
         )}
       </div>
     </div>

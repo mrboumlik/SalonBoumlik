@@ -172,9 +172,9 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                 </div>
                 
                 <div className="pt-2 border-t border-zinc-800/80 space-y-1.5 text-zinc-400">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    <span className="font-semibold text-white">
+                  <div className="flex items-start gap-2">
+                    <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0 mt-1.5" />
+                    <span className="font-semibold text-white flex-shrink-0">
                       {pickLang(lang, {
                         ar: 'العلامة 1 :',
                         amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ 1 :',
@@ -187,7 +187,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                         hi: 'पहचान 1:',
                       })}
                     </span>
-                    <span>
+                    <span className="min-w-0">
                       {pickLang(lang, {
                         ar: 'فوق صانع الأسنان',
                         amz: 'ⵖⵉⴳⴼ ⵏ ⵓⵎⵙⴽⴰⵔ ⵏ ⵓⵅⵙⴰⵏ',
@@ -201,9 +201,9 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                       })}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    <span className="font-semibold text-white">
+                  <div className="flex items-start gap-2">
+                    <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0 mt-1.5" />
+                    <span className="font-semibold text-white flex-shrink-0">
                       {pickLang(lang, {
                         ar: 'العلامة 2 :',
                         amz: 'ⵜⴰⵎⴰⵜⴰⵔⵜ 2 :',
@@ -216,7 +216,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                         hi: 'पहचान 2:',
                       })}
                     </span>
-                    <span>
+                    <span className="min-w-0">
                       {pickLang(lang, {
                         ar: 'فوق مخبزة إتري (ITRI)',
                         amz: 'ⵖⵉⴳⴼ ⵏ ⵜⴼⵔⵏⵓⵜ ⵏ ⵉⵜⵔⵉ',
@@ -230,9 +230,9 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                       })}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    <span className="font-semibold text-white">
+                  <div className="flex items-start gap-2">
+                    <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0 mt-1.5" />
+                    <span className="font-semibold text-white flex-shrink-0">
                       {pickLang(lang, {
                         ar: 'الطابق :',
                         amz: 'ⴰⵙⵡⵉⵔ :',
@@ -245,7 +245,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                         hi: 'मंज़िल:',
                       })}
                     </span>
-                    <span>
+                    <span className="min-w-0">
                       {pickLang(lang, {
                         ar: 'الطابق الثاني',
                         amz: 'ⴰⵙⵡⵉⵔ ⵡⵉⵙⵙ 2',
@@ -270,16 +270,16 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                   rel="noopener noreferrer"
                   className="py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-zinc-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-400/20 hover:brightness-105 active:scale-95 transition-all text-center"
                 >
-                  <Navigation className="w-4 h-4 text-zinc-950" />
-                  <span>{t.getDirections}</span>
+                  <Navigation className="w-4 h-4 text-zinc-950 flex-shrink-0" />
+                  <span className="leading-tight">{t.getDirections}</span>
                 </a>
 
                 <a
                   href={normalizeSalonTelHref(salonSettings.salonPhone)}
                   className="py-3.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs flex items-center justify-center gap-2 border border-zinc-700 transition-colors text-center"
                 >
-                  <Phone className="w-4 h-4 text-amber-400" />
-                  <span dir="ltr">{formatSalonDisplayPhone(salonSettings.salonPhone)}</span>
+                  <Phone className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                  <bdi dir="ltr" className="tabular-nums">{formatSalonDisplayPhone(salonSettings.salonPhone)}</bdi>
                 </a>
               </div>
 
@@ -292,8 +292,8 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                       dir="ltr"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 font-mono font-bold text-xs border border-zinc-700 transition-colors"
                     >
-                      <Phone className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{formatSalonDisplayPhone(extraPhone)}</span>
+                      <Phone className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                      <span className="tabular-nums">{formatSalonDisplayPhone(extraPhone)}</span>
                     </a>
                   ))}
                 </div>
@@ -301,9 +301,9 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
 
               {/* Practical tips */}
               <div className="pt-2 border-t border-zinc-800/80 space-y-2 text-xs text-zinc-400">
-                <div className="flex items-center gap-2">
-                  <Car className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                  <span>
+                <div className="flex items-start gap-2">
+                  <Car className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+                  <span className="min-w-0">
                     {pickLang(lang, {
                       ar: 'مواقف سيارات متوفرة بشارع بئر أنزران.',
                       amz: 'ⴰⵙⵔⵓⵙ ⵏ ⵜⴽⵕⵕⵓⵙⵉⵏ ⵉⵍⵍⴰ ⴳ ⵓⵖⴰⵔⴰⵙ.',
@@ -317,8 +317,8 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                     })}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                <div className="flex items-start gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
                   <span>
                     {pickLang(lang, {
                       ar: 'فضاء مكيف وهادئ في الطابق الثاني.',
@@ -422,7 +422,12 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                           </span>
                         )}
                       </div>
-                      <span className={isToday ? 'text-amber-300 font-bold' : 'text-zinc-400 font-mono'}>
+                      <span
+                        dir={/\d/.test(item.hours) ? 'ltr' : undefined}
+                        className={`${isToday ? 'text-amber-300 font-bold' : 'text-zinc-400'} ${
+                          /\d/.test(item.hours) ? 'font-mono tabular-nums' : 'font-semibold'
+                        }`}
+                      >
                         {item.hours}
                       </span>
                     </div>
@@ -503,7 +508,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                     className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 transition-colors flex items-center gap-1.5 text-xs font-semibold"
                     title="Google Maps"
                   >
-                    <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                    <ExternalLink className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                     <span>
                       {pickLang(lang, {
                         ar: 'فتح في خرائط جوجل',
@@ -532,14 +537,14 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
                 />
 
                 {/* Floating GPS Launch Button */}
-                <div className="absolute bottom-4 right-4 z-10">
+                <div className="absolute bottom-4 end-4 z-10">
                   <a
                     href={salonSettings.googleMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs sm:text-sm flex items-center gap-2 shadow-2xl hover:scale-105 active:scale-95 transition-all"
                   >
-                    <Navigation className="w-4 h-4 text-zinc-950" />
+                    <Navigation className="w-4 h-4 text-zinc-950 flex-shrink-0" />
                     <span>{t.getDirections}</span>
                   </a>
                 </div>
@@ -547,13 +552,13 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onOpenBooking 
 
               {/* Bottom footer banner */}
               <div className="p-4 bg-zinc-950 text-xs text-zinc-400 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-                <span className="flex items-center gap-1.5">
-                  <Compass className="w-3.5 h-3.5 text-amber-400" />
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Compass className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                   <span>{SALON_INFO.city[lang] || SALON_INFO.city.fr} • {getLocalizedStreet(lang)}</span>
                 </span>
-                <span className="text-zinc-500 font-mono">
+                <bdi dir="ltr" className="text-zinc-500 font-mono tabular-nums">
                   GPS: 30.4705° N, 8.8770° W
-                </span>
+                </bdi>
               </div>
 
             </div>

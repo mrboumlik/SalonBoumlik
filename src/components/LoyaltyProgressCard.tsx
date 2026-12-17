@@ -118,7 +118,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                 : 'text-stone-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Gift className="w-3.5 h-3.5" />
+            <Gift className="w-3.5 h-3.5 flex-shrink-0" />
             <span>
               {pickLang(lang, {
                 ar: 'مكافأة الزيارات',
@@ -143,7 +143,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                 : 'text-stone-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Coins className="w-3.5 h-3.5" />
+            <Coins className="w-3.5 h-3.5 flex-shrink-0" />
             <span>
               {pickLang(lang, {
                 ar: 'مكافآت النقاط',
@@ -324,7 +324,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
             </div>
           ) : (
             <div className="p-3 rounded-xl bg-white dark:bg-zinc-900/90 border border-stone-200 dark:border-zinc-800 space-y-1">
-              <div className="text-xs font-black text-slate-900 dark:text-white font-mono tabular-nums">
+              <div className="text-xs font-black text-slate-900 dark:text-white tabular-nums">
                 {isFreeServiceMode
                   ? pickLang(lang, {
                       ar: `متبقي ${remainingCount} ${remainingCount === 1 ? 'زيارة مؤكدة' : 'زيارات مؤكدة'} للحصول على المكافأة`,
@@ -371,7 +371,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
           )}
 
           {/* Clean unboxed Firebase telemetry metadata */}
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[10px] text-stone-500 dark:text-zinc-500 font-mono tabular-nums">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[10px] text-stone-500 dark:text-zinc-500 tabular-nums">
             <span>
               {pickLang(lang, {
                 ar: `إجمالي المكتسب: ${pointsSummary.pointsEarnedTotal} نقطة`,

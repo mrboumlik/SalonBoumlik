@@ -171,7 +171,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
               )}
               <span>{isOtherActive ? activeLang.shortLabel : otherLanguagesLabel}</span>
               <ChevronDown
-                className={`w-3 h-3 transition-transform duration-150 ${
+                className={`w-3 h-3 flex-shrink-0 transition-transform duration-150 ${
                   isOtherOpen ? 'rotate-180' : ''
                 }`}
               />
@@ -238,13 +238,15 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
                   ? 'font-arabic text-xs'
                   : activeLang.code === 'amz'
                   ? 'font-tifinagh text-xs'
+                  : activeLang.code === 'hi' || activeLang.code === 'zh'
+                  ? 'text-[11px]'
                   : 'text-[11px] tracking-wide'
               }
             >
               {activeLang.shortLabel}
             </span>
             <ChevronDown
-              className={`w-3.5 h-3.5 text-stone-500 dark:text-zinc-400 transition-transform duration-200 ${
+              className={`w-3.5 h-3.5 flex-shrink-0 text-stone-500 dark:text-zinc-400 transition-transform duration-200 ${
                 isDropdownOpen ? 'rotate-180 text-amber-600 dark:text-amber-400' : ''
               }`}
             />
@@ -311,18 +313,18 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
                     aria-expanded={isOtherOpen}
                     className="w-full min-h-[34px] px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-xs font-bold text-stone-600 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
                   >
-                    <span className="flex items-center gap-2">
-                      <Globe className="w-3.5 h-3.5" />
-                      <span>{otherLanguagesLabel}</span>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Globe className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span className="truncate">{otherLanguagesLabel}</span>
                     </span>
                     <ChevronDown
-                      className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      className={`w-3.5 h-3.5 flex-shrink-0 transition-transform duration-150 ${
                         isOtherOpen ? 'rotate-180' : ''
                       }`}
                     />
                   </button>
                   {(isOtherOpen || isOtherActive) && (
-                    <div className="mt-1 space-y-0.5 pl-1">
+                    <div className="mt-1 space-y-0.5 ps-1">
                       {OTHER_LANGUAGES.map((opt) => {
                         const isActive = lang === opt.code;
                         return (

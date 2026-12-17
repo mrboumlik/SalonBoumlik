@@ -325,7 +325,7 @@ service cloud.firestore {
       && isValidId(data.id)
       && isValidBarberSlug(data.barberId)
       && data.barberName is string && data.barberName.size() >= 1 && data.barberName.size() <= 100
-      && data.type in ['income', 'expense', 'float_adjustment', 'float_return', 'credit_repayment', 'barber_adjustment', 'barber_balance_return']
+      && data.type in ['income', 'expense', 'float_adjustment', 'float_return', 'credit_repayment', 'barber_adjustment', 'barber_balance_return', 'client_deposit']
       && (!('paymentMethod' in data) || data.paymentMethod in ['cash', 'online_bank'])
       && (!('adjustmentDirection' in data) || data.adjustmentDirection in ['credit', 'debit'])
       && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
@@ -540,7 +540,7 @@ service cloud.firestore {
       ])
       && data.keys().hasOnly([
         'id', 'barberId', 'barberName', 'date',
-        'incomeMAD', 'repaymentIncomeMAD', 'expensesMAD', 'floatMAD', 'creditsIssuedMAD',
+        'incomeMAD', 'repaymentIncomeMAD', 'expensesMAD', 'floatMAD', 'creditsIssuedMAD', 'clientDepositMAD',
         'entryCount', 'entriesSummary', 'archivedAt'
       ])
       && isValidId(data.id)
@@ -552,6 +552,7 @@ service cloud.firestore {
       && data.expensesMAD is number && data.expensesMAD >= 0 && data.expensesMAD <= 1000000
       && data.floatMAD is number && data.floatMAD >= 0 && data.floatMAD <= 1000000
       && data.creditsIssuedMAD is number && data.creditsIssuedMAD >= 0 && data.creditsIssuedMAD <= 1000000
+      && (!('clientDepositMAD' in data) || (data.clientDepositMAD is number && data.clientDepositMAD >= 0 && data.clientDepositMAD <= 1000000))
       && data.entryCount is number && data.entryCount >= 0 && data.entryCount <= 5000
       && data.entriesSummary is list && data.entriesSummary.size() <= 100
       && data.archivedAt is string && data.archivedAt.size() >= 10 && data.archivedAt.size() <= 64;
@@ -745,8 +746,10 @@ service cloud.firestore {
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && request.time != null;
       allow create, update: if isValidId(settingId)
-        && settingId == 'salon_profile'
-        && isValidSalonSettings(incoming());
+        && (
+          (settingId == 'salon_profile' && isValidSalonSettings(incoming())) ||
+          (settingId == 'bookingAndTrackingConfig' && incoming().id == settingId && incoming().keys().hasAll(['bookingFields', 'paymentMethods', 'updatedAt']))
+        );
     }
 
     // Barber shift, break, and off-day configurations
@@ -1106,6 +1109,69 @@ service cloud.firestore {
           'updatedAt'
         ]);
       allow delete: if isValidId(noteId) && request.time != null;
+    }
+
+    function isValidCaisseEntryChangeRequest(data) {
+      return data.keys().hasAll([
+        'id', 'entryId', 'requestKind', 'barberId', 'barberName', 'entryDate',
+        'originalAmountMAD', 'originalType', 'status',
+        'requestedByRole', 'requestedByName', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'entryId', 'requestKind', 'barberId', 'barberName', 'entryDate',
+        'originalAmountMAD', 'originalType', 'originalNote',
+        'proposedAmountMAD', 'proposedNote', 'proposedBarberId', 'proposedBarberName',
+        'proposedType', 'proposedPaymentMethod', 'reason', 'status',
+        'requestedByRole', 'requestedByName',
+        'reviewerNote', 'reviewedBy', 'reviewedAt',
+        'createdAt', 'updatedAt', 'firestoreServerCreatedAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.entryId)
+      && data.requestKind in ['edit', 'delete']
+      && isValidBarberSlug(data.barberId)
+      && data.barberName is string && data.barberName.size() >= 1 && data.barberName.size() <= 100
+      && data.entryDate is string && data.entryDate.size() >= 8 && data.entryDate.size() <= 20
+      && data.originalAmountMAD is number && data.originalAmountMAD >= 0 && data.originalAmountMAD <= 100000
+      && data.originalType in ['income', 'expense', 'float_adjustment', 'float_return', 'credit_repayment', 'barber_adjustment', 'barber_balance_return', 'client_deposit']
+      && (!('originalNote' in data) || (data.originalNote is string && data.originalNote.size() <= 400))
+      && (!('proposedAmountMAD' in data) || (data.proposedAmountMAD is number && data.proposedAmountMAD >= 0 && data.proposedAmountMAD <= 100000))
+      && (!('proposedNote' in data) || (data.proposedNote is string && data.proposedNote.size() <= 400))
+      && (!('proposedBarberId' in data) || isValidBarberSlug(data.proposedBarberId))
+      && (!('proposedBarberName' in data) || (data.proposedBarberName is string && data.proposedBarberName.size() >= 1 && data.proposedBarberName.size() <= 100))
+      && (!('proposedType' in data) || data.proposedType in ['income', 'expense', 'float_adjustment', 'float_return', 'credit_repayment', 'barber_adjustment', 'barber_balance_return', 'client_deposit'])
+      && (!('proposedPaymentMethod' in data) || data.proposedPaymentMethod in ['cash', 'online_bank'])
+      && (!('reason' in data) || (data.reason is string && data.reason.size() <= 400))
+      && data.status in ['pending', 'approved', 'rejected']
+      && data.requestedByRole in ['master', 'barber', 'caisse']
+      && data.requestedByName is string && data.requestedByName.size() >= 1 && data.requestedByName.size() <= 100
+      && (!('reviewerNote' in data) || (data.reviewerNote is string && data.reviewerNote.size() <= 400))
+      && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 100))
+      && (!('reviewedAt' in data) || (data.reviewedAt is string && data.reviewedAt.size() <= 64))
+      && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
+      && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64
+      && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64));
+    }
+
+    // Edit or delete requests for Caisse entries awaiting Master Admin Hassan approval
+    match /caisse_entry_requests/{requestId} {
+      allow get: if isValidId(requestId) && request.time != null;
+      allow list: if request.time != null;
+      allow create: if isValidId(requestId)
+        && isValidCaisseEntryChangeRequest(incoming())
+        && incoming().id == requestId
+        && incoming().status == 'pending';
+      allow update: if isValidId(requestId)
+        && isValidCaisseEntryChangeRequest(incoming())
+        && incoming().id == existing().id
+        && incoming().entryId == existing().entryId
+        && incoming().requestKind == existing().requestKind
+        && incoming().barberId == existing().barberId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reviewerNote', 'reviewedBy', 'reviewedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(requestId) && request.time != null;
     }
   }
 }

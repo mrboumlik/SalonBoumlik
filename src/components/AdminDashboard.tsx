@@ -66,7 +66,8 @@ import {
   Fingerprint,
   ScanFace,
   Plus,
-  LayoutGrid
+  LayoutGrid,
+  Landmark
 } from 'lucide-react';
 import { AdminControlHubPanel } from './AdminControlHubPanel';
 import { BarberBiometricSettingsCard } from './BarberBiometricSettingsCard';
@@ -150,6 +151,7 @@ import { AdminCaissePanel } from './AdminCaissePanel';
 import { BarberProfileServicesPanel } from './BarberProfileServicesPanel';
 import { BrandMark } from './BrandMark';
 import { MasterShopPricingPanel } from './MasterShopPricingPanel';
+import { AdminBookingTrackingConfigPanel } from './AdminBookingTrackingConfigPanel';
 import { MasterTeamAccessPanel } from './MasterTeamAccessPanel';
 import { MasterClientCreditsPanel } from './MasterClientCreditsPanel';
 import { MasterReviewsModerationPanel } from './MasterReviewsModerationPanel';
@@ -180,6 +182,7 @@ import {
   useTrustedTimeStatus,
 } from '../utils/trustedTime';
 import {
+  addManualClientCredit,
   buildUnifiedClientCreditAccounts,
   computeOutstandingCreditsForPhone,
   getEffectiveManualCreditRemaining,
@@ -196,6 +199,8 @@ import {
 } from '../utils/clientQr';
 import { ClientQrModal } from './ClientQrModal';
 import { AdminQrCheckInGeneratorModal } from './AdminQrCheckInGeneratorModal';
+import { CihBankTransferDetails } from './CihBankTransferDetails';
+import { CihBankLogo } from './CihBankLogo';
 import { AppointmentBooking, BookingStatus, CreditSettlementActionType, PaymentMethod, StaffRole } from '../types';
 import { SALON_INFO } from '../data/barbershopData';
 import { useLanguage } from '../context/LanguageContext';
@@ -399,7 +404,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     | 'profile'
     | 'pricing'
     | 'staff'
-    | 'credits';
+    | 'credits'
+    | 'booking_tracking_config';
 
   const [workspaceSection, setWorkspaceSection] = useState<WorkspaceSectionType>(() =>
     initialSessionRef.current?.role === 'barber' || initialSessionRef.current?.role === 'caisse'
@@ -462,6 +468,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const barberRoster = useBarberRoster();
   const barberProfiles = useBarberProfiles();
   const mergedBarbers = getMergedBarbers(barberProfiles, barberRoster);
+  // Ensure Hassan (owner) is always slot 1 (index 0) across Bookings & Caisse
+  const orderedAdminBarbers = [...mergedBarbers].sort((a, b) => {
+    const aHassan = a.id === 'hassan' ? 0 : 1;
+    const bHassan = b.id === 'hassan' ? 0 : 1;
+    return aHassan - bHassan;
+  });
   const barberSchedules = useBarberSchedules();
   const crmClientsMap = useCrmClients(Boolean(session));
   const waitlistEntries = useWaitlist();
@@ -583,6 +595,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [scannerActionMode, setScannerActionMode] = useState<'checkin' | 'tracking' | 'filter'>('checkin');
   const [qrTargetClient, setQrTargetClient] = useState<ClientQrTarget | null>(null);
   const [isQrGeneratorOpen, setIsQrGeneratorOpen] = useState(false);
+  const [isCihBankModalOpen, setIsCihBankModalOpen] = useState(false);
+  const [sentToCreditBookingIds, setSentToCreditBookingIds] = useState<Record<string, boolean>>({});
+  const [archiveCreditBusyId, setArchiveCreditBusyId] = useState<string | null>(null);
+  const [archiveCreditAmountPrompt, setArchiveCreditAmountPrompt] = useState<{
+    booking: AppointmentBooking;
+    amount: string;
+    note: string;
+  } | null>(null);
 
   // Arrival Check-In Confirmation Modal (from QR Check-In scan)
   const [checkInConfirmModal, setCheckInConfirmModal] = useState<{
@@ -1319,10 +1339,76 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   adminEscapeHandlerRef.current = (e: KeyboardEvent) => {
     if (!isOpen) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+
+    const isEditableNode = (node: EventTarget | null): boolean => {
+      const el = node instanceof HTMLElement ? node : null;
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+
+    // Quick 0 / 1-4 barber filter shortcuts in Bookings view (Slot 1 = حسن ايت بومليك)
+    if (e.key !== 'Escape' && e.key !== 'Esc') {
+      if (
+        !e.repeat &&
+        session &&
+        (session.role === 'master' || session.role === 'caisse') &&
+        workspaceSection === 'bookings' &&
+        !isCihBankModalOpen &&
+        !archiveCreditAmountPrompt &&
+        !isEditableNode(e.target) &&
+        !isEditableNode(document.activeElement) &&
+        document.querySelectorAll('body > .sb-modal-backdrop').length === 0
+      ) {
+        const keyMap: Record<string, number> = {
+          '0': 0,
+          Digit0: 0,
+          Numpad0: 0,
+          '1': 1,
+          Digit1: 1,
+          Numpad1: 1,
+          '2': 2,
+          Digit2: 2,
+          Numpad2: 2,
+          '3': 3,
+          Digit3: 3,
+          Numpad3: 3,
+          '4': 4,
+          Digit4: 4,
+          Numpad4: 4,
+        };
+        const slot = keyMap[e.key] ?? keyMap[e.code];
+        if (slot !== undefined) {
+          if (slot === 0) {
+            e.preventDefault();
+            setMasterBarberFilter('all');
+            return;
+          }
+          const targetBarber = orderedAdminBarbers[slot - 1];
+          if (targetBarber) {
+            e.preventDefault();
+            setMasterBarberFilter(targetBarber.id);
+            return;
+          }
+        }
+      }
+      return;
+    }
+
     if (e.defaultPrevented) return;
     if (e.repeat) {
       e.preventDefault();
+      return;
+    }
+
+    if (archiveCreditAmountPrompt) {
+      e.preventDefault();
+      if (!archiveCreditBusyId) setArchiveCreditAmountPrompt(null);
+      return;
+    }
+    if (isCihBankModalOpen) {
+      e.preventDefault();
+      setIsCihBankModalOpen(false);
       return;
     }
 
@@ -1417,12 +1503,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (document.querySelectorAll('body > .sb-modal-backdrop').length > 0) return;
 
     // Blur focused inputs cleanly without leaving the dedicated /admin page
-    const isEditableNode = (node: EventTarget | null): boolean => {
-      const el = node instanceof HTMLElement ? node : null;
-      if (!el) return false;
-      const tag = el.tagName;
-      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
-    };
     if (isEditableNode(e.target) || isEditableNode(document.activeElement)) {
       e.preventDefault();
       if (document.activeElement instanceof HTMLElement) {
@@ -4525,6 +4605,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           })}
                         </span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceSection('booking_tracking_config')}
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
+                      >
+                        <Sliders className="w-3.5 h-3.5 text-amber-600" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'الحجز والتتبع',
+                            fr: 'Config RDV',
+                            amz: 'ⵓⵙⵉⵀⴰⵔ',
+                            en: 'Booking & Tracking',
+                            es: 'Config Citas',
+                            zh: '预约与追踪',
+                            pt: 'Config. Marcações',
+                            de: 'Buchung & Tracking',
+                            hi: 'बुकिंग और ट्रैकिंग',
+                          })}
+                        </span>
+                      </button>
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
@@ -5276,6 +5376,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsCihBankModalOpen(true)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer border bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40"
+                    title="بيانات التحويل البنكي CIH Bank ورمز QR"
+                  >
+                    <Landmark className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <span>CIH / QR</span>
+                  </button>
                 </div>
               ) : (
                 <div className="text-xs text-zinc-400 font-semibold">
@@ -6162,6 +6272,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <MasterShopPricingPanel staffName={session.name} />
             )}
 
+            {workspaceSection === 'booking_tracking_config' && session.role === 'master' && (
+              <AdminBookingTrackingConfigPanel staffName={session.name} />
+            )}
+
             {workspaceSection === 'staff' && session.role === 'master' && (
               <MasterTeamAccessPanel staffName={session.name} />
             )}
@@ -6916,47 +7030,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             )}
 
-            {/* Archive Date Filter Picker (Shown only in Archive tab) */}
+            {/* Archive Filter & Summary Bar (Shown only in Archive tab) */}
             {activeTab === 'archive' && (
-              <div className="p-3.5 rounded-xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <span className="text-zinc-700 dark:text-zinc-300 font-semibold flex items-center gap-1.5">
-                  <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>
+              <div className="p-3.5 rounded-xl bg-white dark:bg-[#141720] border border-amber-300/70 dark:border-amber-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-zinc-800 dark:text-zinc-200 font-black flex items-center gap-1.5">
+                    <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>
+                      {pickLang(lang, {
+                        ar: `الأرشيف (${sortedArchiveBookings.length} موعد)`,
+                        fr: `Archives (${sortedArchiveBookings.length} RDV)`,
+                        amz: `ⴰⵕⵛⵉⴼ (${sortedArchiveBookings.length})`,
+                        en: `Archive (${sortedArchiveBookings.length} bookings)`,
+                        es: `Archivo (${sortedArchiveBookings.length} citas)`,
+                        zh: `存档记录 (${sortedArchiveBookings.length} 条)`,
+                        pt: `Arquivo (${sortedArchiveBookings.length} agend.)`,
+                        de: `Archiv (${sortedArchiveBookings.length} Termine)`,
+                        hi: `आर्काइव (${sortedArchiveBookings.length} बुकिंग)`,
+                      })}
+                    </span>
+                  </span>
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {pickLang(lang, {
-                      ar: 'تصفية الأرشيف حسب تاريخ محدد:',
-                      fr: 'Filtrer les archives par date :',
-                      amz: 'ⴰⵙⵜⴰⵢ ⵏ ⵓⵕⵛⵉⴼ ⵙ ⵓⵙⴰⴽⵓⴷ:',
-                      en: 'Filter archive by date:',
-                      es: 'Filtrar archivo por fecha:',
-                      zh: '按指定日期筛选存档：',
-                      pt: 'Filtrar arquivo por data:',
-                      de: 'Archiv nach Datum filtern:',
-                      hi: 'दिनांक के अनुसार आर्काइव फ़िल्टर करें:',
+                      ar: '· يمكنك إرسال أي موعد غير مؤدى للكريدي بضغطة واحدة',
+                      fr: '· Envoi rapide d’un RDV impayé vers le registre Crédit en un clic',
+                      amz: '· ⴰⵣⵏ ⵉ ⵓⴽⵔⵉⴷⵉ ⵙ ⵢⴰⵜ ⵜⵓⵙⴷⵉⵜ',
+                      en: '· One-step Send to Credit for unpaid archived bookings',
+                      es: '· Envío rápido a Crédito en un clic',
+                      zh: '· 支持一键将未结账归档预约转入赊账',
+                      pt: '· Envio rápido para Crédito em um clique',
+                      de: '· Ein-Klick-Transfer ins Kreditregister',
+                      hi: '· एक क्लिक में उधार रजिस्टर में भेजें',
                     })}
                   </span>
-                </span>
-                <div className="flex items-center gap-2">
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="date"
                     value={archiveDateFilter}
                     onChange={(e) => setArchiveDateFilter(e.target.value)}
                     className="bg-zinc-50 dark:bg-black border border-zinc-200 dark:border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-zinc-900 dark:text-white"
                   />
-                  {archiveDateFilter && (
+                  {(archiveDateFilter || searchQuery.trim() || statusFilter !== 'all' || masterBarberFilter !== 'all') && (
                     <button
-                      onClick={() => setArchiveDateFilter('')}
-                      className="px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-xs cursor-pointer"
+                      type="button"
+                      onClick={() => {
+                        setArchiveDateFilter('');
+                        setSearchQuery('');
+                        setStatusFilter('all');
+                        setMasterBarberFilter('all');
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white text-xs font-bold cursor-pointer"
                     >
                       {pickLang(lang, {
-                        ar: 'عرض كل التواريخ',
-                        fr: 'Toutes les dates',
-                        amz: 'ⵉⵙⴰⴽⵓⴷⵏ ⴰⴽⴽⵯ',
-                        en: 'Show all dates',
-                        es: 'Todas las fechas',
-                        zh: '显示所有日期',
-                        pt: 'Mostrar todas as datas',
-                        de: 'Alle Daten anzeigen',
-                        hi: 'सभी तिथियाँ दिखाएँ',
+                        ar: 'عرض الكل',
+                        fr: 'Tout afficher',
+                        amz: 'ⵙⴼⵙⵔ ⴰⴽⴽⵯ',
+                        en: 'Reset filters',
+                        es: 'Ver todo',
+                        zh: '重置筛选',
+                        pt: 'Mostrar tudo',
+                        de: 'Alle anzeigen',
+                        hi: 'सभी दिखाएँ',
                       })}
                     </button>
                   )}
@@ -7243,7 +7378,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     ({bookings.length})
                   </button>
 
-                  {mergedBarbers.map((b) => {
+                  {orderedAdminBarbers.map((b, idx) => {
                     const count = bookings.filter(
                       (item) => item.barberId === b.id || item.barberName.toLowerCase().includes(b.name.fr.toLowerCase().split(' ')[0])
                     ).length;
@@ -7253,6 +7388,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     return (
                       <button
                         key={b.id}
+                        type="button"
                         onClick={() => setMasterBarberFilter(b.id)}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all flex items-center gap-1.5 cursor-pointer border ${
                           isActive
@@ -7265,6 +7401,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             isActive ? 'bg-white dark:bg-current' : tone.dotClass
                           }`}
                         />
+                        {idx < 4 && (
+                          <span className="font-mono text-[10px] opacity-80">
+                            {idx + 1}
+                          </span>
+                        )}
                         <span className="truncate">{b.name[lang] || b.name.ar || b.name.fr}</span>
                         <span className="opacity-75 font-mono">({count})</span>
                       </button>
@@ -7706,6 +7847,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 </span>
                               </button>
                             </>
+                          )}
+
+                          {activeTab === 'archive' &&
+                            (session.role === 'master' || session.role === 'caisse') &&
+                            !booking.caisseLoggedAt &&
+                            !['cancelled', 'rejected'].includes(booking.status) && (
+                            <button
+                              type="button"
+                              disabled={archiveCreditBusyId === booking.id || Boolean(sentToCreditBookingIds[booking.id])}
+                              onClick={async () => {
+                                const creditAmt = remainingDueMAD > 0 ? remainingDueMAD : totalPriceMAD > 0 ? totalPriceMAD : 0;
+                                if (creditAmt <= 0) {
+                                  setArchiveCreditAmountPrompt({
+                                    booking,
+                                    amount: '30',
+                                    note: `أرشيف (${booking.date} · ${booking.ticketNumber})`,
+                                  });
+                                  return;
+                                }
+                                setArchiveCreditBusyId(booking.id);
+                                try {
+                                  const targetBarberId = booking.barberId || 'hassan';
+                                  const targetMeta = getCaisseBarberMeta(targetBarberId, barberRoster);
+                                  await addManualClientCredit({
+                                    clientName: booking.clientName,
+                                    clientPhone: booking.clientPhone || '',
+                                    barberId: targetBarberId,
+                                    barberName: targetMeta.arName || booking.barberName,
+                                    amountOwedMAD: creditAmt,
+                                    creditDate: booking.date,
+                                    note: `من الأرشيف (${booking.ticketNumber})`,
+                                    createdBy: session.name,
+                                    rosterMembers: barberRoster,
+                                  });
+                                  setSentToCreditBookingIds((prev) => ({ ...prev, [booking.id]: true }));
+                                  showToast(
+                                    `تم إرسال ${booking.clientName} (${creditAmt} MAD) للكريدي ✓`,
+                                    '',
+                                    'success'
+                                  );
+                                } catch (err) {
+                                  console.error('Failed to move archived booking to credit:', err);
+                                } finally {
+                                  setArchiveCreditBusyId(null);
+                                }
+                              }}
+                              className={`min-h-[34px] px-2.5 py-1 rounded-lg font-black text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                sentToCreditBookingIds[booking.id]
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 cursor-default'
+                                  : 'bg-orange-600 hover:bg-orange-500 text-white shadow-xs disabled:opacity-60'
+                              }`}
+                              title="تحويل مباشر إلى سجل الكريدي بضغطة واحدة"
+                            >
+                              <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {sentToCreditBookingIds[booking.id]
+                                  ? 'أُرسل للكريدي ✓'
+                                  : archiveCreditBusyId === booking.id
+                                  ? 'جاري...'
+                                  : 'إرسال للكريدي'}
+                              </span>
+                            </button>
                           )}
                         </div>
                       </div>
@@ -9370,10 +9573,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   return <div className="space-y-2.5">{sortedArchiveBookings.map(renderBookingCard)}</div>;
                 }
 
+                const todayConfirmed = todayActiveQueue.filter((b) => b.status === 'confirmed');
+                const todayPending = todayActiveQueue.filter((b) => b.status !== 'confirmed');
+                const futureConfirmed = futureUpcomingQueue.filter((b) => b.status === 'confirmed');
+                const futurePending = futureUpcomingQueue.filter((b) => b.status !== 'confirmed');
+
                 return (
                   <div className="space-y-4">
-                    {/* 1. Today's Remaining Active Appointments (Chronological Order) */}
-                    <div className="space-y-2">
+                    {/* 1. Today's Remaining Active Appointments (Split: Confirmed vs Pending) */}
+                    <div className="space-y-2.5">
                       <div className="flex items-center justify-between px-1">
                         <h4 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-2">
                           <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -9411,13 +9619,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           })}
                         </div>
                       ) : (
-                        <div className="space-y-2">{todayActiveQueue.map(renderBookingCard)}</div>
+                        <div className="space-y-3">
+                          {todayPending.length > 0 && (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-[11px] font-black text-amber-900 dark:text-amber-200">
+                                <span>مزال بانتظار التأكيد (معلق)</span>
+                                <span className="font-mono">{todayPending.length}</span>
+                              </div>
+                              <div className="space-y-2">{todayPending.map(renderBookingCard)}</div>
+                            </div>
+                          )}
+                          {todayConfirmed.length > 0 && (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-[11px] font-black text-emerald-900 dark:text-emerald-200">
+                                <span>مكونفيرمي (مقبول ✓)</span>
+                                <span className="font-mono">{todayConfirmed.length}</span>
+                              </div>
+                              <div className="space-y-2">{todayConfirmed.map(renderBookingCard)}</div>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
 
-                    {/* 2. Upcoming Future Days / Next Week Appointments (Chronological Order) */}
+                    {/* 2. Upcoming Future Days / Next Week Appointments (Split: Confirmed vs Pending) */}
                     {futureUpcomingQueue.length > 0 && (
-                      <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                      <div className="space-y-2.5 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                         <div className="flex items-center justify-between px-1">
                           <h4 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-2">
                             <CalendarDays className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
@@ -9440,7 +9667,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {pickLang(lang, { ar: 'موعد', fr: 'RDV', amz: 'ⴰⵙⵉⵀⴰⵔ', en: 'appts', es: 'citas', zh: '个预约', pt: 'agend.', de: 'Termine', hi: 'अपॉइंटमेंट' })}
                           </span>
                         </div>
-                        <div className="space-y-2">{futureUpcomingQueue.map(renderBookingCard)}</div>
+                        <div className="space-y-3">
+                          {futurePending.length > 0 && (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-[11px] font-black text-amber-900 dark:text-amber-200">
+                                <span>مزال بانتظار التأكيد (معلق)</span>
+                                <span className="font-mono">{futurePending.length}</span>
+                              </div>
+                              <div className="space-y-2">{futurePending.map(renderBookingCard)}</div>
+                            </div>
+                          )}
+                          {futureConfirmed.length > 0 && (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-[11px] font-black text-emerald-900 dark:text-emerald-200">
+                                <span>مكونفيرمي (مقبول ✓)</span>
+                                <span className="font-mono">{futureConfirmed.length}</span>
+                              </div>
+                              <div className="space-y-2">{futureConfirmed.map(renderBookingCard)}</div>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
 
@@ -12265,6 +12511,161 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               </div>
             </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* CIH Bank Transfer & QR Modal */}
+      {isCihBankModalOpen && (
+        <ModalPortal>
+          <div
+            dir={isRtl ? 'rtl' : 'ltr'}
+            className="fixed inset-0 z-[105] flex items-center justify-center p-4 sb-modal-backdrop"
+            onClick={() => setIsCihBankModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-[#141720] border border-sky-200 dark:border-sky-500/40 rounded-2xl p-5 max-w-md w-full space-y-4 shadow-2xl text-xs"
+            >
+              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CihBankLogo className="w-8 h-8 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="font-black text-sm text-zinc-900 dark:text-white truncate">
+                      الحساب البنكي CIH Bank ورمز QR
+                    </h3>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                      نسخ بنقرة واحدة أو عرض رمز QR للتحويل
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCihBankModalOpen(false)}
+                  className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <CihBankTransferDetails lang={lang} showInstructions />
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* Fallback Amount Prompt for Archived Bookings Without Stored Price */}
+      {archiveCreditAmountPrompt && (
+        <ModalPortal>
+          <div
+            dir={isRtl ? 'rtl' : 'ltr'}
+            className="fixed inset-0 z-[106] flex items-center justify-center p-4 sb-modal-backdrop"
+            onClick={() => {
+              if (!archiveCreditBusyId) setArchiveCreditAmountPrompt(null);
+            }}
+          >
+            <form
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!session) return;
+                const amt = Math.max(0, Number(archiveCreditAmountPrompt.amount) || 0);
+                if (amt <= 0) {
+                  showToast('أدخل مبلغاً أكبر من 0 درهم.', '', 'warning');
+                  return;
+                }
+                const b = archiveCreditAmountPrompt.booking;
+                setArchiveCreditBusyId(b.id);
+                try {
+                  const targetBarberId = b.barberId || 'hassan';
+                  const targetMeta = getCaisseBarberMeta(targetBarberId, barberRoster);
+                  await addManualClientCredit({
+                    clientName: b.clientName,
+                    clientPhone: b.clientPhone || '',
+                    barberId: targetBarberId,
+                    barberName: targetMeta.arName || b.barberName,
+                    amountOwedMAD: amt,
+                    creditDate: b.date,
+                    note: archiveCreditAmountPrompt.note.trim() || `من الأرشيف (${b.ticketNumber})`,
+                    createdBy: session.name,
+                    rosterMembers: barberRoster,
+                  });
+                  setSentToCreditBookingIds((prev) => ({ ...prev, [b.id]: true }));
+                  setArchiveCreditAmountPrompt(null);
+                  showToast(`تم إرسال ${b.clientName} (${amt} MAD) للكريدي ✓`, '', 'success');
+                } catch (err) {
+                  console.error('Failed to add manual credit from archive prompt:', err);
+                } finally {
+                  setArchiveCreditBusyId(null);
+                }
+              }}
+              className="bg-white dark:bg-[#141720] border border-orange-300 dark:border-orange-500/40 rounded-2xl p-5 max-w-sm w-full space-y-3.5 shadow-2xl text-xs"
+            >
+              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
+                <span className="font-black text-sm text-orange-700 dark:text-orange-300 flex items-center gap-2">
+                  <CreditCard className="w-4 h-4" />
+                  <span>إرسال الموعد للكريدي</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setArchiveCreditAmountPrompt(null)}
+                  className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="text-zinc-700 dark:text-zinc-300 font-bold">
+                {archiveCreditAmountPrompt.booking.clientName} · {archiveCreditAmountPrompt.booking.date}
+              </div>
+              <div>
+                <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  مبلغ الكريدي (MAD) *
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  autoFocus
+                  value={archiveCreditAmountPrompt.amount}
+                  onChange={(e) =>
+                    setArchiveCreditAmountPrompt((prev) =>
+                      prev ? { ...prev, amount: e.target.value } : null
+                    )
+                  }
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-orange-300 dark:border-orange-500/40 rounded-xl px-3 py-2 font-mono font-black text-zinc-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  ملاحظة (اختياري)
+                </label>
+                <input
+                  type="text"
+                  value={archiveCreditAmountPrompt.note}
+                  onChange={(e) =>
+                    setArchiveCreditAmountPrompt((prev) =>
+                      prev ? { ...prev, note: e.target.value } : null
+                    )
+                  }
+                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setArchiveCreditAmountPrompt(null)}
+                  className="px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={archiveCreditBusyId === archiveCreditAmountPrompt.booking.id}
+                  className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-black cursor-pointer disabled:opacity-60"
+                >
+                  إرسال للكريدي ✓
+                </button>
+              </div>
+            </form>
           </div>
         </ModalPortal>
       )}

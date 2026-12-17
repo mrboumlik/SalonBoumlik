@@ -2,31 +2,40 @@
 @custom-variant dark (html.dark &);
 
 @theme {
-  --font-serif: 'Cinzel', 'Cairo', 'Noto Sans Arabic', serif;
-  --font-sans: 'Plus Jakarta Sans', 'Cairo', 'Noto Sans Arabic', 'Tahoma', sans-serif;
+  --font-serif: 'Cinzel', 'Cairo', 'Noto Sans Arabic', 'Noto Sans Tifinagh', serif;
+  --font-sans: 'Plus Jakarta Sans', 'Cairo', 'Noto Sans Arabic', 'Noto Sans Tifinagh', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans Devanagari', 'Tahoma', sans-serif;
   --font-arabic: 'Cairo', 'Noto Sans Arabic', 'Tahoma', sans-serif;
-  --font-tifinagh: 'Noto Sans Tifinagh', sans-serif;
+  --font-tifinagh: 'Noto Sans Tifinagh', 'Plus Jakarta Sans', sans-serif;
 }
 
-/* Custom luxury barber styling (Cinzel for Latin headings, seamless Cairo fallback for Arabic) */
+/* Custom luxury barber styling (Cinzel for Latin headings, seamless multi-script fallbacks) */
 .font-display {
-  font-family: 'Cinzel', 'Cairo', 'Noto Sans Arabic', 'Tahoma', 'Times New Roman', serif;
+  font-family: 'Cinzel', 'Cairo', 'Noto Sans Arabic', 'Noto Sans Tifinagh', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans Devanagari', 'Tahoma', 'Times New Roman', serif;
 }
 .font-body {
-  font-family: 'Plus Jakarta Sans', 'Cairo', 'Noto Sans Arabic', 'Tahoma', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Cairo', 'Noto Sans Arabic', 'Noto Sans Tifinagh', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans Devanagari', 'Tahoma', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 .font-arabic,
 html[lang='ar'] body {
   font-family: 'Cairo', 'Noto Sans Arabic', 'Tahoma', 'Arial', sans-serif;
   text-rendering: optimizeLegibility;
 }
-.font-tifinagh {
-  font-family: 'Noto Sans Tifinagh', serif;
+.font-tifinagh,
+html[lang='amz'] body {
+  font-family: 'Noto Sans Tifinagh', 'Plus Jakarta Sans', 'Noto Sans Arabic', sans-serif;
+  text-rendering: optimizeLegibility;
+}
+html[lang='zh'] body {
+  font-family: 'Plus Jakarta Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+}
+html[lang='hi'] body {
+  font-family: 'Plus Jakarta Sans', 'Kohinoor Devanagari', 'Noto Sans Devanagari', 'Mangal', sans-serif;
 }
 
-/* Prevent Latin tracking-* utilities from cramping or breaking connected Arabic glyphs */
+/* Prevent Latin tracking-* utilities from cramping or breaking Arabic & Devanagari ligatures */
 .font-arabic [class*='tracking-']:not([dir='ltr']):not(.font-mono),
-html[lang='ar'] [class*='tracking-']:not([dir='ltr']):not(.font-mono) {
+html[lang='ar'] [class*='tracking-']:not([dir='ltr']):not(.font-mono),
+html[lang='hi'] [class*='tracking-']:not(.font-mono) {
   letter-spacing: 0;
 }
 

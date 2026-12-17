@@ -147,13 +147,35 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
           <div className="space-y-1.5">
             <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Clock className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-              <span>{copy.hoursTitle}</span>
+              <span className="min-w-0">{copy.hoursTitle}</span>
             </h3>
-            <p className="text-xs text-stone-600 dark:text-zinc-300 font-mono tabular-nums leading-relaxed">
-              {copy.regularHours}
+            <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
+              {copy.regularHours
+                .split(/(\d{1,2}:\d{2}\s*[–-]\s*\d{1,2}:\d{2})/)
+                .filter(Boolean)
+                .map((part, idx) =>
+                  /\d{1,2}:\d{2}/.test(part) ? (
+                    <bdi key={idx} dir="ltr" className="font-mono font-semibold tabular-nums">
+                      {part}
+                    </bdi>
+                  ) : (
+                    <React.Fragment key={idx}>{part}</React.Fragment>
+                  )
+                )}
             </p>
-            <p className="text-[11px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums leading-relaxed">
-              {copy.fridayMondayHours}
+            <p className="text-[11px] text-stone-500 dark:text-zinc-400 leading-relaxed">
+              {copy.fridayMondayHours
+                .split(/(\d{1,2}:\d{2}\s*[–-]\s*\d{1,2}:\d{2})/)
+                .filter(Boolean)
+                .map((part, idx) =>
+                  /\d{1,2}:\d{2}/.test(part) ? (
+                    <bdi key={idx} dir="ltr" className="font-mono font-semibold tabular-nums">
+                      {part}
+                    </bdi>
+                  ) : (
+                    <React.Fragment key={idx}>{part}</React.Fragment>
+                  )
+                )}
             </p>
           </div>
           <div>
@@ -176,7 +198,7 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
           <div className="space-y-1.5">
             <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Crown className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-              <span>{copy.loyaltyTitle}</span>
+              <span className="min-w-0">{copy.loyaltyTitle}</span>
             </h3>
             <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
               {copy.loyaltyDesc}
@@ -216,7 +238,7 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
           <div className="space-y-1.5">
             <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
               <MapPin className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-              <span>{copy.locationTitle}</span>
+              <span className="min-w-0">{copy.locationTitle}</span>
             </h3>
             <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
               {SALON_INFO.shortAddress[lang] || SALON_INFO.shortAddress.fr}
@@ -230,7 +252,7 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
               className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline underline-offset-4 inline-flex items-center gap-1"
             >
               <span>{copy.mapsAction}</span>
-              <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0" />
+              <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0 rtl:-scale-x-100" />
             </a>
           </div>
         </div>

@@ -815,7 +815,7 @@
         },
         "type": {
           "type": "string",
-          "enum": ["income", "expense", "float_adjustment", "float_return", "credit_repayment", "barber_adjustment", "barber_balance_return"]
+          "enum": ["income", "expense", "float_adjustment", "float_return", "credit_repayment", "barber_adjustment", "barber_balance_return", "client_deposit"]
         },
         "paymentMethod": {
           "type": "string",
@@ -1881,6 +1881,59 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CaisseEntryChangeRequest": {
+      "title": "CaisseEntryChangeRequest",
+      "description": "Edit or delete request submitted on a Caisse operation awaiting Master Admin Hassan approval",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestKind": { "type": "string", "enum": ["edit", "delete"] },
+        "barberId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "barberName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "entryDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "originalAmountMAD": { "type": "number" },
+        "originalType": {
+          "type": "string",
+          "enum": ["income", "expense", "float_adjustment", "float_return", "credit_repayment", "barber_adjustment", "barber_balance_return", "client_deposit"]
+        },
+        "originalNote": { "type": "string", "maxLength": 400 },
+        "proposedAmountMAD": { "type": "number" },
+        "proposedNote": { "type": "string", "maxLength": 400 },
+        "proposedBarberId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "proposedBarberName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "proposedType": {
+          "type": "string",
+          "enum": ["income", "expense", "float_adjustment", "float_return", "credit_repayment", "barber_adjustment", "barber_balance_return", "client_deposit"]
+        },
+        "proposedPaymentMethod": { "type": "string", "enum": ["cash", "online_bank"] },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "requestedByRole": { "type": "string", "enum": ["master", "barber", "caisse"] },
+        "requestedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "reviewerNote": { "type": "string", "maxLength": 400 },
+        "reviewedBy": { "type": "string", "maxLength": 100 },
+        "reviewedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "firestoreServerCreatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "entryId",
+        "requestKind",
+        "barberId",
+        "barberName",
+        "entryDate",
+        "originalAmountMAD",
+        "originalType",
+        "status",
+        "requestedByRole",
+        "requestedByName",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1942,7 +1995,13 @@
       "schema": {
         "$ref": "#/entities/CaisseEntry"
       },
-      "description": "Caisse income, expense, float adjustment, and credit repayment entries scoped per barber and Master Admin"
+      "description": "Caisse income, expense, float adjustment, credit repayment, and client advance deposit entries scoped per barber and Master Admin"
+    },
+    "/caisse_entry_requests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/CaisseEntryChangeRequest"
+      },
+      "description": "Edit and delete requests for Caisse operations awaiting Master Admin Hassan approval"
     },
     "/caisse_settings/{settingId}": {
       "schema": {

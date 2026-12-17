@@ -1442,7 +1442,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                       aria-label={uiText.clearChat}
                       className="h-9 px-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
                       <span className="hidden sm:inline">{uiText.clearChat}</span>
                     </button>
                   )}
@@ -1452,7 +1452,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                     aria-label="Close"
                     className="w-9 h-9 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 flex items-center justify-center cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-4 h-4 flex-shrink-0" />
                   </button>
                 </div>
               </div>
@@ -1503,7 +1503,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                           <CalendarCheck2 className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
                           {bookingState.bookingStep !== null && (
                             <span className="font-black text-amber-700 dark:text-amber-400 flex-shrink-0 tabular-nums">
-                              {bookingState.bookingStep}/5
+                              <bdi dir="ltr">{bookingState.bookingStep}/5</bdi>
                               {bookingState.bookingStepLabel ? ` ${bookingState.bookingStepLabel}` : ''}
                             </span>
                           )}
@@ -1514,9 +1514,9 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                           {bookingState.finalTotalMAD > 0 && (
                             <>
                               <span aria-hidden="true" className="text-stone-400">·</span>
-                              <span className="font-black text-slate-900 dark:text-white flex-shrink-0 tabular-nums">
+                              <bdi dir="ltr" className="font-black text-slate-900 dark:text-white flex-shrink-0 tabular-nums">
                                 {bookingState.finalTotalMAD} MAD
-                              </span>
+                              </bdi>
                             </>
                           )}
                         </div>
@@ -1540,9 +1540,9 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                             })}
                           </span>
                           {showDraftDetails ? (
-                            <ChevronUp className="w-3 h-3" />
+                            <ChevronUp className="w-3 h-3 flex-shrink-0" />
                           ) : (
-                            <ChevronDown className="w-3 h-3" />
+                            <ChevronDown className="w-3 h-3 flex-shrink-0" />
                           )}
                         </button>
                       </div>
@@ -1554,15 +1554,22 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                               <span className="font-semibold text-stone-500 dark:text-zinc-400">
                                 {pickLang(lang, { ar: 'الموعد:', fr: 'Créneau :', en: 'Slot:', amz: 'ⴰⴽⵓⴷ:', es: 'Turno:', zh: '时段：', pt: 'Horário:', de: 'Termin:', hi: 'समय:' })}
                               </span>
-                              <span className="font-bold tabular-nums">
-                                {[
-                                  bookingState.selectedDate,
-                                  bookingState.selectedTimeSlot === 'FLEXIBLE'
-                                    ? pickLang(lang, { ar: 'مرن', fr: 'Flexible', en: 'Flexible', amz: 'ⵎⵔⵏ', es: 'Flexible', zh: '灵活时间', pt: 'Flexível', de: 'Flexibel', hi: 'लचीला समय' })
-                                    : bookingState.selectedTimeSlot,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' • ')}
+                              <span className="font-bold tabular-nums flex flex-wrap items-center gap-1 justify-end">
+                                {bookingState.selectedDate && (
+                                  <bdi dir="ltr">{bookingState.selectedDate}</bdi>
+                                )}
+                                {bookingState.selectedDate && bookingState.selectedTimeSlot && (
+                                  <span aria-hidden="true">•</span>
+                                )}
+                                {bookingState.selectedTimeSlot && (
+                                  bookingState.selectedTimeSlot === 'FLEXIBLE' ? (
+                                    <span>
+                                      {pickLang(lang, { ar: 'مرن', fr: 'Flexible', en: 'Flexible', amz: 'ⵎⵔⵏ', es: 'Flexible', zh: '灵活时间', pt: 'Flexível', de: 'Flexibel', hi: 'लचीला समय' })}
+                                    </span>
+                                  ) : (
+                                    <bdi dir="ltr">{bookingState.selectedTimeSlot}</bdi>
+                                  )
+                                )}
                               </span>
                             </div>
                           )}
@@ -1570,9 +1577,11 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                             <div key={`${srv.name}-${idx}`} className="flex items-center justify-between gap-2">
                               <span className="truncate">{srv.name}</span>
                               <span className="font-bold flex-shrink-0 tabular-nums">
-                                {srv.finalPriceMAD <= 0
-                                  ? pickLang(lang, { ar: 'فابور (0 MAD)', fr: 'Offert (0 MAD)', en: 'Free (0 MAD)', amz: 'ⴼⴰⴱⵓⵔ (0 MAD)', es: 'Gratis (0 MAD)', zh: '免费 (0 MAD)', pt: 'Grátis (0 MAD)', de: 'Gratis (0 MAD)', hi: 'मुफ़्त (0 MAD)' })
-                                  : `${srv.finalPriceMAD} MAD`}
+                                {srv.finalPriceMAD <= 0 ? (
+                                  pickLang(lang, { ar: 'فابور (0 MAD)', fr: 'Offert (0 MAD)', en: 'Free (0 MAD)', amz: 'ⴼⴰⴱⵓⵔ (0 MAD)', es: 'Gratis (0 MAD)', zh: '免费 (0 MAD)', pt: 'Grátis (0 MAD)', de: 'Gratis (0 MAD)', hi: 'मुफ़्त (0 MAD)' })
+                                ) : (
+                                  <bdi dir="ltr">{srv.finalPriceMAD} MAD</bdi>
+                                )}
                               </span>
                             </div>
                           ))}
@@ -1581,7 +1590,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                               <span>
                                 {pickLang(lang, { ar: 'التخفيض:', fr: 'Remise :', en: 'Savings:', amz: 'ⴰⵙⵏⵇⵙ:', es: 'Descuento:', zh: '已省：', pt: 'Poupança:', de: 'Ersparnis:', hi: 'बचत:' })}
                               </span>
-                              <span className="tabular-nums">-{bookingState.totalSavingsMAD} MAD</span>
+                              <bdi dir="ltr" className="tabular-nums">-{bookingState.totalSavingsMAD} MAD</bdi>
                             </div>
                           )}
                           <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/60 dark:border-zinc-800/80 font-black text-slate-900 dark:text-white">
@@ -1589,7 +1598,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                               {pickLang(lang, { ar: 'المجموع والمدة:', fr: 'Total & durée :', en: 'Total & duration:', amz: 'ⴰⵎⴰⵜⴰⵢ:', es: 'Total y duración:', zh: '总价与时长：', pt: 'Total e duração:', de: 'Gesamt & Dauer:', hi: 'कुल राशि व समय:' })}
                             </span>
                             <span className="tabular-nums">
-                              {bookingState.finalTotalMAD} MAD ({getCurrencyName(lang)}) ·{' '}
+                              <bdi dir="ltr">{bookingState.finalTotalMAD} MAD</bdi> ({getCurrencyName(lang)}) ·{' '}
                               {formatDurationMinutes(lang, bookingState.totalDurationMinutes, {
                                 approx: true,
                                 compact: true,
@@ -1820,9 +1829,11 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                               {pickLang(lang, { ar: 'أقرب وقت متاح:', fr: 'Prochain créneau :', en: 'Next open slot:', amz: 'ⴰⵣⵎⵣ ⵢⴰⵔⴰⵏ:', es: 'Próximo turno:', zh: '最近空余时段：', pt: 'Próxima vaga:', de: 'Nächster freier Termin:', hi: 'अगला उपलब्ध समय:' })}{' '}
                             </span>
                             <span>
-                              {[pendingPreBooking.preferredDayLabel, pendingPreBooking.nextOpenSlot]
-                                .filter(Boolean)
-                                .join(' • ')}
+                              {pendingPreBooking.preferredDayLabel}
+                              {pendingPreBooking.preferredDayLabel && pendingPreBooking.nextOpenSlot ? ' • ' : ''}
+                              {pendingPreBooking.nextOpenSlot && (
+                                <bdi dir="ltr">{pendingPreBooking.nextOpenSlot}</bdi>
+                              )}
                             </span>
                           </div>
                         )}
@@ -1844,7 +1855,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                           }}
                           className="flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                         >
-                          <CalendarCheck2 className="w-3.5 h-3.5" />
+                          <CalendarCheck2 className="w-3.5 h-3.5 flex-shrink-0" />
                           <span>
                             {pickLang(lang, {
                               ar: 'متابعة للحجز الآن',
@@ -1927,7 +1938,7 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                         aria-label="Send"
                         className="h-11 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0 transition-colors"
                       >
-                        <Send className="w-4 h-4" />
+                        <Send className="w-4 h-4 flex-shrink-0 rtl:-scale-x-100" />
                       </button>
                     </form>
                   </div>
@@ -2115,8 +2126,8 @@ export const SalonSmartAssistant: React.FC<SalonSmartAssistantProps> = ({
                     disabled={isLoading}
                     className="w-full py-3 px-4 rounded-2xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
                   >
-                    <Sparkles className="w-4 h-4" />
-                    <span>{uiText.submitStyleBtn}</span>
+                    <Sparkles className="w-4 h-4 flex-shrink-0" />
+                    <span className="leading-tight text-center">{uiText.submitStyleBtn}</span>
                   </button>
                 </form>
               )}

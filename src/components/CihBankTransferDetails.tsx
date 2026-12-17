@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, QrCode, X } from 'lucide-react';
 import { Language } from '../types';
+import {
+  PaymentMethodConfig,
+  resolveConfigText,
+  useBookingAndTrackingConfig,
+} from '../utils/bookingTrackingStore';
 import { CIH_BANK_DETAILS, CIH_QR_IMAGE_SRC } from '../utils/cihReceipt';
 import { pickLang } from '../utils/i18n';
 import { safeCopyToClipboard } from '../utils/safeBrowser';
@@ -10,12 +15,36 @@ import { ModalPortal } from './ModalPortal';
 interface CihBankTransferDetailsProps {
   lang: Language;
   compact?: boolean;
+  method?: PaymentMethodConfig;
+  showInstructions?: boolean;
 }
 
 export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
   lang,
   compact = false,
+  method,
+  showInstructions = false,
 }) => {
+  const config = useBookingAndTrackingConfig();
+  const resolvedMethod =
+    method ||
+    config.paymentMethods.find((m) => m.id === 'cih_bank') ||
+    config.paymentMethods.find((m) => m.visible);
+
+  const effectiveHolderName =
+    resolvedMethod?.holderName?.trim() || CIH_BANK_DETAILS.accountHolder;
+  const effectiveAccountNumber =
+    resolvedMethod?.accountNumber?.trim() || CIH_BANK_DETAILS.accountNumber;
+  const effectiveQrImage =
+    resolvedMethod?.qrImageUrl?.trim() ||
+    (!resolvedMethod || resolvedMethod.id === 'cih_bank' ? CIH_QR_IMAGE_SRC : '');
+  const effectiveMethodName = resolvedMethod
+    ? resolveConfigText(resolvedMethod.name, lang, 'CIH Bank')
+    : 'CIH Bank';
+  const effectiveInstructions = resolvedMethod
+    ? resolveConfigText(resolvedMethod.instructions, lang, '')
+    : '';
+
   const [copiedHolderName, setCopiedHolderName] = useState(false);
   const [copiedAccountNumber, setCopiedAccountNumber] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
@@ -40,14 +69,14 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
   }, [isQrModalOpen]);
 
   const handleCopyHolderName = () => {
-    void safeCopyToClipboard(CIH_BANK_DETAILS.accountHolder);
+    void safeCopyToClipboard(effectiveHolderName);
     setCopiedHolderName(true);
     if (holderTimerRef.current !== null) window.clearTimeout(holderTimerRef.current);
     holderTimerRef.current = window.setTimeout(() => setCopiedHolderName(false), 2200);
   };
 
   const handleCopyAccountNumber = () => {
-    void safeCopyToClipboard(CIH_BANK_DETAILS.accountNumber);
+    void safeCopyToClipboard(effectiveAccountNumber);
     setCopiedAccountNumber(true);
     if (accountTimerRef.current !== null) window.clearTimeout(accountTimerRef.current);
     accountTimerRef.current = window.setTimeout(() => setCopiedAccountNumber(false), 2200);
@@ -104,60 +133,64 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
   const renderDetailRows = () => (
     <div className="space-y-2 text-xs">
       {/* Account Holder Name Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px]">
-          {holderLabel}
-        </span>
-        <div className="flex items-center gap-2 min-w-0 max-w-full">
-          <span
-            dir="ltr"
-            className="font-black text-zinc-900 dark:text-white font-mono text-xs select-all truncate"
-          >
-            {CIH_BANK_DETAILS.accountHolder}
+      {effectiveHolderName && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px]">
+            {holderLabel}
           </span>
-          <button
-            type="button"
-            onClick={handleCopyHolderName}
-            className={`min-h-[34px] px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 border ${
-              copiedHolderName
-                ? 'bg-emerald-600 border-emerald-600 text-white'
-                : 'bg-stone-200 hover:bg-stone-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
-            }`}
-            aria-label="Copy CIH Account Holder Name"
-          >
-            {copiedHolderName ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedHolderName ? copiedText : copyText}</span>
-          </button>
+          <div className="flex items-center gap-2 min-w-0 max-w-full">
+            <span
+              dir="ltr"
+              className="font-black text-zinc-900 dark:text-white font-mono text-xs select-all truncate"
+            >
+              {effectiveHolderName}
+            </span>
+            <button
+              type="button"
+              onClick={handleCopyHolderName}
+              className={`min-h-[34px] px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 border ${
+                copiedHolderName
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'bg-stone-200 hover:bg-stone-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
+              }`}
+              aria-label="Copy Account Holder Name"
+            >
+              {copiedHolderName ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedHolderName ? copiedText : copyText}</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Account Number Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
-        <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px]">
-          {accountLabel}
-        </span>
-        <div className="flex items-center gap-2 min-w-0 max-w-full">
-          <span
-            dir="ltr"
-            className="font-mono font-black text-zinc-900 dark:text-amber-300 tracking-wider text-xs select-all"
-          >
-            {CIH_BANK_DETAILS.accountNumber}
+      {effectiveAccountNumber && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
+          <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px]">
+            {accountLabel}
           </span>
-          <button
-            type="button"
-            onClick={handleCopyAccountNumber}
-            className={`min-h-[34px] px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 border ${
-              copiedAccountNumber
-                ? 'bg-emerald-600 border-emerald-600 text-white'
-                : 'bg-stone-200 hover:bg-stone-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
-            }`}
-            aria-label="Copy CIH Account Number"
-          >
-            {copiedAccountNumber ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedAccountNumber ? copiedText : copyText}</span>
-          </button>
+          <div className="flex items-center gap-2 min-w-0 max-w-full">
+            <span
+              dir="ltr"
+              className="font-mono font-black text-zinc-900 dark:text-amber-300 tracking-wider text-xs select-all"
+            >
+              {effectiveAccountNumber}
+            </span>
+            <button
+              type="button"
+              onClick={handleCopyAccountNumber}
+              className={`min-h-[34px] px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 border ${
+                copiedAccountNumber
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'bg-stone-200 hover:bg-stone-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
+              }`}
+              aria-label="Copy Account Number"
+            >
+              {copiedAccountNumber ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedAccountNumber ? copiedText : copyText}</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 
@@ -168,35 +201,55 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
           compact ? 'p-2.5' : 'p-3'
         } rounded-xl bg-stone-50 dark:bg-black/50 border border-stone-200 dark:border-zinc-800 space-y-2.5`}
       >
+        {showInstructions && effectiveInstructions && (
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
+            {effectiveInstructions}
+          </p>
+        )}
+
         {renderDetailRows()}
 
-        {/* On-Demand CIH QR Code Trigger ("Hide Until Tapped") */}
-        <div className="pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
-          <button
-            type="button"
-            onClick={() => setIsQrModalOpen(true)}
-            className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-300/80 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs"
-          >
-            <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>
-              {pickLang(lang, {
-                ar: 'عرض رمز QR للتحويل (CIH Bank)',
-                fr: 'Afficher le QR Code CIH Bank',
-                amz: 'ⵙⴽⵏ QR Code CIH Bank',
-                en: 'Show CIH Bank QR Code',
-                es: 'Ver código QR CIH Bank',
-                zh: '显示 CIH 银行转账二维码',
-                pt: 'Mostrar QR Code CIH Bank',
-                de: 'CIH Bank QR-Code anzeigen',
-                hi: 'CIH बैंक QR कोड दिखाएं',
-              })}
-            </span>
-          </button>
-        </div>
+        {/* On-Demand QR Code Trigger ("Hide Until Tapped") */}
+        {effectiveQrImage && (
+          <div className="pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
+            <button
+              type="button"
+              onClick={() => setIsQrModalOpen(true)}
+              className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-300/80 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs"
+            >
+              <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>
+                {!resolvedMethod || resolvedMethod.id === 'cih_bank'
+                  ? pickLang(lang, {
+                      ar: 'عرض رمز QR للتحويل (CIH Bank)',
+                      fr: 'Afficher le QR Code CIH Bank',
+                      amz: 'ⵙⴽⵏ QR Code CIH Bank',
+                      en: 'Show CIH Bank QR Code',
+                      es: 'Ver código QR CIH Bank',
+                      zh: '显示 CIH 银行转账二维码',
+                      pt: 'Mostrar QR Code CIH Bank',
+                      de: 'CIH Bank QR-Code anzeigen',
+                      hi: 'CIH बैंक QR कोड दिखाएं',
+                    })
+                  : `${pickLang(lang, {
+                      ar: 'عرض رمز QR — ',
+                      fr: 'QR Code — ',
+                      amz: 'QR Code — ',
+                      en: 'Show QR — ',
+                      es: 'Ver QR — ',
+                      zh: '显示二维码 — ',
+                      pt: 'Mostrar QR — ',
+                      de: 'QR-Code — ',
+                      hi: 'QR दिखाएं — ',
+                    })}${effectiveMethodName}`}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Solid Non-Transparent CIH QR Modal */}
-      {isQrModalOpen && (
+      {/* Solid Non-Transparent Bank QR Modal */}
+      {isQrModalOpen && effectiveQrImage && (
         <ModalPortal>
           <div
             dir={isRtl ? 'rtl' : 'ltr'}
@@ -218,17 +271,7 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
                       id="cih-qr-modal-title"
                       className="text-sm font-black text-slate-900 dark:text-white truncate"
                     >
-                      {pickLang(lang, {
-                        ar: 'رمز QR للتحويل البنكي — CIH Bank',
-                        fr: 'QR Code de virement — CIH Bank',
-                        amz: 'QR Code ⵏ CIH Bank',
-                        en: 'Bank Transfer QR — CIH Bank',
-                        es: 'Código QR — CIH Bank',
-                        zh: '银行转账二维码 — CIH Bank',
-                        pt: 'QR Code de transferência — CIH Bank',
-                        de: 'Überweisungs-QR — CIH Bank',
-                        hi: 'बैंक ट्रांसफर QR — CIH Bank',
-                      })}
+                      {effectiveMethodName}
                     </h3>
                     <p className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">
                       {pickLang(lang, {
@@ -258,8 +301,8 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
               <div className="p-4 sm:p-5 space-y-4">
                 <div className="mx-auto w-56 h-56 p-3 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center justify-center">
                   <img
-                    src={CIH_QR_IMAGE_SRC}
-                    alt="CIH Bank QR Code - HASSAN AIT BOUMLIK"
+                    src={effectiveQrImage}
+                    alt={`${effectiveMethodName} QR Code - ${effectiveHolderName}`}
                     className="w-full h-full object-contain"
                   />
                 </div>

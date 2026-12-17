@@ -43,6 +43,8 @@ import {
   AppointmentBooking,
   CaisseBarberId,
   CaisseEntry,
+  CaisseEntryChangeRequest,
+  CaisseEntryRequestKind,
   CaisseEntryType,
   CaissePeriodBalanceResolution,
   CaissePeriodReport,
@@ -54,6 +56,7 @@ import {
 } from '../types';
 import {
   BarberCycleBalance,
+  approveCaisseEntryChangeRequest,
   closeAllBarbersDailyIntakeThrough,
   closeBarberDayIntake,
   computeAnnualCaisseRollup,
@@ -80,23 +83,27 @@ import {
   getEffectiveCommissionPercent,
   getEffectiveCommissionPercentForDate,
   getSalonBusinessDate,
+  isClientDepositEntryType,
   isFloatEntryType,
   matchesCaisseBarber,
   matchesCaisseFinancialBarber,
   queueCaisseCreditRepaymentInstant,
   queueCaisseEntryInstant,
   queueHassanFloatWithExpenseOffsetInstant,
+  rejectCaisseEntryChangeRequest,
   resolveCaisseBarberId,
   resyncBarberDayArchiveAndSettlement,
   saveBarberDailyNoteReply,
   saveCaissePeriodReportSnapshot,
   saveMasterDailyBarberNote,
+  submitCaisseEntryChangeRequest,
   updateBarberCommissionPercent,
   updateCaisseEntry,
   useBarberDailyNotes,
   useCaisseArchives,
   useCaisseCycles,
   useCaisseEntries,
+  useCaisseEntryRequests,
   useCaisseOfflineStatus,
   useCaissePeriodReports,
   useCaisseSettlements,
@@ -148,6 +155,7 @@ import { CaisseCalculatorModal } from './CaisseCalculatorModal';
 import { ClearableSearchInput } from './SearchInputBar';
 import { matchesClientSearch } from '../utils/searchMatch';
 import { ClientCreditProfileModal } from './ClientCreditProfileModal';
+import { CihBankTransferDetails } from './CihBankTransferDetails';
 
 interface AdminCaissePanelProps {
   sessionRole: StaffRole;
@@ -179,8 +187,25 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const creditDisputes = useCreditDisputes();
   const manualCredits = useManualClientCredits();
   const creditSettlementRequests = useCreditSettlementRequests();
+  const caisseEntryRequests = useCaisseEntryRequests(
+    sessionRole === 'master' || sessionRole === 'caisse' || sessionRole === 'barber'
+  );
   const caisseOffline = useCaisseOfflineStatus();
   const trustedTime = useTrustedTimeStatus();
+
+  const pendingEntryRequests = useMemo(
+    () => caisseEntryRequests.filter((r) => r.status === 'pending'),
+    [caisseEntryRequests]
+  );
+  const pendingEntryRequestByEntryId = useMemo(() => {
+    const map = new Map<string, CaisseEntryChangeRequest>();
+    pendingEntryRequests.forEach((req) => {
+      if (!map.has(req.entryId)) {
+        map.set(req.entryId, req);
+      }
+    });
+    return map;
+  }, [pendingEntryRequests]);
 
   const [businessTodayStr, setBusinessTodayStr] = useState<string>(() =>
     getSalonBusinessDate()
@@ -321,7 +346,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [revealedCards, setRevealedCards] = useState<Record<string, boolean>>({});
   const [hassanPinVerifiedInCaisse, setHassanPinVerifiedInCaisse] = useState<boolean>(false);
   const [hassanPinModalOpen, setHassanPinModalOpen] = useState<
-    'global' | { boxKey: string } | null
+    'global' | { boxKey: string } | { onSuccess: () => void } | null
   >(null);
   const [hassanPinInput, setHassanPinInput] = useState<string>('');
   const [hassanPinError, setHassanPinError] = useState<string>('');
@@ -352,13 +377,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     setBarberMonthlyDetailsExpanded(false);
     setBarberNoteExpanded(false);
     setCalculatorOpen(false);
+    setCihModalOpen(false);
+    setEntryRequestTarget(null);
     setDailySettlePickerOpen(false);
   }, [sessionRole]);
 
   useEffect(() => {
-    if (activeBarberId !== 'hassan') {
-      setHassanPinVerifiedInCaisse(false);
-    }
     if (!activeBarberId || activeBarberId === 'hassan' || activeBarberMeta?.isOwner) {
       setBalanceReturnModalOpen(false);
     }
@@ -470,7 +494,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       setShowCaisseAmounts(true);
       setRevealedCards({});
     } else if (hassanPinModalOpen && typeof hassanPinModalOpen === 'object') {
-      setRevealedCards((prev) => ({ ...prev, [hassanPinModalOpen.boxKey]: true }));
+      if ('onSuccess' in hassanPinModalOpen && typeof hassanPinModalOpen.onSuccess === 'function') {
+        hassanPinModalOpen.onSuccess();
+      } else if ('boxKey' in hassanPinModalOpen) {
+        setRevealedCards((prev) => ({ ...prev, [hassanPinModalOpen.boxKey]: true }));
+      }
     }
     setHassanPinModalOpen(null);
     setHassanPinInput('');
@@ -533,7 +561,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
   // Duplicate amount confirmation modal state (10-minute window check)
   const [duplicateWarning, setDuplicateWarning] = useState<{
-    kind: 'income' | 'expense';
+    kind: 'income' | 'expense' | 'client_deposit';
     amount: number;
     matchedTimeLabel: string;
     matchedNote?: string;
@@ -541,11 +569,41 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
   // Action Modals ('none' | 'income' | 'expense' | 'float')
   const [openForm, setOpenForm] = useState<'none' | 'income' | 'expense' | 'float'>('none');
+  const [incomeEntryKind, setIncomeEntryKind] = useState<'income' | 'client_deposit'>('income');
+  const [cihModalOpen, setCihModalOpen] = useState<boolean>(false);
 
-  const openQuickIncomeForm = (withCredit = false) => {
+  // Caisse / Barber edit or delete request modal states (Master Hassan approves/rejects)
+  const [entryRequestTarget, setEntryRequestTarget] = useState<{
+    entry: CaisseEntry;
+    kind: CaisseEntryRequestKind;
+  } | null>(null);
+  const [entryRequestAmount, setEntryRequestAmount] = useState<string>('');
+  const [entryRequestNote, setEntryRequestNote] = useState<string>('');
+  const [entryRequestClientName, setEntryRequestClientName] = useState<string>('');
+  const [entryRequestClientPhone, setEntryRequestClientPhone] = useState<string>('');
+  const [entryRequestReason, setEntryRequestReason] = useState<string>('');
+  const [entryRequestBusy, setEntryRequestBusy] = useState<boolean>(false);
+  const [requestReviewBusyId, setRequestReviewBusyId] = useState<string | null>(null);
+
+  const openEntryRequestModal = (entry: CaisseEntry, kind: CaisseEntryRequestKind) => {
+    setEntryRequestTarget({ entry, kind });
+    setEntryRequestAmount(String(entry.amountPaidMAD || 0));
+    setEntryRequestNote(entry.note || '');
+    setEntryRequestClientName(entry.clientName || '');
+    setEntryRequestClientPhone(entry.clientPhone || '');
+    setEntryRequestReason('');
+  };
+
+  const openQuickIncomeForm = (
+    withCredit = false,
+    kind: 'income' | 'client_deposit' = 'income'
+  ) => {
     setDuplicateWarning(null);
-    setHasCreditToggle(withCredit);
+    setIncomeEntryKind(kind);
+    setHasCreditToggle(kind === 'client_deposit' ? false : withCredit);
     setIncomePaymentMethod('cash');
+    setCaisseClientPickerOpen(kind === 'client_deposit');
+    setCaisseClientSearch('');
     setOpenForm('income');
   };
 
@@ -574,6 +632,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       setBalanceAdjustModalOpen(false);
       setNegativePayoutPrompt(null);
       setCalculatorOpen(false);
+      setCihModalOpen(false);
+      setEntryRequestTarget(null);
       setCaisseCreditProfileKey(null);
       if (sessionRole === 'barber') {
         onAutoExitBarberSession?.();
@@ -609,8 +669,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   // Smoothly scroll directly down to the credit form fields whenever Credit ("الكريدي") is selected
   useEffect(() => {
     if (openForm !== 'income' || !hasCreditToggle) {
-      setCaisseClientPickerOpen(false);
-      setCaisseClientSearch('');
+      if (openForm !== 'income' || incomeEntryKind !== 'client_deposit') {
+        setCaisseClientPickerOpen(false);
+        setCaisseClientSearch('');
+      }
       return;
     }
     let rafId = 0;
@@ -903,6 +965,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             repaymentIncomeMAD: 0,
             onlineBankIncomeMAD: 0,
             cashIncomeMAD: 0,
+            clientDepositMAD: 0,
+            cashClientDepositMAD: 0,
+            onlineBankClientDepositMAD: 0,
             creditsIssuedMAD: 0,
             grossExpensesMAD: 0,
             balanceReturnMAD: 0,
@@ -948,6 +1013,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             repaymentIncomeMAD: 0,
             onlineBankIncomeMAD: 0,
             cashIncomeMAD: 0,
+            clientDepositMAD: 0,
+            cashClientDepositMAD: 0,
+            onlineBankClientDepositMAD: 0,
             creditsIssuedMAD: 0,
             grossExpensesMAD: 0,
             balanceReturnMAD: 0,
@@ -986,6 +1054,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         displayedIncomeMAD: activeBarberOpenDailyStats.incomeMAD,
         displayedOnlineBankMAD: activeBarberOpenDailyStats.onlineBankIncomeMAD,
         displayedCashIncomeMAD: activeBarberOpenDailyStats.cashIncomeMAD,
+        displayedClientDepositMAD: activeBarberOpenDailyStats.clientDepositMAD,
+        displayedCashClientDepositMAD: activeBarberOpenDailyStats.cashClientDepositMAD,
+        displayedOnlineBankClientDepositMAD: activeBarberOpenDailyStats.onlineBankClientDepositMAD,
         displayedExpensesMAD: activeBarberOpenDailyStats.expensesMAD,
         displayedFloatInMAD: activeBarberOpenDailyStats.floatInMAD,
         displayedFloatOutMAD: activeBarberOpenDailyStats.floatOutMAD,
@@ -1007,6 +1078,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         displayedIncomeMAD: selectedDayStats.incomeMAD,
         displayedOnlineBankMAD: selectedDayStats.onlineBankIncomeMAD,
         displayedCashIncomeMAD: selectedDayStats.cashIncomeMAD,
+        displayedClientDepositMAD: selectedDayStats.clientDepositMAD,
+        displayedCashClientDepositMAD: selectedDayStats.cashClientDepositMAD,
+        displayedOnlineBankClientDepositMAD: selectedDayStats.onlineBankClientDepositMAD,
         displayedExpensesMAD: selectedDayStats.expensesMAD,
         displayedFloatInMAD: selectedDayStats.floatInMAD,
         displayedFloatOutMAD: selectedDayStats.floatOutMAD,
@@ -1029,6 +1103,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     );
     let postIncome = 0;
     let postOnlineBank = 0;
+    let postClientDeposit = 0;
+    let postOnlineBankClientDeposit = 0;
     let postExpenses = 0;
     let postBalanceReturn = 0;
     let postFloatIn = 0;
@@ -1039,6 +1115,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         postIncome += paidAmt;
         if (e.paymentMethod === 'online_bank') {
           postOnlineBank += paidAmt;
+        }
+      } else if (isClientDepositEntryType(e.type)) {
+        const depAmt = Number(e.amountPaidMAD) || 0;
+        postClientDeposit += depAmt;
+        if (e.paymentMethod === 'online_bank') {
+          postOnlineBankClientDeposit += depAmt;
         }
       } else if (e.type === 'expense') {
         postExpenses += Number(e.amountPaidMAD) || 0;
@@ -1053,6 +1135,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const postFloat = Math.round(postFloatIn - postFloatOut);
     const roundedPostOnline = Math.round(postOnlineBank);
     const roundedPostIncome = Math.round(postIncome);
+    const roundedPostClientDeposit = Math.round(postClientDeposit);
+    const roundedPostOnlineClientDeposit = Math.round(postOnlineBankClientDeposit);
+    const postCashClientDeposit = Math.max(0, roundedPostClientDeposit - roundedPostOnlineClientDeposit);
     const pct = Math.max(0, Math.min(100, effectivePct));
     const postBarberGross = Math.round(postIncome * (pct / 100));
     const postShopShare = Math.max(0, Math.round(postIncome - postBarberGross));
@@ -1063,12 +1148,17 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       displayedIncomeMAD: roundedPostIncome,
       displayedOnlineBankMAD: roundedPostOnline,
       displayedCashIncomeMAD: Math.max(0, roundedPostIncome - roundedPostOnline),
+      displayedClientDepositMAD: roundedPostClientDeposit,
+      displayedCashClientDepositMAD: postCashClientDeposit,
+      displayedOnlineBankClientDepositMAD: roundedPostOnlineClientDeposit,
       displayedExpensesMAD: Math.max(0, Math.round(postExpenses - postBalanceReturn)),
       displayedFloatInMAD: Math.round(postFloatIn),
       displayedFloatOutMAD: Math.round(postFloatOut),
       displayedFloatMAD: postFloat,
       displayedShopShareMAD: postShopShare,
-      displayedDrawerCashMAD: Math.round(postIncome - postOnlineBank + postFloat - postExpenses + postBalanceReturn),
+      displayedDrawerCashMAD: Math.round(
+        postIncome - postOnlineBank + postCashClientDeposit + postFloat - postExpenses + postBalanceReturn
+      ),
       closedAtAmountMAD:
         Number(selectedDaySettlement.grossIntakeClosedMAD) || selectedDayStats.incomeMAD,
       closedExpensesMAD:
@@ -1187,6 +1277,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             repaymentIncomeMAD: 0,
             onlineBankIncomeMAD: 0,
             cashIncomeMAD: 0,
+            clientDepositMAD: 0,
+            cashClientDepositMAD: 0,
+            onlineBankClientDepositMAD: 0,
             grossExpensesMAD: 0,
             balanceReturnMAD: 0,
             expensesMAD: 0,
@@ -1201,7 +1294,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             shopShareMAD: 0,
             barberNetOwedMAD: 0,
             openCreditsAllTimeMAD: 0,
-            openCycleEntries: [],
+            openCycleEntries: [] as CaisseEntry[],
           },
     [activeBarberId, entries, settingsMap, cycles, selectedDate, manualCredits, roster]
   );
@@ -1235,7 +1328,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             referenceDate: businessTodayStr,
             rosterMembers: roster,
           })
-        : { cycleBalance },
+        : {
+            cycleBalance,
+            periodStartDate: undefined as string | undefined,
+            periodEndDate: undefined as string | undefined,
+          },
     [
       activeBarberId,
       entries,
@@ -1804,7 +1901,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         return {
           title: `تفاصيل المجر كامل — ${activeBarberMeta.arName}`,
           totalLabel: fmt(drawerVal),
-          subtitle: `المداخيل (${fmt(displayedDayIntakeStats.displayedIncomeMAD)}) + فلوس الصرف (${fmt(
+          subtitle: `المداخيل (${fmt(displayedDayIntakeStats.displayedIncomeMAD)})${
+            displayedDayIntakeStats.displayedCashClientDepositMAD > 0
+              ? ` + فلوسو (${fmt(displayedDayIntakeStats.displayedCashClientDepositMAD)})`
+              : ''
+          } + فلوس الصرف (${fmt(
             displayedDayIntakeStats.displayedFloatMAD
           )}) − مصاريف حسن فقط (${fmt(displayedDayIntakeStats.displayedExpensesMAD)})${
             displayedDayIntakeStats.displayedOnlineBankMAD > 0
@@ -2220,7 +2321,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const computedCreditRemaining = hasCreditToggle ? Math.max(0, agreedNum - paidNum) : 0;
 
   const findRecentDuplicateEntry = (
-    kind: 'income' | 'expense',
+    kind: 'income' | 'expense' | 'client_deposit',
     amt: number
   ): CaisseEntry | undefined => {
     const roundedAmt = Math.round(amt);
@@ -2241,13 +2342,15 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     });
   };
 
-  // Submit Income ("حطيت في المجر") — Synchronous instant local commit + immediate modal close
+  // Submit Income ("حطيت في المجر") or Client Deposit ("فلوسو — رصيد الزبون") — Synchronous instant local commit + immediate modal close
   const handleSubmitIncome = (
     e?: React.FormEvent,
     bypassDuplicateCheck = false
   ) => {
     if (e) e.preventDefault();
-    if (paidNum <= 0 && computedCreditRemaining <= 0) {
+    const isClientDeposit = incomeEntryKind === 'client_deposit';
+
+    if (paidNum <= 0 && (isClientDeposit || computedCreditRemaining <= 0)) {
       showToast(
         pickLang(lang, {
           ar: 'أدخل المبلغ أولا',
@@ -2261,7 +2364,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           hi: 'पहले राशि दर्ज करें',
         }),
         pickLang(lang, {
-          ar: 'يجب أن يكون المبلغ الموضوع أو مبلغ الكريدي أكبر من 0.',
+          ar: isClientDeposit
+            ? 'يجب أن يكون مبلغ فلوسو أكبر من 0.'
+            : 'يجب أن يكون المبلغ الموضوع أو مبلغ الكريدي أكبر من 0.',
           fr: 'Le montant encaissé ou le crédit doit être supérieur à 0.',
           amz: 'ⴰⵜⵉⴳ ⵉⵅⵚⵚⴰ ⴰⴷ ⵉⴳ ⵓⴳⴳⴰⵔ ⵏ 0.',
           en: 'Collected cash or credit amount must be greater than 0.',
@@ -2276,65 +2381,85 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       return;
     }
 
+    if (isClientDeposit && !creditClientName.trim() && !creditClientPhone.trim()) {
+      showToast(
+        'حدد الزبون أولا',
+        'اختر الزبون أو أدخل اسمه/هاتفه لتقييد فلوسو في سجل العمليات ديالو.',
+        'warning'
+      );
+      return;
+    }
+
     if (!bypassDuplicateCheck && paidNum > 0) {
-      const dup = findRecentDuplicateEntry('income', paidNum);
+      const dupKind = isClientDeposit ? 'client_deposit' : 'income';
+      const dup = findRecentDuplicateEntry(dupKind, paidNum);
       if (dup) {
         const matchedTimeLabel = safeFormatTime(dup.createdAt, [], { hour: '2-digit', minute: '2-digit' }, '');
         setDuplicateWarning({
-          kind: 'income',
+          kind: dupKind,
           amount: Math.round(paidNum),
           matchedTimeLabel,
-          matchedNote: dup.note || dup.serviceNames?.join(' + ') || undefined,
+          matchedNote: dup.note || dup.clientName || dup.serviceNames?.join(' + ') || undefined,
         });
         return;
       }
     }
 
-    const pickedNames = selectedServiceIds
-      .map((sid) => {
-        const found = barberServices.find((s) => s.id === sid);
-        if (!found) return sid;
-        const fallbackEn = found.nameEn || found.nameFr || found.nameAr;
-        return pickLang(lang, {
-          ar: found.nameAr,
-          fr: found.nameFr || fallbackEn,
-          amz: found.nameAr,
-          en: fallbackEn,
-          es: fallbackEn,
-          zh: fallbackEn,
-          pt: fallbackEn,
-          de: fallbackEn,
-          hi: fallbackEn,
-        });
-      })
-      .filter(Boolean);
+    const pickedNames = isClientDeposit
+      ? []
+      : selectedServiceIds
+          .map((sid) => {
+            const found = barberServices.find((s) => s.id === sid);
+            if (!found) return sid;
+            const fallbackEn = found.nameEn || found.nameFr || found.nameAr;
+            return pickLang(lang, {
+              ar: found.nameAr,
+              fr: found.nameFr || fallbackEn,
+              amz: found.nameAr,
+              en: fallbackEn,
+              es: fallbackEn,
+              zh: fallbackEn,
+              pt: fallbackEn,
+              de: fallbackEn,
+              hi: fallbackEn,
+            });
+          })
+          .filter(Boolean);
 
     const usedMethod: PaymentMethod = incomePaymentMethod;
     try {
       const createdEntry = queueCaisseEntryInstant({
         barberId: activeBarberId,
         barberName: activeBarberMeta.name,
-        type: 'income',
+        type: isClientDeposit ? 'client_deposit' : 'income',
         date: selectedDate,
-        serviceIds: selectedServiceIds,
+        serviceIds: isClientDeposit ? [] : selectedServiceIds,
         serviceNames: pickedNames,
-        expectedAmountMAD: agreedNum,
+        expectedAmountMAD: isClientDeposit ? paidNum : agreedNum,
         amountPaidMAD: paidNum,
-        creditAmountMAD: computedCreditRemaining,
-        creditRemainingMAD: computedCreditRemaining,
-        creditStatus:
-          computedCreditRemaining > 0 ? (paidNum > 0 ? 'partial' : 'open') : 'none',
+        creditAmountMAD: isClientDeposit ? 0 : computedCreditRemaining,
+        creditRemainingMAD: isClientDeposit ? 0 : computedCreditRemaining,
+        creditStatus: isClientDeposit
+          ? 'none'
+          : computedCreditRemaining > 0
+          ? paidNum > 0
+            ? 'partial'
+            : 'open'
+          : 'none',
         paymentMethod: usedMethod,
         clientName: creditClientName.trim() || undefined,
         clientPhone: creditClientPhone.trim() || undefined,
-        expectedRepaymentDate: creditExpectedDate.trim() || undefined,
-        note: incomeNote.trim() || undefined,
+        expectedRepaymentDate: isClientDeposit ? undefined : creditExpectedDate.trim() || undefined,
+        note:
+          incomeNote.trim() ||
+          (isClientDeposit ? 'فلوسو (رصيد الزبون — أمانة)' : undefined),
         createdByRole: sessionRole,
         createdByName: staffName,
       });
 
       // Close modal & clear form immediately in the exact same turn
       setOpenForm('none');
+      setIncomeEntryKind('income');
       setDuplicateWarning(null);
       setSelectedServiceIds([]);
       setAmountPaidInput('');
@@ -2348,39 +2473,53 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       setIncomeSubmitting(false);
       startPostEntryTimer();
 
-      showToast(
-        createdEntry.offlineCreated
-          ? 'تم الحفظ في الكاش المحلي (بدون إنترنت) ✓'
-          : usedMethod === 'online_bank'
-          ? pickLang(lang, {
-              ar: 'تم التسجيل أونلاين لكونط حسن ✓',
-              fr: 'Enregistré en ligne (Compte Hassan) ✓',
-              amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⴰⵏⵜⵉⵔⵏⵉⵜ ✓',
-              en: 'Recorded online (Hassan Bank) ✓',
-              es: 'Registrado en línea (Cuenta Hassan) ✓',
-              zh: '已记录在线转账（Hassan 账户）✓',
-              pt: 'Registrado online (Conta Hassan) ✓',
-              de: 'Online verbucht (Hassan-Konto) ✓',
-              hi: 'ऑनलाइन दर्ज किया गया (Hassan खाता) ✓',
-            })
-          : pickLang(lang, {
-              ar: 'تم التسجيل في لاكيس ✓',
-              fr: 'Enregistré en Caisse ✓',
-              amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⴳ ⵍⴰⴽⵉⵙ ✓',
-              en: 'Recorded in Caisse ✓',
-              es: 'Registrado en Caja ✓',
-              zh: '已记入收银台 ✓',
-              pt: 'Registrado no Caixa ✓',
-              de: 'In Kasse verbucht ✓',
-              hi: 'कैश में दर्ज किया गया ✓',
-            }),
-        createdEntry.offlineCreated
-          ? `${formatMAD(paidNum)} · ستتم المزامنة تلقائياً فور عودة الإنترنت`
-          : usedMethod === 'online_bank'
-          ? `${formatMAD(paidNum)} — محسوب للحلاق وخارج المجر`
-          : formatMAD(paidNum),
-        createdEntry.offlineCreated ? 'info' : 'success'
-      );
+      if (isClientDeposit) {
+        showToast(
+          createdEntry.offlineCreated
+            ? 'تم حفظ فلوسو الزبون في الكاش المحلي (بدون إنترنت) ✓'
+            : usedMethod === 'online_bank'
+            ? 'تم تسجيل فلوسو الزبون أونلاين (كونط حسن) ✓'
+            : 'تم تسجيل فلوسو في رصيد الزبون والمجر ✓',
+          createdEntry.offlineCreated
+            ? `${formatMAD(paidNum)} · ستتم المزامنة تلقائياً فور عودة الإنترنت`
+            : `${creditClientName.trim() || creditClientPhone.trim()} — ${formatMAD(paidNum)} (غير محسوب كمدخول حلاقة)`,
+          createdEntry.offlineCreated ? 'info' : 'success'
+        );
+      } else {
+        showToast(
+          createdEntry.offlineCreated
+            ? 'تم الحفظ في الكاش المحلي (بدون إنترنت) ✓'
+            : usedMethod === 'online_bank'
+            ? pickLang(lang, {
+                ar: 'تم التسجيل أونلاين لكونط حسن ✓',
+                fr: 'Enregistré en ligne (Compte Hassan) ✓',
+                amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⴰⵏⵜⵉⵔⵏⵉⵜ ✓',
+                en: 'Recorded online (Hassan Bank) ✓',
+                es: 'Registrado en línea (Cuenta Hassan) ✓',
+                zh: '已记录在线转账（Hassan 账户）✓',
+                pt: 'Registrado online (Conta Hassan) ✓',
+                de: 'Online verbucht (Hassan-Konto) ✓',
+                hi: 'ऑनलाइन दर्ज किया गया (Hassan खाता) ✓',
+              })
+            : pickLang(lang, {
+                ar: 'تم التسجيل في لاكيس ✓',
+                fr: 'Enregistré en Caisse ✓',
+                amz: 'ⵉⵜⵜⵓⵣⵎⵎⴻⵎ ⴳ ⵍⴰⴽⵉⵙ ✓',
+                en: 'Recorded in Caisse ✓',
+                es: 'Registrado en Caja ✓',
+                zh: '已记入收银台 ✓',
+                pt: 'Registrado no Caixa ✓',
+                de: 'In Kasse verbucht ✓',
+                hi: 'कैश में दर्ज किया गया ✓',
+              }),
+          createdEntry.offlineCreated
+            ? `${formatMAD(paidNum)} · ستتم المزامنة تلقائياً فور عودة الإنترنت`
+            : usedMethod === 'online_bank'
+            ? `${formatMAD(paidNum)} — محسوب للحلاق وخارج المجر`
+            : formatMAD(paidNum),
+          createdEntry.offlineCreated ? 'info' : 'success'
+        );
+      }
     } catch (err) {
       console.error('Failed to add Caisse income:', err);
       setIncomeSubmitting(false);
@@ -3188,7 +3327,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 referenceDate: businessTodayStr,
                 rosterMembers: roster,
               })
-            : { cycleBalance };
+            : {
+                cycleBalance,
+                periodStartDate: undefined as string | undefined,
+                periodEndDate: undefined as string | undefined,
+              };
         const targetCycle = singlePreview.cycleBalance;
         const owed = Math.round(targetCycle.barberNetOwedMAD);
         const chosenRes: 'cleared' | 'carried_forward' =
@@ -3317,7 +3460,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               referenceDate: businessTodayStr,
               rosterMembers: roster,
             })
-          : { cycleBalance };
+          : {
+              cycleBalance,
+              periodStartDate: undefined as string | undefined,
+              periodEndDate: undefined as string | undefined,
+            };
       const targetCycle = singlePreview.cycleBalance;
       const owed = Math.round(targetCycle.barberNetOwedMAD);
       if (owed !== 0) {
@@ -3814,6 +3961,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       const effectiveBarberMeta = getCaisseBarberMeta(effectiveBarberId, roster);
       const nextPaid = Math.max(0, Number(editPaid) || 0);
       const isCreditCapable = effectiveType === 'income' || effectiveType === 'credit_repayment';
+      const hasPaymentMethod = isCreditCapable || effectiveType === 'client_deposit';
       const nextCreditRem = isCreditCapable ? Math.max(0, Number(editCreditRem) || 0) : 0;
       const nextCreditOrig = isCreditCapable
         ? Math.max(Number(editingEntry.creditAmountMAD) || 0, nextCreditRem)
@@ -3844,7 +3992,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         clientName: editClientName.trim() || '',
         clientPhone: editClientPhone.trim() || '',
         expectedRepaymentDate: editRepayDate.trim() || '',
-        paymentMethod: isCreditCapable ? editPaymentMethod : undefined,
+        paymentMethod: hasPaymentMethod ? editPaymentMethod : undefined,
         date: targetNewDate,
         note: editNote.trim(),
       });
@@ -4038,6 +4186,23 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         sign: '+',
       };
     }
+    if (type === 'client_deposit') {
+      return {
+        label: pickLang(lang, {
+          ar: 'فلوسو الزبون',
+          fr: 'Solde client',
+          amz: 'ⵉⴷⵔⵉⵎⵏ ⵏ ⵓⵎⵙⴰⵖ',
+          en: 'Client Deposit',
+          es: 'Saldo cliente',
+          zh: '客户预存款',
+          pt: 'Saldo cliente',
+          de: 'Kundenguthaben',
+          hi: 'ग्राहक जमा',
+        }),
+        cls: 'bg-teal-50 text-teal-800 border-teal-300 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/40',
+        sign: '+',
+      };
+    }
     if (type === 'credit_repayment') {
       return {
         label: pickLang(lang, {
@@ -4179,6 +4344,18 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         setInspectOriginEntry(null);
         return;
       }
+      if (cihModalOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setCihModalOpen(false);
+        return;
+      }
+      if (entryRequestTarget) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!entryRequestBusy) setEntryRequestTarget(null);
+        return;
+      }
       if (sessionRole === 'master' && confirmDeleteEntry) {
         e.preventDefault();
         e.stopPropagation();
@@ -4293,6 +4470,58 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       return;
     }
 
+    // 1b. Enter submits active Caisse Income / Expense / Duplicate modal even when focus is outside a text input
+    if ((rawKey === 'Enter' || code === 'NumpadEnter') && !e.isComposing && !e.repeat) {
+      const targetEl = e.target instanceof HTMLElement ? e.target : null;
+      const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const focusNode = targetEl || activeEl;
+      const tag = focusNode?.tagName || '';
+      const isInteractiveNonSubmit =
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        tag === 'A' ||
+        (tag === 'INPUT' && (focusNode as HTMLInputElement).type === 'date') ||
+        (tag === 'BUTTON' && (focusNode as HTMLButtonElement).type !== 'submit') ||
+        Boolean(focusNode?.closest('[data-no-enter-submit="true"]')) ||
+        Boolean(focusNode?.isContentEditable);
+
+      if (
+        duplicateWarning &&
+        !hassanPinModalOpen &&
+        !cihModalOpen &&
+        !entryRequestTarget &&
+        !isInteractiveNonSubmit
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (duplicateWarning.kind === 'expense') {
+          void handleSubmitExpense(undefined, true);
+        } else {
+          void handleSubmitIncome(undefined, true);
+        }
+        return;
+      }
+
+      if (
+        (openForm === 'income' || openForm === 'expense') &&
+        !duplicateWarning &&
+        !hassanPinModalOpen &&
+        !cihModalOpen &&
+        !entryRequestTarget &&
+        !caisseClientPickerOpen &&
+        !isInteractiveNonSubmit
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (openForm === 'income') {
+          void handleSubmitIncome(undefined, false);
+        } else {
+          void handleSubmitExpense(undefined, false);
+        }
+        return;
+      }
+    }
+
     // 2. Single-key & two-key sequence shortcuts (when NOT typing in an input/textarea/select and NO sub-modal open)
     if (e.repeat || isEditableFocused) {
       pendingBarberKeyRef.current = null;
@@ -4302,6 +4531,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const hasOpenCaisseSubModal = Boolean(
       negativeOverrunWarning ||
         inspectOriginEntry ||
+        cihModalOpen ||
+        entryRequestTarget ||
         (sessionRole === 'master' && confirmDeleteEntry) ||
         (sessionRole === 'master' && transferEntry) ||
         (sessionRole === 'master' && confirmDeletePeriodReport) ||
@@ -4617,6 +4848,27 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </div>
               </div>
 
+              {activeDrawerSummary.totalClientDepositMAD > 0 && (
+                <div className="p-3 rounded-xl bg-teal-50/80 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-teal-600 text-white font-black text-[10px]">
+                      فلوسو الزبون (أمانة)
+                    </span>
+                    <span className="font-bold text-teal-950 dark:text-teal-200">
+                      مجموع إيداعات الزبناء المضافة للمجر (لا تُحسب كمدخول حلاقة):
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 font-mono font-black text-teal-800 dark:text-teal-300 tabular-nums">
+                    <span dir="ltr">{formatMAD(activeDrawerSummary.totalClientDepositMAD, 'drawer_income')}</span>
+                    {activeDrawerSummary.totalOnlineBankClientDepositMAD > 0 && (
+                      <span className="text-[10px] font-sans font-bold text-sky-700 dark:text-sky-300">
+                        (نقداً: {formatMAD(activeDrawerSummary.totalCashClientDepositMAD, 'drawer_income')} · أونلاين: {formatMAD(activeDrawerSummary.totalOnlineBankClientDepositMAD, 'drawer_income')})
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Per-Person / Source Breakdown ("التفريق") */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs font-black text-zinc-900 dark:text-white">
@@ -4675,6 +4927,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             </td>
                             <td className="py-2.5 px-2 text-emerald-700 dark:text-emerald-400 font-bold">
                               <div>{formatMAD(row.incomeMAD, rowBoxKey)}</div>
+                              {row.clientDepositMAD > 0 && (
+                                <div className="text-[10px] text-teal-700 dark:text-teal-300 font-bold">
+                                  فلوسو: +{formatMAD(row.clientDepositMAD, rowBoxKey)}
+                                </div>
+                              )}
                               {row.onlineBankIncomeMAD > 0 && (
                                 <div className="text-[10px] text-sky-700 dark:text-sky-300 font-bold">
                                   للبنك: {formatMAD(row.onlineBankIncomeMAD, rowBoxKey)}
@@ -4713,6 +4970,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </td>
                         <td className="py-2.5 px-2 text-emerald-700 dark:text-emerald-400">
                           <div>{formatMAD(activeDrawerSummary.totalIncomeMAD, 'drawer_income')}</div>
+                          {activeDrawerSummary.totalClientDepositMAD > 0 && (
+                            <div className="text-[10px] text-teal-700 dark:text-teal-300">
+                              فلوسو: +{formatMAD(activeDrawerSummary.totalClientDepositMAD, 'drawer_income')}
+                            </div>
+                          )}
                           {activeDrawerSummary.totalOnlineBankIncomeMAD > 0 && (
                             <div className="text-[10px] text-sky-700 dark:text-sky-300">
                               للبنك: {formatMAD(activeDrawerSummary.totalOnlineBankIncomeMAD, 'drawer_income')}
@@ -4740,6 +5002,237 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </div>
       </ModalPortal>
     ) : null;
+
+  const cihBankModalNode = cihModalOpen ? (
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[115] flex items-center justify-center p-4 sb-modal-backdrop"
+        onClick={() => setCihModalOpen(false)}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-sky-300 dark:border-sky-500/40 p-5 space-y-4 shadow-2xl text-xs"
+        >
+          <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
+            <span className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
+              <Landmark className="w-4 h-4 text-sky-600" />
+              <span>معلومات التحويل البنكي — CIH Bank &amp; QR</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setCihModalOpen(false)}
+              className="p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <CihBankTransferDetails lang={lang} showInstructions />
+        </div>
+      </div>
+    </ModalPortal>
+  ) : null;
+
+  const entryRequestModalNode = entryRequestTarget ? (
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[115] flex items-center justify-center p-4 sb-modal-backdrop"
+        onClick={() => !entryRequestBusy && setEntryRequestTarget(null)}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!entryRequestTarget) return;
+            setEntryRequestBusy(true);
+            try {
+              const parsedAmt = Math.max(0, Number(entryRequestAmount) || 0);
+              const extraClientChanges =
+                entryRequestTarget.kind === 'edit'
+                  ? [
+                      entryRequestClientName.trim() !==
+                        (entryRequestTarget.entry.clientName || '').trim() &&
+                      entryRequestClientName.trim()
+                        ? `الزبون: ${entryRequestClientName.trim()}`
+                        : '',
+                      entryRequestClientPhone.trim() !==
+                        (entryRequestTarget.entry.clientPhone || '').trim() &&
+                      entryRequestClientPhone.trim()
+                        ? `الهاتف: ${entryRequestClientPhone.trim()}`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : '';
+              const combinedReason = [entryRequestReason.trim(), extraClientChanges]
+                .filter(Boolean)
+                .join(' | ');
+              await submitCaisseEntryChangeRequest({
+                entry: entryRequestTarget.entry,
+                requestKind: entryRequestTarget.kind,
+                requestedByRole: sessionRole,
+                requestedByName: staffName,
+                proposedAmountMAD:
+                  entryRequestTarget.kind === 'edit' ? parsedAmt : undefined,
+                proposedNote:
+                  entryRequestTarget.kind === 'edit' ? entryRequestNote.trim() : undefined,
+                reason: combinedReason || undefined,
+              });
+              setEntryRequestTarget(null);
+              showToast(
+                entryRequestTarget.kind === 'delete'
+                  ? 'تم إرسال طلب الحذف لمراجعة حسن ✓'
+                  : 'تم إرسال طلب التعديل لمراجعة حسن ✓',
+                'سيظهر للعملية إشعار «قيد مراجعة حسن» حتى الموافقة.',
+                'success'
+              );
+            } catch (err) {
+              console.error('Failed to submit entry request:', err);
+              showToast('تعذر إرسال الطلب', 'يرجى المحاولة مرة أخرى.', 'warning');
+            } finally {
+              setEntryRequestBusy(false);
+            }
+          }}
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141720] border-2 border-amber-400 dark:border-amber-500/50 p-5 space-y-4 shadow-2xl text-xs"
+        >
+          <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
+            <span className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
+              {entryRequestTarget.kind === 'delete' ? (
+                <Trash2 className="w-4 h-4 text-rose-500" />
+              ) : (
+                <Edit3 className="w-4 h-4 text-amber-500" />
+              )}
+              <span>
+                {entryRequestTarget.kind === 'delete'
+                  ? 'طلب حذف عملية (مراجعة حسن)'
+                  : 'طلب تعديل عملية (مراجعة حسن)'}
+              </span>
+            </span>
+            <button
+              type="button"
+              disabled={entryRequestBusy}
+              onClick={() => setEntryRequestTarget(null)}
+              className="p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1 text-[11px]">
+            <div className="flex items-center justify-between gap-2 font-bold text-zinc-800 dark:text-zinc-200">
+              <span>{getCaisseBarberMeta(entryRequestTarget.entry.barberId, roster).arName}</span>
+              <span dir="ltr" className="font-mono font-black">
+                {formatMAD(entryRequestTarget.entry.amountPaidMAD)}
+              </span>
+            </div>
+            <div className="text-zinc-500 dark:text-zinc-400 font-mono">
+              {entryRequestTarget.entry.date}
+              {entryRequestTarget.entry.clientName
+                ? ` · ${entryRequestTarget.entry.clientName}`
+                : ''}
+              {entryRequestTarget.entry.note ? ` · ${entryRequestTarget.entry.note}` : ''}
+            </div>
+          </div>
+
+          {entryRequestTarget.kind === 'edit' && (
+            <div className="space-y-3">
+              <div>
+                <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  المبلغ الصحيح المطلوب (MAD)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={entryRequestAmount}
+                  onChange={(e) => setEntryRequestAmount(e.target.value)}
+                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 font-mono font-bold text-zinc-900 dark:text-white"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                    اسم الزبون
+                  </label>
+                  <input
+                    type="text"
+                    value={entryRequestClientName}
+                    onChange={(e) => setEntryRequestClientName(e.target.value)}
+                    placeholder="اختياري..."
+                    className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                    الهاتف
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={entryRequestClientPhone}
+                    onChange={(e) => setEntryRequestClientPhone(e.target.value)}
+                    placeholder="06..."
+                    className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 font-mono text-zinc-900 dark:text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  الملاحظة المعدّلة
+                </label>
+                <input
+                  type="text"
+                  value={entryRequestNote}
+                  onChange={(e) => setEntryRequestNote(e.target.value)}
+                  placeholder="ملاحظة..."
+                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+              سبب الطلب (يظهر لحسن للموافقة)
+            </label>
+            <textarea
+              rows={2}
+              value={entryRequestReason}
+              onChange={(e) => setEntryRequestReason(e.target.value)}
+              placeholder={
+                entryRequestTarget.kind === 'delete'
+                  ? 'مثال: عملية مسجلة بالغلط أو مكررة...'
+                  : 'مثال: المبلغ الصحيح أو اسم الزبون...'
+              }
+              className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={entryRequestBusy}
+              onClick={() => setEntryRequestTarget(null)}
+              className="px-3.5 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold cursor-pointer"
+            >
+              إلغاء
+            </button>
+            <button
+              type="submit"
+              disabled={entryRequestBusy}
+              className={`px-4 py-2 rounded-xl text-white font-black cursor-pointer disabled:opacity-60 ${
+                entryRequestTarget.kind === 'delete'
+                  ? 'bg-rose-600 hover:bg-rose-500'
+                  : 'bg-amber-600 hover:bg-amber-500'
+              }`}
+            >
+              {entryRequestBusy ? 'جاري الإرسال...' : 'إرسال لحسن ✓'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </ModalPortal>
+  ) : null;
 
   const hassanPinModalNode = hassanPinModalOpen ? (
     <ModalPortal>
@@ -5792,6 +6285,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   </button>
                 )}
 
+                <button
+                  type="button"
+                  onClick={() => setCihModalOpen(true)}
+                  title="معلومات التحويل البنكي ورمز QR — CIH Bank"
+                  className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/35 dark:hover:bg-sky-900/50 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-500/40 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Landmark className="w-3.5 h-3.5 shrink-0" />
+                  <span>CIH / QR</span>
+                </button>
+
                 {canToggleCaissePrivacy && (
                   <button
                     type="button"
@@ -5918,6 +6421,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         {dailySettlePickerModalNode}
         {caisseCalculatorModalNode}
         {inspectOriginModalNode}
+        {cihBankModalNode}
+        {entryRequestModalNode}
       </div>
     );
   }
@@ -6058,6 +6563,18 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               >
                 <Calculator className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>الحاسبة</span>
+              </button>
+            )}
+
+            {(sessionRole === 'master' || sessionRole === 'caisse') && (
+              <button
+                type="button"
+                onClick={() => setCihModalOpen(true)}
+                title="معلومات التحويل البنكي ورمز QR — CIH Bank"
+                className="min-h-[34px] sm:min-h-[32px] px-2.5 py-1 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/35 dark:hover:bg-sky-900/50 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-500/40 text-[11px] sm:text-xs font-black flex items-center justify-center gap-1 cursor-pointer transition-colors"
+              >
+                <Landmark className="w-3.5 h-3.5 shrink-0" />
+                <span>CIH / QR</span>
               </button>
             )}
 
@@ -7096,7 +7613,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               >
                 {displayedDayIntakeStats.displayedDrawerCashMAD < 0
                   ? 'رصيد المجر سالب — اضغط للتفاصيل'
-                  : `المداخيل (${formatMAD(displayedDayIntakeStats.displayedIncomeMAD, 'kpi_net')}) + الصرف (${formatMAD(displayedDayIntakeStats.displayedFloatMAD, 'kpi_net')}) − مصاريف حسن (${formatMAD(displayedDayIntakeStats.displayedExpensesMAD, 'kpi_net')})${
+                  : `المداخيل (${formatMAD(displayedDayIntakeStats.displayedIncomeMAD, 'kpi_net')})${
+                      displayedDayIntakeStats.displayedCashClientDepositMAD > 0
+                        ? ` + فلوسو (${formatMAD(displayedDayIntakeStats.displayedCashClientDepositMAD, 'kpi_net')})`
+                        : ''
+                    } + الصرف (${formatMAD(displayedDayIntakeStats.displayedFloatMAD, 'kpi_net')}) − مصاريف حسن (${formatMAD(displayedDayIntakeStats.displayedExpensesMAD, 'kpi_net')})${
                       displayedDayIntakeStats.displayedOnlineBankMAD > 0
                         ? ` − أونلاين (${formatMAD(displayedDayIntakeStats.displayedOnlineBankMAD, 'kpi_net')})`
                         : ''
@@ -7348,10 +7869,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             {(() => {
               const formulaVisible = isBoxVisible('kpi_income');
               const incomeVal = Math.round(displayedDayIntakeStats.displayedIncomeMAD);
+              const clientDepCashVal = Math.round(displayedDayIntakeStats.displayedCashClientDepositMAD);
               const onlineBankVal = Math.round(displayedDayIntakeStats.displayedOnlineBankMAD);
               const floatVal = Math.round(displayedDayIntakeStats.displayedFloatMAD);
               const expenseVal = Math.round(displayedDayIntakeStats.displayedExpensesMAD);
-              const totalVal = incomeVal - onlineBankVal + floatVal - expenseVal;
+              const totalVal = incomeVal + clientDepCashVal - onlineBankVal + floatVal - expenseVal;
               const halfIncomeVal = incomeVal / 2;
               const fmtNum = (n: number) =>
                 formulaVisible ? n.toLocaleString('en-US') : '•••';
@@ -7368,6 +7890,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 <div className="p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-900/95 border border-stone-200 dark:border-zinc-800 shadow-2xs space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1 text-[10px] font-black">
                     <span className="text-emerald-700 dark:text-emerald-400">حط</span>
+                    {clientDepCashVal > 0 && (
+                      <>
+                        <span className="text-zinc-400">+</span>
+                        <span className="text-teal-700 dark:text-teal-300">فلوسو</span>
+                      </>
+                    )}
                     <span className="text-zinc-400">+</span>
                     <span className="text-amber-700 dark:text-amber-300">الصرف</span>
                     <span className="text-zinc-400">−</span>
@@ -7396,6 +7924,17 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     >
                       {fmtNum(incomeVal)}
                     </span>
+                    {clientDepCashVal > 0 && (
+                      <>
+                        <span className="text-zinc-500 dark:text-zinc-400">+</span>
+                        <span
+                          title="فلوسو الزبون نقداً"
+                          className="px-1.5 py-0.5 rounded-md bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-500/35"
+                        >
+                          {fmtNum(clientDepCashVal)}
+                        </span>
+                      </>
+                    )}
                     <span className="text-zinc-500 dark:text-zinc-400">+</span>
                     <span
                       title="الصرف"
@@ -8209,7 +8748,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             <div className={`-mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3.5 rounded-t-2xl flex items-center justify-between gap-2 ${activeTone.headerBandClass}`}>
               <span className="font-black text-sm text-emerald-800 dark:text-emerald-200 flex items-center gap-2 flex-wrap">
                 <PlusCircle className="w-4 h-4 shrink-0" />
-                <span>غانحط في المجر</span>
+                <span>{incomeEntryKind === 'client_deposit' ? 'فلوسو (رصيد الزبون)' : 'غانحط في المجر'}</span>
                 <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-black border inline-flex items-center gap-1.5 ${activeTone.badgeClass}`}>
                   <span className={`w-2 h-2 rounded-full ${activeTone.dotClass}`} />
                   <span>{activeBarberMeta.arName}</span>
@@ -8227,7 +8766,48 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </button>
             </div>
 
+            {/* Deposit Type Switcher: Service Revenue vs Client Account Deposit ("فلوسو") */}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setIncomeEntryKind('income');
+                  setDuplicateWarning(null);
+                }}
+                className={`py-2 px-3 rounded-lg font-black text-xs transition-all cursor-pointer ${
+                  incomeEntryKind === 'income'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                }`}
+              >
+                مدخول خدمة (حط في المجر)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIncomeEntryKind('client_deposit');
+                  setHasCreditToggle(false);
+                  setCaisseClientPickerOpen(true);
+                  setDuplicateWarning(null);
+                }}
+                className={`py-2 px-3 rounded-lg font-black text-xs transition-all cursor-pointer ${
+                  incomeEntryKind === 'client_deposit'
+                    ? 'bg-teal-600 text-white shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
+                }`}
+              >
+                فلوسو (رصيد الزبون — أمانة)
+              </button>
+            </div>
+
+            {incomeEntryKind === 'client_deposit' && (
+              <div className="p-3 rounded-xl bg-teal-50/90 dark:bg-teal-950/35 border border-teal-200 dark:border-teal-500/40 text-[11px] font-bold text-teal-950 dark:text-teal-200 leading-relaxed">
+                هاد المبلغ كيتزاد فالمجر (أو كونط حسن إذا كان أونلاين) وكيتسجل فـ «سجل العمليات ديالو» ديال الزبون كرصيد خاص، وما كيتحسبش كمدخول حلاقة ولا فنسبة الحلاق.
+              </div>
+            )}
+
             {/* Service Selection Grid — STRICTLY NO PRICES SHOWN */}
+            {incomeEntryKind === 'income' && (
             <div className="space-y-2">
               <div className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">
                 الخدمات المنجزة (اختيارية):
@@ -8265,10 +8845,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 })}
               </div>
             </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <CaisseAmountField
-                label="شحال حط في المجر (MAD) *"
+                label={incomeEntryKind === 'client_deposit' ? 'شحال حط الزبون فحسابو (MAD) *' : 'شحال حط في المجر (MAD) *'}
                 value={amountPaidInput}
                 onChange={(next) => {
                   setAmountPaidInput(next);
@@ -8288,18 +8869,132 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   type="text"
                   value={incomeNote}
                   onChange={(e) => setIncomeNote(e.target.value)}
-                  placeholder="مثال: زبون عابر / صباغة..."
+                  placeholder={incomeEntryKind === 'client_deposit' ? 'مثال: أمانة فحسابو / تسبيق...' : 'مثال: زبون عابر / صباغة...'}
                   className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-zinc-900 dark:text-white outline-none"
                 />
               </div>
             </div>
 
-            <PaymentMethodToggle
-              value={incomePaymentMethod}
-              onChange={setIncomePaymentMethod}
-            />
+            <div className="space-y-2">
+              <PaymentMethodToggle
+                value={incomePaymentMethod}
+                onChange={setIncomePaymentMethod}
+              />
+              {incomePaymentMethod === 'online_bank' && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-50/90 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-500/35 text-[11px]">
+                  <span className="font-bold text-sky-900 dark:text-sky-200">
+                    التحويل لحساب حسن (CIH Bank)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCihModalOpen(true)}
+                    className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-black text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Landmark className="w-3 h-3" />
+                    <span>عرض RIB &amp; QR</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Client Selection for فلوسو (Non-Revenue Deposit) */}
+            {incomeEntryKind === 'client_deposit' && (
+              <div className="p-3.5 rounded-xl bg-teal-50/60 dark:bg-teal-950/25 border border-teal-200 dark:border-teal-500/35 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-black text-teal-900 dark:text-teal-200">
+                    اختر الزبون أو أدخل اسمه/هاتفه:
+                  </span>
+                  {knownCreditClientsForCaisse.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setCaisseClientPickerOpen((p) => !p)}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-teal-300 dark:border-teal-500/40 text-teal-800 dark:text-teal-200 font-bold text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Users className="w-3 h-3" />
+                      <span>
+                        {caisseClientPickerOpen
+                          ? 'إخفاء القائمة'
+                          : `زبون مسجل (${knownCreditClientsForCaisse.length})`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {caisseClientPickerOpen && knownCreditClientsForCaisse.length > 0 && (
+                  <div className="space-y-2" data-no-enter-submit="true">
+                    <ClearableSearchInput
+                      value={caisseClientSearch}
+                      onChange={setCaisseClientSearch}
+                      placeholder="ابحث بالاسم أو رقم الهاتف (06 / +212)..."
+                      inputClassName="w-full bg-white dark:bg-zinc-950 border border-teal-300 dark:border-teal-500/40 rounded-lg ps-8 pe-8 py-1.5 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-teal-500"
+                    />
+                    <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 rounded-lg bg-white/90 dark:bg-zinc-950/80 border border-teal-200/80 dark:border-zinc-800">
+                      {knownCreditClientsForCaisse
+                        .filter((c) =>
+                          !caisseClientSearch.trim()
+                            ? true
+                            : matchesClientSearch(caisseClientSearch.trim(), {
+                                names: [c.name],
+                                phones: [c.phone],
+                              })
+                        )
+                        .slice(0, 24)
+                        .map((c, idx) => (
+                          <button
+                            key={`${c.phone}-${c.name}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              setCreditClientName(c.name);
+                              if (c.phone) setCreditClientPhone(c.phone);
+                              setCaisseClientPickerOpen(false);
+                              setCaisseClientSearch('');
+                            }}
+                            className="px-2 py-1 rounded-md bg-teal-50 dark:bg-zinc-900 hover:bg-teal-100 dark:hover:bg-zinc-800 border border-teal-200 dark:border-zinc-700 text-[11px] font-bold text-zinc-900 dark:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <span>{c.name}</span>
+                            {c.phone && (
+                              <span dir="ltr" className="font-mono text-[10px] text-zinc-500">
+                                {c.phone}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      اسم الزبون *
+                    </label>
+                    <input
+                      type="text"
+                      value={creditClientName}
+                      onChange={(e) => setCreditClientName(e.target.value)}
+                      placeholder="اسم الزبون..."
+                      className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-2 text-xs text-zinc-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      رقم الهاتف (للربط التلقائي)
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={creditClientPhone}
+                      onChange={(e) => setCreditClientPhone(e.target.value)}
+                      placeholder="06..."
+                      className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2.5 py-2 text-xs font-mono text-zinc-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Optional Credit Toggle ("واش عندو كريدي؟") — easy dual input for barbers */}
+            {incomeEntryKind === 'income' && (
             <div className="space-y-3">
               <button
                 type="button"
@@ -8367,7 +9062,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
                   {/* Quick Toggle: Instant Search Existing Client vs New Client */}
                   {knownCreditClientsForCaisse.length > 0 && (
-                    <div className="space-y-2">
+                    <div className="space-y-2" data-no-enter-submit="true">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
                           بحث سريع عن زبون مسجل أو كتابة زبون جديد:
@@ -8539,6 +9234,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </div>
               )}
             </div>
+            )}
 
             <div className="flex justify-end gap-2 pt-1">
               <button
@@ -8555,7 +9251,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 type="submit"
                 disabled={incomeSubmitting}
                 className={`px-5 py-2.5 rounded-xl text-white font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60 ${
-                  incomePaymentMethod === 'online_bank'
+                  incomeEntryKind === 'client_deposit'
+                    ? 'bg-teal-600 hover:bg-teal-500'
+                    : incomePaymentMethod === 'online_bank'
                     ? 'bg-sky-600 hover:bg-sky-500'
                     : 'bg-emerald-600 hover:bg-emerald-500'
                 }`}
@@ -8566,7 +9264,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   <Check className="w-4 h-4" />
                 )}
                 <span>
-                  {incomePaymentMethod === 'online_bank'
+                  {incomeEntryKind === 'client_deposit'
+                    ? incomePaymentMethod === 'online_bank'
+                      ? 'تأكيد فلوسو (أونلاين كونط حسن)'
+                      : 'تأكيد فلوسو فـ المجر وحساب الزبون'
+                    : incomePaymentMethod === 'online_bank'
                     ? 'تأكيد وحساب أونلاين (كونط حسن)'
                     : 'تأكيد وحط في المجر'}
                 </span>
@@ -9491,6 +10193,118 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </div>
       )}
 
+      {/* Master Admin Only: Pending Caisse Operations Edit/Delete Requests Queue */}
+      {sessionRole === 'master' && pendingEntryRequests.length > 0 && (
+        <div className="p-3 sm:p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-500/45 space-y-2.5 text-xs shadow-xs">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="font-black text-amber-950 dark:text-amber-200 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>طلبات تعديل وحذف العمليات — بانتظار موافقة حسن ({pendingEntryRequests.length})</span>
+            </span>
+          </div>
+          <div className="space-y-2">
+            {pendingEntryRequests.map((req) => {
+              const bMeta = getCaisseBarberMeta(req.barberId, roster);
+              const isBusy = requestReviewBusyId === req.id;
+              return (
+                <div
+                  key={req.id}
+                  className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-amber-200 dark:border-amber-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${
+                          req.requestKind === 'delete'
+                            ? 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300'
+                            : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300'
+                        }`}
+                      >
+                        {req.requestKind === 'delete' ? 'طلب حذف' : 'طلب تعديل'}
+                      </span>
+                      <span className="font-black text-zinc-900 dark:text-white">{bMeta.arName}</span>
+                      <span className="text-[10.5px] font-mono text-zinc-500">{req.entryDate}</span>
+                      <span className="text-[10.5px] text-zinc-500">· من: {req.requestedByName}</span>
+                    </div>
+                    <div className="text-[11px] text-zinc-700 dark:text-zinc-300 font-mono">
+                      الأصل: <strong>{req.originalAmountMAD} MAD</strong>
+                      {req.requestKind === 'edit' && req.proposedAmountMAD !== undefined && (
+                        <>
+                          {' '}→ المطلوب: <strong className="text-emerald-700 dark:text-emerald-300">{req.proposedAmountMAD} MAD</strong>
+                        </>
+                      )}
+                      {req.originalNote ? ` · (${req.originalNote})` : ''}
+                      {req.proposedNote && req.proposedNote !== req.originalNote
+                        ? ` → (${req.proposedNote})`
+                        : ''}
+                    </div>
+                    {req.reason && (
+                      <div className="text-[11px] text-amber-900 dark:text-amber-300 font-bold">
+                        السبب: {req.reason}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={async () => {
+                        setRequestReviewBusyId(req.id);
+                        try {
+                          await approveCaisseEntryChangeRequest({
+                            request: req,
+                            entry: entries.find((e) => e.id === req.entryId),
+                            reviewedBy: staffName,
+                            rosterMembers: roster,
+                          });
+                          showToast(
+                            req.requestKind === 'delete'
+                              ? 'تم حذف العملية والموافقة على الطلب ✓'
+                              : 'تم تعديل العملية والموافقة على الطلب ✓',
+                            '',
+                            'success'
+                          );
+                        } catch (err) {
+                          console.error('Failed to approve caisse entry request:', err);
+                          showToast('تعذر تنفيذ الموافقة', '', 'warning');
+                        } finally {
+                          setRequestReviewBusyId(null);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer disabled:opacity-60"
+                    >
+                      {isBusy ? '...' : 'موافقة وتطبيق ✓'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={async () => {
+                        setRequestReviewBusyId(req.id);
+                        try {
+                          await rejectCaisseEntryChangeRequest({
+                            requestId: req.id,
+                            reviewedBy: staffName,
+                          });
+                          showToast('تم رفض الطلب', '', 'info');
+                        } catch (err) {
+                          console.error('Failed to reject caisse entry request:', err);
+                          showToast('تعذر رفض الطلب', '', 'warning');
+                        } finally {
+                          setRequestReviewBusyId(null);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer disabled:opacity-60"
+                    >
+                      رفض ✕
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Compact Single-Line Expandable Transaction Log (Collapsed by Default for Hassan in Caisse) */}
       <div className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border space-y-2 sm:space-y-3 ${activeTone.cardSurfaceClass} ${activeTone.topAccentClass} ${activeTone.borderLeftClass}`}>
         <button
@@ -9595,6 +10409,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             {filteredVisibleEntries.map((entry) => {
               const badge = formatEntryTypeBadge(entry.type, entry.adjustmentDirection, entry.note);
               const isExpanded = Boolean(expandedEntryIds[entry.id]);
+              const pendingReq = pendingEntryRequestByEntryId.get(entry.id);
               const isCarriedOverCreditEntry =
                 entry.type === 'barber_adjustment' &&
                 entry.adjustmentDirection !== 'debit' &&
@@ -9604,6 +10419,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   ? entry.serviceNames.join(' + ')
                   : isCarriedOverCreditEntry
                   ? `رصيد مدوّر من الشهر الفايت — داز ليه وبقى ليه حتى يبغيه`
+                  : entry.clientName && isClientDepositEntryType(entry.type)
+                  ? `${entry.clientName}${entry.note ? ` · ${entry.note}` : ''}`
                   : entry.note?.trim() || entry.clientName || badge.label;
               const timePart = safeFormatTime(
                 getAuthoritativeCaisseEntryIso(entry),
@@ -9637,6 +10454,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       >
                         {badge.label}
                       </span>
+                      {pendingReq && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 text-[10px] font-black shrink-0">
+                          قيد مراجعة حسن ({pendingReq.requestKind === 'delete' ? 'حذف' : 'تعديل'})
+                        </span>
+                      )}
                       {renderEntryOriginBadge(entry)}
                       <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">
                         {primaryLabel}
@@ -9671,6 +10493,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         className={`text-xs sm:text-sm font-black font-mono tabular-nums ${
                           isNegativeAmount
                             ? 'text-rose-700 dark:text-rose-400'
+                            : isClientDepositEntryType(entry.type)
+                            ? 'text-teal-700 dark:text-teal-300'
                             : 'text-emerald-700 dark:text-emerald-400'
                         }`}
                       >
@@ -9723,6 +10547,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </div>
                       )}
 
+                      {isClientDepositEntryType(entry.type) && (
+                        <div className="p-2 rounded-lg bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-500/35 text-teal-900 dark:text-teal-200 font-bold">
+                          فلوسو (رصيد الزبون — أمانة): مضاف في المجر/البنك بدون احتسابه كمدخول حلاقة.
+                        </div>
+                      )}
+
                       {Number(entry.creditAmountMAD) > 0 && (
                         <div className="text-orange-700 dark:text-orange-300 font-mono">
                           الإجمالي المتفق عليه: {formatMAD(entry.expectedAmountMAD)} · أصل الكريدي:{' '}
@@ -9744,14 +10574,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </div>
                       )}
 
-                      {/* Edit (Master Admin OR owning Barber for their income/credit entries) & Master-Only Delete */}
-                      {(sessionRole === 'master' ||
-                        (sessionRole === 'barber' &&
-                          entry.barberId === activeBarberId &&
-                          (entry.type === 'income' ||
-                            Number(entry.creditAmountMAD) > 0 ||
-                            Number(entry.creditRemainingMAD) > 0))) && (
-                        <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2">
+                      {/* Edit, Transfer, Delete & Caisse/Barber Change Request Actions */}
+                      <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-end gap-2">
+                        {(sessionRole === 'master' ||
+                          (sessionRole === 'barber' &&
+                            entry.barberId === activeBarberId &&
+                            (entry.type === 'income' ||
+                              Number(entry.creditAmountMAD) > 0 ||
+                              Number(entry.creditRemainingMAD) > 0))) && (
                           <button
                             type="button"
                             onClick={() => openEditModalForEntry(entry)}
@@ -9760,28 +10590,48 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             <Edit3 className="w-3 h-3" />
                             <span>تعديل</span>
                           </button>
-                          {canTransferEntry(entry) && (
+                        )}
+                        {canTransferEntry(entry) && (
+                          <button
+                            type="button"
+                            onClick={() => openTransferModalForEntry(entry)}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 font-bold flex items-center gap-1 cursor-pointer hover:bg-indigo-100"
+                          >
+                            <ArrowRightLeft className="w-3 h-3" />
+                            <span>تحويل / ترونسفير</span>
+                          </button>
+                        )}
+                        {sessionRole === 'master' && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteEntry(entry)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>حذف</span>
+                          </button>
+                        )}
+                        {sessionRole !== 'master' && !pendingReq && (
+                          <>
                             <button
                               type="button"
-                              onClick={() => openTransferModalForEntry(entry)}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 font-bold flex items-center gap-1 cursor-pointer hover:bg-indigo-100"
+                              onClick={() => openEntryRequestModal(entry, 'edit')}
+                              className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 font-bold flex items-center gap-1 cursor-pointer hover:bg-amber-100"
                             >
-                              <ArrowRightLeft className="w-3 h-3" />
-                              <span>تحويل / ترونسفير</span>
+                              <Edit3 className="w-3 h-3" />
+                              <span>طلب تعديل</span>
                             </button>
-                          )}
-                          {sessionRole === 'master' && (
                             <button
                               type="button"
-                              onClick={() => setConfirmDeleteEntry(entry)}
-                              className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 font-bold flex items-center gap-1 cursor-pointer"
+                              onClick={() => openEntryRequestModal(entry, 'delete')}
+                              className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 font-bold flex items-center gap-1 cursor-pointer hover:bg-rose-100"
                             >
                               <Trash2 className="w-3 h-3" />
-                              <span>حذف</span>
+                              <span>طلب حذف</span>
                             </button>
-                          )}
-                        </div>
-                      )}
+                          </>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -9857,6 +10707,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 font-bold text-zinc-900 dark:text-white"
                   >
                     <option value="income">مدخول (+)</option>
+                    <option value="client_deposit">فلوسو / رصيد الزبون (+)</option>
                     <option value="expense">سحب / مصروف (−)</option>
                     <option value="barber_balance_return">إرجاع سحب / إضافة للرصيد (+)</option>
                     <option value="credit_repayment">خلاص كريدي (+)</option>
@@ -12838,10 +13689,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   type="button"
                   disabled={incomeSubmitting || expenseSubmitting}
                   onClick={() => {
-                    if (duplicateWarning.kind === 'income') {
-                      void handleSubmitIncome(undefined, true);
-                    } else {
+                    if (duplicateWarning.kind === 'expense') {
                       void handleSubmitExpense(undefined, true);
+                    } else {
+                      void handleSubmitIncome(undefined, true);
                     }
                   }}
                   className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black cursor-pointer disabled:opacity-60"
@@ -13600,6 +14451,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       )}
       {caisseCalculatorModalNode}
       {inspectOriginModalNode}
+      {cihBankModalNode}
+      {entryRequestModalNode}
       <ClientCreditProfileModal
         account={caisseCreditProfileAccount}
         onClose={() => setCaisseCreditProfileKey(null)}

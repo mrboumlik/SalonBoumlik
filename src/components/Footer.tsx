@@ -398,7 +398,7 @@ export const Footer: React.FC<FooterProps> = ({
 
   return (
     <footer className="relative z-10 bg-stone-100 dark:bg-[#0B0C10] border-t border-stone-200 dark:border-zinc-800/80 text-stone-600 dark:text-zinc-400 text-xs transition-colors">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 sm:pt-10 sm:pb-20">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-28 sm:pt-10 sm:pb-20">
         {/* ==================== MOBILE LAYOUT (< md) — UNTOUCHED ==================== */}
         <div className="md:hidden">
           {/* Main Responsive Footer Grid: Brand Identity + Quick Links + Client Services + Contact Card */}
@@ -546,8 +546,8 @@ export const Footer: React.FC<FooterProps> = ({
                       </span>
                     </a>
                   </div>
-                  <p className="min-h-[15px] text-[10px] font-mono text-stone-500 dark:text-zinc-400" dir="ltr">
-                    {hoveredSocial || '\u00A0'}
+                  <p className="min-h-[15px] text-[10px] font-mono text-stone-500 dark:text-zinc-400 text-center">
+                    <bdi dir="ltr">{hoveredSocial || '\u00A0'}</bdi>
                   </p>
                 </div>
               </div>
@@ -566,10 +566,10 @@ export const Footer: React.FC<FooterProps> = ({
                       e.preventDefault();
                       onOpenBooking();
                     }}
-                    className="hover:text-amber-700 dark:hover:text-amber-400 font-bold text-slate-800 dark:text-zinc-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer py-0.5 text-start"
+                    className="hover:text-amber-700 dark:hover:text-amber-400 font-bold text-slate-800 dark:text-zinc-200 transition-colors inline-flex items-start gap-1.5 cursor-pointer py-0.5 text-start"
                   >
-                    <Scissors className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-                    <span>{labels.bookOnline}</span>
+                    <Scissors className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-[2px]" />
+                    <span className="min-w-0">{labels.bookOnline}</span>
                   </a>
                 </li>
                 <li>
@@ -644,10 +644,10 @@ export const Footer: React.FC<FooterProps> = ({
                         e.preventDefault();
                         onOpenTrackBooking();
                       }}
-                      className="hover:text-amber-700 dark:hover:text-amber-400 font-bold text-slate-800 dark:text-zinc-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer py-0.5 text-start"
+                      className="hover:text-amber-700 dark:hover:text-amber-400 font-bold text-slate-800 dark:text-zinc-200 transition-colors inline-flex items-start gap-1.5 cursor-pointer py-0.5 text-start"
                     >
-                      <Ticket className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-                      <span>{labels.trackBtn}</span>
+                      <Ticket className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-[2px]" />
+                      <span className="min-w-0">{labels.trackBtn}</span>
                     </a>
                   </li>
                 )}
@@ -677,10 +677,10 @@ export const Footer: React.FC<FooterProps> = ({
                     href={salonSettings.googleReviewUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="hover:text-amber-700 dark:hover:text-amber-400 transition-colors inline-flex items-center gap-1.5 py-0.5"
+                    className="hover:text-amber-700 dark:hover:text-amber-400 transition-colors inline-flex items-start gap-1.5 py-0.5 text-start"
                   >
-                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500 flex-shrink-0" />
-                    <span>{labels.googleReviewBtn}</span>
+                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500 flex-shrink-0 mt-[2px]" />
+                    <span className="min-w-0">{labels.googleReviewBtn}</span>
                   </a>
                 </li>
 
@@ -689,11 +689,11 @@ export const Footer: React.FC<FooterProps> = ({
                     href={salonSettings.googleMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="hover:text-slate-950 dark:hover:text-white transition-colors inline-flex items-center gap-1.5 py-0.5"
+                    className="hover:text-slate-950 dark:hover:text-white transition-colors inline-flex items-start gap-1.5 py-0.5 text-start"
                   >
-                    <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-                    <span>{labels.directionsBtn}</span>
-                    <ExternalLink className="w-3 h-3 opacity-70 flex-shrink-0" />
+                    <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-[2px]" />
+                    <span className="min-w-0">{labels.directionsBtn}</span>
+                    <ExternalLink className="w-3 h-3 opacity-70 flex-shrink-0 mt-[3px]" />
                   </a>
                 </li>
               </ul>
@@ -957,8 +957,8 @@ export const Footer: React.FC<FooterProps> = ({
                   </a>
                 </div>
 
-                <p className="min-h-[15px] text-[10px] font-mono text-stone-400 dark:text-zinc-500" dir="ltr">
-                  {hoveredSocial || '\u00A0'}
+                <p className="min-h-[15px] text-[10px] font-mono text-stone-400 dark:text-zinc-500 text-start">
+                  <bdi dir="ltr">{hoveredSocial || '\u00A0'}</bdi>
                 </p>
               </div>
             </div>
@@ -1114,11 +1114,11 @@ export const Footer: React.FC<FooterProps> = ({
                     href={salonSettings.googleReviewUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full px-2.5 py-1.5 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300 transition-colors flex items-center justify-between gap-2"
+                    className="w-full px-2.5 py-1.5 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300 transition-colors flex items-center justify-between gap-2 text-start"
                   >
-                    <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
                       <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500 flex-shrink-0" />
-                      <span>{labels.googleReviewBtn}</span>
+                      <span className="min-w-0 truncate">{labels.googleReviewBtn}</span>
                     </span>
                     <ExternalLink className="w-3 h-3 opacity-50 flex-shrink-0" />
                   </a>
@@ -1129,11 +1129,11 @@ export const Footer: React.FC<FooterProps> = ({
                     href={salonSettings.googleMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2"
+                    className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2 text-start"
                   >
-                    <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
                       <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-                      <span>{labels.directionsBtn}</span>
+                      <span className="min-w-0 truncate">{labels.directionsBtn}</span>
                     </span>
                     <ExternalLink className="w-3 h-3 opacity-50 flex-shrink-0" />
                   </a>

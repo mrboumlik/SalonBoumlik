@@ -1745,7 +1745,7 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
 
         {/* Digital Ticket Pass */}
         <div
-          className="p-5 rounded-3xl bg-[#12141B] border-2 shadow-2xl space-y-4 text-left relative overflow-hidden"
+          className="p-5 rounded-3xl bg-[#12141B] border-2 shadow-2xl space-y-4 text-start relative overflow-hidden"
           style={{ borderColor: barberTone.accentHex }}
         >
           <div className="h-1.5 -mx-5 -mt-5 mb-3 bg-gradient-to-r from-red-600 via-white to-blue-600" />
@@ -1798,9 +1798,27 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
               <div className="text-xs font-bold text-zinc-300 truncate">
                 {createdBooking.clientName}
               </div>
-              <div className="text-xs text-amber-400 font-mono font-semibold">
-                📅 <bdi dir="ltr">{createdBooking.date}</bdi> · ⏰{' '}
-                <bdi dir="ltr">{createdBooking.timeSlot}</bdi>
+              <div className="text-xs text-amber-400 font-semibold flex flex-wrap items-center gap-1">
+                <span>📅</span>
+                <bdi dir="ltr" className="font-mono tabular-nums">{createdBooking.date}</bdi>
+                <span>· ⏰</span>
+                {createdBooking.timeSlot === 'FLEXIBLE' ? (
+                  <span>
+                    {pickLang(lang, {
+                      ar: 'مرن',
+                      fr: 'Flexible',
+                      amz: 'ⵎⵔⵏ',
+                      en: 'Flexible',
+                      es: 'Flexible',
+                      zh: '灵活时间',
+                      pt: 'Flexível',
+                      de: 'Flexibel',
+                      hi: 'लचीला समय',
+                    })}
+                  </span>
+                ) : (
+                  <bdi dir="ltr" className="font-mono tabular-nums">{createdBooking.timeSlot}</bdi>
+                )}
               </div>
               <div className="text-[10px] text-zinc-400 flex flex-wrap items-center gap-1">
                 <span>
@@ -1816,9 +1834,13 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
                     hi: '🕒 बुकिंग समय:',
                   })}
                 </span>
-                <bdi dir="ltr" className="font-mono text-zinc-300 font-semibold tabular-nums">
-                  {serverTsStr ||
-                    pickLang(lang, {
+                {serverTsStr ? (
+                  <bdi dir="ltr" className="font-mono text-zinc-300 font-semibold tabular-nums">
+                    {serverTsStr}
+                  </bdi>
+                ) : (
+                  <span className="text-zinc-300 font-semibold">
+                    {pickLang(lang, {
                       ar: 'جاري المزامنة...',
                       fr: 'Synchro...',
                       amz: 'ⴰⵙⵎⵙⴰⵙⴰ...',
@@ -1829,7 +1851,8 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
                       de: 'Synchronisiere...',
                       hi: 'सिंक हो रहा है...',
                     })}
-                </bdi>
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -2112,7 +2135,7 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
                     <span className="text-xs font-black truncate">{shortLabel}</span>
                   </span>
                   <span
-                    className={`text-[10px] font-mono font-bold shrink-0 ${
+                    className={`text-[10px] font-bold shrink-0 tabular-nums ${
                       isCurrent
                         ? 'opacity-90'
                         : availability.isBarberOffDay || openCount === 0
@@ -2361,7 +2384,7 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
                   </span>
                 </span>
               </div>
-              <span className="text-[10px] font-mono tabular-nums text-stone-500 dark:text-zinc-500">
+              <span className="text-[10px] font-semibold tabular-nums text-stone-500 dark:text-zinc-500 flex-shrink-0">
                 {formatDurationMinutes(lang, totalSelectedMinutes, { approx: true, compact: true })}
               </span>
             </div>

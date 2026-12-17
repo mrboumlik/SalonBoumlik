@@ -835,11 +835,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
             <form onSubmit={handleLookupSubmit} className="space-y-2.5">
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <div className="relative sm:col-span-5">
-                  <Phone
-                    className={`w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 ${
-                      isRtl ? 'right-3.5' : 'left-3.5'
-                    }`}
-                  />
+                  <Phone className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 flex-shrink-0 pointer-events-none" />
                   <input
                     type="tel"
                     dir="ltr"
@@ -859,18 +855,14 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                       de: 'Telefon (06...)',
                       hi: 'फ़ोन नंबर (06...)',
                     })}
-                    className={`w-full min-h-[44px] py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 ${
-                      isRtl ? 'pr-10 pl-3 text-right' : 'pl-10 pr-3'
+                    className={`w-full min-h-[44px] py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 ps-10 pe-3 ${
+                      isRtl ? 'text-end' : 'text-start'
                     }`}
                   />
                 </div>
 
                 <div className="relative sm:col-span-4">
-                  <Ticket
-                    className={`w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 ${
-                      isRtl ? 'right-3.5' : 'left-3.5'
-                    }`}
-                  />
+                  <Ticket className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 flex-shrink-0 pointer-events-none" />
                   <input
                     type="text"
                     dir="ltr"
@@ -890,8 +882,8 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                       de: 'Ticket (#SB-1234)',
                       hi: 'टिकट कोड (#SB-1234)',
                     })}
-                    className={`w-full min-h-[44px] py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 text-xs sm:text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-amber-500 ${
-                      isRtl ? 'pr-10 pl-3 text-right' : 'pl-10 pr-3'
+                    className={`w-full min-h-[44px] py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 text-xs sm:text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-amber-500 ps-10 pe-3 ${
+                      isRtl ? 'text-end' : 'text-start'
                     }`}
                   />
                 </div>
@@ -899,9 +891,9 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                 <button
                   type="submit"
                   disabled={isSearching}
-                  className="sm:col-span-3 min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60 transition-colors"
+                  className="sm:col-span-3 min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 sm:whitespace-nowrap cursor-pointer disabled:opacity-60 transition-colors"
                 >
-                  <Award className="w-4 h-4" />
+                  <Award className="w-4 h-4 flex-shrink-0" />
                   <span>
                     {isSearching
                       ? '...'
@@ -1025,7 +1017,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                     })}
                   </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-amber-600 dark:text-amber-400 transition-transform duration-200 ${
+                    className={`w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0 transition-transform duration-200 ${
                       showMilestoneDetails ? 'rotate-180' : ''
                     }`}
                   />
@@ -1119,9 +1111,9 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
           <div className="lg:col-span-5 p-5 sm:p-6 rounded-2xl bg-white dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 flex flex-col justify-between gap-5">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-zinc-800 pb-3">
-                <div className="flex items-center gap-2">
-                  <Coins className="w-5 h-5 text-amber-500" />
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Coins className="w-5 h-5 text-amber-500 flex-shrink-0" />
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
                     {pickLang(lang, {
                       ar: 'مستويات الخصم الفوري بالنقاط',
                       fr: 'Paliers de Remise par Points',
@@ -1135,9 +1127,9 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                     })}
                   </h3>
                 </div>
-                <span className="font-mono font-black text-xs text-amber-700 dark:text-amber-300 tabular-nums">
+                <bdi dir="ltr" className="font-mono font-black text-xs text-amber-700 dark:text-amber-300 tabular-nums flex-shrink-0">
                   {pointsSummary.pointsBalance} pts
-                </span>
+                </bdi>
               </div>
 
               <div className="space-y-3">
@@ -1233,7 +1225,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                             />
                           </div>
 
-                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400 font-mono tabular-nums">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400 tabular-nums">
                             <span>
                               {remaining === 0
                                 ? pickLang(lang, {
@@ -1259,7 +1251,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                                     hi: `${remaining} अंक शेष`,
                                   })}
                             </span>
-                            <span>{pct}%</span>
+                            <bdi dir="ltr" className="font-mono">{pct}%</bdi>
                           </div>
                         </div>
                       )}
@@ -1272,10 +1264,10 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
             <button
               type="button"
               onClick={onOpenBooking}
-              className="w-full min-h-[46px] py-3 px-5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md shadow-red-600/20 active:scale-[0.99] cursor-pointer transition-all whitespace-nowrap"
+              className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md shadow-red-600/20 active:scale-[0.99] cursor-pointer transition-all"
             >
-              <Scissors className="w-4 h-4" />
-              <span>
+              <Scissors className="w-4 h-4 flex-shrink-0" />
+              <span className="leading-tight text-center">
                 {pickLang(lang, {
                   ar: 'احجز موعدك الآن واجمع نقاط الولاء',
                   fr: 'Réserver maintenant & cumuler des points',
@@ -1354,18 +1346,18 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
             type="button"
             onClick={handleSubscribeNotifications}
             disabled={isSubscribingPush || !pushStatus.supported}
-            className={`min-h-[44px] px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-all disabled:opacity-60 ${
+            className={`min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 sm:whitespace-nowrap shrink-0 cursor-pointer transition-all disabled:opacity-60 ${
               pushStatus.subscribed
                 ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm'
                 : 'bg-amber-500 hover:bg-amber-400 text-black shadow-md shadow-amber-500/20'
             }`}
           >
             {pushStatus.subscribed ? (
-              <CheckCircle2 className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
             ) : (
-              <BellRing className="w-4 h-4" />
+              <BellRing className="w-4 h-4 flex-shrink-0" />
             )}
-            <span>
+            <span className="leading-tight text-center">
               {isSubscribingPush
                 ? '...'
                 : pushStatus.subscribed

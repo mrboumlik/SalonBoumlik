@@ -48,7 +48,7 @@ export const Hero: React.FC<HeroProps> = ({
   onOpenTrackBooking,
   onOpenAdmin,
 }) => {
-  const { lang, t } = useLanguage();
+  const { lang, t, isRtl } = useLanguage();
   const salonSettings = useSalonProfileSettings();
   const [isWifiModalOpen, setIsWifiModalOpen] = useState(false);
   const [isWifiQrZoomed, setIsWifiQrZoomed] = useState(false);
@@ -168,7 +168,7 @@ export const Hero: React.FC<HeroProps> = ({
     instagramLabel: pickLang(lang, {
       ar: 'إنستغرام',
       fr: 'Instagram',
-      amz: 'إنستغرام',
+      amz: 'Instagram',
       en: 'Instagram',
       es: 'Instagram',
       zh: 'Instagram',
@@ -179,7 +179,7 @@ export const Hero: React.FC<HeroProps> = ({
     facebookLabel: pickLang(lang, {
       ar: 'فيسبوك',
       fr: 'Facebook',
-      amz: 'فيسبوك',
+      amz: 'Facebook',
       en: 'Facebook',
       es: 'Facebook',
       zh: 'Facebook',
@@ -383,30 +383,53 @@ export const Hero: React.FC<HeroProps> = ({
                 </p>
               </div>
 
-              <div className="space-y-2.5 max-w-2xl">
-                <p className="text-xs sm:text-sm text-stone-600 dark:text-zinc-300 leading-relaxed text-balance flex items-start sm:items-center justify-center lg:justify-start gap-1.5">
-                  <MapPin className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-0.5 sm:mt-0" />
-                  <span>{SALON_INFO.shortAddress[lang] || SALON_INFO.shortAddress.fr}</span>
+              <div className="w-full space-y-2.5 max-w-2xl flex flex-col items-center lg:items-start">
+                <p className="text-xs sm:text-sm text-stone-600 dark:text-zinc-300 leading-relaxed flex items-start justify-center lg:justify-start gap-1.5 text-center lg:text-start">
+                  <MapPin className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-[2px] sm:mt-[3px]" />
+                  <span className="min-w-0">
+                    {SALON_INFO.shortAddress[lang] || SALON_INFO.shortAddress.fr}
+                  </span>
                 </p>
 
-                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-2.5 gap-y-1.5 text-xs sm:text-sm text-stone-600 dark:text-zinc-400 leading-relaxed">
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-2.5 gap-y-1.5 text-xs sm:text-sm text-stone-600 dark:text-zinc-400 leading-normal">
                   <span
-                    className={
+                    className={`inline-flex items-center ${
                       isOpenNow
                         ? 'font-semibold text-emerald-700 dark:text-emerald-400'
                         : 'font-semibold text-amber-700 dark:text-amber-400'
-                    }
+                    }`}
                   >
-                    {isOpenNow ? t.openStatus : t.closedStatus}
+                    {(isOpenNow ? t.openStatus : t.closedStatus)
+                      .split(/(\d{1,2}:\d{2}|•)/)
+                      .filter(Boolean)
+                      .map((part, idx) =>
+                        /^\d{1,2}:\d{2}$/.test(part) ? (
+                          <bdi key={idx} dir="ltr" className="tabular-nums font-bold">
+                            {part}
+                          </bdi>
+                        ) : part === '•' ? (
+                          <span key={idx} aria-hidden="true" className="mx-1.5 opacity-60">
+                            •
+                          </span>
+                        ) : (
+                          <React.Fragment key={idx}>{part}</React.Fragment>
+                        )
+                      )}
                   </span>
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true" className="text-stone-300 dark:text-zinc-600">
+                    ·
+                  </span>
                   <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
-                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-                    <span>5.0 Google</span>
+                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500 flex-shrink-0" />
+                    <bdi dir="ltr" className="tabular-nums">
+                      5.0 Google
+                    </bdi>
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <ShieldCheck className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-500" />
+                  <span aria-hidden="true" className="text-stone-300 dark:text-zinc-600">
+                    ·
+                  </span>
+                  <span className="inline-flex items-center gap-1 min-w-0">
+                    <ShieldCheck className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-500 flex-shrink-0" />
                     <span>{t.mensOnly}</span>
                   </span>
                 </div>
@@ -575,11 +598,8 @@ export const Hero: React.FC<HeroProps> = ({
                     </button>
                   </div>
 
-                  <p
-                    className="min-h-[16px] text-[11px] font-mono text-stone-500 dark:text-zinc-400 transition-opacity duration-150"
-                    dir="ltr"
-                  >
-                    {hoveredSocialHint || '\u00A0'}
+                  <p className="min-h-[16px] text-[11px] font-mono text-stone-500 dark:text-zinc-400 transition-opacity duration-150 text-center lg:text-start">
+                    <bdi dir="ltr">{hoveredSocialHint || '\u00A0'}</bdi>
                   </p>
                 </div>
               </div>
@@ -591,10 +611,10 @@ export const Hero: React.FC<HeroProps> = ({
               <button
                 type="button"
                 onClick={onOpenBooking}
-                className="w-full min-h-[54px] px-6 py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-500 active:scale-[0.99] text-white font-black text-base flex items-center justify-center gap-2.5 shadow-sm transition-all duration-150 cursor-pointer"
+                className="w-full min-h-[54px] px-5 py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-500 active:scale-[0.99] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-sm transition-all duration-150 cursor-pointer"
               >
-                <Scissors className="w-5 h-5" />
-                <span>{labels.bookNow}</span>
+                <Scissors className="w-5 h-5 flex-shrink-0" />
+                <span className="min-w-0 leading-tight text-center">{labels.bookNow}</span>
               </button>
 
               {/* 2. Matching-Weight Track Appointment Button directly below */}
@@ -604,8 +624,8 @@ export const Hero: React.FC<HeroProps> = ({
                   onClick={onOpenTrackBooking}
                   className="w-full min-h-[50px] px-5 py-3 rounded-2xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer active:scale-[0.99]"
                 >
-                  <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400" />
-                  <span>{labels.trackBooking}</span>
+                  <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
+                  <span className="min-w-0 leading-tight text-center">{labels.trackBooking}</span>
                 </button>
               )}
 
@@ -615,20 +635,20 @@ export const Hero: React.FC<HeroProps> = ({
                   href={heroWhatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 dark:border-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors shadow-xs"
+                  className="min-h-[46px] px-3 sm:px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 dark:border-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-colors shadow-xs"
                 >
-                  <MessageCircle className="w-4 h-4 text-white" />
-                  <span>{labels.whatsapp}</span>
+                  <MessageCircle className="w-4 h-4 text-white flex-shrink-0" />
+                  <span className="min-w-0 leading-tight text-center">{labels.whatsapp}</span>
                 </a>
 
                 <a
                   href={salonSettings.googleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-white hover:bg-stone-100 dark:bg-zinc-950 dark:hover:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
+                  className="min-h-[46px] px-3 sm:px-4 py-2.5 rounded-2xl bg-white hover:bg-stone-100 dark:bg-zinc-950 dark:hover:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-colors"
                 >
-                  <Navigation className="w-4 h-4 text-amber-700 dark:text-amber-400" />
-                  <span>{labels.directions}</span>
+                  <Navigation className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
+                  <span className="min-w-0 leading-tight text-center">{labels.directions}</span>
                 </a>
               </div>
             </div>
@@ -640,6 +660,7 @@ export const Hero: React.FC<HeroProps> = ({
       {isWifiModalOpen && (
         <ModalPortal>
           <div
+            dir={isRtl ? 'rtl' : 'ltr'}
             className="fixed inset-0 z-[60] flex items-center justify-center p-4 sb-modal-backdrop"
             onClick={() => setIsWifiModalOpen(false)}
           >
@@ -651,7 +672,7 @@ export const Hero: React.FC<HeroProps> = ({
                 type="button"
                 onClick={() => setIsWifiModalOpen(false)}
                 aria-label={labels.closeLabel}
-                className="absolute top-3.5 right-3.5 rtl:right-auto rtl:left-3.5 p-2 rounded-xl text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                className="absolute top-3.5 end-3.5 p-2 rounded-xl text-stone-400 hover:text-slate-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -660,7 +681,7 @@ export const Hero: React.FC<HeroProps> = ({
                 <h3 className="text-base font-black text-slate-900 dark:text-white">
                   {labels.wifiTitle}
                 </h3>
-                <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                <p className="text-[11px] text-stone-500 dark:text-zinc-400 leading-relaxed">
                   {labels.wifiSubtitle}
                 </p>
               </div>
@@ -683,12 +704,12 @@ export const Hero: React.FC<HeroProps> = ({
                   >
                     {isWifiQrZoomed ? (
                       <>
-                        <Minimize2 className="w-3.5 h-3.5" />
+                        <Minimize2 className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>{labels.shrinkQr}</span>
                       </>
                     ) : (
                       <>
-                        <Maximize2 className="w-3.5 h-3.5" />
+                        <Maximize2 className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>{labels.zoomQr}</span>
                       </>
                     )}
@@ -698,8 +719,8 @@ export const Hero: React.FC<HeroProps> = ({
 
               <div className="p-3.5 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800 text-start text-xs space-y-2">
                 <div className="flex justify-between items-center gap-2">
-                  <span className="text-stone-500 dark:text-zinc-400">{labels.ssidLabel}</span>
-                  <div className="flex items-center gap-1.5">
+                  <span className="text-stone-500 dark:text-zinc-400 min-w-0">{labels.ssidLabel}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span className="font-mono font-bold text-slate-900 dark:text-white" dir="ltr">
                       {SALON_WIFI_CONFIG.ssid}
                     </span>
@@ -707,7 +728,7 @@ export const Hero: React.FC<HeroProps> = ({
                       type="button"
                       onClick={handleCopySsid}
                       aria-label={labels.ssidLabel}
-                      className="p-1 rounded bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 cursor-pointer"
+                      className="p-1 rounded bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 cursor-pointer flex-shrink-0"
                     >
                       {copiedSsid ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                     </button>
@@ -715,16 +736,16 @@ export const Hero: React.FC<HeroProps> = ({
                 </div>
 
                 <div className="flex justify-between items-center gap-2 pt-1.5 border-t border-stone-200 dark:border-zinc-800">
-                  <span className="text-stone-500 dark:text-zinc-400">{labels.securityLabel}</span>
-                  <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400" dir="ltr">
-                    <Shield className="w-3 h-3" />
+                  <span className="text-stone-500 dark:text-zinc-400 min-w-0">{labels.securityLabel}</span>
+                  <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400 shrink-0" dir="ltr">
+                    <Shield className="w-3 h-3 flex-shrink-0" />
                     <span>{SALON_WIFI_CONFIG.security}</span>
                   </span>
                 </div>
 
                 <div className="flex justify-between items-center gap-2 pt-1.5 border-t border-stone-200 dark:border-zinc-800">
-                  <span className="text-stone-500 dark:text-zinc-400">{labels.passLabel}</span>
-                  <span className="font-mono font-bold text-amber-700 dark:text-amber-400" dir="ltr">
+                  <span className="text-stone-500 dark:text-zinc-400 min-w-0">{labels.passLabel}</span>
+                  <span className="font-mono font-bold text-amber-700 dark:text-amber-400 shrink-0" dir="ltr">
                     {SALON_WIFI_CONFIG.password}
                   </span>
                 </div>
@@ -734,19 +755,19 @@ export const Hero: React.FC<HeroProps> = ({
                 <a
                   href={wifiUri}
                   onClick={handleQuickConnectWifi}
-                  className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-center leading-tight"
                 >
                   <Wifi className="w-4 h-4 flex-shrink-0" />
-                  <span>{labels.quickConnectWifi}</span>
+                  <span className="min-w-0">{labels.quickConnectWifi}</span>
                 </a>
 
                 <button
                   type="button"
                   onClick={handleCopyWifi}
-                  className="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-center leading-tight"
                 >
                   {copiedWifi ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <Copy className="w-4 h-4 flex-shrink-0" />}
-                  <span>{copiedWifi ? labels.copiedWifi : labels.copyWifi}</span>
+                  <span className="min-w-0">{copiedWifi ? labels.copiedWifi : labels.copyWifi}</span>
                 </button>
               </div>
 
