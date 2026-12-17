@@ -6,24 +6,6 @@ import './index.css';
 
 if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   try {
-    let hadInitialController = Boolean(navigator.serviceWorker.controller);
-    const SW_RELOAD_FLAG = 'sb_sw_reloaded_v1';
-
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadInitialController) {
-        hadInitialController = true;
-        return;
-      }
-      try {
-        if (window.sessionStorage && window.sessionStorage.getItem(SW_RELOAD_FLAG) === '1') {
-          return;
-        }
-        window.sessionStorage?.setItem(SW_RELOAD_FLAG, '1');
-      } catch {
-        // Ignore sessionStorage restrictions
-      }
-      window.location.reload();
-    });
 
     const isValidServiceWorkerScript = async (scriptUrl: string): Promise<boolean> => {
       if (typeof fetch !== 'function') return true;

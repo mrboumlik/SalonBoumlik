@@ -122,67 +122,93 @@ export default defineConfig(() => {
       legacyCssCompatibilityPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
+        manifest: false,
         includeAssets: [
           'favicon.ico',
           'favicon-64x64.png',
           'icon.svg',
           'apple-touch-icon.png',
-          'apple-touch-icon-precomposed.png',
-          'apple-touch-icon-167x167.png',
-          'apple-touch-icon-152x152.png',
-          'apple-touch-icon-120x120.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'sw-push.js',
         ],
-        manifest: {
-          id: '/',
-          name: 'Salon Boumlik',
-          short_name: 'Salon Boumlik',
-          description:
-            'Salon Boumlik - Réservation en ligne, suivi de ticket en temps réel et programme de fidélité à Taroudant.',
-          theme_color: '#FAF9F6',
-          background_color: '#FAF9F6',
-          display: 'standalone',
-          orientation: 'portrait',
-          scope: '/',
-          start_url: '/',
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
         workbox: {
           importScripts: ['/sw-push.js'],
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,
-          navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /\.[a-zA-Z0-9]{1,8}$/],
+          globPatterns: ['favicon.ico', 'pwa-192x192.png', 'icon.svg'],
+          navigateFallback: null,
           ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^__sb_v$/],
-          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: ({ url, request }) =>
+                url.origin === location.origin &&
+                request.mode === 'navigate' &&
+                !url.pathname.startsWith('/api/'),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'sb-pages-v1',
+                networkTimeoutSeconds: 3,
+                expiration: {
+                  maxEntries: 12,
+                  maxAgeSeconds: 60 * 60 * 24,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/(?:firestore|firebase|firebaseinstallations|identitytoolkit|securetoken|fcm)\.googleapis\.com\/.*/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({ url }) =>
+                url.origin === location.origin && url.pathname.startsWith('/api/'),
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({ url }) =>
+                url.origin === location.origin && url.pathname.startsWith('/assets/'),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'sb-assets-v1',
+                expiration: {
+                  maxEntries: 40,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: ({ url, request }) =>
+                url.origin === location.origin && request.destination === 'image',
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'sb-images-v1',
+                expiration: {
+                  maxEntries: 40,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'google-fonts-stylesheets',
+                expiration: {
+                  maxEntries: 8,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
               },
             },
             {
@@ -191,19 +217,11 @@ export default defineConfig(() => {
               options: {
                 cacheName: 'google-fonts-webfonts',
                 expiration: {
-                  maxEntries: 30,
+                  maxEntries: 20,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
-              },
-            },
-            {
-              urlPattern: /\.(?:png|jpg|jpeg|svg|webp)$/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'images-cache',
-                expiration: {
-                  maxEntries: 60,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                cacheableResponse: {
+                  statuses: [0, 200],
                 },
               },
             },
