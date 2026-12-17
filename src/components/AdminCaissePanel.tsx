@@ -4680,6 +4680,15 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       return;
     }
 
+    // b or B: open CIH bank transfer details & QR modal
+    const isCihBankShortcut = lowerKey === 'b' || code === 'KeyB' || rawKey === 'لا';
+    if (isCihBankShortcut && (sessionRole === 'caisse' || sessionRole === 'master')) {
+      pendingBarberKeyRef.current = null;
+      e.preventDefault();
+      setCihModalOpen(true);
+      return;
+    }
+
     pendingBarberKeyRef.current = null;
   };
 
@@ -5026,7 +5035,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
-          <CihBankTransferDetails lang={lang} showInstructions />
+          <CihBankTransferDetails lang={lang} showInstructions showQrInline />
         </div>
       </div>
     </ModalPortal>
@@ -9561,7 +9570,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </button>
             </div>
           ) : (
-          <div className="space-y-1.5 sm:space-y-2 max-h-[52vh] sm:max-h-none overflow-y-auto sm:overflow-visible pe-0.5 sm:pe-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[60vh] sm:max-h-none overflow-y-auto sm:overflow-visible pe-0.5 sm:pe-0">
             {filteredOpenCreditsList.map((ce) => {
               const effRem = getEffectiveCaisseCreditRemaining(ce);
               const isRepaying = repayingEntryId === ce.id;

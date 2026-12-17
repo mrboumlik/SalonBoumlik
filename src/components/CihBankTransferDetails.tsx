@@ -17,6 +17,7 @@ interface CihBankTransferDetailsProps {
   compact?: boolean;
   method?: PaymentMethodConfig;
   showInstructions?: boolean;
+  showQrInline?: boolean;
 }
 
 export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
@@ -24,6 +25,7 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
   compact = false,
   method,
   showInstructions = false,
+  showQrInline = false,
 }) => {
   const config = useBookingAndTrackingConfig();
   const resolvedMethod =
@@ -207,10 +209,20 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
           </p>
         )}
 
+        {showQrInline && effectiveQrImage && (
+          <div className="mx-auto w-44 h-44 p-2.5 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center justify-center">
+            <img
+              src={effectiveQrImage}
+              alt={`${effectiveMethodName} QR Code - ${effectiveHolderName}`}
+              className="w-full h-full object-contain"
+            />
+          </div>
+        )}
+
         {renderDetailRows()}
 
-        {/* On-Demand QR Code Trigger ("Hide Until Tapped") */}
-        {effectiveQrImage && (
+        {/* On-Demand QR Code Trigger ("Hide Until Tapped") if not inline */}
+        {!showQrInline && effectiveQrImage && (
           <div className="pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
             <button
               type="button"

@@ -1347,6 +1347,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
     };
 
+    const lowerKey = (e.key || '').toLowerCase();
+    if ((lowerKey === 'b' || e.code === 'KeyB') && session && !isEditableNode(e.target) && !isEditableNode(document.activeElement)) {
+      e.preventDefault();
+      setIsCihBankModalOpen(true);
+      return;
+    }
+
     // Quick 0 / 1-4 barber filter shortcuts in Bookings view (Slot 1 = حسن ايت بومليك)
     if (e.key !== 'Escape' && e.key !== 'Esc') {
       if (
@@ -12547,7 +12554,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <CihBankTransferDetails lang={lang} showInstructions />
+              <CihBankTransferDetails lang={lang} showInstructions showQrInline />
             </div>
           </div>
         </ModalPortal>
