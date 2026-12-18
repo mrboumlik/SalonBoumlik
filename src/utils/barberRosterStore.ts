@@ -326,7 +326,13 @@ export function findActiveRosterBarberById(
     (m) =>
       m.status !== 'archived' &&
       m.role !== 'caisse' &&
-      m.id.toLowerCase() === needle
+      (m.id.toLowerCase() === needle ||
+        (needle === 'anouar' && (m.id === 'anouar-arif' || m.id === 'anouar')) ||
+        (needle === 'lahcen' && (m.id === 'lahcen-lhanz' || m.id === 'lahcen')) ||
+        (needle === 'hassan' && (m.id === 'hassan' || m.isOwner)) ||
+        ((needle === 'hamza' || needle === 'hamza-ait-boumlik') &&
+          (m.id === 'hamza' || m.id === 'hamza-ait-boumlik' || m.nameAr.includes('حمزة') || m.id === 'mounir-querdeny')) ||
+        (needle === 'mounir' && m.id === 'mounir-querdeny'))
   );
 }
 

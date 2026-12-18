@@ -274,6 +274,8 @@ const CANONICAL_DEFAULT_COLORS: Record<string, BarberColorKey> = {
   hassan: 'amber',
   'anouar-arif': 'blue',
   'lahcen-lhanz': 'emerald',
+  hamza: 'violet',
+  'hamza-ait-boumlik': 'violet',
   'mounir-querdeny': 'violet',
 };
 
@@ -281,6 +283,8 @@ const CANONICAL_SHORT_LABELS: Record<string, string> = {
   hassan: 'حسن',
   'anouar-arif': 'أنور',
   'lahcen-lhanz': 'لحسن',
+  hamza: 'حمزة',
+  'hamza-ait-boumlik': 'حمزة',
   'mounir-querdeny': 'منير',
 };
 
@@ -322,6 +326,9 @@ export function resolveCanonicalBarberId(rawId?: string, rawName?: string): Cais
   }
   if (idClean === 'lahcen-lhanz' || idClean.includes('lahcen') || nameClean.includes('lahcen') || nameClean.includes('لحسن')) {
     return 'lahcen-lhanz';
+  }
+  if (idClean === 'hamza' || idClean === 'hamza-ait-boumlik' || idClean.includes('hamza') || nameClean.includes('hamza') || nameClean.includes('حمزة')) {
+    return 'hamza';
   }
   if (idClean === 'mounir-querdeny' || idClean.includes('mounir') || nameClean.includes('mounir') || nameClean.includes('منير')) {
     return 'mounir-querdeny';

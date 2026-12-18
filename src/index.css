@@ -333,3 +333,35 @@ html.dark.theme-charcoal body {
   image-rendering: crisp-edges;
   background-color: #ffffff;
 }
+
+/* Print-safe rules for Salon Boumlik Chair QR Cards (10x15cm / A6 portrait) */
+@media print {
+  body.printing-chair-card * {
+    visibility: hidden !important;
+  }
+  body.printing-chair-card #printable-chair-card,
+  body.printing-chair-card #printable-chair-card * {
+    visibility: visible !important;
+  }
+  body.printing-chair-card #printable-chair-card {
+    position: fixed !important;
+    left: 50% !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    width: 100mm !important;
+    height: 150mm !important;
+    max-width: 100mm !important;
+    max-height: 150mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  @page {
+    size: 100mm 150mm portrait;
+    margin: 0;
+  }
+}
+

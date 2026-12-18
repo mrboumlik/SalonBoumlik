@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { BarberStaff, Language, RosterMemberAccount } from '../types';
-import { SALON_INFO } from '../data/barbershopData';
+import { OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS, SALON_INFO } from '../data/barbershopData';
 import { getBarberIdentityTokens } from './barberIdentity';
 import { pickLang } from './i18n';
 import { CANONICAL_ORIGIN } from './routes';
@@ -10,9 +10,211 @@ export interface BarberQrCardSubject {
   nameAr: string;
   nameFr: string;
   nameEn?: string;
+  chairNumber?: string;
+  chairLabelAr?: string;
+  chairLabelFr?: string;
   colorKey?: RosterMemberAccount['colorKey'];
   accentHex?: string;
   tintHex?: string;
+}
+
+export interface BarberChairConfig {
+  chairNumber: string; // '01', '02', '03', '04'
+  chairLabelAr: string; // 'كرسي 01'
+  chairLabelFr: string; // 'CHAIR 01'
+  shortSlug: string; // 'hassan', 'anouar', 'lahcen', 'hamza'
+  normalizedNameAr: string;
+  normalizedNameFr: string;
+  colorKey: RosterMemberAccount['colorKey'];
+  accentHex: string;
+  tintHex: string;
+}
+
+export const CANONICAL_BARBER_CHAIRS: Record<string, BarberChairConfig> = {
+  hassan: {
+    chairNumber: '01',
+    chairLabelAr: 'كرسي 01',
+    chairLabelFr: 'CHAIR 01',
+    shortSlug: 'hassan',
+    normalizedNameAr: 'حسن ايت بومليك',
+    normalizedNameFr: 'HASSAN AIT BOUMLIK',
+    colorKey: 'amber',
+    accentHex: '#D4AF37', // Refined warm metallic gold
+    tintHex: '#251E11',
+  },
+  'anouar-arif': {
+    chairNumber: '02',
+    chairLabelAr: 'كرسي 02',
+    chairLabelFr: 'CHAIR 02',
+    shortSlug: 'anouar',
+    normalizedNameAr: 'انور عريف',
+    normalizedNameFr: 'ANOUAR ARIF',
+    colorKey: 'blue',
+    accentHex: '#3B82F6',
+    tintHex: '#142038',
+  },
+  anouar: {
+    chairNumber: '02',
+    chairLabelAr: 'كرسي 02',
+    chairLabelFr: 'CHAIR 02',
+    shortSlug: 'anouar',
+    normalizedNameAr: 'انور عريف',
+    normalizedNameFr: 'ANOUAR ARIF',
+    colorKey: 'blue',
+    accentHex: '#3B82F6',
+    tintHex: '#142038',
+  },
+  'lahcen-lhanz': {
+    chairNumber: '03',
+    chairLabelAr: 'كرسي 03',
+    chairLabelFr: 'CHAIR 03',
+    shortSlug: 'lahcen',
+    normalizedNameAr: 'لحسن الهنز',
+    normalizedNameFr: 'LAHCEN EL HANZ',
+    colorKey: 'emerald',
+    accentHex: '#10B981',
+    tintHex: '#122921',
+  },
+  lahcen: {
+    chairNumber: '03',
+    chairLabelAr: 'كرسي 03',
+    chairLabelFr: 'CHAIR 03',
+    shortSlug: 'lahcen',
+    normalizedNameAr: 'لحسن الهنز',
+    normalizedNameFr: 'LAHCEN EL HANZ',
+    colorKey: 'emerald',
+    accentHex: '#10B981',
+    tintHex: '#122921',
+  },
+  hamza: {
+    chairNumber: '04',
+    chairLabelAr: 'كرسي 04',
+    chairLabelFr: 'CHAIR 04',
+    shortSlug: 'hamza',
+    normalizedNameAr: 'حمزة ايت بومليك',
+    normalizedNameFr: 'HAMZA AIT BOUMLIK',
+    colorKey: 'violet',
+    accentHex: '#A855F7',
+    tintHex: '#231C36',
+  },
+  'hamza-ait-boumlik': {
+    chairNumber: '04',
+    chairLabelAr: 'كرسي 04',
+    chairLabelFr: 'CHAIR 04',
+    shortSlug: 'hamza',
+    normalizedNameAr: 'حمزة ايت بومليك',
+    normalizedNameFr: 'HAMZA AIT BOUMLIK',
+    colorKey: 'violet',
+    accentHex: '#A855F7',
+    tintHex: '#231C36',
+  },
+  'mounir-querdeny': {
+    chairNumber: '04',
+    chairLabelAr: 'كرسي 04',
+    chairLabelFr: 'CHAIR 04',
+    shortSlug: 'mounir',
+    normalizedNameAr: 'منير كرديني',
+    normalizedNameFr: 'MOUNIR QUERDENY',
+    colorKey: 'violet',
+    accentHex: '#A855F7',
+    tintHex: '#231C36',
+  },
+};
+
+export const CANONICAL_CHAIR_BARBERS: BarberQrCardSubject[] = [
+  {
+    id: 'hassan',
+    nameAr: 'حسن ايت بومليك',
+    nameFr: 'HASSAN AIT BOUMLIK',
+    nameEn: 'Hassan Ait Boumlik',
+    chairNumber: '01',
+    chairLabelAr: 'كرسي 01',
+    chairLabelFr: 'CHAIR 01',
+    colorKey: 'amber',
+    accentHex: '#D4AF37',
+    tintHex: '#251E11',
+  },
+  {
+    id: 'anouar-arif',
+    nameAr: 'انور عريف',
+    nameFr: 'ANOUAR ARIF',
+    nameEn: 'Anouar Arif',
+    chairNumber: '02',
+    chairLabelAr: 'كرسي 02',
+    chairLabelFr: 'CHAIR 02',
+    colorKey: 'blue',
+    accentHex: '#3B82F6',
+    tintHex: '#142038',
+  },
+  {
+    id: 'lahcen-lhanz',
+    nameAr: 'لحسن الهنز',
+    nameFr: 'LAHCEN EL HANZ',
+    nameEn: 'Lahcen El Hanz',
+    chairNumber: '03',
+    chairLabelAr: 'كرسي 03',
+    chairLabelFr: 'CHAIR 03',
+    colorKey: 'emerald',
+    accentHex: '#10B981',
+    tintHex: '#122921',
+  },
+  {
+    id: 'hamza',
+    nameAr: 'حمزة ايت بومليك',
+    nameFr: 'HAMZA AIT BOUMLIK',
+    nameEn: 'Hamza Ait Boumlik',
+    chairNumber: '04',
+    chairLabelAr: 'كرسي 04',
+    chairLabelFr: 'CHAIR 04',
+    colorKey: 'violet',
+    accentHex: '#A855F7',
+    tintHex: '#231C36',
+  },
+];
+
+export function getBarberChairConfig(
+  barberId?: string,
+  fallbackNameAr?: string,
+  fallbackNameFr?: string
+): BarberChairConfig {
+  const idClean = (barberId || '').toLowerCase().trim();
+  const nameArClean = (fallbackNameAr || '').toLowerCase().trim();
+  const nameFrClean = (fallbackNameFr || '').toLowerCase().trim();
+
+  if (CANONICAL_BARBER_CHAIRS[idClean]) {
+    return CANONICAL_BARBER_CHAIRS[idClean];
+  }
+
+  // Name based heuristics
+  if (idClean === 'hassan' || idClean === 'all' || nameArClean.includes('حسن') || nameFrClean.includes('hassan')) {
+    return CANONICAL_BARBER_CHAIRS.hassan;
+  }
+  if (idClean.includes('anouar') || nameArClean.includes('انور') || nameArClean.includes('أنور') || nameFrClean.includes('anouar')) {
+    return CANONICAL_BARBER_CHAIRS['anouar-arif'];
+  }
+  if (idClean.includes('lahcen') || nameArClean.includes('لحسن') || nameFrClean.includes('lahcen')) {
+    return CANONICAL_BARBER_CHAIRS['lahcen-lhanz'];
+  }
+  if (idClean.includes('hamza') || nameArClean.includes('حمزة') || nameArClean.includes('حمزه') || nameFrClean.includes('hamza')) {
+    return CANONICAL_BARBER_CHAIRS.hamza;
+  }
+  if (idClean.includes('mounir') || nameArClean.includes('منير') || nameFrClean.includes('mounir')) {
+    return CANONICAL_BARBER_CHAIRS['mounir-querdeny'];
+  }
+
+  // Fallback for custom staff
+  const tone = getBarberIdentityTokens(barberId, fallbackNameAr);
+  return {
+    chairNumber: '05',
+    chairLabelAr: 'كرسي 05',
+    chairLabelFr: 'CHAIR 05',
+    shortSlug: idClean.replace(/[^a-z0-9_-]/g, '') || 'chair',
+    normalizedNameAr: fallbackNameAr || 'حلاق الصالون',
+    normalizedNameFr: (fallbackNameFr || 'SALON BARBER').toUpperCase(),
+    colorKey: tone.colorKey,
+    accentHex: tone.accentHex,
+    tintHex: tone.tintHex,
+  };
 }
 
 export function resolveQrTargetOrigin(): string {
@@ -29,20 +231,21 @@ export function resolveQrTargetOrigin(): string {
 }
 
 /**
- * Builds the dedicated direct QR booking URL for an active barber.
+ * Builds the dedicated direct QR booking URL for an active barber chair.
  * Example: https://www.salonboumlik.com/b/hassan
  */
 export function buildBarberBookingUrl(barberId: string): string {
-  const cleanId = encodeURIComponent(String(barberId || '').trim());
-  return `${resolveQrTargetOrigin()}/b/${cleanId}`;
+  const cfg = getBarberChairConfig(barberId);
+  return `${resolveQrTargetOrigin()}/b/${cfg.shortSlug}`;
 }
 
 /**
- * Builds a concise display URL for printing on chair cards.
+ * Builds a concise, clean display URL for printing on chair cards.
+ * Example: www.salonboumlik.com/b/hassan
  */
 export function buildBarberDisplayShortUrl(barberId: string): string {
-  const cleanId = encodeURIComponent(String(barberId || '').trim());
-  return `www.salonboumlik.com/b/${cleanId}`;
+  const cfg = getBarberChairConfig(barberId);
+  return `www.salonboumlik.com/b/${cfg.shortSlug}`;
 }
 
 /**
@@ -50,43 +253,51 @@ export function buildBarberDisplayShortUrl(barberId: string): string {
  */
 export async function generateBarberBookingQrDataUrl(
   barberId: string,
-  sizePx = 360
+  sizePx = 540
 ): Promise<string> {
   const targetUrl = buildBarberBookingUrl(barberId);
   return QRCode.toDataURL(targetUrl, {
     width: sizePx,
-    margin: 2,
-    errorCorrectionLevel: 'M',
+    margin: 1,
+    errorCorrectionLevel: 'H',
     color: {
-      dark: '#09090B',
+      dark: '#0C0D12',
       light: '#FFFFFF',
     },
   });
 }
 
 export function toBarberQrSubjectFromRoster(member: RosterMemberAccount): BarberQrCardSubject {
+  const cfg = getBarberChairConfig(member.id, member.nameAr, member.nameFr);
   const tone = getBarberIdentityTokens(member.id, member.nameAr, member.colorKey);
   return {
     id: member.id,
-    nameAr: member.nameAr,
-    nameFr: member.nameFr,
-    nameEn: member.nameEn,
-    colorKey: member.colorKey,
-    accentHex: tone.accentHex,
-    tintHex: tone.tintHex,
+    nameAr: cfg.normalizedNameAr || member.nameAr,
+    nameFr: cfg.normalizedNameFr || member.nameFr,
+    nameEn: member.nameEn || cfg.normalizedNameFr,
+    chairNumber: cfg.chairNumber,
+    chairLabelAr: cfg.chairLabelAr,
+    chairLabelFr: cfg.chairLabelFr,
+    colorKey: member.colorKey || cfg.colorKey,
+    accentHex: cfg.accentHex || tone.accentHex,
+    tintHex: cfg.tintHex || tone.tintHex,
   };
 }
 
 export function toBarberQrSubjectFromStaff(barber: BarberStaff): BarberQrCardSubject {
+  const cfg = getBarberChairConfig(barber.id, barber.name.ar, barber.name.fr);
   const tone = getBarberIdentityTokens(barber.id, barber.name.ar);
   return {
     id: barber.id,
-    nameAr: barber.name.ar,
-    nameFr: barber.name.fr,
-    nameEn: barber.name.en,
+    nameAr: cfg.normalizedNameAr || barber.name.ar,
+    nameFr: cfg.normalizedNameFr || barber.name.fr,
+    nameEn: barber.name.en || cfg.normalizedNameFr,
+    chairNumber: cfg.chairNumber,
+    chairLabelAr: cfg.chairLabelAr,
+    chairLabelFr: cfg.chairLabelFr,
     colorKey: tone.colorKey,
-    accentHex: tone.accentHex,
-    tintHex: tone.tintHex,
+    accentHex: cfg.accentHex || tone.accentHex,
+    tintHex: cfg.tintHex || tone.tintHex,
   };
 }
 
@@ -122,6 +333,20 @@ function drawRoundedBox(
   ctx.closePath();
 }
 
+function drawDiamond(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - size);
+  ctx.lineTo(cx + size, cy);
+  ctx.lineTo(cx, cy + size);
+  ctx.lineTo(cx - size, cy);
+  ctx.closePath();
+}
+
 function drawTruncatedText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -136,192 +361,251 @@ function drawTruncatedText(
 }
 
 /**
- * Generates and downloads a clean, high-contrast printable PNG Chair QR Card
- * tailored to the barber's calm identity color and Salon Boumlik branding.
+ * Generates and downloads a luxury, print-ready 300 DPI Chair QR Card (1200 x 1800 px, ~10x15cm / A6 portrait)
+ * with refined dark/gold identity, crisp Salon Boumlik emblem, normalized chair typography,
+ * camera scan cue, Taroudant tag, salon WhatsApp number, and clean URL pill.
  */
 export async function downloadBarberChairQrCardPng(params: {
   barber: BarberQrCardSubject;
   lang?: Language;
   existingQrDataUrl?: string;
 }): Promise<void> {
-  const { barber, lang = 'ar', existingQrDataUrl } = params;
-  const tone = getBarberIdentityTokens(barber.id, barber.nameAr, barber.colorKey);
-  const accentHex = barber.accentHex || tone.accentHex;
-  const tintHex = barber.tintHex || tone.tintHex;
+  const { barber, existingQrDataUrl } = params;
+  const chairCfg = getBarberChairConfig(barber.id, barber.nameAr, barber.nameFr);
 
+  // Generate high-DPI QR Code
   const qrDataUrl =
-    existingQrDataUrl || (await generateBarberBookingQrDataUrl(barber.id, 420));
+    existingQrDataUrl || (await generateBarberBookingQrDataUrl(barber.id, 620));
 
-  const [qrImg, cleanLogoImg, poleLogoImg] = await Promise.all([
+  // Load Brand Logo Images
+  const [qrImg, logoImg] = await Promise.all([
     loadCanvasImage(qrDataUrl),
-    loadCanvasImage(SALON_INFO.media.logoClean),
-    loadCanvasImage(SALON_INFO.media.logoPole),
+    loadCanvasImage(OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialLogoTransparentPng || SALON_INFO.media.logoClean),
   ]);
-  const logoImg = cleanLogoImg || poleLogoImg;
 
-  const width = 640;
-  const height = 880;
+  // Standard 10x15cm (4x6 in) at 300 DPI high resolution
+  const width = 1200;
+  const height = 1800;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D unavailable');
 
-  // Crisp Light Mode Printable Background
-  ctx.fillStyle = '#FAF9F6';
+  // 1. Deep Luxury Barbershop Obsidian Base Fill
+  ctx.fillStyle = '#090A0E';
   ctx.fillRect(0, 0, width, height);
 
-  // Outer Card Plate
-  drawRoundedBox(ctx, 24, 24, width - 48, height - 48, 34);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = accentHex;
+  // Subtle radial warm gradient in upper half for depth
+  const radialBg = ctx.createRadialGradient(600, 480, 50, 600, 480, 750);
+  radialBg.addColorStop(0, '#151824');
+  radialBg.addColorStop(0.65, '#0C0D13');
+  radialBg.addColorStop(1, '#08080C');
+  ctx.fillStyle = radialBg;
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. Outer Luxury Gold Double Border & Print-Safe Margin (50px)
+  const cardX = 48;
+  const cardY = 48;
+  const cardW = width - 96;
+  const cardH = height - 96;
+  const cardRadius = 36;
+
+  // Outer gold frame
+  drawRoundedBox(ctx, cardX, cardY, cardW, cardH, cardRadius);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = '#D4AF37';
   ctx.stroke();
 
-  // Top Accent Stripe inside card
+  // Inner subtle gold contour
+  const innerInset = 16;
+  drawRoundedBox(
+    ctx,
+    cardX + innerInset,
+    cardY + innerInset,
+    cardW - innerInset * 2,
+    cardH - innerInset * 2,
+    cardRadius - 10
+  );
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
+  ctx.stroke();
+
+  // Corner Diamond Flourishes
+  const corners = [
+    { x: cardX + innerInset + 10, y: cardY + innerInset + 10 },
+    { x: cardX + cardW - innerInset - 10, y: cardY + innerInset + 10 },
+    { x: cardX + innerInset + 10, y: cardY + cardH - innerInset - 10 },
+    { x: cardX + cardW - innerInset - 10, y: cardY + cardH - innerInset - 10 },
+  ];
+  ctx.fillStyle = '#D4AF37';
+  corners.forEach(({ x, y }) => {
+    drawDiamond(ctx, x, y, 5);
+    ctx.fill();
+  });
+
+  // 3. Top Master Brand Emblem & Taroudant Tag
+  if (logoImg) {
+    const logoW = 280;
+    const logoH = 135;
+    ctx.drawImage(logoImg, (width - logoW) / 2, 85, logoW, logoH);
+  } else {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F5D77F';
+    ctx.font = 'bold 38px "Cinzel", Georgia, serif';
+    ctx.fillText('SALON BOUMLIK', width / 2, 160);
+  }
+
+  // Location & Heritage Line
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#C5A880';
+  ctx.font = 'bold 20px "Cinzel", "Segoe UI", sans-serif';
+  ctx.fillText('TAROUDANT • EST. 2016', width / 2, 240);
+
+  // Decorative Gold Line with Centered Diamond
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(300, 265);
+  ctx.lineTo(560, 265);
+  ctx.moveTo(640, 265);
+  ctx.lineTo(900, 265);
+  ctx.stroke();
+  drawDiamond(ctx, width / 2, 265, 6);
+  ctx.fillStyle = '#D4AF37';
+  ctx.fill();
+
+  // 4. Chair Badge Pill (كرسي 01 • CHAIR 01)
+  const pillW = 340;
+  const pillH = 54;
+  const pillX = (width - pillW) / 2;
+  const pillY = 300;
+
+  drawRoundedBox(ctx, pillX, pillY, pillW, pillH, 27);
+  const pillGrad = ctx.createLinearGradient(pillX, pillY, pillX + pillW, pillY + pillH);
+  pillGrad.addColorStop(0, '#E5C378');
+  pillGrad.addColorStop(0.5, '#D4AF37');
+  pillGrad.addColorStop(1, '#B8860B');
+  ctx.fillStyle = pillGrad;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#FFF3C4';
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#0A0B10';
+  ctx.font = 'bold 24px "Cairo", "Segoe UI", Tahoma, sans-serif';
+  ctx.fillText(`${chairCfg.chairLabelAr}  •  ${chairCfg.chairLabelFr}`, width / 2, pillY + 36);
+
+  // 5. Barber Typography Block
+  // Arabic Name (Prominent & Majestic)
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 54px "Cairo", "Almarai", "Segoe UI", Tahoma, sans-serif';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+  ctx.shadowBlur = 12;
+  ctx.fillText(drawTruncatedText(ctx, chairCfg.normalizedNameAr, width - 200), width / 2, 420);
+
+  // Normalized Latin Name (Uppercase Letterspaced)
+  ctx.fillStyle = '#F5D77F';
+  ctx.font = 'bold 26px "Cinzel", "Plus Jakarta Sans", "Segoe UI", sans-serif';
+  ctx.shadowBlur = 0;
+  ctx.fillText(drawTruncatedText(ctx, chairCfg.normalizedNameFr, width - 200), width / 2, 475);
+
+  // 6. High-Contrast White Quiet Zone Container for QR (No heavy gray border)
+  const quietZoneSize = 720;
+  const quietZoneX = (width - quietZoneSize) / 2;
+  const quietZoneY = 525;
+
+  // Pure white quiet zone with soft luxury halo
   ctx.save();
-  drawRoundedBox(ctx, 24, 24, width - 48, height - 48, 34);
-  ctx.clip();
-  ctx.fillStyle = accentHex;
-  ctx.fillRect(24, 24, width - 48, 16);
+  ctx.shadowColor = 'rgba(212, 175, 55, 0.3)';
+  ctx.shadowBlur = 32;
+  drawRoundedBox(ctx, quietZoneX, quietZoneY, quietZoneSize, quietZoneSize, 32);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
   ctx.restore();
 
-  // Header Brand Bar
-  if (logoImg) {
-    drawRoundedBox(ctx, 56, 62, 64, 64, 16);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = '#E7E5E4';
-    ctx.stroke();
-    ctx.drawImage(logoImg, 62, 68, 52, 52);
-  }
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#0F172A';
-  ctx.font = 'bold 26px "Segoe UI", Tahoma, Arial, sans-serif';
-  ctx.fillText('SALON BOUMLIK', logoImg ? 136 : 56, 92);
-
-  ctx.fillStyle = '#64748B';
-  ctx.font = 'bold 14px "Segoe UI", Tahoma, Arial, sans-serif';
-  ctx.fillText('TAROUDANT • DIRECT CHAIR BOOKING', logoImg ? 136 : 56, 118);
-
-  // Calm Tinted Barber Name Band
-  drawRoundedBox(ctx, 52, 152, width - 104, 132, 24);
-  ctx.fillStyle = tintHex;
-  ctx.fill();
+  // Subtle clean luxury edge on white card (zero heavy gray box)
+  drawRoundedBox(ctx, quietZoneX, quietZoneY, quietZoneSize, quietZoneSize, 32);
   ctx.lineWidth = 1.5;
-  ctx.strokeStyle = accentHex;
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.35)';
   ctx.stroke();
 
-  ctx.textAlign = 'center';
-  ctx.fillStyle = accentHex;
-  ctx.font = 'bold 15px "Segoe UI", Tahoma, Arial, sans-serif';
-  ctx.fillText(
-    pickLang(lang, {
-      ar: 'امسح الكود للحجز المباشر مع الحلاق',
-      fr: 'SCANNEZ POUR RÉSERVER DIRECTEMENT AVEC',
-      amz: 'ⵙⴽⴰⵏⵉ ⵉ ⵓⵙⵉⵀⵍ ⵓⵙⵔⵉⴷ ⴰⴽⴷ',
-      en: 'SCAN TO BOOK DIRECTLY WITH',
-      es: 'ESCANEA PARA RESERVAR DIRECTO CON',
-      zh: '扫码直接预约理发师',
-      pt: 'ESCANEIE PARA RESERVAR DIRETO COM',
-      de: 'SCANNEN FÜR DIREKTE BUCHUNG BEI',
-      hi: 'सीधे बुक करने के लिए स्कैन करें',
-    }),
-    width / 2,
-    185
-  );
-
-  ctx.fillStyle = '#0F172A';
-  ctx.font = 'bold 34px "Segoe UI", Tahoma, Arial, sans-serif';
-  ctx.fillText(drawTruncatedText(ctx, barber.nameAr, width - 150), width / 2, 232);
-
-  ctx.fillStyle = '#334155';
-  ctx.font = '600 18px "Segoe UI", Tahoma, Arial, sans-serif';
-  ctx.fillText(drawTruncatedText(ctx, barber.nameFr, width - 150), width / 2, 264);
-
-  // Centered Scannable QR Plate
-  const qrPlateSize = 368;
-  const qrPlateX = (width - qrPlateSize) / 2;
-  const qrPlateY = 312;
-
-  drawRoundedBox(ctx, qrPlateX, qrPlateY, qrPlateSize, qrPlateSize, 28);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = '#E2E8F0';
-  ctx.stroke();
-
+  // Draw High-DPI QR Code centered inside quiet zone
   if (qrImg) {
-    const qrDrawSize = 320;
-    ctx.drawImage(
-      qrImg,
-      (width - qrDrawSize) / 2,
-      qrPlateY + (qrPlateSize - qrDrawSize) / 2,
-      qrDrawSize,
-      qrDrawSize
-    );
+    const qrDrawSize = 620;
+    const qrOffset = (quietZoneSize - qrDrawSize) / 2;
+    ctx.drawImage(qrImg, quietZoneX + qrOffset, quietZoneY + qrOffset, qrDrawSize, qrDrawSize);
   }
 
-  // Instructions Block Below QR
+  // 7. Camera Scan Cue
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#0F172A';
-  ctx.font = 'bold 21px "Segoe UI", Tahoma, Arial, sans-serif';
-  ctx.fillText(
-    pickLang(lang, {
-      ar: 'الأوقات المفتوحة والمحجوزة مباشرة + حجز في ثوانٍ',
-      fr: 'Créneaux libres & réservés en direct + réservation rapide',
-      amz: 'ⵜⵉⵣⵉ ⵉⵕⵥⵎⵏ ⵓⵙⵔⵉⴷ + ⴰⵙⵉⵀⵍ ⵉⵣⵔⴱⵏ',
-      en: 'Live Open & Booked Slots + Quick Booking',
-      es: 'Horarios en vivo + reserva rápida',
-      zh: '实时查看可约与已约时段 + 秒速预约',
-      pt: 'Horários livres e ocupados ao vivo + reserva rápida',
-      de: 'Freie & gebuchte Zeiten live + Schnellbuchung',
-      hi: 'लाइव उपलब्ध व बुक स्लॉट + त्वरित बुकिंग',
-    }),
-    width / 2,
-    724
-  );
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 27px "Cairo", "Segoe UI", Tahoma, sans-serif';
+  ctx.fillText('📷  وجّه كاميرا هاتفك نحو الرمز للحجز المباشر', width / 2, 1310);
 
-  ctx.fillStyle = '#475569';
-  ctx.font = '600 15px "Segoe UI", Tahoma, Arial, sans-serif';
-  ctx.fillText(
-    pickLang(lang, {
-      ar: 'أدخل الاسم والهاتف فقط — بدون انتظار في الصالون',
-      fr: 'Nom & téléphone uniquement — simple et rapide',
-      amz: 'ⵉⵙⵎ ⴷ ⵓⵟⵟⵓⵏ ⵏ ⵜⵉⵍⵉⴼⵓⵏ ⴽⴰ — ⴱⵍⴰ ⴰⵇⵇⵍ',
-      en: 'Name & phone only — live slot view & instant request',
-      es: 'Solo nombre y teléfono — reserva al instante',
-      zh: '仅需姓名与手机号 — 到店免排队等待',
-      pt: 'Apenas nome e telefone — simples e rápido',
-      de: 'Nur Name & Telefon — schnell ohne Wartezeit',
-      hi: 'केवल नाम और फ़ोन नंबर — बिना इंतज़ार',
-    }),
-    width / 2,
-    756
-  );
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = '600 18px "Plus Jakarta Sans", "Segoe UI", sans-serif';
+  ctx.fillText('Point your phone camera to view live slots & book directly', width / 2, 1348);
 
-  // Short Canonical URL Footer Pill
-  drawRoundedBox(ctx, 88, 782, width - 176, 46, 14);
-  ctx.fillStyle = '#F8FAFC';
+  // 8. Service Highlights Tag
+  const tagW = 860;
+  const tagH = 58;
+  const tagX = (width - tagW) / 2;
+  const tagY = 1395;
+
+  drawRoundedBox(ctx, tagX, tagY, tagW, tagH, 16);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
   ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.35)';
   ctx.stroke();
 
-  ctx.fillStyle = '#0F172A';
-  ctx.font = 'bold 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#E2E8F0';
+  ctx.font = 'bold 22px "Cairo", "Segoe UI", sans-serif';
+  ctx.fillText('الأوقات المتاحة والمحجوزة مباشرة  •  حجز سريع بدون انتظار', width / 2, tagY + 38);
+
+  // 9. Contact Info (Taroudant + WhatsApp & Phone)
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#F5D77F';
+  ctx.font = 'bold 24px "Cairo", "Segoe UI", sans-serif';
+  ctx.fillText('صالون بومليك  •  تارودانت  •  06 35 39 25 03', width / 2, 1505);
+
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('Tel / WhatsApp : +212 6 35 39 25 03', width / 2, 1540);
+
+  // 10. Clean Canonical Bottom Link Pill
+  const pillLinkW = 760;
+  const pillLinkH = 68;
+  const pillLinkX = (width - pillLinkW) / 2;
+  const pillLinkY = 1585;
+
+  drawRoundedBox(ctx, pillLinkX, pillLinkY, pillLinkW, pillLinkH, 20);
+  ctx.fillStyle = '#12141D';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#D4AF37';
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.fillText(
-    drawTruncatedText(ctx, buildBarberDisplayShortUrl(barber.id), width - 210),
+    buildBarberDisplayShortUrl(barber.id),
     width / 2,
-    811
+    pillLinkY + 44
   );
 
-  // Trigger Download
-  const slugSafe = barber.id.replace(/[^a-zA-Z0-9_-]/g, '-');
-  const filename = `Salon_Boumlik_QR_${slugSafe}.png`;
+  // 11. Subtle Print Metadata Footer
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+  ctx.font = 'bold 13px "Cinzel", "Segoe UI", sans-serif';
+  ctx.fillText('SALON BOUMLIK • TAROUDANT • 10x15CM / A6 CHAIR QR CARD', width / 2, 1715);
+
+  // Trigger High-DPI PNG Download
+  const filename = `Salon_Boumlik_Chair_${chairCfg.chairNumber}_${chairCfg.shortSlug}.png`;
   const dataUrl = canvas.toDataURL('image/png');
   const link = document.createElement('a');
   link.href = dataUrl;

@@ -1,21 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
   Download,
   ExternalLink,
+  Printer,
   QrCode,
   RefreshCw,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
-import { getBarberIdentityTokens } from '../utils/barberIdentity';
+import { OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS, SALON_INFO } from '../data/barbershopData';
 import {
   BarberQrCardSubject,
+  CANONICAL_CHAIR_BARBERS,
   buildBarberBookingUrl,
   buildBarberDisplayShortUrl,
   downloadBarberChairQrCardPng,
   generateBarberBookingQrDataUrl,
+  getBarberChairConfig,
 } from '../utils/barberQr';
 import { pickLang } from '../utils/i18n';
 import { safeCopyToClipboard } from '../utils/safeBrowser';
@@ -28,21 +32,69 @@ interface BarberQrCardModalProps {
 }
 
 export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
-  barber,
+  barber: initialBarber,
   onClose,
 }) => {
   const { lang } = useLanguage();
+  const [selectedBarberId, setSelectedBarberId] = useState<string>(
+    initialBarber?.id || 'hassan'
+  );
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
+  // Sync initial barber when opened
   useEffect(() => {
-    if (!barber) {
-      setQrDataUrl('');
-      return;
+    if (initialBarber?.id) {
+      setSelectedBarberId(initialBarber.id);
     }
+  }, [initialBarber]);
+
+  // Build the list of selectable chair barbers (Canonical 4 + any custom initial barber)
+  const chairBarbersList = useMemo(() => {
+    const list = [...CANONICAL_CHAIR_BARBERS];
+    if (
+      initialBarber &&
+      !list.some((b) => b.id.toLowerCase() === initialBarber.id.toLowerCase())
+    ) {
+      list.push(initialBarber);
+    }
+    return list;
+  }, [initialBarber]);
+
+  // Active subject for preview and export
+  const activeSubject: BarberQrCardSubject = useMemo(() => {
+    const matched = chairBarbersList.find(
+      (b) => b.id.toLowerCase() === selectedBarberId.toLowerCase()
+    );
+    if (matched) return matched;
+    if (initialBarber) return initialBarber;
+    return CANONICAL_CHAIR_BARBERS[0];
+  }, [chairBarbersList, selectedBarberId, initialBarber]);
+
+  const chairCfg = useMemo(
+    () =>
+      getBarberChairConfig(
+        activeSubject.id,
+        activeSubject.nameAr,
+        activeSubject.nameFr
+      ),
+    [activeSubject]
+  );
+
+  const bookingUrl = useMemo(
+    () => buildBarberBookingUrl(activeSubject.id),
+    [activeSubject.id]
+  );
+  const shortDisplayUrl = useMemo(
+    () => buildBarberDisplayShortUrl(activeSubject.id),
+    [activeSubject.id]
+  );
+
+  // Generate crisp QR code on barber switch
+  useEffect(() => {
     let active = true;
-    void generateBarberBookingQrDataUrl(barber.id, 380)
+    void generateBarberBookingQrDataUrl(activeSubject.id, 540)
       .then((url) => {
         if (active) setQrDataUrl(url);
       })
@@ -52,15 +104,11 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
     return () => {
       active = false;
     };
-  }, [barber]);
+  }, [activeSubject.id]);
 
-  if (!barber) return null;
+  if (!initialBarber && !selectedBarberId) return null;
 
-  const tone = getBarberIdentityTokens(barber.id, barber.nameAr, barber.colorKey);
-  const bookingUrl = buildBarberBookingUrl(barber.id);
-  const shortUrl = buildBarberDisplayShortUrl(barber.id);
-
-  const handleCopy = async () => {
+  const handleCopyLink = async () => {
     const ok = await safeCopyToClipboard(bookingUrl);
     if (ok) {
       setCopied(true);
@@ -73,41 +121,42 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
           en: 'Direct booking link copied ✓',
           es: 'Enlace de reserva copiado ✓',
           zh: '直接预约链接已复制 ✓',
-          pt: 'Ligação de marcação direta copiada ✓',
-          de: 'Direkter Buchungslink kopiert ✓',
-          hi: 'सीधा बुकिंग लिंक कॉपी हो गया ✓',
+          pt: 'Ligação de marcação copiada ✓',
+          de: 'Buchungslink kopiert ✓',
+          hi: 'बुकिंग लिंक कॉपी हो गया ✓',
         }),
-        '',
+        shortDisplayUrl,
         'success'
       );
     }
   };
 
-  const handleDownloadCard = async () => {
+  const handleDownloadPng = async () => {
     if (downloading) return;
     setDownloading(true);
     try {
       await downloadBarberChairQrCardPng({
-        barber,
+        barber: activeSubject,
         lang,
         existingQrDataUrl: qrDataUrl || undefined,
       });
       showToast(
         pickLang(lang, {
-          ar: `تم تحميل بطاقة QR الخاصة بالحلاق ${barber.nameAr} ✓`,
-          fr: `Carte QR téléchargée pour ${barber.nameFr} ✓`,
-          amz: `ⵜⴻⵜⵜⵓⴳⵎ ⵜⴽⴰⵕⴹⴰ QR ⵏ ${barber.nameAr} ✓`,
-          en: `QR Chair Card downloaded for ${barber.nameFr} ✓`,
-          es: `Tarjeta QR descargada para ${barber.nameFr} ✓`,
-          zh: `已下载 ${barber.nameFr} 的理发椅二维码卡片 ✓`,
-          pt: `Cartão QR transferido para ${barber.nameFr} ✓`,
-          de: `QR-Stuhlkarte für ${barber.nameFr} heruntergeladen ✓`,
-          hi: `${barber.nameFr} के लिए QR चेयर कार्ड डाउनलोड हो गया ✓`,
+          ar: `تم تحميل بطاقة ${chairCfg.chairLabelAr} (${chairCfg.normalizedNameAr}) بدقة 300 DPI جاهزة للطباعة ✓`,
+          fr: `Carte ${chairCfg.chairLabelFr} (${chairCfg.normalizedNameFr}) 300 DPI téléchargée ✓`,
+          amz: `ⵜⴻⵜⵜⵓⴳⵎ ⵜⴽⴰⵕⴹⴰ ${chairCfg.chairLabelAr} ✓`,
+          en: `Print-ready 300 DPI card downloaded for ${chairCfg.chairLabelFr} (${chairCfg.normalizedNameFr}) ✓`,
+          es: `Tarjeta lista para imprimir descargada para ${chairCfg.chairLabelFr} ✓`,
+          zh: `已下载 ${chairCfg.chairLabelFr} 的 300 DPI 打印版卡片 ✓`,
+          pt: `Cartão de impressão 300 DPI transferido para ${chairCfg.chairLabelFr} ✓`,
+          de: `Druckfertige 300-DPI-Karte für ${chairCfg.chairLabelFr} heruntergeladen ✓`,
+          hi: `${chairCfg.chairLabelFr} के लिए प्रिंट-रेडी 300 DPI कार्ड डाउनलोड हो गया ✓`,
         }),
         '',
         'success'
       );
-    } catch {
+    } catch (err) {
+      console.error('Download card error:', err);
       showToast(
         pickLang(lang, {
           ar: 'تعذر إنشاء صورة بطاقة QR حالياً.',
@@ -128,46 +177,64 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
     }
   };
 
+  const handleDirectPrint = () => {
+    if (typeof window === 'undefined') return;
+    document.body.classList.add('printing-chair-card');
+    const cleanup = () => {
+      document.body.classList.remove('printing-chair-card');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 2500);
+  };
+
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[115] flex items-center justify-center p-4 sb-modal-backdrop"
+        className="fixed inset-0 z-[115] flex items-center justify-center p-3 sm:p-5 sb-modal-backdrop overflow-y-auto"
         role="dialog"
         aria-modal="true"
         aria-labelledby="barber-qr-modal-title"
       >
-        <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl overflow-hidden text-xs">
-          {/* Calm Barber Accent Top Stripe */}
-          <div
-            className="h-2 w-full"
-            style={{ backgroundColor: tone.accentHex }}
-          />
+        <div className="w-full max-w-xl my-auto rounded-3xl bg-[#0F1017] border border-amber-500/40 shadow-2xl overflow-hidden text-xs text-white">
+          {/* Top Luxury Gold Accent Bar */}
+          <div className="h-1.5 w-full bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-600" />
 
-          <div className="p-4 sm:p-5 space-y-4">
+          <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
             {/* Modal Header */}
-            <div className="flex items-start justify-between gap-2 pb-3 border-b border-stone-100 dark:border-zinc-800">
-              <div className="min-w-0">
+            <div className="flex items-start justify-between gap-3 border-b border-zinc-800/80 pb-3 sm:pb-4">
+              <div>
                 <div className="flex items-center gap-2">
-                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${tone.dotClass}`} />
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.6)]" />
                   <h3
                     id="barber-qr-modal-title"
-                    className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate"
+                    className="text-base sm:text-lg font-black text-white tracking-wide"
                   >
-                    {barber.nameAr}
+                    {pickLang(lang, {
+                      ar: 'بطاقات QR لكراسي الحلاقة • Salon Boumlik',
+                      fr: 'Cartes QR Fauteuils • Salon Boumlik',
+                      amz: 'ⵜⵉⴽⴰⵕⴹⵉⵡⵉⵏ QR ⵏ ⵉⵙⵉⵎⴰⵏ • Salon Boumlik',
+                      en: 'Barber Chair QR Cards • Salon Boumlik',
+                      es: 'Tarjetas QR de Sillones • Salon Boumlik',
+                      zh: '理发椅专属二维码卡 • Salon Boumlik',
+                      pt: 'Cartões QR de Cadeira • Salon Boumlik',
+                      de: 'Stuhl-QR-Karten • Salon Boumlik',
+                      hi: 'नाई की कुर्सी QR कार्ड • Salon Boumlik',
+                    })}
                   </h3>
                 </div>
-                <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-0.5 truncate">
-                  {barber.nameFr} •{' '}
+                <p className="text-[11px] sm:text-xs text-amber-200/80 mt-1">
                   {pickLang(lang, {
-                    ar: 'بطاقة QR للحجز المباشر أمام الكرسي',
-                    fr: 'Carte QR réservation directe au fauteuil',
-                    amz: 'ⵜⴰⴽⴰⵕⴹⴰ QR ⵉ ⵓⵙⵉⵀⵍ ⵓⵙⵔⵉⴷ',
-                    en: 'Direct Chair Booking QR Card',
-                    es: 'Tarjeta QR de reserva directa',
-                    zh: '理发椅扫码直约卡片',
-                    pt: 'Cartão QR de marcação direta na cadeira',
-                    de: 'Direktbuchungs-QR-Karte am Platz',
-                    hi: 'चेयर डायरेक्ट बुकिंग QR कार्ड',
+                    ar: 'تصميم فاخر مقاس (10x15cm / A6) جاهز للطباعة والتعليق أمام المرايا والكراسي بتارودانت',
+                    fr: 'Format 10x15cm / A6 prêt pour lamination mate et miroirs à Taroudant',
+                    amz: 'ⴰⵙⴽⴽⵉⵍ 10x15cm ⵉⴳⴰⵏ ⴰⵔⴰⵎⵙⴰⵏ ⵉ ⵜⵉⴼⵉⵡⵉⵏ',
+                    en: 'Luxury print-ready 10x15cm / A6 layout for salon mirrors and chair stations in Taroudant',
+                    es: 'Plantilla 10x15cm / A6 lista para imprimir y colgar en espejos',
+                    zh: '10x15厘米/A6 标准尺寸奢华设计，适合打印过塑后挂在镜前',
+                    pt: 'Modelo luxo 10x15cm / A6 pronto para impressão e plastificação',
+                    de: 'Druckfertiges 10x15cm / A6 Luxuslayout für Spiegel & Stühle',
+                    hi: 'दर्पण और कुर्सियों के लिए लक्ज़री 10x15cm / A6 प्रिंट-रेडी टेम्पलेट',
                   })}
                 </p>
               </div>
@@ -175,104 +242,203 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="p-1.5 rounded-lg text-stone-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer"
+                className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Scannable QR Preview Plate */}
-            <div className={`p-4 rounded-2xl border text-center space-y-3 ${tone.cardSurfaceClass}`}>
-              <div className="mx-auto w-48 h-48 p-2.5 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center justify-center">
-                {qrDataUrl ? (
+            {/* Chair Switcher Tabs (Hassan, Anouar, Lahcen, Hamza) */}
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-zinc-400 block">
+                {pickLang(lang, {
+                  ar: 'اختر كرسي الحلاق للعرض والطباعة:',
+                  fr: 'Sélectionnez le fauteuil du coiffeur :',
+                  amz: 'ⴼⵔⵏ ⴰⵙⵉⵎ ⵏ ⵓⵃⴼⴼⴰⴼ :',
+                  en: 'Select barber chair to preview & print:',
+                  es: 'Selecciona el sillón del barbero:',
+                  zh: '选择理发师机位卡片：',
+                  pt: 'Selecione a cadeira do barbeiro:',
+                  de: 'Wählen Sie den Friseurstuhl:',
+                  hi: 'पूर्वावलोकन और प्रिंट के लिए नाई की कुर्सी चुनें:',
+                })}
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {chairBarbersList.map((b) => {
+                  const bCfg = getBarberChairConfig(b.id, b.nameAr, b.nameFr);
+                  const isSelected =
+                    b.id.toLowerCase() === selectedBarberId.toLowerCase();
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setSelectedBarberId(b.id)}
+                      className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-bold flex flex-col items-center justify-center text-center transition-all cursor-pointer border ${
+                        isSelected
+                          ? 'bg-gradient-to-b from-amber-500/25 to-amber-600/10 border-amber-400 text-white shadow-md shadow-amber-500/10 ring-1 ring-amber-400/40'
+                          : 'bg-zinc-900/80 hover:bg-zinc-800 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      <span className="text-[10px] uppercase font-mono tracking-wider text-amber-300 font-bold">
+                        {bCfg.chairLabelAr}
+                      </span>
+                      <span className="text-[11.5px] font-black truncate max-w-full">
+                        {bCfg.normalizedNameAr.split(' ')[0]} {bCfg.normalizedNameAr.split(' ')[1] || ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Interactive Luxury Print Preview Card Container */}
+            <div className="relative p-3 sm:p-4 rounded-2xl bg-[#07080B] border border-amber-500/20 shadow-inner flex flex-col items-center">
+              {/* Actual Printable 10x15cm Frame (#printable-chair-card) */}
+              <div
+                id="printable-chair-card"
+                className="w-full max-w-[340px] sm:max-w-[360px] aspect-[2/3] rounded-2xl bg-[#090A0E] border-2 border-[#D4AF37] p-4 sm:p-5 flex flex-col justify-between items-center text-center shadow-2xl relative overflow-hidden select-none"
+              >
+                {/* Inner Decorative Framing & Corner Flourishes */}
+                <div className="absolute inset-2 sm:inset-2.5 rounded-xl border border-[#D4AF37]/40 pointer-events-none" />
+                <span className="absolute top-3 left-3 w-1.5 h-1.5 bg-[#D4AF37] rotate-45 pointer-events-none" />
+                <span className="absolute top-3 right-3 w-1.5 h-1.5 bg-[#D4AF37] rotate-45 pointer-events-none" />
+                <span className="absolute bottom-3 left-3 w-1.5 h-1.5 bg-[#D4AF37] rotate-45 pointer-events-none" />
+                <span className="absolute bottom-3 right-3 w-1.5 h-1.5 bg-[#D4AF37] rotate-45 pointer-events-none" />
+
+                {/* Top Section: Brand Emblem & Location Tag */}
+                <div className="w-full pt-1 z-10 flex flex-col items-center">
                   <img
-                    src={qrDataUrl}
-                    alt={`QR ${barber.nameFr}`}
-                    className="w-full h-full object-contain"
+                    src={
+                      OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialLogoTransparentPng ||
+                      SALON_INFO.media.logoClean
+                    }
+                    alt="Salon Boumlik"
+                    className="h-10 sm:h-12 w-auto object-contain select-none filter drop-shadow"
                   />
-                ) : (
-                  <QrCode className="w-10 h-10 text-stone-400 animate-pulse" />
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <div className="text-[11px] font-bold text-slate-700 dark:text-zinc-200">
-                  {pickLang(lang, {
-                    ar: 'امسح الكود للحجز المباشر وعرض الأوقات المفتوحة والمحجوزة',
-                    fr: 'Scannez pour voir les créneaux libres/réservés et réserver',
-                    amz: 'ⵙⴽⴰⵏⵉ ⵉ ⵜⵉⵣⵉ ⵉⵕⵥⵎⵏ ⴷ ⵓⵙⵉⵀⵍ ⵉⵣⵔⴱⵏ',
-                    en: 'Scan for live open & booked slots + 1-screen quick booking',
-                    es: 'Escanea para ver turnos libres/ocupados y reservar',
-                    zh: '扫码实时查看空闲/已约时段并一屏快速预约',
-                    pt: 'Digitalize para ver horários livres/ocupados e marcar num ecrã',
-                    de: 'Scannen für freie/gebuchte Zeiten & schnelle Buchung',
-                    hi: 'खुले और बुक किए गए स्लॉट देखने व त्वरित बुकिंग के लिए स्कैन करें',
-                  })}
+                  <div className="mt-1 text-[9px] sm:text-[10px] font-bold tracking-[0.2em] uppercase text-[#C5A880]">
+                    TAROUDANT • EST. 2016
+                  </div>
+                  <div className="mt-1 flex items-center justify-center gap-2 w-36">
+                    <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#D4AF37]/60" />
+                    <span className="w-1.5 h-1.5 bg-[#D4AF37] rotate-45" />
+                    <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#D4AF37]/60" />
+                  </div>
                 </div>
-                <bdi
+
+                {/* Middle Section A: Chair Badge & Normalized Barber Typography */}
+                <div className="w-full z-10 my-1 flex flex-col items-center">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-gradient-to-r from-[#E5C378] via-[#D4AF37] to-[#B8860B] text-[#0A0B10] text-[10px] sm:text-[11px] font-black shadow-xs">
+                    <span>{chairCfg.chairLabelAr}</span>
+                    <span className="text-[8px] opacity-70">•</span>
+                    <span>{chairCfg.chairLabelFr}</span>
+                  </div>
+                  <h4 className="mt-1 text-lg sm:text-xl font-black text-white font-arabic tracking-tight leading-tight">
+                    {chairCfg.normalizedNameAr}
+                  </h4>
+                  <div className="text-[9.5px] sm:text-[10px] font-bold tracking-[0.18em] uppercase text-[#F5D77F] leading-none mt-0.5">
+                    {chairCfg.normalizedNameFr}
+                  </div>
+                </div>
+
+                {/* Middle Section B: High-Contrast White Quiet Zone for QR (Zero Heavy Gray Border) */}
+                <div className="w-full z-10 flex flex-col items-center my-1">
+                  <div className="w-44 h-44 sm:w-48 sm:h-48 rounded-2xl bg-white p-2.5 shadow-[0_8px_30px_rgba(212,175,55,0.22)] flex items-center justify-center shrink-0">
+                    {qrDataUrl ? (
+                      <img
+                        src={qrDataUrl}
+                        alt={`QR ${chairCfg.normalizedNameFr}`}
+                        className="w-full h-full object-contain sb-qr-crisp select-none"
+                      />
+                    ) : (
+                      <QrCode className="w-12 h-12 text-zinc-400 animate-pulse" />
+                    )}
+                  </div>
+                </div>
+
+                {/* Bottom Section: Scan Cue, Contact, and Clean Link Pill */}
+                <div className="w-full z-10 space-y-1 sm:space-y-1.5 pb-1 flex flex-col items-center">
+                  <div className="space-y-0.5">
+                    <div className="text-[10.5px] sm:text-[11px] font-black text-white leading-tight">
+                      📷 وجّه كاميرا الهاتف نحو الرمز للحجز المباشر
+                    </div>
+                    <div className="text-[8.5px] sm:text-[9px] font-medium text-zinc-400 leading-none">
+                      Point camera to view live open slots &amp; book instantly
+                    </div>
+                  </div>
+
+                  {/* Salon Phone / WhatsApp Tag */}
+                  <div className="text-[9.5px] sm:text-[10px] font-bold text-[#F5D77F] leading-tight flex items-center gap-1.5 justify-center">
+                    <span>صالون بومليك • تارودانت</span>
+                    <span className="opacity-60">•</span>
+                    <bdi dir="ltr" className="font-mono font-bold">
+                      06 35 39 25 03
+                    </bdi>
+                  </div>
+
+                  {/* Clean Bottom Link Pill */}
+                  <div className="px-3 py-1 rounded-xl bg-[#12141D] border border-[#D4AF37]/80 text-white font-mono text-[9px] sm:text-[10px] font-bold tracking-tight shadow-xs">
+                    {shortDisplayUrl}
+                  </div>
+                </div>
+              </div>
+
+              {/* Direct Booking Link Copier */}
+              <div className="mt-3.5 w-full flex items-center gap-2 p-2 rounded-xl bg-zinc-900 border border-zinc-800">
+                <input
+                  type="text"
+                  readOnly
                   dir="ltr"
-                  className="inline-block px-2.5 py-1 rounded-lg bg-white/90 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 font-mono text-[11px] font-bold text-slate-800 dark:text-zinc-200"
+                  value={bookingUrl}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="flex-1 min-w-0 bg-transparent px-2 text-[11px] font-mono text-zinc-300 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
                 >
-                  {shortUrl}
-                </bdi>
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-amber-400" />
+                  )}
+                  <span>
+                    {copied
+                      ? pickLang(lang, {
+                          ar: 'تم النسخ',
+                          fr: 'Copié',
+                          amz: 'ⵉⵜⵜⵓⵏⵖⵍ',
+                          en: 'Copied',
+                          es: 'Copiado',
+                          zh: '已复制',
+                          pt: 'Copiado',
+                          de: 'Kopiert',
+                          hi: 'कॉपी हो गया',
+                        })
+                      : pickLang(lang, {
+                          ar: 'نسخ الرابط',
+                          fr: 'Copier',
+                          amz: 'ⵏⵖⵍ',
+                          en: 'Copy Link',
+                          es: 'Copiar',
+                          zh: '复制链接',
+                          pt: 'Copiar ligação',
+                          de: 'Link kopieren',
+                          hi: 'लिंक कॉपी करें',
+                        })}
+                  </span>
+                </button>
               </div>
             </div>
 
-            {/* Direct Link Bar */}
-            <div className="flex items-center gap-2 p-2 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800">
-              <input
-                type="text"
-                readOnly
-                dir="ltr"
-                value={bookingUrl}
-                onFocus={(e) => e.currentTarget.select()}
-                className="flex-1 min-w-0 bg-transparent px-2 text-[11px] font-mono text-slate-700 dark:text-zinc-300 outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 font-bold text-[11px] flex items-center gap-1.5 hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
-              >
-                {copied ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5 text-amber-600" />
-                )}
-                <span>
-                  {copied
-                    ? pickLang(lang, {
-                        ar: 'تم النسخ',
-                        fr: 'Copié',
-                        amz: 'ⵉⵜⵜⵓⵏⵖⵍ',
-                        en: 'Copied',
-                        es: 'Copiado',
-                        zh: '已复制',
-                        pt: 'Copiado',
-                        de: 'Kopiert',
-                        hi: 'कॉपी हो गया',
-                      })
-                    : pickLang(lang, {
-                        ar: 'نسخ الرابط',
-                        fr: 'Copier',
-                        amz: 'ⵏⵖⵍ',
-                        en: 'Copy Link',
-                        es: 'Copiar',
-                        zh: '复制链接',
-                        pt: 'Copiar ligação',
-                        de: 'Link kopieren',
-                        hi: 'लिंक कॉपी करें',
-                      })}
-                </span>
-              </button>
-            </div>
-
-            {/* Primary Download Chair Card CTA */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {/* Action Buttons: High-DPI PNG Download + Native Print / PDF + Preview */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {/* Primary Download PNG */}
               <button
                 type="button"
                 disabled={downloading}
-                onClick={handleDownloadCard}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
+                onClick={handleDownloadPng}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-400 text-zinc-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer disabled:opacity-60 transition-transform active:scale-[0.98]"
               >
                 {downloading ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
@@ -281,35 +447,58 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                 )}
                 <span>
                   {pickLang(lang, {
-                    ar: 'تحميل بطاقة QR للطباعة (PNG)',
-                    fr: 'Télécharger Carte QR (PNG)',
-                    amz: 'ⴰⴳⵎ ⵜⴰⴽⴰⵕⴹⴰ QR (PNG)',
-                    en: 'Download Chair Card (PNG)',
-                    es: 'Descargar Tarjeta QR (PNG)',
-                    zh: '下载打印版二维码卡 (PNG)',
-                    pt: 'Transferir Cartão QR (PNG)',
-                    de: 'Stuhlkarte herunterladen (PNG)',
-                    hi: 'प्रिंट QR कार्ड डाउनलोड करें (PNG)',
+                    ar: 'تحميل بطاقة عالية الدقة (PNG 10x15cm)',
+                    fr: 'Télécharger Carte (PNG 10x15cm)',
+                    amz: 'ⴰⴳⵎ ⵜⴰⴽⴰⵕⴹⴰ (PNG 10x15cm)',
+                    en: 'Download High-DPI (PNG 10x15cm)',
+                    es: 'Descargar Tarjeta (PNG 10x15cm)',
+                    zh: '下载 300 DPI 高清卡片 (PNG)',
+                    pt: 'Transferir Cartão (PNG 10x15cm)',
+                    de: 'Karte herunterladen (PNG 10x15cm)',
+                    hi: 'हाई-DPI कार्ड डाउनलोड करें (PNG)',
                   })}
                 </span>
               </button>
 
+              {/* Direct Print / PDF */}
+              <button
+                type="button"
+                onClick={handleDirectPrint}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-amber-500/30 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <Printer className="w-4 h-4 text-amber-400" />
+                <span>
+                  {pickLang(lang, {
+                    ar: 'طباعة مباشرة (Print / PDF)',
+                    fr: 'Imprimer directement (PDF)',
+                    amz: 'ⵙⵉⴳⴳⵣ (Print / PDF)',
+                    en: 'Direct Print (Print / PDF)',
+                    es: 'Imprimir directo (PDF)',
+                    zh: '直接打印 (Print / PDF)',
+                    pt: 'Imprimir direto (PDF)',
+                    de: 'Direkt drucken (PDF)',
+                    hi: 'सीधा प्रिंट करें (Print / PDF)',
+                  })}
+                </span>
+              </button>
+
+              {/* Preview Booking Page */}
               <a
                 href={bookingUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-zinc-100 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <ExternalLink className="w-4 h-4 text-amber-400" />
                 <span>
                   {pickLang(lang, {
                     ar: 'معاينة صفحة الحجز',
                     fr: 'Aperçu de la page',
-                    amz: 'ⵥⵕ ⵜⴰⵙⵏⴰ',
+                    amz: 'ⵥⵕ ⵜⴰⵙⵏⴰ ⵏ ⵓⵙⵉⵀⵍ',
                     en: 'Preview Booking Page',
-                    es: 'Ver página',
+                    es: 'Ver página de reserva',
                     zh: '预览预约页面',
-                    pt: 'Pré-visualizar página',
+                    pt: 'Ver página de marcação',
                     de: 'Buchungsseite ansehen',
                     hi: 'बुकिंग पेज देखें',
                   })}
