@@ -574,15 +574,17 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [incomeEntryKind, setIncomeEntryKind] = useState<'income' | 'client_deposit'>('income');
   const [cihModalOpen, setCihModalOpen] = useState<boolean>(false);
 
-  // Caisse / Barber edit or delete request modal states (Master Hassan approves/rejects)
+  // Caisse / Barber edit, transfer or delete request modal states (Master Hassan approves/rejects)
   const [entryRequestTarget, setEntryRequestTarget] = useState<{
     entry: CaisseEntry;
-    kind: CaisseEntryRequestKind;
+    kind: 'edit' | 'delete' | 'transfer';
   } | null>(null);
   const [entryRequestAmount, setEntryRequestAmount] = useState<string>('');
   const [entryRequestNote, setEntryRequestNote] = useState<string>('');
   const [entryRequestClientName, setEntryRequestClientName] = useState<string>('');
   const [entryRequestClientPhone, setEntryRequestClientPhone] = useState<string>('');
+  const [entryRequestTargetBarberId, setEntryRequestTargetBarberId] = useState<CaisseBarberId | ''>('');
+  const [entryRequestAppendTransferTag, setEntryRequestAppendTransferTag] = useState<boolean>(true);
   const [entryRequestReason, setEntryRequestReason] = useState<string>('');
   const [entryRequestBusy, setEntryRequestBusy] = useState<boolean>(false);
   const [requestReviewBusyId, setRequestReviewBusyId] = useState<string | null>(null);
@@ -670,13 +672,26 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     });
   };
 
-  const openEntryRequestModal = (entry: CaisseEntry, kind: CaisseEntryRequestKind) => {
+  const openEntryRequestModal = (
+    entry: CaisseEntry,
+    kind: 'edit' | 'delete' | 'transfer'
+  ) => {
     setEntryRequestTarget({ entry, kind });
     setEntryRequestAmount(String(entry.amountPaidMAD || 0));
     setEntryRequestNote(entry.note || '');
     setEntryRequestClientName(entry.clientName || '');
     setEntryRequestClientPhone(entry.clientPhone || '');
     setEntryRequestReason('');
+    if (kind === 'transfer') {
+      const fromMeta = getCaisseBarberMeta(entry.barberId, roster);
+      const candidate =
+        activeCaisseBarbers.find((b) => b.id !== fromMeta.id) ||
+        allCaisseBarbers.find((b) => b.id !== fromMeta.id);
+      setEntryRequestTargetBarberId(candidate?.id || '');
+      setEntryRequestAppendTransferTag(true);
+    } else {
+      setEntryRequestTargetBarberId('');
+    }
   };
 
   const openQuickIncomeForm = (
@@ -708,6 +723,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       setSelectedDrillEntry(null);
       setDrawerModalOpen(false);
       setEditingEntry(null);
+      setConfirmDeleteEntry(null);
+      setTransferEntry(null);
       setPayoutConfirmOpen(false);
       setDuplicateWarning(null);
       setHassanPinModalOpen(null);
@@ -2388,10 +2405,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   };
 
   const canTransferEntry = (entry: CaisseEntry): boolean =>
-    sessionRole === 'master' && !isFloatEntryType(entry.type);
+    (sessionRole === 'master' || isHassanSelectedInCaisse) && !isFloatEntryType(entry.type);
 
-  const openTransferModalForEntry = (entry: CaisseEntry) => {
-    if (!canTransferEntry(entry)) return;
+  const openTransferModalForEntry = (entry: CaisseEntry, bypassPinCheck = false) => {
+    if (isFloatEntryType(entry.type)) return;
+    if (
+      sessionRole !== 'master' &&
+      !(isHassanSelectedInCaisse && (bypassPinCheck || hassanPinVerifiedInCaisse))
+    ) {
+      return;
+    }
     const fromMeta = getCaisseBarberMeta(entry.barberId, roster);
     const candidate =
       activeCaisseBarbers.find((b) => b.id !== fromMeta.id) ||
@@ -2400,6 +2423,60 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     setTransferTargetBarberId(candidate?.id || '');
     setTransferNoteInput(entry.note || '');
     setTransferAppendTag(true);
+  };
+
+  const runWithHassanDirectAuth = (action: () => void) => {
+    if (sessionRole === 'master' || hassanPinVerifiedInCaisse) {
+      action();
+      return;
+    }
+    setHassanPinInput('');
+    setHassanPinError('');
+    setHassanPinModalOpen({ onSuccess: action });
+  };
+
+  const triggerEntryAction = (
+    entry: CaisseEntry,
+    action: 'edit' | 'delete' | 'transfer',
+    opts?: { closeDrillModalOnDirectEdit?: boolean }
+  ) => {
+    if (action === 'transfer' && isFloatEntryType(entry.type)) return;
+    if (sessionRole === 'master') {
+      if (action === 'transfer') openTransferModalForEntry(entry, true);
+      else if (action === 'delete') setConfirmDeleteEntry(entry);
+      else {
+        openEditModalForEntry(entry);
+        if (opts?.closeDrillModalOnDirectEdit) {
+          setSelectedDrillEntry(null);
+          setDrillModal(null);
+        }
+      }
+      return;
+    }
+    if (isHassanSelectedInCaisse) {
+      runWithHassanDirectAuth(() => {
+        if (action === 'transfer') openTransferModalForEntry(entry, true);
+        else if (action === 'delete') setConfirmDeleteEntry(entry);
+        else {
+          openEditModalForEntry(entry);
+          if (opts?.closeDrillModalOnDirectEdit) {
+            setSelectedDrillEntry(null);
+            setDrillModal(null);
+          }
+        }
+      });
+      return;
+    }
+    const existingReq = pendingEntryRequestByEntryId.get(entry.id);
+    if (existingReq) {
+      showToast(
+        'هذه العملية قيد مراجعة حسن بالفعل',
+        'تم إرسال طلب مسبق لهذه العملية وهو بانتظار موافقة حسن.',
+        'info'
+      );
+      return;
+    }
+    openEntryRequestModal(entry, action);
   };
 
   // Computed live remaining credit in income form
@@ -4031,20 +4108,22 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     }
   };
 
-  // Save Entry / Credit Edit (Master Admin full edit, or owning Barber for their drawer)
+  // Save Entry / Credit Edit (Master Admin or PIN-verified Hassan in Caisse, or owning Barber for their drawer)
   const handleSaveEntryEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingEntry) return;
+    const canDirectHassanEdit =
+      sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse);
     const canEdit =
-      sessionRole === 'master' ||
+      canDirectHassanEdit ||
       (sessionRole === 'barber' && editingEntry.barberId === activeBarberId);
     if (!canEdit) return;
     setEditBusy(true);
     try {
-      const effectiveType = sessionRole === 'master' ? editType : editingEntry.type;
+      const effectiveType = canDirectHassanEdit ? editType : editingEntry.type;
       const effectiveBarberId = isFloatEntryType(effectiveType)
         ? 'hassan'
-        : sessionRole === 'master'
+        : canDirectHassanEdit
         ? editBarberId
         : editingEntry.barberId;
       const effectiveBarberMeta = getCaisseBarberMeta(effectiveBarberId, roster);
@@ -4058,7 +4137,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       const nextExpected = isCreditCapable
         ? Math.max(nextPaid + nextCreditRem, nextPaid)
         : nextPaid;
-      const targetNewDate = sessionRole === 'master' ? editDate || editingEntry.date : editingEntry.date;
+      const targetNewDate = canDirectHassanEdit ? editDate || editingEntry.date : editingEntry.date;
       await updateCaisseEntry(editingEntry.id, {
         barberId: effectiveBarberId,
         barberName: effectiveBarberMeta.name,
@@ -4085,7 +4164,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         date: targetNewDate,
         note: editNote.trim(),
       });
-      if (sessionRole === 'master') {
+      if (canDirectHassanEdit) {
         await resyncBarberDayArchiveAndSettlement({
           barberId: editingEntry.barberId,
           date: editingEntry.date,
@@ -4129,7 +4208,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   };
 
   const handleConfirmDeleteEntry = async () => {
-    if (sessionRole !== 'master' || !confirmDeleteEntry) return;
+    const canDirectDelete =
+      sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse);
+    if (!canDirectDelete || !confirmDeleteEntry) return;
     const deletedEntry = confirmDeleteEntry;
     const targetId = deletedEntry.id;
     setDeleteEntryBusy(true);
@@ -4170,7 +4251,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
   const handleConfirmTransferEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (sessionRole !== 'master' || !transferEntry || !transferTargetBarberId) return;
+    const canDirectTransfer =
+      sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse);
+    if (!canDirectTransfer || !transferEntry || !transferTargetBarberId) return;
     if (isFloatEntryType(transferEntry.type)) return;
 
     const fromMeta = getCaisseBarberMeta(transferEntry.barberId, roster);
@@ -4445,7 +4528,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         if (!entryRequestBusy) setEntryRequestTarget(null);
         return;
       }
-      if (sessionRole === 'master' && confirmDeleteEntry) {
+      if (
+        (sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) &&
+        confirmDeleteEntry
+      ) {
         e.preventDefault();
         e.stopPropagation();
         if (!deleteEntryBusy) setConfirmDeleteEntry(null);
@@ -4487,7 +4573,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         if (!deleteCycleBusy) setConfirmDeleteCycle(null);
         return;
       }
-      if (sessionRole === 'master' && transferEntry) {
+      if (
+        (sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) &&
+        transferEntry
+      ) {
         e.preventDefault();
         e.stopPropagation();
         if (!transferBusy) setTransferEntry(null);
@@ -4496,6 +4585,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       if (
         editingEntry &&
         (sessionRole === 'master' ||
+          (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse) ||
           (sessionRole === 'barber' && editingEntry.barberId === activeBarberId))
       ) {
         e.preventDefault();
@@ -4629,8 +4719,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         cihModalOpen ||
         entryRequestTarget ||
         entryRequestsModalOpen ||
-        (sessionRole === 'master' && confirmDeleteEntry) ||
-        (sessionRole === 'master' && transferEntry) ||
+        ((sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) &&
+          confirmDeleteEntry) ||
+        ((sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) &&
+          transferEntry) ||
         (sessionRole === 'master' && confirmDeletePeriodReport) ||
         (sessionRole === 'master' && annualSettleModalOpen) ||
         (sessionRole === 'master' && negativePayoutPrompt) ||
@@ -5148,12 +5240,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const cihBankModalNode = cihModalOpen ? (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[115] flex items-center justify-center p-4 sb-modal-backdrop"
+        className="fixed inset-0 z-[115] flex items-center justify-center p-3 sm:p-5 sb-modal-backdrop"
         onClick={() => setCihModalOpen(false)}
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-sky-300 dark:border-sky-500/40 p-5 space-y-4 shadow-2xl text-xs"
+          className="w-full max-w-2xl lg:max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-sky-300 dark:border-sky-500/40 p-4 sm:p-6 space-y-4 shadow-2xl text-xs"
         >
           <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
             <span className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
@@ -5174,7 +5266,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     </ModalPortal>
   ) : null;
 
-  const entryRequestModalNode = entryRequestTarget ? (
+  const entryRequestModalNode = entryRequestTarget ? (() => {
+    const reqFromMeta = getCaisseBarberMeta(entryRequestTarget.entry.barberId, roster);
+    const reqDestBarbers = allCaisseBarbers.filter((b) => b.id !== reqFromMeta.id);
+    const isTransferReq = entryRequestTarget.kind === 'transfer';
+    const isDeleteReq = entryRequestTarget.kind === 'delete';
+
+    return (
     <ModalPortal>
       <div
         className="fixed inset-0 z-[115] flex items-center justify-center p-4 sb-modal-backdrop"
@@ -5184,8 +5282,37 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           onSubmit={async (e) => {
             e.preventDefault();
             if (!entryRequestTarget) return;
+            if (isTransferReq && !entryRequestTargetBarberId) return;
             setEntryRequestBusy(true);
             try {
+              if (isTransferReq && entryRequestTargetBarberId) {
+                const toMeta = getCaisseBarberMeta(entryRequestTargetBarberId, roster);
+                const baseNote = entryRequestNote.trim();
+                const transferTag = `[ترونسفير من ${reqFromMeta.arName} ← ${toMeta.arName}]`;
+                const finalNote = entryRequestAppendTransferTag
+                  ? (baseNote ? `${baseNote} · ${transferTag}` : transferTag).slice(0, 400)
+                  : baseNote.slice(0, 400);
+                await submitCaisseEntryChangeRequest({
+                  entry: entryRequestTarget.entry,
+                  requestKind: 'edit',
+                  requestedByRole: sessionRole,
+                  requestedByName: staffName,
+                  proposedBarberId: toMeta.id,
+                  proposedBarberName: toMeta.name,
+                  proposedNote: finalNote,
+                  reason:
+                    entryRequestReason.trim() ||
+                    `طلب تحويل العملية من ${reqFromMeta.arName} إلى ${toMeta.arName}`,
+                });
+                setEntryRequestTarget(null);
+                showToast(
+                  `تم إرسال طلب التحويل إلى ${toMeta.arName} لمراجعة حسن ✓`,
+                  'سيظهر للعملية إشعار «قيد مراجعة حسن» حتى الموافقة.',
+                  'success'
+                );
+                return;
+              }
+
               const parsedAmt = Math.max(0, Number(entryRequestAmount) || 0);
               const extraClientChanges =
                 entryRequestTarget.kind === 'edit'
@@ -5209,7 +5336,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 .join(' | ');
               await submitCaisseEntryChangeRequest({
                 entry: entryRequestTarget.entry,
-                requestKind: entryRequestTarget.kind,
+                requestKind: isDeleteReq ? 'delete' : 'edit',
                 requestedByRole: sessionRole,
                 requestedByName: staffName,
                 proposedAmountMAD:
@@ -5220,7 +5347,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               });
               setEntryRequestTarget(null);
               showToast(
-                entryRequestTarget.kind === 'delete'
+                isDeleteReq
                   ? 'تم إرسال طلب الحذف لمراجعة حسن ✓'
                   : 'تم إرسال طلب التعديل لمراجعة حسن ✓',
                 'سيظهر للعملية إشعار «قيد مراجعة حسن» حتى الموافقة.',
@@ -5234,18 +5361,28 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             }
           }}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141720] border-2 border-amber-400 dark:border-amber-500/50 p-5 space-y-4 shadow-2xl text-xs"
+          className={`w-full max-w-md rounded-2xl bg-white dark:bg-[#141720] border-2 ${
+            isTransferReq
+              ? 'border-indigo-400 dark:border-indigo-500/50'
+              : isDeleteReq
+              ? 'border-rose-400 dark:border-rose-500/50'
+              : 'border-amber-400 dark:border-amber-500/50'
+          } p-5 space-y-4 shadow-2xl text-xs`}
         >
           <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
             <span className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
-              {entryRequestTarget.kind === 'delete' ? (
+              {isDeleteReq ? (
                 <Trash2 className="w-4 h-4 text-rose-500" />
+              ) : isTransferReq ? (
+                <ArrowRightLeft className="w-4 h-4 text-indigo-500" />
               ) : (
                 <Edit3 className="w-4 h-4 text-amber-500" />
               )}
               <span>
-                {entryRequestTarget.kind === 'delete'
+                {isDeleteReq
                   ? 'طلب حذف عملية (مراجعة حسن)'
+                  : isTransferReq
+                  ? 'طلب تحويل عملية — ترونسفير (مراجعة حسن)'
                   : 'طلب تعديل عملية (مراجعة حسن)'}
               </span>
             </span>
@@ -5261,7 +5398,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
           <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-1 text-[11px]">
             <div className="flex items-center justify-between gap-2 font-bold text-zinc-800 dark:text-zinc-200">
-              <span>{getCaisseBarberMeta(entryRequestTarget.entry.barberId, roster).arName}</span>
+              <span>{reqFromMeta.arName}</span>
               <span dir="ltr" className="font-mono font-black">
                 {formatMAD(entryRequestTarget.entry.amountPaidMAD)}
               </span>
@@ -5274,6 +5411,63 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               {entryRequestTarget.entry.note ? ` · ${entryRequestTarget.entry.note}` : ''}
             </div>
           </div>
+
+          {isTransferReq && (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="block font-black text-zinc-700 dark:text-zinc-300">
+                  اختر الحساب المستلم للتحويل إليه:
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {reqDestBarbers.map((dest) => {
+                    const destTone = getBarberIdentityTokens(dest.id, dest.arName);
+                    const isSelected = entryRequestTargetBarberId === dest.id;
+                    return (
+                      <button
+                        key={dest.id}
+                        type="button"
+                        onClick={() => setEntryRequestTargetBarberId(dest.id)}
+                        className={`p-2.5 rounded-xl border text-start flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 ring-1 ring-indigo-500/40'
+                            : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${destTone.dotClass}`} />
+                          <span className="font-bold text-zinc-900 dark:text-white truncate">
+                            {dest.arName}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block font-bold text-zinc-700 dark:text-zinc-300">
+                  ملاحظة العملية
+                </label>
+                <input
+                  type="text"
+                  value={entryRequestNote}
+                  onChange={(e) => setEntryRequestNote(e.target.value)}
+                  placeholder="ملاحظة اختيارية..."
+                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
+                />
+                <label className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={entryRequestAppendTransferTag}
+                    onChange={(e) => setEntryRequestAppendTransferTag(e.target.checked)}
+                    className="rounded border-zinc-300 dark:border-zinc-700"
+                  />
+                  <span>إضافة توضيح التحويل في الملاحظة (ترونسفير)</span>
+                </label>
+              </div>
+            </div>
+          )}
 
           {entryRequestTarget.kind === 'edit' && (
             <div className="space-y-3">
@@ -5342,8 +5536,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               value={entryRequestReason}
               onChange={(e) => setEntryRequestReason(e.target.value)}
               placeholder={
-                entryRequestTarget.kind === 'delete'
+                isDeleteReq
                   ? 'مثال: عملية مسجلة بالغلط أو مكررة...'
+                  : isTransferReq
+                  ? 'مثال: العملية خاصة بحساب الحلاق الآخر...'
                   : 'مثال: المبلغ الصحيح أو اسم الزبون...'
               }
               className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-zinc-900 dark:text-white"
@@ -5361,10 +5557,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             </button>
             <button
               type="submit"
-              disabled={entryRequestBusy}
+              disabled={entryRequestBusy || (isTransferReq && !entryRequestTargetBarberId)}
               className={`px-4 py-2 rounded-xl text-white font-black cursor-pointer disabled:opacity-60 ${
-                entryRequestTarget.kind === 'delete'
+                isDeleteReq
                   ? 'bg-rose-600 hover:bg-rose-500'
+                  : isTransferReq
+                  ? 'bg-indigo-600 hover:bg-indigo-500'
                   : 'bg-amber-600 hover:bg-amber-500'
               }`}
             >
@@ -5374,7 +5572,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </form>
       </div>
     </ModalPortal>
-  ) : null;
+    );
+  })() : null;
 
   const isActionPinPrompt =
     Boolean(
@@ -5421,7 +5620,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           </div>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
             {isActionPinPrompt
-              ? 'أدخل رمز الدخول الخاص بحسن لتنفيذ الموافقة أو الرفض في لاكيس:'
+              ? 'أدخل رمز الدخول الخاص بحسن لتأكيد وتنفيذ التغييرات أو الموافقة في لاكيس:'
               : 'أدخل رمز الدخول الخاص بحسن للكشف عن الأرقام السرية الخاصة بحسابه:'}
           </p>
           <input
@@ -10515,6 +10714,15 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             {pendingEntryRequests.map((req) => {
               const bMeta = getCaisseBarberMeta(req.barberId, roster);
               const isBusy = requestReviewBusyId === req.id;
+              const isTransferReq = Boolean(
+                req.requestKind === 'edit' &&
+                  req.proposedBarberId &&
+                  req.proposedBarberId !== req.barberId
+              );
+              const toMeta =
+                isTransferReq && req.proposedBarberId
+                  ? getCaisseBarberMeta(req.proposedBarberId, roster)
+                  : null;
               return (
                 <div
                   key={req.id}
@@ -10526,18 +10734,31 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${
                           req.requestKind === 'delete'
                             ? 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300'
+                            : isTransferReq
+                            ? 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300'
                             : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300'
                         }`}
                       >
-                        {req.requestKind === 'delete' ? 'طلب حذف' : 'طلب تعديل'}
+                        {req.requestKind === 'delete'
+                          ? 'طلب حذف'
+                          : isTransferReq
+                          ? 'طلب تحويل'
+                          : 'طلب تعديل'}
                       </span>
                       <span className="font-black text-zinc-900 dark:text-white">{bMeta.arName}</span>
                       <span className="text-[10.5px] font-mono text-zinc-500">{req.entryDate}</span>
                       <span className="text-[10.5px] text-zinc-500">· من: {req.requestedByName}</span>
                     </div>
+                    {isTransferReq && toMeta && (
+                      <div className="text-[11px] font-black text-indigo-700 dark:text-indigo-300">
+                        تحويل من {bMeta.arName} ← {toMeta.arName}
+                      </div>
+                    )}
                     <div className="text-[11px] text-zinc-700 dark:text-zinc-300 font-mono">
                       الأصل: <strong>{req.originalAmountMAD} MAD</strong>
-                      {req.requestKind === 'edit' && req.proposedAmountMAD !== undefined && (
+                      {req.requestKind === 'edit' &&
+                        !isTransferReq &&
+                        req.proposedAmountMAD !== undefined && (
                         <>
                           {' '}→ المطلوب: <strong className="text-emerald-700 dark:text-emerald-300">{req.proposedAmountMAD} MAD</strong>
                         </>
@@ -10569,6 +10790,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           showToast(
                             req.requestKind === 'delete'
                               ? 'تم حذف العملية والموافقة على الطلب ✓'
+                              : isTransferReq
+                              ? 'تم تحويل العملية والموافقة على الطلب ✓'
                               : 'تم تعديل العملية والموافقة على الطلب ✓',
                             '',
                             'success'
@@ -10765,7 +10988,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       </span>
                       {pendingReq && (
                         <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 text-[10px] font-black shrink-0">
-                          قيد مراجعة حسن ({pendingReq.requestKind === 'delete' ? 'حذف' : 'تعديل'})
+                          قيد مراجعة حسن (
+                          {pendingReq.requestKind === 'delete'
+                            ? 'حذف'
+                            : pendingReq.proposedBarberId &&
+                              pendingReq.proposedBarberId !== pendingReq.barberId
+                            ? 'تحويل'
+                            : 'تعديل'}
+                          )
                         </span>
                       )}
                       {renderEntryOriginBadge(entry)}
@@ -10788,7 +11018,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            openTransferModalForEntry(entry);
+                            triggerEntryAction(entry, 'transfer');
                           }}
                           className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-[10px] font-bold cursor-pointer"
                           title="تحويل العملية (ترونسفير) لحلاق آخر"
@@ -10886,6 +11116,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       {/* Edit, Transfer, Delete & Caisse/Barber Change Request Actions */}
                       <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-end gap-2">
                         {(sessionRole === 'master' ||
+                          isHassanSelectedInCaisse ||
                           (sessionRole === 'barber' &&
                             entry.barberId === activeBarberId &&
                             (entry.type === 'income' ||
@@ -10893,7 +11124,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               Number(entry.creditRemainingMAD) > 0))) && (
                           <button
                             type="button"
-                            onClick={() => openEditModalForEntry(entry)}
+                            onClick={() => {
+                              if (sessionRole === 'master' || isHassanSelectedInCaisse) {
+                                triggerEntryAction(entry, 'edit');
+                              } else {
+                                openEditModalForEntry(entry);
+                              }
+                            }}
                             className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <Edit3 className="w-3 h-3" />
@@ -10903,24 +11140,24 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         {canTransferEntry(entry) && (
                           <button
                             type="button"
-                            onClick={() => openTransferModalForEntry(entry)}
+                            onClick={() => triggerEntryAction(entry, 'transfer')}
                             className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 font-bold flex items-center gap-1 cursor-pointer hover:bg-indigo-100"
                           >
                             <ArrowRightLeft className="w-3 h-3" />
                             <span>تحويل / ترونسفير</span>
                           </button>
                         )}
-                        {sessionRole === 'master' && (
+                        {(sessionRole === 'master' || isHassanSelectedInCaisse) && (
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteEntry(entry)}
+                            onClick={() => triggerEntryAction(entry, 'delete')}
                             className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
                             <span>حذف</span>
                           </button>
                         )}
-                        {sessionRole !== 'master' && !pendingReq && (
+                        {sessionRole !== 'master' && !isHassanSelectedInCaisse && !pendingReq && (
                           <>
                             <button
                               type="button"
@@ -10930,6 +11167,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               <Edit3 className="w-3 h-3" />
                               <span>طلب تعديل</span>
                             </button>
+                            {!isFloatEntryType(entry.type) && (
+                              <button
+                                type="button"
+                                onClick={() => openEntryRequestModal(entry, 'transfer')}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 font-bold flex items-center gap-1 cursor-pointer hover:bg-indigo-100"
+                              >
+                                <ArrowRightLeft className="w-3 h-3" />
+                                <span>طلب تحويل</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => openEntryRequestModal(entry, 'delete')}
@@ -10952,9 +11199,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         )}
       </div>
 
-      {/* Entry & Credit Edit Modal (Master Admin full edit & delete + owning Barber credit edit) */}
+      {/* Entry & Credit Edit Modal (Master Admin / PIN-verified Hassan full edit & delete + owning Barber credit edit) */}
       {editingEntry &&
         (sessionRole === 'master' ||
+          (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse) ||
           (sessionRole === 'barber' && editingEntry.barberId === activeBarberId)) && (
         <ModalPortal>
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 sb-modal-backdrop">
@@ -10976,7 +11224,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </button>
             </div>
 
-            {sessionRole === 'master' && (
+            {(sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-zinc-600 dark:text-zinc-400 mb-1">
@@ -11028,7 +11276,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </div>
             )}
 
-            {sessionRole === 'master' && editType === 'barber_adjustment' && (
+            {(sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) &&
+              editType === 'barber_adjustment' && (
               <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-500/35 space-y-2">
                 <div className="text-[11px] font-bold text-indigo-900 dark:text-indigo-200">
                   تسوية معزولة للحلاق المختار فقط (لا تغير حصة المحل أو المجر العام أو باقي الحلاقين):
@@ -11118,8 +11367,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </div>
             </div>
 
-            <div className={sessionRole === 'master' ? 'grid grid-cols-2 gap-3' : ''}>
-              {sessionRole === 'master' && (
+            <div
+              className={
+                sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)
+                  ? 'grid grid-cols-2 gap-3'
+                  : ''
+              }
+            >
+              {(sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) && (
                 <div>
                   <label className="block font-bold text-zinc-600 dark:text-zinc-400 mb-1">
                     تاريخ العملية
@@ -11145,8 +11400,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </div>
             </div>
 
-            {((sessionRole === 'master' ? editType : editingEntry.type) === 'income' ||
-              (sessionRole === 'master' ? editType : editingEntry.type) === 'credit_repayment') && (
+            {((sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)
+              ? editType
+              : editingEntry.type) === 'income' ||
+              (sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)
+                ? editType
+                : editingEntry.type) === 'credit_repayment') && (
               <PaymentMethodToggle
                 compact
                 value={editPaymentMethod}
@@ -11169,7 +11428,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div>
-                {sessionRole === 'master' && (
+                {(sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) && (
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteEntry(editingEntry)}
@@ -12300,13 +12559,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         lang,
                       })
                     : null;
-                  const canEditItem =
-                    sessionRole === 'master' ||
-                    (sessionRole === 'barber' &&
-                      selectedDrillEntry.barberId === activeBarberId &&
-                      (selectedDrillEntry.type === 'income' ||
-                        Number(selectedDrillEntry.creditAmountMAD) > 0 ||
-                        Number(selectedDrillEntry.creditRemainingMAD) > 0));
+                  const selectedPendingReq = pendingEntryRequestByEntryId.get(selectedDrillEntry.id);
+                  const isRequestModeItem =
+                    sessionRole !== 'master' && !isHassanSelectedInCaisse;
                   const exactTime = safeFormatTime(
                     getAuthoritativeCaisseEntryIso(selectedDrillEntry),
                     [],
@@ -12330,6 +12585,18 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${badge.cls}`}>
                               {badge.label}
                             </span>
+                            {selectedPendingReq && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 text-[10px] font-black shrink-0">
+                                قيد مراجعة حسن (
+                                {selectedPendingReq.requestKind === 'delete'
+                                  ? 'حذف'
+                                  : selectedPendingReq.proposedBarberId &&
+                                    selectedPendingReq.proposedBarberId !== selectedPendingReq.barberId
+                                  ? 'تحويل'
+                                  : 'تعديل'}
+                                )
+                              </span>
+                            )}
                             {renderEntryOriginBadge(selectedDrillEntry)}
                             <span className="font-bold text-zinc-900 dark:text-white">
                               {entryMeta.arName}
@@ -12446,40 +12713,43 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               <span>تذكير واتساب للزبون</span>
                             </a>
                           )}
-                          {canEditItem && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              triggerEntryAction(selectedDrillEntry, 'edit', {
+                                closeDrillModalOnDirectEdit: true,
+                              })
+                            }
+                            title={isRequestModeItem ? 'طلب تعديل العملية (مراجعة حسن)' : 'تعديل العملية'}
+                            className="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-amber-500 text-white dark:text-zinc-950 font-black inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>{isRequestModeItem ? 'طلب تعديل' : 'تعديل العملية'}</span>
+                          </button>
+                          {!isFloatEntryType(selectedDrillEntry.type) && (
                             <button
                               type="button"
-                              onClick={() => {
-                                openEditModalForEntry(selectedDrillEntry);
-                                setSelectedDrillEntry(null);
-                                setDrillModal(null);
-                              }}
-                              className="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-amber-500 text-white dark:text-zinc-950 font-black inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>تعديل العملية</span>
-                            </button>
-                          )}
-                          {canTransferEntry(selectedDrillEntry) && (
-                            <button
-                              type="button"
-                              onClick={() => openTransferModalForEntry(selectedDrillEntry)}
+                              onClick={() => triggerEntryAction(selectedDrillEntry, 'transfer')}
+                              title={
+                                isRequestModeItem
+                                  ? 'طلب تحويل العملية (مراجعة حسن)'
+                                  : 'تحويل العملية (ترونسفير) لحلاق آخر'
+                              }
                               className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 font-black inline-flex items-center gap-1.5 cursor-pointer hover:bg-indigo-100"
                             >
                               <ArrowRightLeft className="w-3.5 h-3.5" />
-                              <span>تحويل / ترونسفير</span>
+                              <span>{isRequestModeItem ? 'طلب تحويل' : 'تحويل / ترونسفير'}</span>
                             </button>
                           )}
-                          {sessionRole === 'master' && (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteEntry(selectedDrillEntry)}
-                              className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 font-black inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>حذف العملية</span>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => triggerEntryAction(selectedDrillEntry, 'delete')}
+                            title={isRequestModeItem ? 'طلب حذف العملية (مراجعة حسن)' : 'حذف العملية'}
+                            className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 font-black inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>{isRequestModeItem ? 'طلب حذف' : 'حذف العملية'}</span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -12840,6 +13110,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         {filteredDrillList.map((item) => {
                     const badge = formatEntryTypeBadge(item.type, item.adjustmentDirection, item.note);
                     const effCredRem = getEffectiveCaisseCreditRemaining(item);
+                    const itemPendingReq = pendingEntryRequestByEntryId.get(item.id);
+                    const isRequestModeRow =
+                      sessionRole !== 'master' && !isHassanSelectedInCaisse;
                     const itemTime = safeFormatTime(
                       getAuthoritativeCaisseEntryIso(item),
                       [],
@@ -12905,6 +13178,18 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${badge.cls}`}>
                                 {badge.label}
                               </span>
+                              {itemPendingReq && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 text-[9.5px] font-black">
+                                  قيد مراجعة حسن (
+                                  {itemPendingReq.requestKind === 'delete'
+                                    ? 'حذف'
+                                    : itemPendingReq.proposedBarberId &&
+                                      itemPendingReq.proposedBarberId !== itemPendingReq.barberId
+                                    ? 'تحويل'
+                                    : 'تعديل'}
+                                  )
+                                </span>
+                              )}
                               {renderEntryOriginBadge(item)}
                               <span className="font-bold text-zinc-900 dark:text-white truncate">
                                 {label}
@@ -12961,39 +13246,54 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             <MessageCircle className="w-3.5 h-3.5" />
                           </a>
                         )}
-                        {sessionRole === 'master' && (
-                          <>
-                            {canTransferEntry(item) && (
-                              <button
-                                type="button"
-                                onClick={() => openTransferModalForEntry(item)}
-                                className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 shrink-0 cursor-pointer"
-                                title="تحويل العملية (ترونسفير) لحلاق آخر"
-                              >
-                                <ArrowRightLeft className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                openEditModalForEntry(item);
-                                setDrillModal(null);
-                              }}
-                              className="p-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-amber-400 shrink-0 cursor-pointer"
-                              title="تعديل العملية"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteEntry(item)}
-                              className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 hover:bg-rose-100 shrink-0 cursor-pointer"
-                              title="حذف العملية"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
+                        {!isFloatEntryType(item.type) && (
+                          <button
+                            type="button"
+                            onClick={() => triggerEntryAction(item, 'transfer')}
+                            className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 shrink-0 cursor-pointer"
+                            title={
+                              itemPendingReq
+                                ? 'قيد مراجعة حسن حالياً'
+                                : isRequestModeRow
+                                ? 'طلب تحويل العملية (ترونسفير) — مراجعة حسن'
+                                : 'تحويل العملية (ترونسفير) لحلاق آخر'
+                            }
+                          >
+                            <ArrowRightLeft className="w-3.5 h-3.5" />
+                          </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            triggerEntryAction(item, 'edit', {
+                              closeDrillModalOnDirectEdit: true,
+                            })
+                          }
+                          className="p-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-amber-400 shrink-0 cursor-pointer"
+                          title={
+                            itemPendingReq
+                              ? 'قيد مراجعة حسن حالياً'
+                              : isRequestModeRow
+                              ? 'طلب تعديل العملية — مراجعة حسن'
+                              : 'تعديل العملية'
+                          }
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => triggerEntryAction(item, 'delete')}
+                          className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 hover:bg-rose-100 shrink-0 cursor-pointer"
+                          title={
+                            itemPendingReq
+                              ? 'قيد مراجعة حسن حالياً'
+                              : isRequestModeRow
+                              ? 'طلب حذف العملية — مراجعة حسن'
+                              : 'حذف العملية'
+                          }
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     );
                   })}
@@ -14269,6 +14569,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         <div className="space-y-1.5">
                           {filteredDeposits.map((item) => {
                             const badge = formatEntryTypeBadge(item.type, item.adjustmentDirection);
+                            const itemPendingReq = pendingEntryRequestByEntryId.get(item.id);
+                            const isRequestModeRow =
+                              sessionRole !== 'master' && !isHassanSelectedInCaisse;
                             const timePart = safeFormatTime(
                               getAuthoritativeCaisseEntryIso(item),
                               [],
@@ -14290,6 +14593,18 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${badge.cls}`}>
                                       {badge.label}
                                     </span>
+                                    {itemPendingReq && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 text-[9.5px] font-black">
+                                        قيد مراجعة حسن (
+                                        {itemPendingReq.requestKind === 'delete'
+                                          ? 'حذف'
+                                          : itemPendingReq.proposedBarberId &&
+                                            itemPendingReq.proposedBarberId !== itemPendingReq.barberId
+                                          ? 'تحويل'
+                                          : 'تعديل'}
+                                        )
+                                      </span>
+                                    )}
                                     {renderEntryOriginBadge(item)}
                                     <span className="font-bold text-zinc-900 dark:text-white truncate">
                                       {label}
@@ -14314,36 +14629,50 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                     {badge.sign}
                                     {formatMAD(item.amountPaidMAD, 'kpi_income')}
                                   </span>
-                                  {sessionRole === 'master' && (
-                                    <>
-                                      {canTransferEntry(item) && (
-                                        <button
-                                          type="button"
-                                          onClick={() => openTransferModalForEntry(item)}
-                                          className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
-                                          title="تحويل العملية (ترونسفير) لحلاق آخر"
-                                        >
-                                          <ArrowRightLeft className="w-3.5 h-3.5" />
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() => openEditModalForEntry(item)}
-                                        className="p-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer"
-                                        title="تعديل العملية"
-                                      >
-                                        <Edit3 className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setConfirmDeleteEntry(item)}
-                                        className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
-                                        title="حذف العملية"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    </>
+                                  {!isFloatEntryType(item.type) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => triggerEntryAction(item, 'transfer')}
+                                      className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+                                      title={
+                                        itemPendingReq
+                                          ? 'قيد مراجعة حسن حالياً'
+                                          : isRequestModeRow
+                                          ? 'طلب تحويل العملية (ترونسفير) — مراجعة حسن'
+                                          : 'تحويل العملية (ترونسفير) لحلاق آخر'
+                                      }
+                                    >
+                                      <ArrowRightLeft className="w-3.5 h-3.5" />
+                                    </button>
                                   )}
+                                  <button
+                                    type="button"
+                                    onClick={() => triggerEntryAction(item, 'edit')}
+                                    className="p-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer"
+                                    title={
+                                      itemPendingReq
+                                        ? 'قيد مراجعة حسن حالياً'
+                                        : isRequestModeRow
+                                        ? 'طلب تعديل العملية — مراجعة حسن'
+                                        : 'تعديل العملية'
+                                    }
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => triggerEntryAction(item, 'delete')}
+                                    className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                                    title={
+                                      itemPendingReq
+                                        ? 'قيد مراجعة حسن حالياً'
+                                        : isRequestModeRow
+                                        ? 'طلب حذف العملية — مراجعة حسن'
+                                        : 'حذف العملية'
+                                    }
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
                                 </div>
                               </div>
                             );
@@ -14371,6 +14700,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         <div className="space-y-1.5">
                           {filteredWithdrawals.map((item) => {
                             const badge = formatEntryTypeBadge(item.type, item.adjustmentDirection);
+                            const itemPendingReq = pendingEntryRequestByEntryId.get(item.id);
+                            const isRequestModeRow =
+                              sessionRole !== 'master' && !isHassanSelectedInCaisse;
                             const timePart = safeFormatTime(
                               getAuthoritativeCaisseEntryIso(item),
                               [],
@@ -14389,6 +14721,18 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${badge.cls}`}>
                                       {badge.label}
                                     </span>
+                                    {itemPendingReq && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 text-[9.5px] font-black">
+                                        قيد مراجعة حسن (
+                                        {itemPendingReq.requestKind === 'delete'
+                                          ? 'حذف'
+                                          : itemPendingReq.proposedBarberId &&
+                                            itemPendingReq.proposedBarberId !== itemPendingReq.barberId
+                                          ? 'تحويل'
+                                          : 'تعديل'}
+                                        )
+                                      </span>
+                                    )}
                                     {renderEntryOriginBadge(item)}
                                     <span className="font-bold text-zinc-900 dark:text-white truncate">
                                       {label}
@@ -14407,36 +14751,50 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                     {badge.sign}
                                     {formatMAD(item.amountPaidMAD, 'kpi_expenses')}
                                   </span>
-                                  {sessionRole === 'master' && (
-                                    <>
-                                      {canTransferEntry(item) && (
-                                        <button
-                                          type="button"
-                                          onClick={() => openTransferModalForEntry(item)}
-                                          className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
-                                          title="تحويل العملية (ترونسفير) لحلاق آخر"
-                                        >
-                                          <ArrowRightLeft className="w-3.5 h-3.5" />
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() => openEditModalForEntry(item)}
-                                        className="p-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer"
-                                        title="تعديل العملية"
-                                      >
-                                        <Edit3 className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setConfirmDeleteEntry(item)}
-                                        className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
-                                        title="حذف العملية"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    </>
+                                  {!isFloatEntryType(item.type) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => triggerEntryAction(item, 'transfer')}
+                                      className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 cursor-pointer"
+                                      title={
+                                        itemPendingReq
+                                          ? 'قيد مراجعة حسن حالياً'
+                                          : isRequestModeRow
+                                          ? 'طلب تحويل العملية (ترونسفير) — مراجعة حسن'
+                                          : 'تحويل العملية (ترونسفير) لحلاق آخر'
+                                      }
+                                    >
+                                      <ArrowRightLeft className="w-3.5 h-3.5" />
+                                    </button>
                                   )}
+                                  <button
+                                    type="button"
+                                    onClick={() => triggerEntryAction(item, 'edit')}
+                                    className="p-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer"
+                                    title={
+                                      itemPendingReq
+                                        ? 'قيد مراجعة حسن حالياً'
+                                        : isRequestModeRow
+                                        ? 'طلب تعديل العملية — مراجعة حسن'
+                                        : 'تعديل العملية'
+                                    }
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => triggerEntryAction(item, 'delete')}
+                                    className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                                    title={
+                                      itemPendingReq
+                                        ? 'قيد مراجعة حسن حالياً'
+                                        : isRequestModeRow
+                                        ? 'طلب حذف العملية — مراجعة حسن'
+                                        : 'حذف العملية'
+                                    }
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
                                 </div>
                               </div>
                             );
@@ -14455,8 +14813,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </ModalPortal>
       )}
 
-      {/* Solid Confirmation Modal: Delete Caisse Entry (Master Admin) */}
-      {sessionRole === 'master' && confirmDeleteEntry && (
+      {/* Solid Confirmation Modal: Delete Caisse Entry (Master Admin or PIN-verified Hassan in Caisse) */}
+      {(sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) &&
+        confirmDeleteEntry && (
         <ModalPortal>
           <div
             className="fixed inset-0 z-[120] flex items-center justify-center p-4 sb-modal-backdrop"
@@ -14508,8 +14867,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </ModalPortal>
       )}
 
-      {/* Admin-Only Solid Modal: Transfer Operation Between Barber Accounts ("ترونسفير") */}
-      {sessionRole === 'master' && transferEntry && !isFloatEntryType(transferEntry.type) && (() => {
+      {/* Solid Modal: Transfer Operation Between Barber Accounts ("ترونسفير") */}
+      {(sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) &&
+        transferEntry &&
+        !isFloatEntryType(transferEntry.type) && (() => {
         const fromMeta = getCaisseBarberMeta(transferEntry.barberId, roster);
         const fromTone = getBarberIdentityTokens(fromMeta.id, fromMeta.arName);
         const entryBadge = formatEntryTypeBadge(

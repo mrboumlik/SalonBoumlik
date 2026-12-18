@@ -132,18 +132,24 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
     hi: 'खाता संख्या :',
   });
 
-  const renderDetailRows = () => (
-    <div className="space-y-2 text-xs">
+  const renderDetailRows = (stacked = false) => (
+    <div className="space-y-2.5 text-xs">
       {/* Account Holder Name Row */}
       {effectiveHolderName && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px]">
+        <div
+          className={
+            stacked
+              ? 'space-y-1.5'
+              : 'flex flex-wrap items-center justify-between gap-2'
+          }
+        >
+          <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px] block">
             {holderLabel}
           </span>
-          <div className="flex items-center gap-2 min-w-0 max-w-full">
+          <div className="flex items-center justify-between gap-2 min-w-0 max-w-full">
             <span
               dir="ltr"
-              className="font-black text-zinc-900 dark:text-white font-mono text-xs select-all truncate"
+              className="font-black text-zinc-900 dark:text-white font-mono text-xs sm:text-[13px] select-all break-all"
             >
               {effectiveHolderName}
             </span>
@@ -166,14 +172,18 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
 
       {/* Account Number Row */}
       {effectiveAccountNumber && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
-          <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px]">
+        <div
+          className={`pt-2.5 border-t border-stone-200/70 dark:border-zinc-800/80 ${
+            stacked ? 'space-y-1.5' : 'flex flex-wrap items-center justify-between gap-2'
+          }`}
+        >
+          <span className="text-zinc-600 dark:text-zinc-400 font-semibold text-[11px] block">
             {accountLabel}
           </span>
-          <div className="flex items-center gap-2 min-w-0 max-w-full">
+          <div className="flex items-center justify-between gap-2 min-w-0 max-w-full">
             <span
               dir="ltr"
-              className="font-mono font-black text-zinc-900 dark:text-amber-300 tracking-wider text-xs select-all"
+              className="font-mono font-black text-zinc-900 dark:text-amber-300 tracking-wider text-xs sm:text-[13px] select-all"
             >
               {effectiveAccountNumber}
             </span>
@@ -198,19 +208,9 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
 
   return (
     <>
-      <div
-        className={`${
-          compact ? 'p-2.5' : 'p-3'
-        } rounded-xl bg-stone-50 dark:bg-black/50 border border-stone-200 dark:border-zinc-800 space-y-2.5`}
-      >
-        {showInstructions && effectiveInstructions && (
-          <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
-            {effectiveInstructions}
-          </p>
-        )}
-
-        {showQrInline && effectiveQrImage && (
-          <div className="mx-auto w-60 h-60 sm:w-72 sm:h-72 p-4 sm:p-5 rounded-2xl bg-white border-2 border-stone-200/90 shadow-md flex items-center justify-center">
+      {showQrInline && effectiveQrImage ? (
+        <div className="flex flex-col md:flex-row md:items-center gap-4 sm:gap-5">
+          <div className="mx-auto md:mx-0 w-64 h-64 sm:w-80 sm:h-80 md:w-[340px] md:h-[340px] bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-sm flex items-center justify-center shrink-0">
             <img
               src={effectiveQrImage}
               alt={`${effectiveMethodName} QR Code - ${effectiveHolderName}`}
@@ -219,55 +219,76 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
               className="w-full h-full object-contain sb-qr-crisp select-none"
             />
           </div>
-        )}
 
-        {renderDetailRows()}
-
-        {/* On-Demand QR Code Trigger ("Hide Until Tapped") if not inline */}
-        {!showQrInline && effectiveQrImage && (
-          <div className="pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
-            <button
-              type="button"
-              onClick={() => setIsQrModalOpen(true)}
-              className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-300/80 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs"
-            >
-              <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>
-                {!resolvedMethod || resolvedMethod.id === 'cih_bank'
-                  ? pickLang(lang, {
-                      ar: 'عرض رمز QR للتحويل (CIH Bank)',
-                      fr: 'Afficher le QR Code CIH Bank',
-                      amz: 'ⵙⴽⵏ QR Code CIH Bank',
-                      en: 'Show CIH Bank QR Code',
-                      es: 'Ver código QR CIH Bank',
-                      zh: '显示 CIH 银行转账二维码',
-                      pt: 'Mostrar QR Code CIH Bank',
-                      de: 'CIH Bank QR-Code anzeigen',
-                      hi: 'CIH बैंक QR कोड दिखाएं',
-                    })
-                  : `${pickLang(lang, {
-                      ar: 'عرض رمز QR — ',
-                      fr: 'QR Code — ',
-                      amz: 'QR Code — ',
-                      en: 'Show QR — ',
-                      es: 'Ver QR — ',
-                      zh: '显示二维码 — ',
-                      pt: 'Mostrar QR — ',
-                      de: 'QR-Code — ',
-                      hi: 'QR दिखाएं — ',
-                    })}${effectiveMethodName}`}
-              </span>
-            </button>
+          <div className="flex-1 min-w-0 w-full p-3.5 sm:p-4 rounded-2xl bg-stone-50 dark:bg-black/50 border border-stone-200 dark:border-zinc-800 space-y-3">
+            {showInstructions && effectiveInstructions && (
+              <p className="text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed pb-2 border-b border-stone-200/70 dark:border-zinc-800/80">
+                {effectiveInstructions}
+              </p>
+            )}
+            {renderDetailRows(true)}
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div
+          className={`${
+            compact ? 'p-2.5' : 'p-3'
+          } rounded-xl bg-stone-50 dark:bg-black/50 border border-stone-200 dark:border-zinc-800 space-y-2.5`}
+        >
+          {showInstructions && effectiveInstructions && (
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              {effectiveInstructions}
+            </p>
+          )}
+
+          {renderDetailRows()}
+
+          {/* On-Demand QR Code Trigger ("Hide Until Tapped") if not inline */}
+          {!showQrInline && effectiveQrImage && (
+            <div className="pt-2 border-t border-stone-200/70 dark:border-zinc-800/80">
+              <button
+                type="button"
+                onClick={() => setIsQrModalOpen(true)}
+                className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-300/80 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-2xs"
+              >
+                <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  {!resolvedMethod || resolvedMethod.id === 'cih_bank'
+                    ? pickLang(lang, {
+                        ar: 'عرض رمز QR للتحويل (CIH Bank)',
+                        fr: 'Afficher le QR Code CIH Bank',
+                        amz: 'ⵙⴽⵏ QR Code CIH Bank',
+                        en: 'Show CIH Bank QR Code',
+                        es: 'Ver código QR CIH Bank',
+                        zh: '显示 CIH 银行转账二维码',
+                        pt: 'Mostrar QR Code CIH Bank',
+                        de: 'CIH Bank QR-Code anzeigen',
+                        hi: 'CIH बैंक QR कोड दिखाएं',
+                      })
+                    : `${pickLang(lang, {
+                        ar: 'عرض رمز QR — ',
+                        fr: 'QR Code — ',
+                        amz: 'QR Code — ',
+                        en: 'Show QR — ',
+                        es: 'Ver QR — ',
+                        zh: '显示二维码 — ',
+                        pt: 'Mostrar QR — ',
+                        de: 'QR-Code — ',
+                        hi: 'QR दिखाएं — ',
+                      })}${effectiveMethodName}`}
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Solid Non-Transparent Bank QR Modal */}
       {isQrModalOpen && effectiveQrImage && (
         <ModalPortal>
           <div
             dir={isRtl ? 'rtl' : 'ltr'}
-            className="fixed inset-0 z-[115] flex items-center justify-center p-4 sb-modal-backdrop"
+            className="fixed inset-0 z-[115] flex items-center justify-center p-3 sm:p-5 sb-modal-backdrop"
             role="dialog"
             aria-modal="true"
             aria-labelledby="cih-qr-modal-title"
@@ -275,15 +296,15 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl text-xs"
+              className="w-full max-w-2xl lg:max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl text-xs"
             >
-              <div className="p-4 border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+              <div className="p-4 sm:px-6 border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <CihBankLogo className="w-9 h-9" />
                   <div className="min-w-0">
                     <h3
                       id="cih-qr-modal-title"
-                      className="text-sm font-black text-slate-900 dark:text-white truncate"
+                      className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate"
                     >
                       {effectiveMethodName}
                     </h3>
@@ -312,8 +333,8 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
                 </button>
               </div>
 
-              <div className="p-4 sm:p-5 space-y-4">
-                <div className="mx-auto w-64 h-64 sm:w-72 sm:h-72 p-4 sm:p-5 rounded-2xl bg-white border-2 border-stone-200/90 shadow-md flex items-center justify-center">
+              <div className="p-4 sm:p-6 flex flex-col md:flex-row md:items-center gap-4 sm:gap-6">
+                <div className="mx-auto md:mx-0 w-64 h-64 sm:w-80 sm:h-80 md:w-[340px] md:h-[340px] bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-sm flex items-center justify-center shrink-0">
                   <img
                     src={effectiveQrImage}
                     alt={`${effectiveMethodName} QR Code - ${effectiveHolderName}`}
@@ -323,27 +344,29 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
                   />
                 </div>
 
-                <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800">
-                  {renderDetailRows()}
-                </div>
+                <div className="flex-1 min-w-0 w-full space-y-4">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800">
+                    {renderDetailRows(true)}
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsQrModalOpen(false)}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-white font-black text-xs cursor-pointer"
-                >
-                  {pickLang(lang, {
-                    ar: 'إغلاق',
-                    fr: 'Fermer',
-                    amz: 'ⵇⵇⵏ',
-                    en: 'Close',
-                    es: 'Cerrar',
-                    zh: '关闭',
-                    pt: 'Fechar',
-                    de: 'Schließen',
-                    hi: 'बंद करें',
-                  })}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsQrModalOpen(false)}
+                    className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-white font-black text-xs cursor-pointer"
+                  >
+                    {pickLang(lang, {
+                      ar: 'إغلاق',
+                      fr: 'Fermer',
+                      amz: 'ⵇⵇⵏ',
+                      en: 'Close',
+                      es: 'Cerrar',
+                      zh: '关闭',
+                      pt: 'Fechar',
+                      de: 'Schließen',
+                      hi: 'बंद करें',
+                    })}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

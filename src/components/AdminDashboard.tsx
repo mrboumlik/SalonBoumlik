@@ -12650,12 +12650,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <ModalPortal>
           <div
             dir={isRtl ? 'rtl' : 'ltr'}
-            className="fixed inset-0 z-[105] flex items-center justify-center p-4 sb-modal-backdrop"
+            className="fixed inset-0 z-[105] flex items-center justify-center p-3 sm:p-5 sb-modal-backdrop"
             onClick={() => setIsCihBankModalOpen(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white dark:bg-[#141720] border border-sky-200 dark:border-sky-500/40 rounded-2xl p-5 max-w-md w-full max-h-[92vh] overflow-y-auto space-y-4 shadow-2xl text-xs"
+              className="bg-white dark:bg-[#141720] border border-sky-200 dark:border-sky-500/40 rounded-2xl p-4 sm:p-6 max-w-2xl lg:max-w-3xl w-full max-h-[92vh] overflow-y-auto space-y-4 shadow-2xl text-xs"
             >
               <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
                 <div className="flex items-center gap-2.5 min-w-0">
