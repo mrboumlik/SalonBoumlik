@@ -64,8 +64,8 @@
           var pathname = (window.location && window.location.pathname) ? window.location.pathname : '/';
           var hash = (window.location && window.location.hash) ? window.location.hash : '';
 
-          // 1. Immediately clean up any malformed /https://... or /http://... paths
-          if (/^\/https?:/i.test(pathname) || /^\/https?\//i.test(pathname)) {
+          // 1. Immediately clean up any malformed /https://..., /http://..., or /wa.me/... paths
+          if (/^\/https?(?::|\/|%3a|%2f)/i.test(pathname) || /^\/wa\.me(?:\/|$)/i.test(pathname)) {
             window.location.replace('https://www.salonboumlik.com/');
             return;
           }

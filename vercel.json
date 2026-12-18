@@ -7,6 +7,21 @@
       "permanent": true
     },
     {
+      "source": "/:proto(https?%3[aA].*)",
+      "destination": "https://www.salonboumlik.com/",
+      "permanent": true
+    },
+    {
+      "source": "/:proto(https?:%2[fF].*)",
+      "destination": "https://www.salonboumlik.com/",
+      "permanent": true
+    },
+    {
+      "source": "/wa.me/:path*",
+      "destination": "https://www.salonboumlik.com/",
+      "permanent": true
+    },
+    {
       "source": "/https://:path*",
       "destination": "https://www.salonboumlik.com/",
       "permanent": true

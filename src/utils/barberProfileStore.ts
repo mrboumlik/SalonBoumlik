@@ -34,6 +34,7 @@ import {
   sanitizeHiddenServiceIds,
   sanitizeServiceBundles,
 } from './shopPricingStore';
+import { normalizeSalonWhatsappDigits } from './salonSettingsStore';
 
 const BARBER_PROFILES_COLLECTION = 'barber_profiles';
 
@@ -306,7 +307,7 @@ export async function saveBarberProfile(
     payload.phone = profile.phone.trim().slice(0, 40);
   }
   if (profile.whatsappNumber && profile.whatsappNumber.trim()) {
-    payload.whatsappNumber = profile.whatsappNumber.trim().slice(0, 40);
+    payload.whatsappNumber = normalizeSalonWhatsappDigits(profile.whatsappNumber).slice(0, 40);
   }
   const cleanIg = normalizeInstagramHandle(profile.instagramHandle);
   if (cleanIg) {
@@ -363,6 +364,9 @@ export function getMergedBarbers(
             fr: rosterItem.nameFr || baseMember.name.fr,
             en: rosterItem.nameEn || baseMember.name.en,
           },
+          whatsappNumber: normalizeSalonWhatsappDigits(
+            baseMember.whatsappNumber || rosterItem.defaultWhatsapp || '212635392503'
+          ),
           themeColor: preset.accentHex,
           colorName: rosterItem.colorKey,
         }
@@ -413,7 +417,9 @@ export function getMergedBarbers(
             hi: 'फेड और दाढ़ी स्टाइलिंग',
           },
           phone: rosterItem.defaultPhone || '+212635392503',
-          whatsappNumber: rosterItem.defaultWhatsapp || '212635392503',
+          whatsappNumber: normalizeSalonWhatsappDigits(
+            rosterItem.defaultWhatsapp || '212635392503'
+          ),
           instagramHandle: rosterItem.defaultInstagram || '@boumlik.barbershop',
           instagram: 'https://www.instagram.com/boumlik.barbershop',
           avatar:
@@ -440,8 +446,8 @@ export function getMergedBarbers(
       avatar: override.avatar?.trim() ? override.avatar.trim() : fallbackMember.avatar,
       phone: override.phone?.trim() ? override.phone.trim() : fallbackMember.phone,
       whatsappNumber: override.whatsappNumber?.trim()
-        ? override.whatsappNumber.trim()
-        : fallbackMember.whatsappNumber,
+        ? normalizeSalonWhatsappDigits(override.whatsappNumber)
+        : normalizeSalonWhatsappDigits(fallbackMember.whatsappNumber),
       instagramHandle: nextIgHandle,
       instagram: nextIgUrl,
       bio: fallbackMember.isOwner

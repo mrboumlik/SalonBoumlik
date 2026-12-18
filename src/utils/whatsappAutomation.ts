@@ -50,9 +50,12 @@ export function saveWhatsAppAutomationConfig(config: WhatsAppAutomationConfig): 
 }
 
 export function formatMoroccanWhatsAppNumber(phone: string): string {
-  const trimmed = String(phone || '').trim();
+  const trimmed = String(phone || '')
+    .trim()
+    .replace(/^https?:\/\/(?:wa\.me|api\.whatsapp\.com)\//i, '')
+    .split(/[?#]/)[0];
   const digits = trimmed.replace(/\D/g, '');
-  if (!digits) return '212635392503';
+  if (digits.length < 8) return '212635392503';
   if (trimmed.startsWith('+') && !digits.startsWith('212')) {
     return digits;
   }

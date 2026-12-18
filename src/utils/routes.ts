@@ -105,9 +105,11 @@ const HASH_TO_ROUTE: Record<string, AppRouteKey> = {
   '#terms': 'terms',
 };
 
+const MALFORMED_EXTERNAL_PATH_RE = /^\/https?(?::|\/|%3a|%2f)|^\/wa\.me(?:\/|$)/i;
+
 export function normalizePathname(pathname: string): string {
   if (!pathname) return '/';
-  if (/^\/https?:/i.test(pathname) || /^\/https?\//i.test(pathname)) {
+  if (MALFORMED_EXTERNAL_PATH_RE.test(pathname)) {
     return '/';
   }
   const raw = pathname.split('?')[0].split('#')[0].trim().toLowerCase();
@@ -144,8 +146,8 @@ export function resolveRouteFromLocation(
   hash: string = '',
   search: string = ''
 ): { route: AppRouteKey; canonicalPath: string; trackQuery?: string; qrBarberId?: string } {
-  // If malformed /https://... or /http://... URL, resolve safely to home
-  if (/^\/https?:/i.test(pathname) || /^\/https?\//i.test(pathname)) {
+  // If malformed /https://..., /http://..., or /wa.me/... URL, resolve safely to home
+  if (MALFORMED_EXTERNAL_PATH_RE.test(pathname)) {
     return { route: 'home', canonicalPath: '/' };
   }
 

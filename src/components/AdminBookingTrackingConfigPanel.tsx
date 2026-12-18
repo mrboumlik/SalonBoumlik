@@ -21,11 +21,13 @@ import {
   Search,
   Sliders,
   Trash2,
+  Upload,
+  X,
   CalendarDays,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { Language } from '../types';
-import { CIH_QR_IMAGE_SRC } from '../utils/cihReceipt';
+import { CIH_QR_IMAGE_SRC, compressBankQrImageFile } from '../utils/cihReceipt';
 import { MultiLangText, pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
 import {
@@ -120,6 +122,29 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
   const [newPayAccount, setNewPayAccount] = useState('');
   const [newPayQrUrl, setNewPayQrUrl] = useState('');
   const [newPayInstructions, setNewPayInstructions] = useState('');
+  const [uploadingQrTargetId, setUploadingQrTargetId] = useState<string | null>(null);
+
+  const handleBankQrFileSelect = async (target: 'new' | string, file: File | null) => {
+    if (!file) return;
+    setUploadingQrTargetId(target);
+    try {
+      const compressedDataUrl = await compressBankQrImageFile(file);
+      if (target === 'new') {
+        setNewPayQrUrl(compressedDataUrl);
+      } else {
+        setPaymentMethodsDraft((prev) =>
+          prev.map((m) => (m.id === target ? { ...m, qrImageUrl: compressedDataUrl } : m))
+        );
+        setHasUnsavedChanges(true);
+      }
+      showToast('تم تحميل وضغط صورة رمز QR بنجاح ✓', '', 'success');
+    } catch (err) {
+      console.warn('Bank QR image upload failed:', err);
+      showToast('تعذر قراءة الصورة. تأكد أنها صورة صالحة (PNG / JPG / WebP).', '', 'warning');
+    } finally {
+      setUploadingQrTargetId((prev) => (prev === target ? null : prev));
+    }
+  };
 
   const handlePersist = async (
     overrides?: {
@@ -1287,11 +1312,11 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
                 {renderFallbackHint(method.instructions)}
               </div>
 
-              <div className="space-y-1 text-xs">
-                <div className="flex items-center justify-between gap-2">
+              <div className="space-y-1.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] text-stone-500 font-bold flex items-center gap-1">
                     <QrCode className="w-3 h-3" />
-                    <span>رابط صورة رمز QR (اختياري):</span>
+                    <span>صورة أو رابط رمز QR (اختياري):</span>
                   </span>
                   {method.id === 'cih_bank' && method.qrImageUrl !== CIH_QR_IMAGE_SRC && (
                     <button
@@ -1308,10 +1333,66 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
                     </button>
                   )}
                 </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-bold text-[11px] cursor-pointer transition-colors ${
+                      uploadingQrTargetId === method.id
+                        ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-300 dark:border-sky-600 text-sky-700 dark:text-sky-300'
+                        : 'bg-sky-600 hover:bg-sky-500 border-sky-600 text-white'
+                    }`}
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {uploadingQrTargetId === method.id
+                        ? 'جاري تجهيز الصورة...'
+                        : 'تحميل صورة من الهاتف'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingQrTargetId === method.id}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        void handleBankQrFileSelect(method.id, file);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {method.qrImageUrl?.trim() && (
+                    <div className="flex items-center gap-2 bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 rounded-lg p-1 pe-2">
+                      <img
+                        src={method.qrImageUrl.trim()}
+                        alt="QR Preview"
+                        className="w-10 h-10 rounded object-contain bg-white border border-stone-100 shrink-0"
+                      />
+                      <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                        {method.qrImageUrl.startsWith('data:image/') ? 'صورة من الهاتف ✓' : 'معاينة QR ✓'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentMethodsDraft((prev) =>
+                            prev.map((m) => (m.id === method.id ? { ...m, qrImageUrl: '' } : m))
+                          );
+                          setHasUnsavedChanges(true);
+                        }}
+                        title="إزالة صورة QR"
+                        aria-label="إزالة صورة QR"
+                        className="p-1 rounded bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <input
                   type="text"
                   dir="ltr"
-                  value={method.qrImageUrl || ''}
+                  value={method.qrImageUrl?.startsWith('data:image/') ? '' : method.qrImageUrl || ''}
                   onChange={(e) => {
                     const val = e.target.value;
                     setPaymentMethodsDraft((prev) =>
@@ -1319,7 +1400,11 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
                     );
                     setHasUnsavedChanges(true);
                   }}
-                  placeholder="/assets/..."
+                  placeholder={
+                    method.qrImageUrl?.startsWith('data:image/')
+                      ? 'تم تحميل صورة من الهاتف (أو الصق رابطاً بديلاً https://...)'
+                      : 'أو الصق رابطاً اختيارياً: https://... أو /assets/...'
+                  }
                   className="w-full bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-stone-600 dark:text-zinc-300"
                 />
               </div>
@@ -1795,7 +1880,7 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
       {/* Modal: Add Payment Method */}
       {showNewPaymentModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
-          <div className="bg-white dark:bg-zinc-900 border border-sky-500/40 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+          <div className="bg-white dark:bg-zinc-900 border border-sky-500/40 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
             <h3 className="text-base font-black text-slate-900 dark:text-white">
               إضافة طريقة دفع أو حساب بنكي جديد ({activeLangMeta.shortCode})
             </h3>
@@ -1858,17 +1943,73 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
                   className="w-full bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 rounded-xl px-3 py-2 font-mono"
                 />
               </div>
-              <div>
-                <label className="block font-bold text-stone-700 dark:text-zinc-300 mb-1">
-                  رابط صورة QR (اختياري):
+              <div className="space-y-1.5">
+                <label className="block font-bold text-stone-700 dark:text-zinc-300">
+                  صورة أو رابط رمز QR (اختياري):
                 </label>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border font-bold text-xs cursor-pointer transition-colors ${
+                      uploadingQrTargetId === 'new'
+                        ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-300 dark:border-sky-600 text-sky-700 dark:text-sky-300'
+                        : 'bg-sky-600 hover:bg-sky-500 border-sky-600 text-white'
+                    }`}
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {uploadingQrTargetId === 'new'
+                        ? 'جاري تجهيز الصورة...'
+                        : 'تحميل صورة من الهاتف'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingQrTargetId === 'new'}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        void handleBankQrFileSelect('new', file);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {newPayQrUrl.trim() && (
+                    <div className="flex items-center gap-2 bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 rounded-xl p-1.5 pe-2.5">
+                      <img
+                        src={newPayQrUrl.trim()}
+                        alt="QR Preview"
+                        className="w-12 h-12 rounded-lg object-contain bg-white border border-stone-200 shrink-0"
+                      />
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-[10.5px] font-black text-emerald-700 dark:text-emerald-400">
+                          {newPayQrUrl.startsWith('data:image/') ? 'صورة من الهاتف جاهزة ✓' : 'معاينة QR جاهزة ✓'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setNewPayQrUrl('')}
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer self-start"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>إزالة الصورة</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <input
                   type="text"
                   dir="ltr"
-                  value={newPayQrUrl}
+                  value={newPayQrUrl.startsWith('data:image/') ? '' : newPayQrUrl}
                   onChange={(e) => setNewPayQrUrl(e.target.value)}
-                  placeholder="https://... أو /assets/..."
-                  className="w-full bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 rounded-xl px-3 py-2 font-mono"
+                  placeholder={
+                    newPayQrUrl.startsWith('data:image/')
+                      ? 'تم اختيار صورة من الهاتف (أو الصق رابطاً بديلاً https://...)'
+                      : 'أو الصق رابطاً اختيارياً: https://... أو /assets/...'
+                  }
+                  className="w-full bg-stone-50 dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 rounded-xl px-3 py-2 font-mono text-[11px]"
                 />
               </div>
               <div>
@@ -1886,7 +2027,10 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setShowNewPaymentModal(false)}
+                onClick={() => {
+                  setShowNewPaymentModal(false);
+                  setNewPayQrUrl('');
+                }}
                 className="px-4 py-2 rounded-xl bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300 font-bold cursor-pointer"
               >
                 إلغاء

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   X, 
   Lock, 
@@ -67,7 +67,8 @@ import {
   ScanFace,
   Plus,
   LayoutGrid,
-  Landmark
+  Landmark,
+  Edit3
 } from 'lucide-react';
 import { AdminControlHubPanel } from './AdminControlHubPanel';
 import { BarberBiometricSettingsCard } from './BarberBiometricSettingsCard';
@@ -168,13 +169,16 @@ import { useBarberRoster, authenticateStaffPin } from '../utils/barberRosterStor
 import { useBarberProfiles, getMergedBarbers } from '../utils/barberProfileStore';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from '../utils/safeBrowser';
 import {
+  approveCaisseEntryChangeRequest,
   getCaisseBarberMeta,
   getEffectiveCaisseCreditRemaining,
   getSalonBusinessDate,
   matchesCaisseBarber,
   queueCaisseEntryInstant,
+  rejectCaisseEntryChangeRequest,
   resolveCaisseBarberId,
   useCaisseEntries,
+  useCaisseEntryRequests,
 } from '../utils/caisseStore';
 import {
   formatMoroccoCalendarDate,
@@ -201,7 +205,7 @@ import { ClientQrModal } from './ClientQrModal';
 import { AdminQrCheckInGeneratorModal } from './AdminQrCheckInGeneratorModal';
 import { CihBankTransferDetails } from './CihBankTransferDetails';
 import { CihBankLogo } from './CihBankLogo';
-import { AppointmentBooking, BookingStatus, CreditSettlementActionType, PaymentMethod, StaffRole } from '../types';
+import { AppointmentBooking, BookingStatus, CaisseEntryChangeRequest, CreditSettlementActionType, PaymentMethod, StaffRole } from '../types';
 import { SALON_INFO } from '../data/barbershopData';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
@@ -212,6 +216,7 @@ import { PaymentMethodToggle } from './PaymentMethodToggle';
 import { QuickScrollControl } from './QuickScrollControl';
 import { ClientCreditProfileModal } from './ClientCreditProfileModal';
 import { bootstrapStaffRealtimeSync } from '../utils/bootstrapRealtimeSync';
+import { CaissePendingRequestsModal } from './CaissePendingRequestsModal';
 
 interface AdminDashboardProps {
   isOpen: boolean;
@@ -480,6 +485,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const shiftRequests = useShiftRequests();
   const { reviews: firestoreReviews, isLoading: isReviewsLoading } = useFirestoreReviews();
   const caisseEntries = useCaisseEntries(Boolean(session));
+  const caisseEntryRequests = useCaisseEntryRequests(session?.role === 'master');
+  const pendingEntryRequests = useMemo(
+    () => caisseEntryRequests.filter((r) => r.status === 'pending'),
+    [caisseEntryRequests]
+  );
   const manualCredits = useManualClientCredits(Boolean(session));
   const creditDisputes = useCreditDisputes();
   const settlementRequests = useCreditSettlementRequests();
@@ -596,6 +606,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [qrTargetClient, setQrTargetClient] = useState<ClientQrTarget | null>(null);
   const [isQrGeneratorOpen, setIsQrGeneratorOpen] = useState(false);
   const [isCihBankModalOpen, setIsCihBankModalOpen] = useState(false);
+  const [isMasterEntryRequestsOpen, setIsMasterEntryRequestsOpen] = useState(false);
+  const [masterEntryRequestBusyId, setMasterEntryRequestBusyId] = useState<string | null>(null);
+  const masterEntryRequestsPromptedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (!isOpen || session?.role !== 'master') {
+      masterEntryRequestsPromptedRef.current = false;
+      if (!session) setIsMasterEntryRequestsOpen(false);
+      return;
+    }
+    if (!masterEntryRequestsPromptedRef.current && pendingEntryRequests.length > 0) {
+      masterEntryRequestsPromptedRef.current = true;
+      setIsMasterEntryRequestsOpen(true);
+    }
+  }, [isOpen, session?.role, pendingEntryRequests.length]);
   const [sentToCreditBookingIds, setSentToCreditBookingIds] = useState<Record<string, boolean>>({});
   const [archiveCreditBusyId, setArchiveCreditBusyId] = useState<string | null>(null);
   const [archiveCreditAmountPrompt, setArchiveCreditAmountPrompt] = useState<{
@@ -1765,6 +1790,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleLogout = () => {
     safeStorageRemove(ADMIN_SESSION_STORAGE_KEY, 'local');
     evaluatedEntrySessionRef.current = '';
+    masterEntryRequestsPromptedRef.current = false;
     setSession(null);
     setPinInput('');
     setPinError(false);
@@ -1772,6 +1798,54 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setIsBarberSecurityModalOpen(false);
     setFirstTimeBiometricSetupBarberId(null);
     setBarberUpdateNoticeOpen(false);
+    setIsMasterEntryRequestsOpen(false);
+  };
+
+  const handleMasterApproveEntryRequest = async (req: CaisseEntryChangeRequest) => {
+    setMasterEntryRequestBusyId(req.id);
+    try {
+      await approveCaisseEntryChangeRequest({
+        request: req,
+        entry: caisseEntries.find((e) => e.id === req.entryId),
+        reviewedBy: session?.name || 'Hassan ait boumlik',
+        rosterMembers: barberRoster,
+      });
+      const isTransfer = Boolean(
+        req.requestKind === 'edit' &&
+          req.proposedBarberId &&
+          req.proposedBarberId !== req.barberId
+      );
+      showToast(
+        req.requestKind === 'delete'
+          ? 'تم حذف العملية والموافقة على الطلب ✓'
+          : isTransfer
+          ? 'تم تحويل العملية والموافقة على الطلب ✓'
+          : 'تم تعديل العملية والموافقة على الطلب ✓',
+        '',
+        'success'
+      );
+    } catch (err) {
+      console.error('Failed to approve entry request in master dashboard:', err);
+      showToast('تعذر تنفيذ الموافقة', '', 'warning');
+    } finally {
+      setMasterEntryRequestBusyId(null);
+    }
+  };
+
+  const handleMasterRejectEntryRequest = async (req: CaisseEntryChangeRequest) => {
+    setMasterEntryRequestBusyId(req.id);
+    try {
+      await rejectCaisseEntryChangeRequest({
+        requestId: req.id,
+        reviewedBy: session?.name || 'Hassan ait boumlik',
+      });
+      showToast('تم رفض الطلب', '', 'info');
+    } catch (err) {
+      console.error('Failed to reject entry request in master dashboard:', err);
+      showToast('تعذر رفض الطلب', '', 'warning');
+    } finally {
+      setMasterEntryRequestBusyId(null);
+    }
   };
 
   // Toggle Notifications with explicit user-gesture PushManager subscription & chime
@@ -3799,6 +3873,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="flex items-center gap-2 flex-shrink-0">
+              {session?.role === 'master' && (
+                <button
+                  type="button"
+                  onClick={() => setIsMasterEntryRequestsOpen(true)}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                    pendingEntryRequests.length > 0
+                      ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border-amber-400 dark:border-amber-500/60 text-amber-950 dark:text-amber-200 shadow-2xs'
+                      : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-stone-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
+                  }`}
+                  title="طلبات تعديل وحذف وتحويل العمليات"
+                >
+                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                  <span>طلبات التعديل</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black tabular-nums ${
+                      pendingEntryRequests.length > 0
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                    }`}
+                  >
+                    {pendingEntryRequests.length}
+                  </span>
+                </button>
+              )}
               {(session?.role === 'barber' || session?.role === 'master') && (() => {
                 const ownId =
                   session.memberId || (session.role === 'master' ? 'hassan' : session.barberId);
@@ -5393,6 +5491,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <Landmark className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                     <span>CIH / QR</span>
                   </button>
+
+                  {session.role === 'master' && (
+                    <button
+                      type="button"
+                      onClick={() => setIsMasterEntryRequestsOpen(true)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer border ${
+                        pendingEntryRequests.length > 0
+                          ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border-amber-400 dark:border-amber-500/60 text-amber-950 dark:text-amber-200 shadow-2xs'
+                          : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-stone-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
+                      }`}
+                      title="طلبات تعديل وحذف وتحويل العمليات"
+                    >
+                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                      <span>طلبات التعديل</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black tabular-nums ${
+                          pendingEntryRequests.length > 0
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {pendingEntryRequests.length}
+                      </span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="text-xs text-zinc-400 font-semibold">
@@ -12532,7 +12655,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white dark:bg-[#141720] border border-sky-200 dark:border-sky-500/40 rounded-2xl p-5 max-w-md w-full space-y-4 shadow-2xl text-xs"
+              className="bg-white dark:bg-[#141720] border border-sky-200 dark:border-sky-500/40 rounded-2xl p-5 max-w-md w-full max-h-[92vh] overflow-y-auto space-y-4 shadow-2xl text-xs"
             >
               <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -12559,6 +12682,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </ModalPortal>
       )}
+
+      {/* Master Admin Hassan: Pending Barber Edit/Delete/Transfer Requests Modal (No PIN prompt) */}
+      <CaissePendingRequestsModal
+        isOpen={session?.role === 'master' && isMasterEntryRequestsOpen}
+        onClose={() => setIsMasterEntryRequestsOpen(false)}
+        pendingRequests={pendingEntryRequests}
+        entries={caisseEntries}
+        roster={barberRoster}
+        busyRequestId={masterEntryRequestBusyId}
+        requiresHassanPin={false}
+        onApprove={(req) => void handleMasterApproveEntryRequest(req)}
+        onReject={(req) => void handleMasterRejectEntryRequest(req)}
+      />
 
       {/* Fallback Amount Prompt for Archived Bookings Without Stored Price */}
       {archiveCreditAmountPrompt && (

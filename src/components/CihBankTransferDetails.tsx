@@ -210,11 +210,13 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
         )}
 
         {showQrInline && effectiveQrImage && (
-          <div className="mx-auto w-44 h-44 p-2.5 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center justify-center">
+          <div className="mx-auto w-60 h-60 sm:w-72 sm:h-72 p-4 sm:p-5 rounded-2xl bg-white border-2 border-stone-200/90 shadow-md flex items-center justify-center">
             <img
               src={effectiveQrImage}
               alt={`${effectiveMethodName} QR Code - ${effectiveHolderName}`}
-              className="w-full h-full object-contain"
+              decoding="async"
+              draggable={false}
+              className="w-full h-full object-contain sb-qr-crisp select-none"
             />
           </div>
         )}
@@ -273,7 +275,7 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl overflow-hidden text-xs"
+              className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl text-xs"
             >
               <div className="p-4 border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -311,11 +313,13 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
               </div>
 
               <div className="p-4 sm:p-5 space-y-4">
-                <div className="mx-auto w-56 h-56 p-3 rounded-2xl bg-white border border-stone-200 shadow-sm flex items-center justify-center">
+                <div className="mx-auto w-64 h-64 sm:w-72 sm:h-72 p-4 sm:p-5 rounded-2xl bg-white border-2 border-stone-200/90 shadow-md flex items-center justify-center">
                   <img
                     src={effectiveQrImage}
                     alt={`${effectiveMethodName} QR Code - ${effectiveHolderName}`}
-                    className="w-full h-full object-contain"
+                    decoding="async"
+                    draggable={false}
+                    className="w-full h-full object-contain sb-qr-crisp select-none"
                   />
                 </div>
 

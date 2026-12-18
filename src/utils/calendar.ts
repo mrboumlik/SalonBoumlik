@@ -267,5 +267,22 @@ export function createGmailComposeUrl(toEmail: string, subject: string, body: st
 }
 
 export function createWhatsAppUrl(phoneClean: string, message: string): string {
-  return `https://wa.me/${phoneClean}?text=${encodeURIComponent(message)}`;
+  const digits = String(phoneClean || '')
+    .trim()
+    .replace(/^https?:\/\/(?:wa\.me|api\.whatsapp\.com)\//i, '')
+    .split(/[?#]/)[0]
+    .replace(/\D/g, '');
+  const normalizedPhone =
+    digits.length < 8
+      ? '212635392503'
+      : digits.startsWith('00212') && digits.length >= 13
+      ? digits.slice(2)
+      : digits.startsWith('212')
+      ? digits
+      : digits.startsWith('0')
+      ? `212${digits.slice(1)}`
+      : digits.length === 9
+      ? `212${digits}`
+      : digits;
+  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
 }

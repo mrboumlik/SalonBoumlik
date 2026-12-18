@@ -19,6 +19,7 @@ import { getMergedBarbers, useBarberProfiles } from '../utils/barberProfileStore
 import { useBarberRoster } from '../utils/barberRosterStore';
 import { getBarberIdentityTokens } from '../utils/barberIdentity';
 import { buildWhatsAppInquiryMessage } from '../utils/whatsappAutomation';
+import { normalizeSalonWhatsappDigits } from '../utils/salonSettingsStore';
 
 interface TeamSectionProps {
   onSelectBarberToBook: (barberId: string) => void;
@@ -327,7 +328,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ onSelectBarberToBook }
                   </button>
 
                   <a
-                    href={`https://wa.me/${barber.whatsappNumber || '212635392503'}?text=${encodeURIComponent(
+                    href={`https://wa.me/${normalizeSalonWhatsappDigits(barber.whatsappNumber || '212635392503')}?text=${encodeURIComponent(
                       buildWhatsAppInquiryMessage({
                         lang,
                         requestType: 'booking',

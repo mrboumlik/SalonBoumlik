@@ -156,6 +156,7 @@ import { ClearableSearchInput } from './SearchInputBar';
 import { matchesClientSearch } from '../utils/searchMatch';
 import { ClientCreditProfileModal } from './ClientCreditProfileModal';
 import { CihBankTransferDetails } from './CihBankTransferDetails';
+import { CaissePendingRequestsModal } from './CaissePendingRequestsModal';
 
 interface AdminCaissePanelProps {
   sessionRole: StaffRole;
@@ -379,6 +380,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     setCalculatorOpen(false);
     setCihModalOpen(false);
     setEntryRequestTarget(null);
+    setEntryRequestsModalOpen(false);
     setDailySettlePickerOpen(false);
   }, [sessionRole]);
 
@@ -584,6 +586,89 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [entryRequestReason, setEntryRequestReason] = useState<string>('');
   const [entryRequestBusy, setEntryRequestBusy] = useState<boolean>(false);
   const [requestReviewBusyId, setRequestReviewBusyId] = useState<string | null>(null);
+  const [entryRequestsModalOpen, setEntryRequestsModalOpen] = useState<boolean>(false);
+  const hassanTabAutoPromptedRef = useRef<boolean>(false);
+
+  // Auto-surface pending requests when opening Hassan's tab ("1 • حسن ايت بومليك")
+  useEffect(() => {
+    if (sessionRole !== 'caisse' && sessionRole !== 'master') {
+      hassanTabAutoPromptedRef.current = false;
+      return;
+    }
+    if (activeBarberId !== 'hassan') {
+      hassanTabAutoPromptedRef.current = false;
+      return;
+    }
+    if (!hassanTabAutoPromptedRef.current && pendingEntryRequests.length > 0) {
+      hassanTabAutoPromptedRef.current = true;
+      setEntryRequestsModalOpen(true);
+    }
+  }, [sessionRole, activeBarberId, pendingEntryRequests.length]);
+
+  const executePendingEntryRequestDecision = async (
+    req: CaisseEntryChangeRequest,
+    decision: 'approve' | 'reject'
+  ) => {
+    setRequestReviewBusyId(req.id);
+    try {
+      const reviewerLabel =
+        sessionRole === 'master' ? staffName : 'حسن ايت بومليك (تأكيد لاكيس)';
+      if (decision === 'approve') {
+        await approveCaisseEntryChangeRequest({
+          request: req,
+          entry: entries.find((e) => e.id === req.entryId),
+          reviewedBy: reviewerLabel,
+          rosterMembers: roster,
+        });
+        const isTransfer = Boolean(
+          req.requestKind === 'edit' &&
+            req.proposedBarberId &&
+            req.proposedBarberId !== req.barberId
+        );
+        showToast(
+          req.requestKind === 'delete'
+            ? 'تم حذف العملية والموافقة على الطلب ✓'
+            : isTransfer
+            ? 'تم تحويل العملية والموافقة على الطلب ✓'
+            : 'تم تعديل العملية والموافقة على الطلب ✓',
+          '',
+          'success'
+        );
+      } else {
+        await rejectCaisseEntryChangeRequest({
+          requestId: req.id,
+          reviewedBy: reviewerLabel,
+        });
+        showToast('تم رفض الطلب', '', 'info');
+      }
+    } catch (err) {
+      console.error('Failed to process caisse entry request:', err);
+      showToast(
+        decision === 'approve' ? 'تعذر تنفيذ الموافقة' : 'تعذر رفض الطلب',
+        '',
+        'warning'
+      );
+    } finally {
+      setRequestReviewBusyId(null);
+    }
+  };
+
+  const handlePendingEntryRequestAction = (
+    req: CaisseEntryChangeRequest,
+    decision: 'approve' | 'reject'
+  ) => {
+    if (sessionRole === 'master' || hassanPinVerifiedInCaisse) {
+      void executePendingEntryRequestDecision(req, decision);
+      return;
+    }
+    setHassanPinInput('');
+    setHassanPinError('');
+    setHassanPinModalOpen({
+      onSuccess: () => {
+        void executePendingEntryRequestDecision(req, decision);
+      },
+    });
+  };
 
   const openEntryRequestModal = (entry: CaisseEntry, kind: CaisseEntryRequestKind) => {
     setEntryRequestTarget({ entry, kind });
@@ -634,6 +719,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       setCalculatorOpen(false);
       setCihModalOpen(false);
       setEntryRequestTarget(null);
+      setEntryRequestsModalOpen(false);
       setCaisseCreditProfileKey(null);
       if (sessionRole === 'barber') {
         onAutoExitBarberSession?.();
@@ -4425,6 +4511,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         setHassanPinError('');
         return;
       }
+      if (entryRequestsModalOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!requestReviewBusyId) setEntryRequestsModalOpen(false);
+        return;
+      }
       if (balanceReturnModalOpen && !isActiveHassanAccount) {
         e.preventDefault();
         e.stopPropagation();
@@ -4536,6 +4628,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         inspectOriginEntry ||
         cihModalOpen ||
         entryRequestTarget ||
+        entryRequestsModalOpen ||
         (sessionRole === 'master' && confirmDeleteEntry) ||
         (sessionRole === 'master' && transferEntry) ||
         (sessionRole === 'master' && confirmDeletePeriodReport) ||
@@ -5283,10 +5376,17 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     </ModalPortal>
   ) : null;
 
+  const isActionPinPrompt =
+    Boolean(
+      hassanPinModalOpen &&
+        typeof hassanPinModalOpen === 'object' &&
+        'onSuccess' in hassanPinModalOpen
+    );
+
   const hassanPinModalNode = hassanPinModalOpen ? (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[110] flex items-center justify-center p-4 sb-modal-backdrop"
+        className="fixed inset-0 z-[125] flex items-center justify-center p-4 sb-modal-backdrop"
         onClick={() => {
           setHassanPinModalOpen(null);
           setHassanPinInput('');
@@ -5301,7 +5401,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
             <span className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
               <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <span>إظهار أرقام حسن ايت بومليك</span>
+              <span>
+                {isActionPinPrompt
+                  ? 'تأكيد رمز حسن ايت بومليك'
+                  : 'إظهار أرقام حسن ايت بومليك'}
+              </span>
             </span>
             <button
               type="button"
@@ -5316,7 +5420,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             </button>
           </div>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
-            أدخل رمز الدخول الخاص بحسن للكشف عن الأرقام السرية الخاصة بحسابه:
+            {isActionPinPrompt
+              ? 'أدخل رمز الدخول الخاص بحسن لتنفيذ الموافقة أو الرفض في لاكيس:'
+              : 'أدخل رمز الدخول الخاص بحسن للكشف عن الأرقام السرية الخاصة بحسابه:'}
           </p>
           <input
             type="password"
@@ -5362,13 +5468,27 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               type="submit"
               className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-black cursor-pointer"
             >
-              كشف الأرقام ✓
+              {isActionPinPrompt ? 'تأكيد المتابعة ✓' : 'كشف الأرقام ✓'}
             </button>
           </div>
         </form>
       </div>
     </ModalPortal>
   ) : null;
+
+  const pendingEntryRequestsModalNode = (
+    <CaissePendingRequestsModal
+      isOpen={entryRequestsModalOpen}
+      onClose={() => setEntryRequestsModalOpen(false)}
+      pendingRequests={pendingEntryRequests}
+      entries={entries}
+      roster={roster}
+      busyRequestId={requestReviewBusyId}
+      requiresHassanPin={sessionRole !== 'master' && !hassanPinVerifiedInCaisse}
+      onApprove={(req) => handlePendingEntryRequestAction(req, 'approve')}
+      onReject={(req) => handlePendingEntryRequestAction(req, 'reject')}
+    />
+  );
 
   const negativeOverrunModalNode = negativeOverrunWarning ? (
     <ModalPortal>
@@ -6352,6 +6472,29 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   <span>CIH / QR</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => setEntryRequestsModalOpen(true)}
+                  title="طلبات تعديل وحذف وتحويل العمليات"
+                  className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                    pendingEntryRequests.length > 0
+                      ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border-amber-400 dark:border-amber-500/60 text-amber-950 dark:text-amber-200 shadow-2xs'
+                      : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-stone-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
+                  }`}
+                >
+                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                  <span>طلبات التعديل</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black tabular-nums ${
+                      pendingEntryRequests.length > 0
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                    }`}
+                  >
+                    {pendingEntryRequests.length}
+                  </span>
+                </button>
+
                 {canToggleCaissePrivacy && (
                   <button
                     type="button"
@@ -6480,6 +6623,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         {inspectOriginModalNode}
         {cihBankModalNode}
         {entryRequestModalNode}
+        {pendingEntryRequestsModalNode}
       </div>
     );
   }
@@ -6632,6 +6776,31 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               >
                 <Landmark className="w-3.5 h-3.5 shrink-0" />
                 <span>CIH / QR</span>
+              </button>
+            )}
+
+            {(sessionRole === 'master' || sessionRole === 'caisse') && (
+              <button
+                type="button"
+                onClick={() => setEntryRequestsModalOpen(true)}
+                title="طلبات تعديل وحذف وتحويل العمليات"
+                className={`min-h-[34px] sm:min-h-[32px] px-2.5 py-1 rounded-xl border text-[11px] sm:text-xs font-black flex items-center justify-center gap-1 cursor-pointer transition-colors shrink-0 ${
+                  pendingEntryRequests.length > 0
+                    ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border-amber-400 dark:border-amber-500/60 text-amber-950 dark:text-amber-200 shadow-2xs'
+                    : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-stone-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
+                }`}
+              >
+                <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                <span>طلبات التعديل</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black tabular-nums ${
+                    pendingEntryRequests.length > 0
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                  }`}
+                >
+                  {pendingEntryRequests.length}
+                </span>
               </button>
             )}
 
@@ -12904,6 +13073,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       )}
 
       {drawerBreakdownModalNode}
+      {pendingEntryRequestsModalNode}
       {hassanPinModalNode}
       {negativeOverrunModalNode}
 

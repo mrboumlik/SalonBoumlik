@@ -1342,7 +1342,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
 
                         {barber.whatsappNumber && (
                           <a
-                            href={`https://wa.me/${barber.whatsappNumber}?text=${encodeURIComponent(
+                            href={`https://wa.me/${normalizeSalonWhatsappDigits(barber.whatsappNumber)}?text=${encodeURIComponent(
                               buildWhatsAppInquiryMessage({
                                 lang,
                                 requestType: 'booking',

@@ -60,8 +60,13 @@ export function formatSalonDisplayPhone(raw?: string): string {
 }
 
 export function normalizeSalonWhatsappDigits(raw?: string): string {
-  const digits = String(raw || SALON_INFO.whatsappNumber).replace(/\D/g, '');
-  if (!digits) return SALON_INFO.whatsappNumber;
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^https?:\/\/(?:wa\.me|api\.whatsapp\.com)\//i, '')
+    .split(/[?#]/)[0];
+  const digits = cleaned.replace(/\D/g, '');
+  if (digits.length < 8) return SALON_INFO.whatsappNumber;
+  if (digits.startsWith('00212') && digits.length >= 13) return digits.slice(2);
   if (digits.startsWith('212')) return digits;
   if (digits.startsWith('0')) return `212${digits.slice(1)}`;
   return digits.length === 9 ? `212${digits}` : digits;

@@ -320,4 +320,9 @@ html.dark.theme-charcoal body {
   animation: langTextSwap 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-
+/* Crisp high-contrast QR rendering with zero blur or awkward scaling artifacts */
+.sb-qr-crisp {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  background-color: #ffffff;
+}

@@ -309,10 +309,10 @@ function SalonBoumlikApp() {
   // Sync browser Back/Forward + migrate legacy hash deep links (#admin, #section-*, #checkin=*, #track=*)
   useEffect(() => {
     const syncLocation = () => {
-      // If someone arrived on a malformed /https://... or /http://... URL, clean it up immediately to root
+      // If someone arrived on a malformed /https://..., /http://..., or /wa.me/... URL, clean it up immediately to root
       if (
-        /^\/https?:/i.test(window.location.pathname) ||
-        /^\/https?\//i.test(window.location.pathname)
+        /^\/https?(?::|\/|%3a|%2f)/i.test(window.location.pathname) ||
+        /^\/wa\.me(?:\/|$)/i.test(window.location.pathname)
       ) {
         window.history.replaceState(null, '', '/');
       }
