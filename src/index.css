@@ -321,8 +321,15 @@ html.dark.theme-charcoal body {
 }
 
 /* Crisp high-contrast QR rendering with zero blur or awkward scaling artifacts */
+.sb-qr-box {
+  width: min(62vw, 400px);
+  height: min(62vw, 400px);
+  min-width: 280px;
+  min-height: 280px;
+}
+
 .sb-qr-crisp {
-  image-rendering: crisp-edges;
   image-rendering: pixelated;
+  image-rendering: crisp-edges;
   background-color: #ffffff;
 }

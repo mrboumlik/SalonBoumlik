@@ -167,7 +167,12 @@ import { calculateCartPricing } from '../utils/pricingEngine';
 import { getBarberIdentityTokens } from '../utils/barberIdentity';
 import { useBarberRoster, authenticateStaffPin } from '../utils/barberRosterStore';
 import { useBarberProfiles, getMergedBarbers } from '../utils/barberProfileStore';
-import { safeStorageGet, safeStorageRemove, safeStorageSet } from '../utils/safeBrowser';
+import {
+  forceHardRefreshAndClearCache,
+  safeStorageGet,
+  safeStorageRemove,
+  safeStorageSet,
+} from '../utils/safeBrowser';
 import {
   approveCaisseEntryChangeRequest,
   getCaisseBarberMeta,
@@ -606,6 +611,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [qrTargetClient, setQrTargetClient] = useState<ClientQrTarget | null>(null);
   const [isQrGeneratorOpen, setIsQrGeneratorOpen] = useState(false);
   const [isCihBankModalOpen, setIsCihBankModalOpen] = useState(false);
+  const [cihHardRefreshing, setCihHardRefreshing] = useState(false);
   const [isMasterEntryRequestsOpen, setIsMasterEntryRequestsOpen] = useState(false);
   const [masterEntryRequestBusyId, setMasterEntryRequestBusyId] = useState<string | null>(null);
   const masterEntryRequestsPromptedRef = useRef<boolean>(false);
@@ -12655,9 +12661,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white dark:bg-[#141720] border border-sky-200 dark:border-sky-500/40 rounded-2xl p-4 sm:p-6 max-w-2xl lg:max-w-3xl w-full max-h-[92vh] overflow-y-auto space-y-4 shadow-2xl text-xs"
+              className="bg-white dark:bg-[#141720] border border-sky-200 dark:border-sky-500/40 rounded-2xl p-4 sm:p-5 w-[92vw] max-w-[780px] max-h-[90vh] overflow-y-auto space-y-3.5 shadow-2xl text-xs"
             >
-              <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+              <div className="flex items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <CihBankLogo className="w-8 h-8 shrink-0" />
                   <div className="min-w-0">
@@ -12669,13 +12675,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsCihBankModalOpen(false)}
-                  className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (cihHardRefreshing) return;
+                      setCihHardRefreshing(true);
+                      void forceHardRefreshAndClearCache();
+                    }}
+                    disabled={cihHardRefreshing}
+                    title="مسح الكاش وإعادة التحميل (Ctrl+F5)"
+                    className="min-h-[30px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-300/80 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${cihHardRefreshing ? 'animate-spin' : ''}`} />
+                    <span>{cihHardRefreshing ? 'جاري التحديث...' : 'تحديث قسري (Ctrl+F5)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCihBankModalOpen(false)}
+                    aria-label="إغلاق"
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
               <CihBankTransferDetails lang={lang} showInstructions showQrInline />
             </div>

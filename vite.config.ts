@@ -144,14 +144,20 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
             {
+              urlPattern: ({ url }) =>
+                url.origin === location.origin &&
+                /^\/(?:sw\.js|dev-sw\.js|sw-push\.js|workbox-.*)$/.test(url.pathname),
+              handler: 'NetworkOnly',
+            },
+            {
               urlPattern: ({ url, request }) =>
                 url.origin === location.origin &&
-                request.mode === 'navigate' &&
+                (request.mode === 'navigate' || url.pathname === '/index.html') &&
                 !url.pathname.startsWith('/api/'),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'sb-pages-v1',
-                networkTimeoutSeconds: 3,
+                cacheName: 'sb-pages-v2',
+                networkTimeoutSeconds: 6,
                 expiration: {
                   maxEntries: 12,
                   maxAgeSeconds: 60 * 60 * 24,
@@ -171,11 +177,13 @@ export default defineConfig(() => {
               handler: 'NetworkOnly',
             },
             {
-              urlPattern: ({ url }) =>
-                url.origin === location.origin && url.pathname.startsWith('/assets/'),
+              urlPattern: ({ url, request }) =>
+                url.origin === location.origin &&
+                url.pathname.startsWith('/assets/') &&
+                (request.destination === 'script' || request.destination === 'style'),
               handler: 'CacheFirst',
               options: {
-                cacheName: 'sb-assets-v1',
+                cacheName: 'sb-assets-v2',
                 expiration: {
                   maxEntries: 40,
                   maxAgeSeconds: 60 * 60 * 24 * 30,

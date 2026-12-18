@@ -157,6 +157,7 @@ import { matchesClientSearch } from '../utils/searchMatch';
 import { ClientCreditProfileModal } from './ClientCreditProfileModal';
 import { CihBankTransferDetails } from './CihBankTransferDetails';
 import { CaissePendingRequestsModal } from './CaissePendingRequestsModal';
+import { forceHardRefreshAndClearCache } from '../utils/safeBrowser';
 
 interface AdminCaissePanelProps {
   sessionRole: StaffRole;
@@ -573,6 +574,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [openForm, setOpenForm] = useState<'none' | 'income' | 'expense' | 'float'>('none');
   const [incomeEntryKind, setIncomeEntryKind] = useState<'income' | 'client_deposit'>('income');
   const [cihModalOpen, setCihModalOpen] = useState<boolean>(false);
+  const [cihHardRefreshing, setCihHardRefreshing] = useState<boolean>(false);
 
   // Caisse / Barber edit, transfer or delete request modal states (Master Hassan approves/rejects)
   const [entryRequestTarget, setEntryRequestTarget] = useState<{
@@ -5245,20 +5247,37 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-2xl lg:max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-sky-300 dark:border-sky-500/40 p-4 sm:p-6 space-y-4 shadow-2xl text-xs"
+          className="w-[92vw] max-w-[780px] max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-sky-300 dark:border-sky-500/40 p-4 sm:p-5 space-y-3.5 shadow-2xl text-xs"
         >
-          <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
-            <span className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2">
-              <Landmark className="w-4 h-4 text-sky-600" />
-              <span>معلومات التحويل البنكي — CIH Bank &amp; QR</span>
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
+            <span className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2 min-w-0">
+              <Landmark className="w-4 h-4 text-sky-600 shrink-0" />
+              <span className="truncate">معلومات التحويل البنكي — CIH Bank &amp; QR</span>
             </span>
-            <button
-              type="button"
-              onClick={() => setCihModalOpen(false)}
-              className="p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (cihHardRefreshing) return;
+                  setCihHardRefreshing(true);
+                  void forceHardRefreshAndClearCache();
+                }}
+                disabled={cihHardRefreshing}
+                title="مسح الكاش وإعادة التحميل (Ctrl+F5)"
+                className="min-h-[30px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-300/80 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${cihHardRefreshing ? 'animate-spin' : ''}`} />
+                <span>{cihHardRefreshing ? 'جاري التحديث...' : 'تحديث قسري (Ctrl+F5)'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCihModalOpen(false)}
+                aria-label="إغلاق"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
           <CihBankTransferDetails lang={lang} showInstructions showQrInline />
         </div>

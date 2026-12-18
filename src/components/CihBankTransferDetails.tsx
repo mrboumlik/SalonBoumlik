@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, QrCode, X } from 'lucide-react';
+import { Check, Copy, QrCode, RefreshCw, X } from 'lucide-react';
 import { Language } from '../types';
 import {
   PaymentMethodConfig,
@@ -8,7 +8,7 @@ import {
 } from '../utils/bookingTrackingStore';
 import { CIH_BANK_DETAILS, CIH_QR_IMAGE_SRC } from '../utils/cihReceipt';
 import { pickLang } from '../utils/i18n';
-import { safeCopyToClipboard } from '../utils/safeBrowser';
+import { forceHardRefreshAndClearCache, safeCopyToClipboard } from '../utils/safeBrowser';
 import { CihBankLogo } from './CihBankLogo';
 import { ModalPortal } from './ModalPortal';
 
@@ -50,6 +50,7 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
   const [copiedHolderName, setCopiedHolderName] = useState(false);
   const [copiedAccountNumber, setCopiedAccountNumber] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [isHardRefreshing, setIsHardRefreshing] = useState(false);
   const holderTimerRef = useRef<number | null>(null);
   const accountTimerRef = useRef<number | null>(null);
   const isRtl = lang === 'ar';
@@ -82,6 +83,12 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
     setCopiedAccountNumber(true);
     if (accountTimerRef.current !== null) window.clearTimeout(accountTimerRef.current);
     accountTimerRef.current = window.setTimeout(() => setCopiedAccountNumber(false), 2200);
+  };
+
+  const handleHardRefresh = () => {
+    if (isHardRefreshing) return;
+    setIsHardRefreshing(true);
+    void forceHardRefreshAndClearCache();
   };
 
   const copyText = pickLang(lang, {
@@ -206,11 +213,73 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
     </div>
   );
 
+  const renderCompactModalCopyRow = () => (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
+      {effectiveHolderName && (
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 min-w-0">
+          <div className="min-w-0">
+            <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 truncate">
+              {holderLabel}
+            </span>
+            <span
+              dir="ltr"
+              className="block font-black text-zinc-900 dark:text-white font-mono text-xs select-all truncate"
+            >
+              {effectiveHolderName}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyHolderName}
+            className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0 border ${
+              copiedHolderName
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : 'bg-stone-200 hover:bg-stone-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
+            }`}
+            aria-label="Copy Account Holder Name"
+          >
+            {copiedHolderName ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedHolderName ? copiedText : copyText}</span>
+          </button>
+        </div>
+      )}
+
+      {effectiveAccountNumber && (
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 min-w-0">
+          <div className="min-w-0">
+            <span className="block text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 truncate">
+              {accountLabel}
+            </span>
+            <span
+              dir="ltr"
+              className="block font-mono font-black text-zinc-900 dark:text-amber-300 tracking-wider text-xs select-all truncate"
+            >
+              {effectiveAccountNumber}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyAccountNumber}
+            className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0 border ${
+              copiedAccountNumber
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : 'bg-stone-200 hover:bg-stone-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-stone-300/80 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100'
+            }`}
+            aria-label="Copy Account Number"
+          >
+            {copiedAccountNumber ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedAccountNumber ? copiedText : copyText}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <>
       {showQrInline && effectiveQrImage ? (
-        <div className="flex flex-col md:flex-row md:items-center gap-4 sm:gap-5">
-          <div className="mx-auto md:mx-0 w-64 h-64 sm:w-80 sm:h-80 md:w-[340px] md:h-[340px] bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-sm flex items-center justify-center shrink-0">
+        <div className="flex flex-col items-center gap-3.5 w-full">
+          <div className="sb-qr-box w-[min(62vw,400px)] h-[min(62vw,400px)] min-w-[280px] min-h-[280px] mx-auto bg-white p-5 rounded-2xl border border-stone-200/90 shadow-sm flex items-center justify-center shrink-0">
             <img
               src={effectiveQrImage}
               alt={`${effectiveMethodName} QR Code - ${effectiveHolderName}`}
@@ -220,13 +289,13 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
             />
           </div>
 
-          <div className="flex-1 min-w-0 w-full p-3.5 sm:p-4 rounded-2xl bg-stone-50 dark:bg-black/50 border border-stone-200 dark:border-zinc-800 space-y-3">
+          <div className="w-full p-3 rounded-2xl bg-stone-50 dark:bg-black/50 border border-stone-200 dark:border-zinc-800 space-y-2.5">
+            {renderCompactModalCopyRow()}
             {showInstructions && effectiveInstructions && (
-              <p className="text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed pb-2 border-b border-stone-200/70 dark:border-zinc-800/80">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed pt-2 border-t border-stone-200/70 dark:border-zinc-800/80 text-center">
                 {effectiveInstructions}
               </p>
             )}
-            {renderDetailRows(true)}
           </div>
         </div>
       ) : (
@@ -296,9 +365,9 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-2xl lg:max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl text-xs"
+              className="w-[92vw] max-w-[780px] max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-800 shadow-2xl text-xs"
             >
-              <div className="p-4 sm:px-6 border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+              <div className="p-4 sm:px-5 border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <CihBankLogo className="w-9 h-9" />
                   <div className="min-w-0">
@@ -323,18 +392,64 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsQrModalOpen(false)}
-                  aria-label="Close"
-                  className="p-1.5 rounded-lg text-stone-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleHardRefresh}
+                    disabled={isHardRefreshing}
+                    title={pickLang(lang, {
+                      ar: 'مسح الكاش وإعادة التحميل',
+                      fr: 'Vider le cache et recharger',
+                      amz: 'ⵙⴼⴹ ⵜⴰⴽⴰⵛⵜ ⵓⵍⵙ ⴰⵙⴰⵍⵉ',
+                      en: 'Clear cache & hard reload',
+                      es: 'Limpiar caché y recargar',
+                      zh: '清除缓存并强制刷新',
+                      pt: 'Limpar cache e recarregar',
+                      de: 'Cache leeren & neu laden',
+                      hi: 'कैश साफ़ करें और रीलोड करें',
+                    })}
+                    className="min-h-[30px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-300/80 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isHardRefreshing ? 'animate-spin' : ''}`} />
+                    <span>
+                      {isHardRefreshing
+                        ? pickLang(lang, {
+                            ar: 'جاري التحديث...',
+                            fr: 'Rechargement...',
+                            amz: 'ⴰⵙⴰⵍⵉ...',
+                            en: 'Reloading...',
+                            es: 'Recargando...',
+                            zh: '正在刷新...',
+                            pt: 'Recarregando...',
+                            de: 'Lädt neu...',
+                            hi: 'रीलोड हो रहा है...',
+                          })
+                        : pickLang(lang, {
+                            ar: 'تحديث قسري (Ctrl+F5)',
+                            fr: 'Actualiser (Ctrl+F5)',
+                            amz: 'ⴰⵙⴰⵍⵉ (Ctrl+F5)',
+                            en: 'Hard Refresh (Ctrl+F5)',
+                            es: 'Recarga forzada (Ctrl+F5)',
+                            zh: '强制刷新 (Ctrl+F5)',
+                            pt: 'Atualizar (Ctrl+F5)',
+                            de: 'Neu laden (Ctrl+F5)',
+                            hi: 'हार्ड रीफ्रेश (Ctrl+F5)',
+                          })}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsQrModalOpen(false)}
+                    aria-label="Close"
+                    className="p-1.5 rounded-lg text-stone-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
-              <div className="p-4 sm:p-6 flex flex-col md:flex-row md:items-center gap-4 sm:gap-6">
-                <div className="mx-auto md:mx-0 w-64 h-64 sm:w-80 sm:h-80 md:w-[340px] md:h-[340px] bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-sm flex items-center justify-center shrink-0">
+              <div className="p-4 sm:p-5 flex flex-col items-center gap-3.5">
+                <div className="sb-qr-box w-[min(62vw,400px)] h-[min(62vw,400px)] min-w-[280px] min-h-[280px] mx-auto bg-white p-5 rounded-2xl border border-stone-200/90 shadow-sm flex items-center justify-center shrink-0">
                   <img
                     src={effectiveQrImage}
                     alt={`${effectiveMethodName} QR Code - ${effectiveHolderName}`}
@@ -344,29 +459,27 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
                   />
                 </div>
 
-                <div className="flex-1 min-w-0 w-full space-y-4">
-                  <div className="p-3.5 sm:p-4 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800">
-                    {renderDetailRows(true)}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsQrModalOpen(false)}
-                    className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-white font-black text-xs cursor-pointer"
-                  >
-                    {pickLang(lang, {
-                      ar: 'إغلاق',
-                      fr: 'Fermer',
-                      amz: 'ⵇⵇⵏ',
-                      en: 'Close',
-                      es: 'Cerrar',
-                      zh: '关闭',
-                      pt: 'Fechar',
-                      de: 'Schließen',
-                      hi: 'बंद करें',
-                    })}
-                  </button>
+                <div className="w-full p-3 rounded-2xl bg-stone-50 dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800">
+                  {renderCompactModalCopyRow()}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsQrModalOpen(false)}
+                  className="w-full min-h-[40px] px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-900 dark:text-white font-black text-xs cursor-pointer"
+                >
+                  {pickLang(lang, {
+                    ar: 'إغلاق',
+                    fr: 'Fermer',
+                    amz: 'ⵇⵇⵏ',
+                    en: 'Close',
+                    es: 'Cerrar',
+                    zh: '关闭',
+                    pt: 'Fechar',
+                    de: 'Schließen',
+                    hi: 'बंद करें',
+                  })}
+                </button>
               </div>
             </div>
           </div>
