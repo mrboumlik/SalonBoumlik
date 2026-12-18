@@ -167,6 +167,8 @@ interface AdminCaissePanelProps {
   todayStr: string;
   bookings?: AppointmentBooking[];
   onAutoExitBarberSession?: () => void;
+  cihModalOpen?: boolean;
+  setCihModalOpen?: (open: boolean | ((prev: boolean) => boolean)) => void;
 }
 
 export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
@@ -175,7 +177,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   staffName,
   bookings = [],
   onAutoExitBarberSession,
+  cihModalOpen: propCihModalOpen,
+  setCihModalOpen: propSetCihModalOpen,
 }) => {
+  const [localCihModalOpen, setLocalCihModalOpen] = useState<boolean>(false);
+  const effectiveCihOpen = propCihModalOpen !== undefined ? propCihModalOpen : localCihModalOpen;
+  const setEffectiveCihOpen = propSetCihModalOpen !== undefined ? propSetCihModalOpen : setLocalCihModalOpen;
   const { lang } = useLanguage();
   const entries = useCaisseEntries();
   const settingsMap = useCaisseSettings();
@@ -381,7 +388,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     setBarberMonthlyDetailsExpanded(false);
     setBarberNoteExpanded(false);
     setCalculatorOpen(false);
-    setCihModalOpen(false);
+    setEffectiveCihOpen(false);
     setEntryRequestTarget(null);
     setEntryRequestsModalOpen(false);
     setDailySettlePickerOpen(false);
@@ -575,9 +582,6 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   // Action Modals ('none' | 'income' | 'expense' | 'float')
   const [openForm, setOpenForm] = useState<'none' | 'income' | 'expense' | 'float'>('none');
   const [incomeEntryKind, setIncomeEntryKind] = useState<'income' | 'client_deposit'>('income');
-  const [cihModalOpen, setCihModalOpen] = useState<boolean>(false);
-
-  // Caisse / Barber edit, transfer or delete request modal states (Master Hassan approves/rejects)
   const [entryRequestTarget, setEntryRequestTarget] = useState<{
     entry: CaisseEntry;
     kind: 'edit' | 'delete' | 'transfer';
@@ -737,7 +741,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       setBalanceAdjustModalOpen(false);
       setNegativePayoutPrompt(null);
       setCalculatorOpen(false);
-      setCihModalOpen(false);
+      setEffectiveCihOpen(false);
       setEntryRequestTarget(null);
       setEntryRequestsModalOpen(false);
       setCaisseCreditProfileKey(null);
@@ -4519,10 +4523,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         setInspectOriginEntry(null);
         return;
       }
-      if (cihModalOpen) {
+      if (effectiveCihOpen) {
         e.preventDefault();
         e.stopPropagation();
-        setCihModalOpen(false);
+        setEffectiveCihOpen(false);
         return;
       }
       if (entryRequestTarget) {
@@ -4676,7 +4680,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       if (
         duplicateWarning &&
         !hassanPinModalOpen &&
-        !cihModalOpen &&
+        !effectiveCihOpen &&
         !entryRequestTarget &&
         !isInteractiveNonSubmit
       ) {
@@ -4694,7 +4698,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         (openForm === 'income' || openForm === 'expense') &&
         !duplicateWarning &&
         !hassanPinModalOpen &&
-        !cihModalOpen &&
+        !effectiveCihOpen &&
         !entryRequestTarget &&
         !caisseClientPickerOpen &&
         !isInteractiveNonSubmit
@@ -4719,7 +4723,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const hasOpenCaisseSubModal = Boolean(
       negativeOverrunWarning ||
         inspectOriginEntry ||
-        cihModalOpen ||
+        effectiveCihOpen ||
         entryRequestTarget ||
         entryRequestsModalOpen ||
         ((sessionRole === 'master' || (isHassanSelectedInCaisse && hassanPinVerifiedInCaisse)) &&
@@ -4868,15 +4872,6 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       e.preventDefault();
       setDuplicateWarning(null);
       setOpenForm('expense');
-      return;
-    }
-
-    // b or B: open CIH bank transfer details & QR modal
-    const isCihBankShortcut = lowerKey === 'b' || code === 'KeyB' || rawKey === 'لا';
-    if (isCihBankShortcut && (sessionRole === 'caisse' || sessionRole === 'master')) {
-      pendingBarberKeyRef.current = null;
-      e.preventDefault();
-      setCihModalOpen(true);
       return;
     }
 
@@ -5240,11 +5235,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       </ModalPortal>
     ) : null;
 
-  const cihBankModalNode = cihModalOpen ? (
+  const cihBankModalNode = propCihModalOpen === undefined && effectiveCihOpen ? (
     <ModalPortal>
       <div
         className="fixed inset-0 z-[115] flex items-center justify-center p-3 sm:p-5 sb-modal-backdrop"
-        onClick={() => setCihModalOpen(false)}
+        onClick={() => setEffectiveCihOpen(false)}
       >
         <div
           onClick={(e) => e.stopPropagation()}
@@ -5257,7 +5252,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => setCihModalOpen(false)}
+              onClick={() => setEffectiveCihOpen(false)}
               aria-label="إغلاق"
               className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
             >
@@ -6695,7 +6690,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setCihModalOpen(true)}
+                  onClick={() => setEffectiveCihOpen(true)}
                   title="معلومات التحويل البنكي ورمز QR — CIH Bank"
                   className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/35 dark:hover:bg-sky-900/50 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-500/40 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
@@ -6979,7 +6974,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             {(sessionRole === 'master' || sessionRole === 'caisse') && (
               <button
                 type="button"
-                onClick={() => setCihModalOpen(true)}
+                onClick={() => setEffectiveCihOpen(true)}
                 title="معلومات التحويل البنكي ورمز QR — CIH Bank"
                 className="min-h-[34px] sm:min-h-[32px] px-2.5 py-1 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/35 dark:hover:bg-sky-900/50 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-500/40 text-[11px] sm:text-xs font-black flex items-center justify-center gap-1 cursor-pointer transition-colors"
               >
@@ -9420,7 +9415,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setCihModalOpen(true)}
+                    onClick={() => setEffectiveCihOpen(true)}
                     className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-black text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Landmark className="w-3 h-3" />

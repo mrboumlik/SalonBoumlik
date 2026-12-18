@@ -1379,7 +1379,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const lowerKey = (e.key || '').toLowerCase();
     if ((lowerKey === 'b' || e.code === 'KeyB') && session && !isEditableNode(e.target) && !isEditableNode(document.activeElement)) {
       e.preventDefault();
-      setIsCihBankModalOpen(true);
+      e.stopPropagation();
+      setIsCihBankModalOpen((prev) => !prev);
       return;
     }
 
@@ -1444,6 +1445,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
     if (isCihBankModalOpen) {
       e.preventDefault();
+      e.stopPropagation();
       setIsCihBankModalOpen(false);
       return;
     }
@@ -6390,6 +6392,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 todayStr={todayStr}
                 bookings={bookings}
                 onAutoExitBarberSession={handleLogout}
+                cihModalOpen={isCihBankModalOpen}
+                setCihModalOpen={setIsCihBankModalOpen}
               />
             )}
 
