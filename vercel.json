@@ -2,17 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
     {
-      "source": "/:proto(https?:?\\/.*)",
+      "source": "/(https?[^a-zA-Z0-9_-].*)",
       "destination": "https://www.salonboumlik.com/",
       "permanent": true
     },
     {
-      "source": "/:proto(https?%3[aA].*)",
-      "destination": "https://www.salonboumlik.com/",
-      "permanent": true
-    },
-    {
-      "source": "/:proto(https?:%2[fF].*)",
+      "source": "/wa.me",
       "destination": "https://www.salonboumlik.com/",
       "permanent": true
     },
@@ -22,22 +17,12 @@
       "permanent": true
     },
     {
-      "source": "/https://:path*",
+      "source": "/https",
       "destination": "https://www.salonboumlik.com/",
       "permanent": true
     },
     {
-      "source": "/http://:path*",
-      "destination": "https://www.salonboumlik.com/",
-      "permanent": true
-    },
-    {
-      "source": "/https:/:path*",
-      "destination": "https://www.salonboumlik.com/",
-      "permanent": true
-    },
-    {
-      "source": "/http:/:path*",
+      "source": "/http",
       "destination": "https://www.salonboumlik.com/",
       "permanent": true
     },
