@@ -4,16 +4,19 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Moon,
   Printer,
   QrCode,
   RefreshCw,
   Sparkles,
+  Sun,
   X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS, SALON_INFO } from '../data/barbershopData';
 import {
   BarberQrCardSubject,
+  BarberQrCardTheme,
   CANONICAL_CHAIR_BARBERS,
   buildBarberBookingUrl,
   buildBarberDisplayShortUrl,
@@ -39,6 +42,7 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
   const [selectedBarberId, setSelectedBarberId] = useState<string>(
     initialBarber?.id || 'hassan'
   );
+  const [cardTheme, setCardTheme] = useState<BarberQrCardTheme>('dark');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -139,18 +143,20 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
         barber: activeSubject,
         lang,
         existingQrDataUrl: qrDataUrl || undefined,
+        theme: cardTheme,
       });
+      const themeLabel = cardTheme === 'light' ? 'Light Luxury' : 'Dark Gold';
       showToast(
         pickLang(lang, {
-          ar: `تم تحميل بطاقة ${chairCfg.chairLabelAr} (${chairCfg.normalizedNameAr}) بدقة 300 DPI جاهزة للطباعة ✓`,
-          fr: `Carte ${chairCfg.chairLabelFr} (${chairCfg.normalizedNameFr}) 300 DPI téléchargée ✓`,
-          amz: `ⵜⴻⵜⵜⵓⴳⵎ ⵜⴽⴰⵕⴹⴰ ${chairCfg.chairLabelAr} ✓`,
-          en: `Print-ready 300 DPI card downloaded for ${chairCfg.chairLabelFr} (${chairCfg.normalizedNameFr}) ✓`,
-          es: `Tarjeta lista para imprimir descargada para ${chairCfg.chairLabelFr} ✓`,
-          zh: `已下载 ${chairCfg.chairLabelFr} 的 300 DPI 打印版卡片 ✓`,
-          pt: `Cartão de impressão 300 DPI transferido para ${chairCfg.chairLabelFr} ✓`,
-          de: `Druckfertige 300-DPI-Karte für ${chairCfg.chairLabelFr} heruntergeladen ✓`,
-          hi: `${chairCfg.chairLabelFr} के लिए प्रिंट-रेडी 300 DPI कार्ड डाउनलोड हो गया ✓`,
+          ar: `تم تحميل بطاقة ${chairCfg.chairLabelAr} (${chairCfg.normalizedNameAr} • ${themeLabel}) بدقة 300 DPI جاهزة للطباعة ✓`,
+          fr: `Carte ${chairCfg.chairLabelFr} (${chairCfg.normalizedNameFr} • ${themeLabel}) 300 DPI téléchargée ✓`,
+          amz: `ⵜⴻⵜⵜⵓⴳⵎ ⵜⴽⴰⵕⴹⴰ ${chairCfg.chairLabelAr} (${themeLabel}) ✓`,
+          en: `Print-ready 300 DPI card downloaded for ${chairCfg.chairLabelFr} (${chairCfg.normalizedNameFr} • ${themeLabel}) ✓`,
+          es: `Tarjeta lista para imprimir descargada para ${chairCfg.chairLabelFr} (${themeLabel}) ✓`,
+          zh: `已下载 ${chairCfg.chairLabelFr} 的 300 DPI 打印版卡片 (${themeLabel}) ✓`,
+          pt: `Cartão de impressão 300 DPI transferido para ${chairCfg.chairLabelFr} (${themeLabel}) ✓`,
+          de: `Druckfertige 300-DPI-Karte für ${chairCfg.chairLabelFr} (${themeLabel}) heruntergeladen ✓`,
+          hi: `${chairCfg.chairLabelFr} के लिए प्रिंट-रेडी 300 DPI कार्ड डाउनलोड हो गया (${themeLabel}) ✓`,
         }),
         '',
         'success'
@@ -291,37 +297,135 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
               </div>
             </div>
 
+            {/* Optional Print Theme Toggle (Dark Gold vs Light Luxury) */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2.5 rounded-2xl bg-zinc-900/70 border border-zinc-800">
+              <div className="flex items-center gap-1.5 text-zinc-300">
+                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                <span className="text-[11px] font-bold">
+                  {pickLang(lang, {
+                    ar: 'طراز وخلفية البطاقة للطباعة:',
+                    fr: 'Thème et fond pour impression :',
+                    amz: 'ⵜⴰⵡⵍⴰⴼⵜ ⵏ ⵜⴽⴰⵕⴹⴰ :',
+                    en: 'Print card style & background:',
+                    es: 'Tema y fondo de la tarjeta:',
+                    zh: '打印卡片配色与背景：',
+                    pt: 'Tema e fundo do cartão:',
+                    de: 'Kartenstil & Hintergrund:',
+                    hi: 'प्रिंट कार्ड शैली और पृष्ठभूमि:',
+                  })}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCardTheme('dark')}
+                  className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                    cardTheme === 'dark'
+                      ? 'bg-[#181924] border-amber-400 text-amber-300 shadow-xs ring-1 ring-amber-400/30'
+                      : 'bg-zinc-800/80 border-transparent text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Moon className="w-3.5 h-3.5 text-amber-400" />
+                  <span>
+                    {pickLang(lang, {
+                      ar: 'Dark Gold (افتراضي)',
+                      fr: 'Dark Gold (Défaut)',
+                      amz: 'Dark Gold (ⴰⵎⵣⵡⴰⵔ)',
+                      en: 'Dark Gold (Default)',
+                      es: 'Dark Gold (Predeterminado)',
+                      zh: '黑金奢华 (默认)',
+                      pt: 'Dark Gold (Predefinido)',
+                      de: 'Dark Gold (Standard)',
+                      hi: 'डार्क गोल्ड (डिफ़ॉल्ट)',
+                    })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCardTheme('light')}
+                  className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                    cardTheme === 'light'
+                      ? 'bg-[#FAF8F4] border-amber-600 text-amber-950 shadow-xs ring-1 ring-amber-500/30'
+                      : 'bg-zinc-800/80 border-transparent text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5 text-amber-600" />
+                  <span>
+                    {pickLang(lang, {
+                      ar: 'Light Luxury (عاجي فاخر)',
+                      fr: 'Light Luxury (Ivoire)',
+                      amz: 'Light Luxury (ⴰⵎⵍⵍⴰⵍ)',
+                      en: 'Light Luxury (Cream/Gold)',
+                      es: 'Light Luxury (Crema/Oro)',
+                      zh: '香槟象牙白 (省墨/防反光)',
+                      pt: 'Light Luxury (Marfim)',
+                      de: 'Light Luxury (Creme/Gold)',
+                      hi: 'लाइट लक्ज़री (क्रीम/गोल्ड)',
+                    })}
+                  </span>
+                </button>
+              </div>
+            </div>
+
             {/* Interactive Luxury Print Preview Card Container */}
             <div className="relative p-3 sm:p-4 rounded-2xl bg-[#07080B] border border-amber-500/20 shadow-inner flex flex-col items-center">
               {/* Actual Printable 10x15cm Frame (#printable-chair-card) */}
               <div
                 id="printable-chair-card"
-                className="w-full max-w-[340px] sm:max-w-[360px] aspect-[2/3] rounded-2xl bg-[#090A0E] border-2 border-[#D4AF37] p-4 sm:p-5 flex flex-col justify-between items-center text-center shadow-2xl relative overflow-hidden select-none"
+                className={`w-full max-w-[340px] sm:max-w-[360px] aspect-[2/3] rounded-2xl border-2 border-[#D4AF37] p-4 sm:p-5 flex flex-col justify-between items-center text-center relative overflow-hidden select-none transition-colors duration-200 ${
+                  cardTheme === 'light'
+                    ? 'bg-[#FAF8F4] text-slate-900 shadow-xl'
+                    : 'bg-[#090A0E] text-white shadow-2xl'
+                }`}
               >
                 {/* Inner Decorative Framing & Corner Flourishes */}
-                <div className="absolute inset-2 sm:inset-2.5 rounded-xl border border-[#D4AF37]/40 pointer-events-none" />
+                <div
+                  className={`absolute inset-2 sm:inset-2.5 rounded-xl border pointer-events-none transition-colors ${
+                    cardTheme === 'light' ? 'border-[#B45309]/30' : 'border-[#D4AF37]/40'
+                  }`}
+                />
                 <span className="absolute top-3 left-3 w-1.5 h-1.5 bg-[#D4AF37] rotate-45 pointer-events-none" />
                 <span className="absolute top-3 right-3 w-1.5 h-1.5 bg-[#D4AF37] rotate-45 pointer-events-none" />
                 <span className="absolute bottom-3 left-3 w-1.5 h-1.5 bg-[#D4AF37] rotate-45 pointer-events-none" />
                 <span className="absolute bottom-3 right-3 w-1.5 h-1.5 bg-[#D4AF37] rotate-45 pointer-events-none" />
 
-                {/* Top Section: Brand Emblem & Location Tag */}
+                {/* Top Section: Brand Emblem on Contrast Badge & Location Tag */}
                 <div className="w-full pt-1 z-10 flex flex-col items-center">
-                  <img
-                    src={
-                      OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialLogoTransparentPng ||
-                      SALON_INFO.media.logoClean
-                    }
-                    alt="Salon Boumlik"
-                    className="h-10 sm:h-12 w-auto object-contain select-none filter drop-shadow"
-                  />
-                  <div className="mt-1 text-[9px] sm:text-[10px] font-bold tracking-[0.2em] uppercase text-[#C5A880]">
+                  <div
+                    className={`px-3.5 py-1.5 rounded-xl border flex items-center justify-center transition-colors ${
+                      cardTheme === 'light'
+                        ? 'bg-white border-[#D4AF37]/60 shadow-xs'
+                        : 'bg-[#FAF9F6] border-[#D4AF37] shadow-sm'
+                    }`}
+                  >
+                    <img
+                      src={
+                        OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialLogoTransparentPng ||
+                        SALON_INFO.media.logoClean
+                      }
+                      alt="Salon Boumlik"
+                      className="h-9 sm:h-11 w-auto object-contain select-none filter drop-shadow"
+                    />
+                  </div>
+                  <div
+                    className={`mt-1.5 text-[9px] sm:text-[10px] font-bold tracking-[0.2em] uppercase transition-colors ${
+                      cardTheme === 'light' ? 'text-amber-900' : 'text-[#C5A880]'
+                    }`}
+                  >
                     TAROUDANT • EST. 2016
                   </div>
                   <div className="mt-1 flex items-center justify-center gap-2 w-36">
-                    <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#D4AF37]/60" />
+                    <span
+                      className={`h-px flex-1 bg-gradient-to-r from-transparent ${
+                        cardTheme === 'light' ? 'to-amber-700/50' : 'to-[#D4AF37]/60'
+                      }`}
+                    />
                     <span className="w-1.5 h-1.5 bg-[#D4AF37] rotate-45" />
-                    <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#D4AF37]/60" />
+                    <span
+                      className={`h-px flex-1 bg-gradient-to-l from-transparent ${
+                        cardTheme === 'light' ? 'to-amber-700/50' : 'to-[#D4AF37]/60'
+                      }`}
+                    />
                   </div>
                 </div>
 
@@ -332,17 +436,31 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                     <span className="text-[8px] opacity-70">•</span>
                     <span>{chairCfg.chairLabelFr}</span>
                   </div>
-                  <h4 className="mt-1 text-lg sm:text-xl font-black text-white font-arabic tracking-tight leading-tight">
+                  <h4
+                    className={`mt-1 text-lg sm:text-xl font-black font-arabic tracking-tight leading-tight transition-colors ${
+                      cardTheme === 'light' ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     {chairCfg.normalizedNameAr}
                   </h4>
-                  <div className="text-[9.5px] sm:text-[10px] font-bold tracking-[0.18em] uppercase text-[#F5D77F] leading-none mt-0.5">
+                  <div
+                    className={`text-[9.5px] sm:text-[10px] font-bold tracking-[0.18em] uppercase leading-none mt-0.5 transition-colors ${
+                      cardTheme === 'light' ? 'text-amber-800' : 'text-[#F5D77F]'
+                    }`}
+                  >
                     {chairCfg.normalizedNameFr}
                   </div>
                 </div>
 
                 {/* Middle Section B: High-Contrast White Quiet Zone for QR (Zero Heavy Gray Border) */}
                 <div className="w-full z-10 flex flex-col items-center my-1">
-                  <div className="w-44 h-44 sm:w-48 sm:h-48 rounded-2xl bg-white p-2.5 shadow-[0_8px_30px_rgba(212,175,55,0.22)] flex items-center justify-center shrink-0">
+                  <div
+                    className={`w-44 h-44 sm:w-48 sm:h-48 rounded-2xl bg-white p-2.5 flex items-center justify-center shrink-0 transition-shadow ${
+                      cardTheme === 'light'
+                        ? 'border border-[#D4AF37]/40 shadow-md'
+                        : 'shadow-[0_8px_30px_rgba(212,175,55,0.22)]'
+                    }`}
+                  >
                     {qrDataUrl ? (
                       <img
                         src={qrDataUrl}
@@ -355,28 +473,45 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                   </div>
                 </div>
 
-                {/* Bottom Section: Scan Cue, Contact, and Clean Link Pill */}
+                {/* Bottom Section: Scan Cue, Unified Contact, and Clean Link Pill */}
                 <div className="w-full z-10 space-y-1 sm:space-y-1.5 pb-1 flex flex-col items-center">
                   <div className="space-y-0.5">
-                    <div className="text-[10.5px] sm:text-[11px] font-black text-white leading-tight">
+                    <div
+                      className={`text-[10.5px] sm:text-[11px] font-black leading-tight transition-colors ${
+                        cardTheme === 'light' ? 'text-slate-900' : 'text-white'
+                      }`}
+                    >
                       📷 وجّه كاميرا الهاتف نحو الرمز للحجز المباشر
                     </div>
-                    <div className="text-[8.5px] sm:text-[9px] font-medium text-zinc-400 leading-none">
+                    <div
+                      className={`text-[8.5px] sm:text-[9px] font-medium leading-none transition-colors ${
+                        cardTheme === 'light' ? 'text-slate-600' : 'text-zinc-400'
+                      }`}
+                    >
                       Point camera to view live open slots &amp; book instantly
                     </div>
                   </div>
 
-                  {/* Salon Phone / WhatsApp Tag */}
-                  <div className="text-[9.5px] sm:text-[10px] font-bold text-[#F5D77F] leading-tight flex items-center gap-1.5 justify-center">
-                    <span>صالون بومليك • تارودانت</span>
-                    <span className="opacity-60">•</span>
+                  {/* Unified Single Clean Phone Format: +212 6 35 39 25 03 */}
+                  <div
+                    className={`text-[9.5px] sm:text-[10px] font-bold leading-tight flex items-center gap-1.5 justify-center transition-colors ${
+                      cardTheme === 'light' ? 'text-amber-800' : 'text-[#F5D77F]'
+                    }`}
+                  >
+                    <span>هاتف وواتساب الصالون:</span>
                     <bdi dir="ltr" className="font-mono font-bold">
-                      06 35 39 25 03
+                      +212 6 35 39 25 03
                     </bdi>
                   </div>
 
                   {/* Clean Bottom Link Pill */}
-                  <div className="px-3 py-1 rounded-xl bg-[#12141D] border border-[#D4AF37]/80 text-white font-mono text-[9px] sm:text-[10px] font-bold tracking-tight shadow-xs">
+                  <div
+                    className={`px-3 py-1 rounded-xl font-mono text-[9px] sm:text-[10px] font-bold tracking-tight shadow-xs transition-colors ${
+                      cardTheme === 'light'
+                        ? 'bg-white border-2 border-[#D4AF37] text-slate-900'
+                        : 'bg-[#12141D] border border-[#D4AF37]/80 text-white'
+                    }`}
+                  >
                     {shortDisplayUrl}
                   </div>
                 </div>
