@@ -18,6 +18,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   History,
   Landmark,
   Lock,
@@ -157,7 +158,7 @@ import { matchesClientSearch } from '../utils/searchMatch';
 import { ClientCreditProfileModal } from './ClientCreditProfileModal';
 import { CihBankTransferDetails } from './CihBankTransferDetails';
 import { CaissePendingRequestsModal } from './CaissePendingRequestsModal';
-import { forceHardRefreshAndClearCache } from '../utils/safeBrowser';
+import { AdminExcelExportModal } from './AdminExcelExportModal';
 
 interface AdminCaissePanelProps {
   sessionRole: StaffRole;
@@ -339,6 +340,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [drawerModalOpen, setDrawerModalOpen] = useState<boolean>(false);
   const [drawerModalScope, setDrawerModalScope] = useState<'open_daily' | 'day'>('open_daily');
   const [calculatorOpen, setCalculatorOpen] = useState<boolean>(false);
+  const [excelModalOpen, setExcelModalOpen] = useState<boolean>(false);
 
   // Privacy Masking & Hassan PIN Reveal Gate:
   // - Strictly active ONLY inside the dedicated Caisse account (`sessionRole === 'caisse'`).
@@ -574,7 +576,6 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [openForm, setOpenForm] = useState<'none' | 'income' | 'expense' | 'float'>('none');
   const [incomeEntryKind, setIncomeEntryKind] = useState<'income' | 'client_deposit'>('income');
   const [cihModalOpen, setCihModalOpen] = useState<boolean>(false);
-  const [cihHardRefreshing, setCihHardRefreshing] = useState<boolean>(false);
 
   // Caisse / Barber edit, transfer or delete request modal states (Master Hassan approves/rejects)
   const [entryRequestTarget, setEntryRequestTarget] = useState<{
@@ -5254,30 +5255,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <Landmark className="w-4 h-4 text-sky-600 shrink-0" />
               <span className="truncate">معلومات التحويل البنكي — CIH Bank &amp; QR</span>
             </span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  if (cihHardRefreshing) return;
-                  setCihHardRefreshing(true);
-                  void forceHardRefreshAndClearCache();
-                }}
-                disabled={cihHardRefreshing}
-                title="مسح الكاش وإعادة التحميل (Ctrl+F5)"
-                className="min-h-[30px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-300/80 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${cihHardRefreshing ? 'animate-spin' : ''}`} />
-                <span>{cihHardRefreshing ? 'جاري التحديث...' : 'تحديث قسري (Ctrl+F5)'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCihModalOpen(false)}
-                aria-label="إغلاق"
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setCihModalOpen(false)}
+              aria-label="إغلاق"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
           <CihBankTransferDetails lang={lang} showInstructions showQrInline />
         </div>
@@ -6574,6 +6559,23 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       </div>
     ) : null;
 
+  const excelExportModalNode =
+    sessionRole === 'master' ? (
+      <AdminExcelExportModal
+        isOpen={excelModalOpen}
+        onClose={() => setExcelModalOpen(false)}
+        bookings={bookings}
+        caisseEntries={entries}
+        caisseSettings={settingsMap}
+        caisseCycles={cycles}
+        caissePeriodReports={periodReports}
+        caisseArchives={archivesMap}
+        caisseEntryRequests={caisseEntryRequests}
+        manualCredits={manualCredits}
+        barberRoster={roster}
+      />
+    ) : null;
+
   if ((sessionRole === 'caisse' || sessionRole === 'master') && !activeBarberId) {
     const gridBarbers = sessionRole === 'master' ? allCaisseBarbers : activeCaisseBarbers;
     const selectorDrawerSummary = liveOpenDailyDrawerSummary;
@@ -6644,16 +6646,27 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </div>
 
                 {sessionRole === 'master' && (
-                  <button
-                    type="button"
-                    disabled={dailyIntakeCloseBusy}
-                    onClick={openDailySettlePickerModal}
-                    title="اختيار الحلاقين لتصفية الحساب اليومي يدوياً إلى 0 MAD"
-                    className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-zinc-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-2xs shrink-0 disabled:opacity-60"
-                  >
-                    <Lock className="w-3.5 h-3.5 shrink-0" />
-                    <span>{dailyIntakeCloseBusy ? 'جاري التصفية...' : 'تصفية الحساب اليومي'}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={dailyIntakeCloseBusy}
+                      onClick={openDailySettlePickerModal}
+                      title="اختيار الحلاقين لتصفية الحساب اليومي يدوياً إلى 0 MAD"
+                      className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-zinc-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-2xs shrink-0 disabled:opacity-60"
+                    >
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                      <span>{dailyIntakeCloseBusy ? 'جاري التصفية...' : 'تصفية الحساب اليومي'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExcelModalOpen(true)}
+                      title="تصدير التقارير الشاملة Excel (.xlsx)"
+                      className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-2xs shrink-0"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                      <span>Excel (.xlsx)</span>
+                    </button>
+                  </>
                 )}
 
                 {sessionRole === 'caisse' && (
@@ -6688,29 +6701,6 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 >
                   <Landmark className="w-3.5 h-3.5 shrink-0" />
                   <span>CIH / QR</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setEntryRequestsModalOpen(true)}
-                  title="طلبات تعديل وحذف وتحويل العمليات"
-                  className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
-                    pendingEntryRequests.length > 0
-                      ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border-amber-400 dark:border-amber-500/60 text-amber-950 dark:text-amber-200 shadow-2xs'
-                      : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-stone-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
-                  }`}
-                >
-                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                  <span>طلبات التعديل</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black tabular-nums ${
-                      pendingEntryRequests.length > 0
-                        ? 'bg-amber-600 text-white'
-                        : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
-                    }`}
-                  >
-                    {pendingEntryRequests.length}
-                  </span>
                 </button>
 
                 {canToggleCaissePrivacy && (
@@ -6842,6 +6832,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         {cihBankModalNode}
         {entryRequestModalNode}
         {pendingEntryRequestsModalNode}
+        {excelExportModalNode}
       </div>
     );
   }
@@ -6997,7 +6988,22 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </button>
             )}
 
-            {(sessionRole === 'master' || sessionRole === 'caisse') && (
+            {sessionRole === 'master' && (
+              <button
+                type="button"
+                onClick={() => setExcelModalOpen(true)}
+                title="تصدير التقرير الشامل Excel (.xlsx) — الإدارة فقط"
+                className="min-h-[34px] sm:min-h-[32px] px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-black flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs shrink-0"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                <span>Excel (.xlsx)</span>
+              </button>
+            )}
+
+            {(isHassanSelectedInCaisse ||
+              (sessionRole === 'master' &&
+                Boolean(activeBarberId) &&
+                (activeBarberId === 'hassan' || Boolean(activeBarberMeta?.isOwner)))) && (
               <button
                 type="button"
                 onClick={() => setEntryRequestsModalOpen(true)}
@@ -15143,6 +15149,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       {inspectOriginModalNode}
       {cihBankModalNode}
       {entryRequestModalNode}
+      {excelExportModalNode}
       <ClientCreditProfileModal
         account={caisseCreditProfileAccount}
         onClose={() => setCaisseCreditProfileKey(null)}

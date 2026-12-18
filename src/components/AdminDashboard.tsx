@@ -168,7 +168,6 @@ import { getBarberIdentityTokens } from '../utils/barberIdentity';
 import { useBarberRoster, authenticateStaffPin } from '../utils/barberRosterStore';
 import { useBarberProfiles, getMergedBarbers } from '../utils/barberProfileStore';
 import {
-  forceHardRefreshAndClearCache,
   safeStorageGet,
   safeStorageRemove,
   safeStorageSet,
@@ -611,7 +610,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [qrTargetClient, setQrTargetClient] = useState<ClientQrTarget | null>(null);
   const [isQrGeneratorOpen, setIsQrGeneratorOpen] = useState(false);
   const [isCihBankModalOpen, setIsCihBankModalOpen] = useState(false);
-  const [cihHardRefreshing, setCihHardRefreshing] = useState(false);
   const [isMasterEntryRequestsOpen, setIsMasterEntryRequestsOpen] = useState(false);
   const [masterEntryRequestBusyId, setMasterEntryRequestBusyId] = useState<string | null>(null);
   const masterEntryRequestsPromptedRef = useRef<boolean>(false);
@@ -12675,30 +12673,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (cihHardRefreshing) return;
-                      setCihHardRefreshing(true);
-                      void forceHardRefreshAndClearCache();
-                    }}
-                    disabled={cihHardRefreshing}
-                    title="مسح الكاش وإعادة التحميل (Ctrl+F5)"
-                    className="min-h-[30px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-300/80 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${cihHardRefreshing ? 'animate-spin' : ''}`} />
-                    <span>{cihHardRefreshing ? 'جاري التحديث...' : 'تحديث قسري (Ctrl+F5)'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsCihBankModalOpen(false)}
-                    aria-label="إغلاق"
-                    className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCihBankModalOpen(false)}
+                  aria-label="إغلاق"
+                  className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
               <CihBankTransferDetails lang={lang} showInstructions showQrInline />
             </div>

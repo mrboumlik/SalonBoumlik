@@ -12,6 +12,7 @@ import {
   CreditCard,
   Download,
   ExternalLink,
+  FileSpreadsheet,
   KeyRound,
   Landmark,
   LayoutGrid,
@@ -75,6 +76,7 @@ import {
 import { CIH_BANK_DETAILS } from '../utils/cihReceipt';
 import { safeCopyToClipboard } from '../utils/safeBrowser';
 import { showToast } from '../utils/notifications';
+import { AdminExcelExportModal } from './AdminExcelExportModal';
 import { BarberQrCardModal } from './BarberQrCardModal';
 
 export type AdminHubTargetSection =
@@ -141,6 +143,7 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
   const [qrModalBarber, setQrModalBarber] = useState<BarberQrCardSubject | null>(null);
   const [copiedBarberUrlId, setCopiedBarberUrlId] = useState<string | null>(null);
   const [downloadingBarberId, setDownloadingBarberId] = useState<string | null>(null);
+  const [excelModalOpen, setExcelModalOpen] = useState(false);
 
   const activeBarbers = useMemo(
     () => getActiveRosterBarbers(barberRoster).filter((m) => m.role !== 'caisse'),
@@ -442,6 +445,37 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
                 pt: 'Marcação Direta',
                 de: 'Walk-In Buchung',
                 hi: 'सीधी बुकिंग',
+              })}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setExcelModalOpen(true)}
+            title={pickLang(lang, {
+              ar: 'تصدير قاعدة البيانات والتقارير في ملف Excel (.xlsx)',
+              fr: 'Exporter les rapports complets en Excel (.xlsx)',
+              amz: 'ⴰⵙⵙⵓⴼⵖ ⵏ Excel (.xlsx)',
+              en: 'Export full workbook report to Excel (.xlsx)',
+              es: 'Exportar informe completo a Excel (.xlsx)',
+              zh: '导出完整 Excel 报表 (.xlsx)',
+              pt: 'Exportar relatório completo para Excel (.xlsx)',
+              de: 'Vollständigen Bericht als Excel (.xlsx) exportieren',
+              hi: 'पूर्ण रिपोर्ट Excel (.xlsx) में निर्यात करें',
+            })}
+            className="min-h-[38px] px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-200 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileSpreadsheet className="w-4 h-4 shrink-0" />
+            <span>
+              {pickLang(lang, {
+                ar: 'تصدير Excel (.xlsx)',
+                fr: 'Exporter Excel (.xlsx)',
+                amz: 'Excel (.xlsx)',
+                en: 'Export Excel (.xlsx)',
+                es: 'Exportar Excel (.xlsx)',
+                zh: '导出 Excel (.xlsx)',
+                pt: 'Exportar Excel (.xlsx)',
+                de: 'Excel (.xlsx)',
+                hi: 'Excel (.xlsx)',
               })}
             </span>
           </button>
@@ -1591,6 +1625,16 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
       <BarberQrCardModal
         barber={qrModalBarber}
         onClose={() => setQrModalBarber(null)}
+      />
+      <AdminExcelExportModal
+        isOpen={excelModalOpen}
+        onClose={() => setExcelModalOpen(false)}
+        bookings={bookings}
+        caisseEntries={caisseEntries}
+        caisseSettings={caisseSettings}
+        caisseCycles={caisseCycles}
+        manualCredits={manualCredits}
+        barberRoster={barberRoster}
       />
     </div>
   );

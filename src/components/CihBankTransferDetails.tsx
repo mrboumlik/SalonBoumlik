@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, QrCode, RefreshCw, X } from 'lucide-react';
+import { Check, Copy, QrCode, X } from 'lucide-react';
 import { Language } from '../types';
 import {
   PaymentMethodConfig,
@@ -8,7 +8,7 @@ import {
 } from '../utils/bookingTrackingStore';
 import { CIH_BANK_DETAILS, CIH_QR_IMAGE_SRC } from '../utils/cihReceipt';
 import { pickLang } from '../utils/i18n';
-import { forceHardRefreshAndClearCache, safeCopyToClipboard } from '../utils/safeBrowser';
+import { safeCopyToClipboard } from '../utils/safeBrowser';
 import { CihBankLogo } from './CihBankLogo';
 import { ModalPortal } from './ModalPortal';
 
@@ -50,7 +50,6 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
   const [copiedHolderName, setCopiedHolderName] = useState(false);
   const [copiedAccountNumber, setCopiedAccountNumber] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [isHardRefreshing, setIsHardRefreshing] = useState(false);
   const holderTimerRef = useRef<number | null>(null);
   const accountTimerRef = useRef<number | null>(null);
   const isRtl = lang === 'ar';
@@ -83,12 +82,6 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
     setCopiedAccountNumber(true);
     if (accountTimerRef.current !== null) window.clearTimeout(accountTimerRef.current);
     accountTimerRef.current = window.setTimeout(() => setCopiedAccountNumber(false), 2200);
-  };
-
-  const handleHardRefresh = () => {
-    if (isHardRefreshing) return;
-    setIsHardRefreshing(true);
-    void forceHardRefreshAndClearCache();
   };
 
   const copyText = pickLang(lang, {
@@ -392,60 +385,14 @@ export const CihBankTransferDetails: React.FC<CihBankTransferDetailsProps> = ({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleHardRefresh}
-                    disabled={isHardRefreshing}
-                    title={pickLang(lang, {
-                      ar: 'مسح الكاش وإعادة التحميل',
-                      fr: 'Vider le cache et recharger',
-                      amz: 'ⵙⴼⴹ ⵜⴰⴽⴰⵛⵜ ⵓⵍⵙ ⴰⵙⴰⵍⵉ',
-                      en: 'Clear cache & hard reload',
-                      es: 'Limpiar caché y recargar',
-                      zh: '清除缓存并强制刷新',
-                      pt: 'Limpar cache e recarregar',
-                      de: 'Cache leeren & neu laden',
-                      hi: 'कैश साफ़ करें और रीलोड करें',
-                    })}
-                    className="min-h-[30px] px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-300/80 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isHardRefreshing ? 'animate-spin' : ''}`} />
-                    <span>
-                      {isHardRefreshing
-                        ? pickLang(lang, {
-                            ar: 'جاري التحديث...',
-                            fr: 'Rechargement...',
-                            amz: 'ⴰⵙⴰⵍⵉ...',
-                            en: 'Reloading...',
-                            es: 'Recargando...',
-                            zh: '正在刷新...',
-                            pt: 'Recarregando...',
-                            de: 'Lädt neu...',
-                            hi: 'रीलोड हो रहा है...',
-                          })
-                        : pickLang(lang, {
-                            ar: 'تحديث قسري (Ctrl+F5)',
-                            fr: 'Actualiser (Ctrl+F5)',
-                            amz: 'ⴰⵙⴰⵍⵉ (Ctrl+F5)',
-                            en: 'Hard Refresh (Ctrl+F5)',
-                            es: 'Recarga forzada (Ctrl+F5)',
-                            zh: '强制刷新 (Ctrl+F5)',
-                            pt: 'Atualizar (Ctrl+F5)',
-                            de: 'Neu laden (Ctrl+F5)',
-                            hi: 'हार्ड रीफ्रेश (Ctrl+F5)',
-                          })}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsQrModalOpen(false)}
-                    aria-label="Close"
-                    className="p-1.5 rounded-lg text-stone-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsQrModalOpen(false)}
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg text-stone-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
               <div className="p-4 sm:p-5 flex flex-col items-center gap-3.5">
