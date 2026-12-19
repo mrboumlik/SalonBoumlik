@@ -13,6 +13,7 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  FileText,
   KeyRound,
   Landmark,
   LayoutGrid,
@@ -78,6 +79,7 @@ import { safeCopyToClipboard } from '../utils/safeBrowser';
 import { showToast } from '../utils/notifications';
 import { AdminExcelExportModal } from './AdminExcelExportModal';
 import { BarberQrCardModal } from './BarberQrCardModal';
+import { PrintablePriceMenuModal } from './PrintablePriceMenuModal';
 
 export type AdminHubTargetSection =
   | 'hub'
@@ -144,6 +146,7 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
   const [copiedBarberUrlId, setCopiedBarberUrlId] = useState<string | null>(null);
   const [downloadingBarberId, setDownloadingBarberId] = useState<string | null>(null);
   const [excelModalOpen, setExcelModalOpen] = useState(false);
+  const [priceMenuOpen, setPriceMenuOpen] = useState(false);
 
   const activeBarbers = useMemo(
     () => getActiveRosterBarbers(barberRoster).filter((m) => m.role !== 'caisse'),
@@ -1619,6 +1622,26 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
               })}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => setPriceMenuOpen(true)}
+            className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/25 cursor-pointer inline-flex items-center gap-1"
+          >
+            <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span>
+              {pickLang(lang, {
+                ar: 'لائحة الأسعار (PDF/PNG)',
+                fr: 'Menu Tarifs (PDF/PNG)',
+                amz: 'ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵡⴰⵜⵉⴳⵏ',
+                en: 'Price Menu (PDF/PNG)',
+                es: 'Lista de Precios (PDF/PNG)',
+                zh: '价目表打印 (PDF/PNG)',
+                pt: 'Tabela de Preços (PDF/PNG)',
+                de: 'Preisliste (PDF/PNG)',
+                hi: 'मूल्य सूची (PDF/PNG)',
+              })}
+            </span>
+          </button>
         </div>
       </div>
 
@@ -1635,6 +1658,10 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
         caisseCycles={caisseCycles}
         manualCredits={manualCredits}
         barberRoster={barberRoster}
+      />
+      <PrintablePriceMenuModal
+        isOpen={priceMenuOpen}
+        onClose={() => setPriceMenuOpen(false)}
       />
     </div>
   );

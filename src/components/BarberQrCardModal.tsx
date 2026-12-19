@@ -4,11 +4,12 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FileDown,
   Moon,
-  Printer,
   QrCode,
   RefreshCw,
   Sparkles,
+  Store,
   Sun,
   X,
 } from 'lucide-react';
@@ -18,11 +19,15 @@ import {
   BarberQrCardSubject,
   BarberQrCardTheme,
   CANONICAL_CHAIR_BARBERS,
+  GENERAL_SALON_CHAIR_SUBJECT,
+  GENERAL_SALON_QR_ID,
   buildBarberBookingUrl,
   buildBarberDisplayShortUrl,
+  downloadBarberChairQrCardPdf,
   downloadBarberChairQrCardPng,
   generateBarberBookingQrDataUrl,
   getBarberChairConfig,
+  isGeneralSalonQr,
 } from '../utils/barberQr';
 import { pickLang } from '../utils/i18n';
 import { safeCopyToClipboard } from '../utils/safeBrowser';
@@ -46,19 +51,38 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
-  // Sync initial barber when opened
+  // Sync initial barber when opened; clear local selection when closed
   useEffect(() => {
     if (initialBarber?.id) {
       setSelectedBarberId(initialBarber.id);
+    } else {
+      setQrDataUrl('');
+      setCopied(false);
     }
   }, [initialBarber]);
 
-  // Build the list of selectable chair barbers (Canonical 4 + any custom initial barber)
+  // Single Escape key listener active only while modal is open
+  useEffect(() => {
+    if (!initialBarber) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [initialBarber, onClose]);
+
+  // Build the list of selectable subjects (Canonical 4 chairs + any custom initial barber)
   const chairBarbersList = useMemo(() => {
     const list = [...CANONICAL_CHAIR_BARBERS];
     if (
       initialBarber &&
+      !isGeneralSalonQr(initialBarber.id) &&
       !list.some((b) => b.id.toLowerCase() === initialBarber.id.toLowerCase())
     ) {
       list.push(initialBarber);
@@ -66,8 +90,11 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
     return list;
   }, [initialBarber]);
 
-  // Active subject for preview and export
+  // Active subject for preview and export (supports individual chairs + General Salon)
   const activeSubject: BarberQrCardSubject = useMemo(() => {
+    if (isGeneralSalonQr(selectedBarberId)) {
+      return GENERAL_SALON_CHAIR_SUBJECT;
+    }
     const matched = chairBarbersList.find(
       (b) => b.id.toLowerCase() === selectedBarberId.toLowerCase()
     );
@@ -75,6 +102,8 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
     if (initialBarber) return initialBarber;
     return CANONICAL_CHAIR_BARBERS[0];
   }, [chairBarbersList, selectedBarberId, initialBarber]);
+
+  const isGeneralSelected = isGeneralSalonQr(activeSubject.id);
 
   const chairCfg = useMemo(
     () =>
@@ -95,10 +124,11 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
     [activeSubject.id]
   );
 
-  // Generate crisp QR code on barber switch
+  // Generate crisp QR code on barber switch only while modal is open
   useEffect(() => {
+    if (!initialBarber) return;
     let active = true;
-    void generateBarberBookingQrDataUrl(activeSubject.id, 540)
+    void generateBarberBookingQrDataUrl(activeSubject.id, 900)
       .then((url) => {
         if (active) setQrDataUrl(url);
       })
@@ -108,9 +138,10 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
     return () => {
       active = false;
     };
-  }, [activeSubject.id]);
+  }, [initialBarber, activeSubject.id]);
 
-  if (!initialBarber && !selectedBarberId) return null;
+  // Guarantee modal stays completely unmounted when no barber is selected
+  if (!initialBarber) return null;
 
   const handleCopyLink = async () => {
     const ok = await safeCopyToClipboard(bookingUrl);
@@ -183,16 +214,51 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
     }
   };
 
-  const handleDirectPrint = () => {
-    if (typeof window === 'undefined') return;
-    document.body.classList.add('printing-chair-card');
-    const cleanup = () => {
-      document.body.classList.remove('printing-chair-card');
-      window.removeEventListener('afterprint', cleanup);
-    };
-    window.addEventListener('afterprint', cleanup);
-    window.print();
-    setTimeout(cleanup, 2500);
+  const handleDownloadPdf = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      await downloadBarberChairQrCardPdf({
+        barber: activeSubject,
+        lang,
+        theme: cardTheme,
+      });
+      const themeLabel = cardTheme === 'light' ? 'Light Luxury' : 'Dark Gold';
+      showToast(
+        pickLang(lang, {
+          ar: `تم تحميل ملف PDF صفحة واحدة (10x15cm) لـ ${chairCfg.chairLabelAr} (${themeLabel}) ✓`,
+          fr: `PDF 1 page (10x15cm) téléchargé pour ${chairCfg.chairLabelFr} (${themeLabel}) ✓`,
+          amz: `ⵉⵜⵜⵓⴳⵎ PDF ⵏ ⵜⴰⵙⵏⴰ ⵢⴰⵜ (10x15cm) ✓`,
+          en: `Single-page PDF (10x15cm) downloaded for ${chairCfg.chairLabelFr} (${themeLabel}) ✓`,
+          es: `PDF de 1 página (10x15cm) descargado para ${chairCfg.chairLabelFr} (${themeLabel}) ✓`,
+          zh: `已下载单页 PDF (10x15cm) — ${chairCfg.chairLabelFr} (${themeLabel}) ✓`,
+          pt: `PDF de 1 página (10x15cm) transferido para ${chairCfg.chairLabelFr} (${themeLabel}) ✓`,
+          de: `Einseitiges PDF (10x15cm) heruntergeladen für ${chairCfg.chairLabelFr} (${themeLabel}) ✓`,
+          hi: `${chairCfg.chairLabelFr} (${themeLabel}) के लिए 1-पेज PDF (10x15cm) डाउनलोड हो गया ✓`,
+        }),
+        '',
+        'success'
+      );
+    } catch (err) {
+      console.error('Download PDF error:', err);
+      showToast(
+        pickLang(lang, {
+          ar: 'تعذر إنشاء ملف PDF حالياً.',
+          fr: 'Impossible de générer le PDF pour le moment.',
+          amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵙⴽⵔ PDF.',
+          en: 'Unable to generate single-page PDF right now.',
+          es: 'No se pudo generar el PDF ahora.',
+          zh: '暂时无法生成单页 PDF。',
+          pt: 'Não foi possível gerar o PDF agora.',
+          de: 'PDF konnte derzeit nicht erstellt werden.',
+          hi: 'अभी PDF बनाना संभव नहीं है।',
+        }),
+        '',
+        'warning'
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   return (
@@ -202,8 +268,18 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="barber-qr-modal-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
       >
-        <div className="w-full max-w-xl my-auto rounded-3xl bg-[#0F1017] border border-amber-500/40 shadow-2xl overflow-hidden text-xs text-white">
+        <div
+          className="relative w-full max-w-xl my-auto rounded-3xl bg-[#0F1017] border border-amber-500/40 shadow-2xl overflow-hidden text-xs text-white"
+          onClick={(e) => e.stopPropagation()}
+        >
           {/* Top Luxury Gold Accent Bar */}
           <div className="h-1.5 w-full bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-600" />
 
@@ -246,9 +322,13 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onClose();
+                }}
                 aria-label="Close"
-                className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                className="relative z-20 pointer-events-auto p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -295,6 +375,46 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                   );
                 })}
               </div>
+
+              {/* General Salon Booking QR Option */}
+              <button
+                type="button"
+                onClick={() => setSelectedBarberId(GENERAL_SALON_QR_ID)}
+                className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition-all cursor-pointer border ${
+                  isGeneralSelected
+                    ? 'bg-gradient-to-r from-amber-500/25 via-yellow-500/15 to-amber-600/10 border-amber-400 text-white shadow-md shadow-amber-500/10 ring-1 ring-amber-400/40'
+                    : 'bg-zinc-900/80 hover:bg-zinc-800 border-zinc-800 text-zinc-300 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Store
+                    className={`w-4 h-4 shrink-0 ${
+                      isGeneralSelected ? 'text-amber-300' : 'text-amber-500/80'
+                    }`}
+                  />
+                  <div className="text-start min-w-0">
+                    <span className="block text-[11.5px] font-black truncate">
+                      {pickLang(lang, {
+                        ar: 'صالون بومليك • حجز المواعيد',
+                        fr: 'Salon Boumlik • Réservation',
+                        amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ • ⴰⵙⵉⵀⵍ',
+                        en: 'Salon Boumlik • Appointment Booking',
+                        es: 'Salon Boumlik • Reservas',
+                        zh: 'Salon Boumlik • 在线预约',
+                        pt: 'Salon Boumlik • Marcações',
+                        de: 'Salon Boumlik • Terminbuchung',
+                        hi: 'Salon Boumlik • अपॉइंटमेंट बुकिंग',
+                      })}
+                    </span>
+                  </div>
+                </div>
+                <span
+                  dir="ltr"
+                  className="text-[10px] font-mono text-amber-300/90 font-bold shrink-0 [unicode-bidi:isolate]"
+                >
+                  www.salonboumlik.com
+                </span>
+              </button>
             </div>
 
             {/* Optional Print Theme Toggle (Dark Gold vs Light Luxury) */}
@@ -319,49 +439,57 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setCardTheme('dark')}
-                  className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                  className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border ${
                     cardTheme === 'dark'
                       ? 'bg-[#181924] border-amber-400 text-amber-300 shadow-xs ring-1 ring-amber-400/30'
                       : 'bg-zinc-800/80 border-transparent text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  <Moon className="w-3.5 h-3.5 text-amber-400" />
+                  <Moon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span>
-                    {pickLang(lang, {
-                      ar: 'Dark Gold (افتراضي)',
-                      fr: 'Dark Gold (Défaut)',
-                      amz: 'Dark Gold (ⴰⵎⵣⵡⴰⵔ)',
-                      en: 'Dark Gold (Default)',
-                      es: 'Dark Gold (Predeterminado)',
-                      zh: '黑金奢华 (默认)',
-                      pt: 'Dark Gold (Predefinido)',
-                      de: 'Dark Gold (Standard)',
-                      hi: 'डार्क गोल्ड (डिफ़ॉल्ट)',
-                    })}
+                    Dark Gold
+                    <span className="hidden sm:inline font-bold opacity-80">
+                      {' '}
+                      {pickLang(lang, {
+                        ar: '(افتراضي)',
+                        fr: '(Défaut)',
+                        amz: '(ⴰⵎⵣⵡⴰⵔ)',
+                        en: '(Default)',
+                        es: '(Defecto)',
+                        zh: '(默认)',
+                        pt: '(Padrão)',
+                        de: '(Standard)',
+                        hi: '(डिफ़ॉल्ट)',
+                      })}
+                    </span>
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setCardTheme('light')}
-                  className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                  className={`min-h-[34px] px-2.5 sm:px-3 py-1 rounded-xl text-[11px] font-black flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border ${
                     cardTheme === 'light'
                       ? 'bg-[#FAF8F4] border-amber-600 text-amber-950 shadow-xs ring-1 ring-amber-500/30'
                       : 'bg-zinc-800/80 border-transparent text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  <Sun className="w-3.5 h-3.5 text-amber-600" />
+                  <Sun className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>
-                    {pickLang(lang, {
-                      ar: 'Light Luxury (عاجي فاخر)',
-                      fr: 'Light Luxury (Ivoire)',
-                      amz: 'Light Luxury (ⴰⵎⵍⵍⴰⵍ)',
-                      en: 'Light Luxury (Cream/Gold)',
-                      es: 'Light Luxury (Crema/Oro)',
-                      zh: '香槟象牙白 (省墨/防反光)',
-                      pt: 'Light Luxury (Marfim)',
-                      de: 'Light Luxury (Creme/Gold)',
-                      hi: 'लाइट लक्ज़री (क्रीम/गोल्ड)',
-                    })}
+                    Light Luxury
+                    <span className="hidden sm:inline font-bold opacity-80">
+                      {' '}
+                      {pickLang(lang, {
+                        ar: '(عاجي)',
+                        fr: '(Ivoire)',
+                        amz: '(ⴰⵎⵍⵍⴰⵍ)',
+                        en: '(Cream)',
+                        es: '(Crema)',
+                        zh: '(象牙白)',
+                        pt: '(Marfim)',
+                        de: '(Creme)',
+                        hi: '(क्रीम)',
+                      })}
+                    </span>
                   </span>
                 </button>
               </div>
@@ -412,7 +540,7 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                       cardTheme === 'light' ? 'text-amber-900' : 'text-[#C5A880]'
                     }`}
                   >
-                    TAROUDANT • EST. 2016
+                    TAROUDANT • DIRECT BOOKING
                   </div>
                   <div className="mt-1 flex items-center justify-center gap-2 w-36">
                     <span
@@ -437,16 +565,19 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                     <span>{chairCfg.chairLabelFr}</span>
                   </div>
                   <h4
-                    className={`mt-1 text-lg sm:text-xl font-black font-arabic tracking-tight leading-tight transition-colors ${
-                      cardTheme === 'light' ? 'text-slate-900' : 'text-white'
-                    }`}
+                    className={`mt-1 font-black font-arabic tracking-tight leading-tight transition-colors ${
+                      isGeneralSelected ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
+                    } ${cardTheme === 'light' ? 'text-slate-900' : 'text-white'}`}
                   >
                     {chairCfg.normalizedNameAr}
                   </h4>
                   <div
-                    className={`text-[9.5px] sm:text-[10px] font-bold tracking-[0.18em] uppercase leading-none mt-0.5 transition-colors ${
-                      cardTheme === 'light' ? 'text-amber-800' : 'text-[#F5D77F]'
-                    }`}
+                    dir={isGeneralSelected ? 'rtl' : 'ltr'}
+                    className={`font-bold leading-snug mt-0.5 transition-colors ${
+                      isGeneralSelected
+                        ? 'text-[11px] sm:text-xs font-arabic tracking-normal'
+                        : 'text-[9px] sm:text-[9.5px] tracking-[0.16em] uppercase leading-none'
+                    } ${cardTheme === 'light' ? 'text-amber-800' : 'text-[#F5D77F]'}`}
                   >
                     {chairCfg.normalizedNameFr}
                   </div>
@@ -481,7 +612,9 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                         cardTheme === 'light' ? 'text-slate-900' : 'text-white'
                       }`}
                     >
-                      📷 وجّه كاميرا الهاتف نحو الرمز للحجز المباشر
+                      {isGeneralSelected
+                        ? '📷 وجّه كاميرا الهاتف نحو الرمز لحجز موعدك'
+                        : '📷 وجّه كاميرا الهاتف نحو الرمز للحجز المباشر'}
                     </div>
                     <div
                       className={`text-[8.5px] sm:text-[9px] font-medium leading-none transition-colors ${
@@ -492,16 +625,21 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Unified Single Clean Phone Format: +212 6 35 39 25 03 */}
+                  {/* Unified Single Clean Phone Format with strict LTR isolation */}
                   <div
-                    className={`text-[9.5px] sm:text-[10px] font-bold leading-tight flex items-center gap-1.5 justify-center transition-colors ${
+                    className={`font-bold leading-tight text-center transition-colors ${
                       cardTheme === 'light' ? 'text-amber-800' : 'text-[#F5D77F]'
                     }`}
                   >
-                    <span>هاتف وواتساب الصالون:</span>
-                    <bdi dir="ltr" className="font-mono font-bold">
+                    <span className="block text-[8.5px] sm:text-[9px] opacity-90">
+                      هاتف وواتساب الصالون (تارودانت)
+                    </span>
+                    <span
+                      dir="ltr"
+                      className="inline-block font-mono font-bold text-[11px] sm:text-xs tracking-wide [unicode-bidi:isolate]"
+                    >
                       +212 6 35 39 25 03
-                    </bdi>
+                    </span>
                   </div>
 
                   {/* Clean Bottom Link Pill */}
@@ -595,24 +733,29 @@ export const BarberQrCardModal: React.FC<BarberQrCardModalProps> = ({
                 </span>
               </button>
 
-              {/* Direct Print / PDF */}
+              {/* Direct Single-Page PDF Download */}
               <button
                 type="button"
-                onClick={handleDirectPrint}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-amber-500/30 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                disabled={downloadingPdf}
+                onClick={handleDownloadPdf}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-amber-500/30 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
               >
-                <Printer className="w-4 h-4 text-amber-400" />
+                {downloadingPdf ? (
+                  <RefreshCw className="w-4 h-4 text-amber-400 animate-spin" />
+                ) : (
+                  <FileDown className="w-4 h-4 text-amber-400" />
+                )}
                 <span>
                   {pickLang(lang, {
-                    ar: 'طباعة مباشرة (Print / PDF)',
-                    fr: 'Imprimer directement (PDF)',
-                    amz: 'ⵙⵉⴳⴳⵣ (Print / PDF)',
-                    en: 'Direct Print (Print / PDF)',
-                    es: 'Imprimir directo (PDF)',
-                    zh: '直接打印 (Print / PDF)',
-                    pt: 'Imprimir direto (PDF)',
-                    de: 'Direkt drucken (PDF)',
-                    hi: 'सीधा प्रिंट करें (Print / PDF)',
+                    ar: 'تحميل PDF صفحة واحدة (10x15cm)',
+                    fr: 'PDF 1 page (10x15cm)',
+                    amz: 'ⴰⴳⵎ PDF ⵜⴰⵙⵏⴰ ⵢⴰⵜ (10x15cm)',
+                    en: 'Download 1-Page PDF (10x15cm)',
+                    es: 'PDF 1 página (10x15cm)',
+                    zh: '下载单页 PDF (10x15cm)',
+                    pt: 'PDF 1 página (10x15cm)',
+                    de: '1-Seiten-PDF (10x15cm)',
+                    hi: '1-पेज PDF डाउनलोड करें (10x15cm)',
                   })}
                 </span>
               </button>

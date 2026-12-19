@@ -7,6 +7,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  FileText,
   Gift,
   Lock,
   Package,
@@ -56,6 +57,7 @@ import { getBarberIdentityTokens } from '../utils/barberIdentity';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
+import { PrintablePriceMenuModal } from './PrintablePriceMenuModal';
 
 interface MasterShopPricingPanelProps {
   staffName: string;
@@ -80,6 +82,7 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
   const roster = useBarberRoster();
 
   const [shopPricesDraft, setShopPricesDraft] = useState<Record<string, number>>({});
+  const [priceMenuOpen, setPriceMenuOpen] = useState(false);
   const [colorTierPricesDraft, setColorTierPricesDraft] = useState<Record<HairColorConfig['tone'], number>>({
     ...COLOR_PRICES,
   });
@@ -697,6 +700,27 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPriceMenuOpen(true)}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>
+                {pickLang(lang, {
+                  ar: 'طباعة / تحميل لائحة الأسعار (PDF / PNG)',
+                  fr: 'Menu Tarifs Imprimable (PDF / PNG)',
+                  amz: 'ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵡⴰⵜⵉⴳⵏ (PDF / PNG)',
+                  en: 'Printable Price Menu (PDF / PNG)',
+                  es: 'Lista de Precios (PDF / PNG)',
+                  zh: '打印/下载价目表 (PDF / PNG)',
+                  pt: 'Tabela de Preços (PDF / PNG)',
+                  de: 'Preisliste drucken (PDF / PNG)',
+                  hi: 'प्रिंट करने योग्य मूल्य सूची (PDF / PNG)',
+                })}
+              </span>
+            </button>
+
             <button
               type="button"
               disabled={saving}
@@ -2511,6 +2535,11 @@ export const MasterShopPricingPanel: React.FC<MasterShopPricingPanelProps> = ({
             })}
         </div>
       </div>
+
+      <PrintablePriceMenuModal
+        isOpen={priceMenuOpen}
+        onClose={() => setPriceMenuOpen(false)}
+      />
     </div>
   );
 };
