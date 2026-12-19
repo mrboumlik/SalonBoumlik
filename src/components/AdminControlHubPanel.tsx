@@ -375,16 +375,16 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
   };
 
   return (
-    <div className="space-y-5 pb-20">
+    <div className="space-y-5 pb-20 max-w-full min-w-0 overflow-x-clip">
       {/* Unified Admin Hub Top Header Banner */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-start gap-3">
+      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 max-w-full min-w-0 overflow-x-clip">
+        <div className="flex items-start gap-3 min-w-0">
           <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 flex items-center justify-center text-amber-700 dark:text-amber-400 shrink-0">
             <LayoutGrid className="w-5 h-5" />
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white break-words min-w-0">
                 {pickLang(lang, {
                   ar: 'مركز التحكم والإشراف العام — الإدارة',
                   fr: 'Centre de Contrôle & Supervision — Admin',
@@ -430,14 +430,14 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
           <button
             type="button"
             onClick={() => onOpenWalkIn()}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+            className="min-h-[38px] min-w-0 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs inline-flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer shadow-xs"
           >
-            <UserPlus className="w-4 h-4" />
-            <span>
+            <UserPlus className="w-4 h-4 shrink-0" />
+            <span className="min-w-0 truncate">
               {pickLang(lang, {
                 ar: 'حجز مباشر (بدون حد)',
                 fr: 'RDV Direct',
@@ -465,10 +465,10 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
               de: 'Vollständigen Bericht als Excel (.xlsx) exportieren',
               hi: 'पूर्ण रिपोर्ट Excel (.xlsx) में निर्यात करें',
             })}
-            className="min-h-[38px] px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-200 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] min-w-0 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-200 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 font-black text-xs inline-flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4 shrink-0" />
-            <span>
+            <span className="min-w-0 truncate">
               {pickLang(lang, {
                 ar: 'تصدير Excel (.xlsx)',
                 fr: 'Exporter Excel (.xlsx)',
@@ -485,10 +485,10 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="min-h-[38px] px-3 py-2 rounded-xl bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] min-w-0 px-3 py-2 rounded-xl bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-200 font-bold text-xs inline-flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer"
           >
-            <Settings className="w-3.5 h-3.5 text-amber-600" />
-            <span>
+            <Settings className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="min-w-0 truncate">
               {pickLang(lang, {
                 ar: 'إعدادات الموقع وواتساب',
                 fr: 'Paramètres Salon',
@@ -753,11 +753,11 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
       {/* Main Oversight Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* 1. Live Bookings & Barber Chair Status */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-3">
-            <div className="flex items-center gap-2">
-              <Scissors className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs space-y-3.5 min-w-0 max-w-full overflow-x-clip">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-3 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <Scissors className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <h3 className="text-sm font-black text-slate-900 dark:text-white min-w-0 break-words">
                 {pickLang(lang, {
                   ar: 'حالة الحلاقين والحجوزات المباشرة',
                   fr: 'Statut en direct des barbiers & RDV',
@@ -771,7 +771,7 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
                 })}
               </h3>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={() => onNavigateSection('queue')}
@@ -939,11 +939,11 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
         </div>
 
         {/* 2. Caisse, Bank Transfers ("داز للبنك") & Settlements ("شحال هز") */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs space-y-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-3">
-            <div className="flex items-center gap-2">
-              <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs space-y-3.5 min-w-0 max-w-full overflow-x-clip">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-3 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <h3 className="text-sm font-black text-slate-900 dark:text-white min-w-0 break-words">
                 {pickLang(lang, {
                   ar: 'إشراف لاكيس، البنك (CIH) والتصفية (شحال هز)',
                   fr: 'Supervision Caisse, Banque CIH & Règlements',
@@ -1125,12 +1125,12 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
       {/* Bottom Row: Credits + Barber QR Lifecycle + Analytics Shortcuts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* 3. Client Credits Oversight & Quick Jump */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-3">
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-2.5">
-              <div className="flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-orange-600 dark:text-orange-400" />
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-3 min-w-0 max-w-full overflow-x-clip">
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <CreditCard className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0" />
+                <h3 className="text-sm font-black text-slate-900 dark:text-white min-w-0 break-words">
                   {pickLang(lang, {
                     ar: 'كشف الكريدي الموحد',
                     fr: 'Suivi Crédits Clients',
@@ -1239,12 +1239,12 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
         </div>
 
         {/* 4. Per-Barber QR Code Lifecycle & Direct Booking Links */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-3">
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-2.5">
-              <div className="flex items-center gap-2">
-                <QrCode className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-3 min-w-0 max-w-full overflow-x-clip">
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <QrCode className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                <h3 className="text-sm font-black text-slate-900 dark:text-white min-w-0 break-words">
                   {pickLang(lang, {
                     ar: 'روابط وبطاقات QR للحلاقين',
                     fr: 'Liens & Cartes QR Barbiers',
@@ -1385,12 +1385,12 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
         </div>
 
         {/* 5. Quick Analytics & Admin Shortcuts (Vercel Analytics + GA4 + GTM) */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-3">
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-2.5">
-              <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-3 min-w-0 max-w-full overflow-x-clip">
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Activity className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <h3 className="text-sm font-black text-slate-900 dark:text-white min-w-0 break-words">
                   {pickLang(lang, {
                     ar: 'تحليلات الزوار وروابط المنصات',
                     fr: 'Analytics Vercel & Google (GA4)',
@@ -1516,10 +1516,10 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
       </div>
 
       {/* Quick Jump Directory Strip for Secondary Admin Tools */}
-      <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-black text-slate-700 dark:text-zinc-300 flex items-center gap-1.5">
-          <Building2 className="w-4 h-4 text-amber-600" />
-          <span>
+      <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2 text-xs max-w-full min-w-0 overflow-x-clip">
+        <span className="font-black text-slate-700 dark:text-zinc-300 flex items-center gap-1.5 min-w-0">
+          <Building2 className="w-4 h-4 text-amber-600 shrink-0" />
+          <span className="min-w-0 break-words">
             {pickLang(lang, {
               ar: 'اختصارات سريعة للأقسام:',
               fr: 'Accès rapide aux outils :',
@@ -1533,22 +1533,22 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
             })}
           </span>
         </span>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-1.5 w-full sm:w-auto min-w-0">
           <button
             type="button"
             onClick={() => onNavigateSection('crm')}
-            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1"
+            className="min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1.5"
           >
-            <UserCheck className="w-3.5 h-3.5 text-amber-600" />
-            <span>CRM</span>
+            <UserCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="min-w-0 line-clamp-2 break-words leading-tight">CRM</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateSection('profile')}
-            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1"
+            className="min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1.5"
           >
-            <Users className="w-3.5 h-3.5 text-blue-600" />
-            <span>
+            <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+            <span className="min-w-0 line-clamp-2 break-words leading-tight">
               {pickLang(lang, {
                 ar: 'ملفات الحلاقين',
                 fr: 'Profils barbiers',
@@ -1565,10 +1565,10 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
           <button
             type="button"
             onClick={() => onNavigateSection('waitlist')}
-            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1"
+            className="min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1.5"
           >
-            <Clock className="w-3.5 h-3.5 text-blue-600" />
-            <span>
+            <Clock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+            <span className="min-w-0 line-clamp-2 break-words leading-tight">
               {pickLang(lang, {
                 ar: 'قائمة الانتظار',
                 fr: "Liste d'attente",
@@ -1585,10 +1585,10 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
           <button
             type="button"
             onClick={() => onNavigateSection('booking_tracking_config')}
-            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1"
+            className="min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1.5"
           >
-            <Sliders className="w-3.5 h-3.5 text-amber-600" />
-            <span>
+            <Sliders className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="min-w-0 line-clamp-2 break-words leading-tight">
               {pickLang(lang, {
                 ar: 'الحجز والتتبع',
                 fr: 'Config RDV',
@@ -1605,10 +1605,10 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
           <button
             type="button"
             onClick={() => onNavigateSection('summary')}
-            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1"
+            className="min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1.5"
           >
-            <BarChart3 className="w-3.5 h-3.5 text-amber-600" />
-            <span>
+            <BarChart3 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="min-w-0 line-clamp-2 break-words leading-tight">
               {pickLang(lang, {
                 ar: 'الموارد والأداء',
                 fr: 'Ressources',
@@ -1625,10 +1625,10 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
           <button
             type="button"
             onClick={() => setPriceMenuOpen(true)}
-            className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/25 cursor-pointer inline-flex items-center gap-1"
+            className="min-w-0 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/25 cursor-pointer inline-flex items-center gap-1.5"
           >
-            <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-            <span>
+            <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span className="min-w-0 line-clamp-2 break-words leading-tight">
               {pickLang(lang, {
                 ar: 'لائحة الأسعار (PDF/PNG)',
                 fr: 'Menu Tarifs (PDF/PNG)',

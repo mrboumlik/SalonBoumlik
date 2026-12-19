@@ -3749,10 +3749,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="min-h-screen w-full bg-stone-50 dark:bg-[#0B0C10] text-slate-900 dark:text-zinc-100 flex flex-col font-body relative"
+      className="min-h-screen w-full max-w-full overflow-x-clip box-border bg-stone-50 dark:bg-[#0B0C10] text-slate-900 dark:text-zinc-100 flex flex-col font-body relative"
     >
       {/* Dedicated /admin Sticky Header */}
-      <header className="sticky top-0 z-30 w-full shadow-xs">
+      <header className="sticky top-0 z-30 w-full max-w-full overflow-x-clip shadow-xs">
         {/* Subtle Per-Barber Identity Accent Line */}
         <div
           className="h-1.5 w-full transition-colors"
@@ -3760,14 +3760,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         />
 
         <div
-          className={`px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 ${
+          className={`px-3 sm:px-6 lg:px-8 py-2.5 sm:py-4 box-border ${
             session && session.role !== 'caisse'
               ? activeSessionTone.headerBandClass
               : 'border-b border-stone-200 dark:border-zinc-800 bg-white dark:bg-[#141720]'
           }`}
         >
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="w-full max-w-7xl mx-auto flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3 min-w-0">
+            <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
               <a
                 href="/"
                 onClick={(e) => {
@@ -3778,11 +3778,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 aria-label={backToSiteLabel}
                 className="flex-shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/50"
               >
-                <BrandMark variant="mark" className="w-10 h-10 flex-shrink-0" />
+                <BrandMark variant="mark" className="w-9 h-9 sm:w-10 sm:h-10 flex-shrink-0" />
               </a>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-base sm:text-lg font-black text-zinc-900 dark:text-white font-display">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+                  <h1 className="text-sm sm:text-lg font-black text-zinc-900 dark:text-white font-display leading-tight break-words min-w-0">
                     {pickLang(lang, {
                       ar: 'فضاء الإدارة • صالون بومليك',
                       fr: 'ESPACE GESTION • SALON BOUMLIK',
@@ -3796,9 +3796,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     })}
                   </h1>
                   {session && (
-                    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border flex items-center gap-1 ${activeSessionTone.badgeClass}`}>
-                      <ShieldCheck className="w-3 h-3" />
-                      <span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border inline-flex items-center gap-1 max-w-full min-w-0 ${activeSessionTone.badgeClass}`}>
+                      <ShieldCheck className="w-3 h-3 shrink-0" />
+                      <span className="truncate">
                         {session.name} (
                         {session.role === 'master'
                           ? pickLang(lang, {
@@ -3880,12 +3880,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
               {session?.role === 'master' && (
                 <button
                   type="button"
                   onClick={() => setIsMasterEntryRequestsOpen(true)}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                  className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                     pendingEntryRequests.length > 0
                       ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border-amber-400 dark:border-amber-500/60 text-amber-950 dark:text-amber-200 shadow-2xs'
                       : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-stone-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
@@ -3913,7 +3913,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsBarberSecurityModalOpen(true)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/35 text-amber-900 dark:text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-200 dark:border-amber-500/35 text-amber-900 dark:text-amber-200 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
                     title={pickLang(lang, {
                       ar: 'إعدادات القفل بالبصمة أو الوجه',
                       fr: 'Sécurité Empreinte / Visage',
@@ -3951,7 +3951,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-semibold transition-colors cursor-pointer"
+                  className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0"
                   title={pickLang(lang, {
                     ar: 'تسجيل الخروج',
                     fr: 'Déconnexion',
@@ -3983,7 +3983,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   e.preventDefault();
                   onClose();
                 }}
-                className="min-h-[38px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-300 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-stone-300 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shadow-2xs shrink-0"
               >
                 <Home className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>{backToSiteLabel}</span>
@@ -4294,17 +4294,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </main>
       ) : (
         /* AUTHENTICATED STAFF DASHBOARD */
-        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 pb-24 space-y-6">
+        <main className="flex-1 w-full max-w-7xl mx-auto min-w-0 overflow-x-clip box-border px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 pb-24 space-y-5 sm:space-y-6">
 
             {/* DAILY REVENUE SUMMARY CARD (Shown for Master Admin on Bookings tab only — clean Caisse-first for barbers) */}
             {dailyRevenue && session.role === 'master' && workspaceSection === 'bookings' && (
-              <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/80 dark:bg-gradient-to-br dark:from-emerald-950/35 dark:via-zinc-900/95 dark:to-zinc-950 border border-emerald-200 dark:border-emerald-500/35">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start sm:items-center gap-3">
+              <div className="p-3.5 sm:p-5 rounded-2xl max-w-full min-w-0 overflow-x-clip bg-emerald-50/80 dark:bg-gradient-to-br dark:from-emerald-950/35 dark:via-zinc-900/95 dark:to-zinc-950 border border-emerald-200 dark:border-emerald-500/35">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+                  <div className="flex items-start sm:items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center text-emerald-700 dark:text-emerald-400 flex-shrink-0">
                       <TrendingUp className="w-5 h-5" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-sm sm:text-base font-black text-zinc-900 dark:text-white">
                           {pickLang(lang, {
@@ -4467,13 +4467,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 openManualDebtorsCount + openCaisseCreditsCount + openDisputesCount;
 
               return (
-                <div className="space-y-2.5 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+                <div className="space-y-2.5 pb-3 border-b border-zinc-200 dark:border-zinc-800 max-w-full min-w-0">
                   {/* 4 Scannable Primary Master Workspace Sections */}
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 max-w-full min-w-0">
                     <button
                       type="button"
                       onClick={() => setWorkspaceSection('hub')}
-                      className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-all cursor-pointer border ${
+                      className={`min-h-[44px] min-w-0 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 transition-all cursor-pointer border ${
                         masterGroup === 'hub'
                           ? 'bg-slate-900 dark:bg-amber-500 text-white dark:text-zinc-950 border-slate-900 dark:border-amber-400 shadow-sm'
                           : 'bg-white dark:bg-zinc-900 text-slate-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-800 hover:bg-amber-50/70 dark:hover:bg-zinc-800'
@@ -4597,14 +4597,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                   {/* Quick Direct Jump Bar inside Hub or Sub-Tabs for Active Group */}
                   {masterGroup === 'hub' ? (
-                    <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-1.5 p-2 rounded-xl max-w-full min-w-0 bg-zinc-100/80 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
                       <button
                         type="button"
                         onClick={() => setWorkspaceSection('credits')}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-500/40 hover:border-orange-400"
+                        className="min-h-[36px] min-w-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer bg-white dark:bg-zinc-950 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-500/40 hover:border-orange-400"
                       >
-                        <CreditCard className="w-3.5 h-3.5" />
-                        <span>
+                        <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                        <span className="min-w-0 line-clamp-2 break-words leading-tight">
                           {pickLang(lang, {
                             ar: 'سجل الكريدي',
                             fr: 'Crédits clients',
@@ -4621,10 +4621,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => setWorkspaceSection('caisse')}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40 hover:border-emerald-400"
+                        className="min-h-[36px] min-w-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer bg-white dark:bg-zinc-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40 hover:border-emerald-400"
                       >
-                        <Wallet className="w-3.5 h-3.5" />
-                        <span>
+                        <Wallet className="w-3.5 h-3.5 shrink-0" />
+                        <span className="min-w-0 line-clamp-2 break-words leading-tight">
                           {pickLang(lang, {
                             ar: 'صندوق لاكيس',
                             fr: 'Caisse',
@@ -4641,10 +4641,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => setWorkspaceSection('bookings')}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 hover:border-amber-400"
+                        className="min-h-[36px] min-w-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer bg-white dark:bg-zinc-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 hover:border-amber-400"
                       >
-                        <CalendarDays className="w-3.5 h-3.5" />
-                        <span>
+                        <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                        <span className="min-w-0 line-clamp-2 break-words leading-tight">
                           {pickLang(lang, {
                             ar: 'الحجوزات',
                             fr: 'Réservations',
@@ -4661,10 +4661,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => setWorkspaceSection('staff')}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-blue-400"
+                        className="min-h-[36px] min-w-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-blue-400"
                       >
-                        <QrCode className="w-3.5 h-3.5 text-blue-600" />
-                        <span>
+                        <QrCode className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span className="min-w-0 line-clamp-2 break-words leading-tight">
                           {pickLang(lang, {
                             ar: 'الحلاقون وQR',
                             fr: 'Barbiers & QR',
@@ -4681,10 +4681,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => setWorkspaceSection('pricing')}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
+                        className="min-h-[36px] min-w-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
                       >
-                        <Tag className="w-3.5 h-3.5 text-amber-600" />
-                        <span>
+                        <Tag className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span className="min-w-0 line-clamp-2 break-words leading-tight">
                           {pickLang(lang, {
                             ar: 'الأثمنة والخدمات',
                             fr: 'Tarifs',
@@ -4701,10 +4701,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => setWorkspaceSection('schedules')}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
+                        className="min-h-[36px] min-w-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
                       >
-                        <Clock className="w-3.5 h-3.5 text-amber-600" />
-                        <span>
+                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span className="min-w-0 line-clamp-2 break-words leading-tight">
                           {pickLang(lang, {
                             ar: 'أوقات العمل',
                             fr: 'Horaires',
@@ -4721,10 +4721,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => setWorkspaceSection('booking_tracking_config')}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
+                        className="min-h-[36px] min-w-0 col-span-2 sm:col-span-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
                       >
-                        <Sliders className="w-3.5 h-3.5 text-amber-600" />
-                        <span>
+                        <Sliders className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span className="min-w-0 line-clamp-2 break-words leading-tight">
                           {pickLang(lang, {
                             ar: 'الحجز والتتبع',
                             fr: 'Config RDV',
@@ -4740,7 +4740,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-stretch lg:items-center gap-1.5 p-2 rounded-xl max-w-full min-w-0 bg-zinc-100/80 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
                     {masterGroup === 'finance' && (
                       <>
                         <button
@@ -5142,7 +5142,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               );
             })() : (
-              <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-stretch lg:items-center gap-2 max-w-full min-w-0 pb-3 border-b border-zinc-200 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={() => setWorkspaceSection('caisse')}
@@ -5402,23 +5402,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
 
             {/* Navigation Tabs: Today's View vs. Archive / History + QR Scanner Button */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+            <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-2.5 sm:gap-3 max-w-full min-w-0 pb-3 border-b border-zinc-200 dark:border-zinc-800">
               {workspaceSection === 'bookings' ? (
-                <div className="flex items-center gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-stretch lg:items-center gap-2 w-full lg:w-auto min-w-0">
                   <button
                     type="button"
                     onClick={() => {
                       setActiveTab('today');
                       setArchiveDateFilter('');
                     }}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border ${
+                    className={`min-h-[38px] min-w-0 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-start sm:justify-center gap-2 text-start transition-all cursor-pointer border ${
                       activeTab === 'today'
                         ? 'bg-amber-600 dark:bg-amber-500 text-white dark:text-black border-amber-600 dark:border-amber-400 shadow-sm'
                         : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white border-zinc-200 dark:border-zinc-800'
                     }`}
                   >
-                    <CalendarDays className="w-4 h-4" />
-                    <span>
+                    <CalendarDays className="w-4 h-4 shrink-0" />
+                    <span className="min-w-0 line-clamp-2 break-words leading-tight">
                       {pickLang(lang, {
                         ar: `المواعيد القادمة (${todayStr})`,
                         fr: `Rendez-vous à venir (${todayStr})`,
@@ -5436,14 +5436,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('archive')}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border ${
+                    className={`min-h-[38px] min-w-0 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-start sm:justify-center gap-2 text-start transition-all cursor-pointer border ${
                       activeTab === 'archive'
                         ? 'bg-amber-600 dark:bg-amber-500 text-white dark:text-black border-amber-600 dark:border-amber-400 shadow-sm'
                         : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white border-zinc-200 dark:border-zinc-800'
                     }`}
                   >
-                    <Archive className="w-4 h-4" />
-                    <span>
+                    <Archive className="w-4 h-4 shrink-0" />
+                    <span className="min-w-0 line-clamp-2 break-words leading-tight">
                       {pickLang(lang, {
                         ar: 'الأرشيف والسجل الكامل',
                         fr: 'Archives & Historique',
@@ -5461,14 +5461,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowSmartReminders((prev) => !prev)}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border ${
+                    className={`min-h-[38px] min-w-0 px-3 sm:px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-start sm:justify-center gap-2 text-start transition-all cursor-pointer border ${
                       showSmartReminders
                         ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
                         : 'bg-white dark:bg-zinc-900 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 border-emerald-300 dark:border-emerald-500/40'
                     }`}
                   >
-                    <Bell className="w-4 h-4" />
-                    <span>
+                    <Bell className="w-4 h-4 shrink-0" />
+                    <span className="min-w-0 line-clamp-2 break-words leading-tight">
                       {pickLang(lang, {
                         ar: 'التذكيرات الذكية',
                         fr: 'Rappels Intelligents',
@@ -5496,10 +5496,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         );
                         setIsWalkInModalOpen(true);
                       }}
-                      className="px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer border bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-sm"
+                      className="min-h-[38px] min-w-0 px-3 sm:px-4 py-2 rounded-xl text-xs font-black flex items-center justify-start sm:justify-center gap-2 text-start transition-all cursor-pointer border bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-sm"
                     >
-                      <UserPlus className="w-4 h-4" />
-                      <span>
+                      <UserPlus className="w-4 h-4 shrink-0" />
+                      <span className="min-w-0 line-clamp-2 break-words leading-tight">
                         {pickLang(lang, {
                           ar: 'حجز مباشر بالصالون (بدون حد)',
                           fr: 'Réservation directe salon (sans limite)',
@@ -5518,18 +5518,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsCihBankModalOpen(true)}
-                    className="px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer border bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40"
+                    className="min-h-[38px] min-w-0 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-start sm:justify-center gap-1.5 transition-all cursor-pointer border bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-500/40"
                     title="بيانات التحويل البنكي CIH Bank ورمز QR"
                   >
                     <Landmark className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                    <span>CIH / QR</span>
+                    <span className="whitespace-nowrap">CIH / QR</span>
                   </button>
 
                   {session.role === 'master' && (
                     <button
                       type="button"
                       onClick={() => setIsMasterEntryRequestsOpen(true)}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer border ${
+                      className={`min-h-[38px] min-w-0 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-black flex items-center justify-start sm:justify-center gap-1.5 transition-all cursor-pointer border ${
                         pendingEntryRequests.length > 0
                           ? 'bg-amber-100 hover:bg-amber-200 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 border-amber-400 dark:border-amber-500/60 text-amber-950 dark:text-amber-200 shadow-2xs'
                           : 'bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-stone-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
@@ -5537,9 +5537,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       title="طلبات تعديل وحذف وتحويل العمليات"
                     >
                       <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                      <span>طلبات التعديل</span>
+                      <span className="whitespace-nowrap">طلبات التعديل</span>
                       <span
-                        className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black tabular-nums ${
+                        className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-black tabular-nums shrink-0 ${
                           pendingEntryRequests.length > 0
                             ? 'bg-amber-600 text-white'
                             : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
@@ -5551,7 +5551,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="text-xs text-zinc-400 font-semibold">
+                <div className="text-xs text-zinc-400 font-semibold min-w-0 break-words leading-relaxed">
                   {workspaceSection === 'hub' &&
                     pickLang(lang, {
                       ar: '🛡️ مركز التحكم الشامل — نظرة عامة على الحجوزات، الحلاقين، الكريدي، لاكيس وQR',
@@ -5724,11 +5724,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               )}
 
               {/* Notification Alert Toggle & QR Scanner Tool */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-stretch lg:items-center gap-2 w-full lg:w-auto min-w-0">
                 <button
                   type="button"
                   onClick={handleToggleNotifications}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all cursor-pointer shadow-xs ${
+                  className={`min-h-[38px] min-w-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-start lg:justify-center gap-2 text-start border transition-all cursor-pointer shadow-xs ${
                     notificationsEnabled
                       ? 'bg-emerald-50 dark:bg-emerald-600/20 border-emerald-200 dark:border-emerald-500/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-600/30'
                       : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
@@ -5747,8 +5747,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   {notificationsEnabled ? (
                     <>
-                      <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 animate-pulse" />
-                      <span>
+                      <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 animate-pulse shrink-0" />
+                      <span className="min-w-0 line-clamp-2 break-words leading-tight">
                         {pickLang(lang, {
                           ar: 'الإشعارات (مفعّلة ✓)',
                           fr: 'Notifications (Activées ✓)',
@@ -5764,8 +5764,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </>
                   ) : (
                     <>
-                      <VolumeX className="w-4 h-4 text-zinc-400" />
-                      <span>
+                      <VolumeX className="w-4 h-4 text-zinc-400 shrink-0" />
+                      <span className="min-w-0 line-clamp-2 break-words leading-tight">
                         {pickLang(lang, {
                           ar: 'الإشعارات (معطّلة)',
                           fr: 'Notifications (Désactivées)',
@@ -5785,10 +5785,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenScanner}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  className="min-h-[38px] min-w-0 px-3 sm:px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-start lg:justify-center gap-1.5 text-start shadow-sm transition-colors cursor-pointer"
                 >
-                  <Camera className="w-4 h-4" />
-                  <span>
+                  <Camera className="w-4 h-4 shrink-0" />
+                  <span className="min-w-0 line-clamp-2 break-words leading-tight">
                     {pickLang(lang, {
                       ar: 'ماسح QR',
                       fr: 'Scanner QR',
@@ -5806,10 +5806,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsQrGeneratorOpen(true)}
-                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  className="min-h-[38px] min-w-0 px-3 sm:px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs flex items-center justify-start lg:justify-center gap-1.5 text-start shadow-sm transition-colors cursor-pointer"
                 >
-                  <QrCode className="w-4 h-4" />
-                  <span>
+                  <QrCode className="w-4 h-4 shrink-0" />
+                  <span className="min-w-0 line-clamp-2 break-words leading-tight">
                     {pickLang(lang, {
                       ar: 'توليد QR الوصول والولاء',
                       fr: 'Générer QR Arrivée & Fidélité',
@@ -5876,14 +5876,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         setWhatsappConfirmToggleBusy(false);
                       }
                     }}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-colors cursor-pointer disabled:opacity-60 ${
+                    className={`min-h-[38px] min-w-0 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-start lg:justify-center gap-1.5 text-start border transition-colors cursor-pointer disabled:opacity-60 ${
                       (salonSettings.whatsappBookingConfirmEnabled ?? true)
                         ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100'
                         : 'bg-stone-100 dark:bg-zinc-900 border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-300 hover:bg-stone-200'
                     }`}
                   >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>
+                    <MessageCircle className="w-4 h-4 shrink-0" />
+                    <span className="min-w-0 line-clamp-2 break-words leading-tight">
                       {pickLang(lang, {
                         ar:
                           (salonSettings.whatsappBookingConfirmEnabled ?? true)
@@ -5930,14 +5930,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsSettingsOpen((prev) => !prev)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                    className={`min-h-[38px] min-w-0 sm:col-span-2 lg:col-span-1 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-start lg:justify-center gap-1.5 text-start border transition-colors cursor-pointer ${
                       isSettingsOpen
                         ? 'bg-amber-500 text-black border-amber-400 shadow-sm'
                         : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                     }`}
                   >
-                    <Settings className="w-4 h-4" />
-                    <span>
+                    <Settings className="w-4 h-4 shrink-0" />
+                    <span className="min-w-0 line-clamp-2 break-words leading-tight">
                       {pickLang(lang, {
                         ar: 'إعدادات Google Business & Maps',
                         fr: 'Paramètres Google Business & Maps',
@@ -5957,14 +5957,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* Collapsible Settings Panel (Google Business Profile & Maps Links) */}
             {isSettingsOpen && session.role !== 'caisse' && (
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#141720] border border-amber-300 dark:border-amber-500/40 shadow-lg">
+              <div className="p-3.5 sm:p-5 rounded-2xl max-w-full min-w-0 overflow-x-clip bg-white dark:bg-[#141720] border border-amber-300 dark:border-amber-500/40 shadow-lg">
                 {/* Google Business Profile & Google Maps Links Configuration */}
-                <form onSubmit={handleSaveGoogleLinks} className="p-4 sm:p-5 rounded-xl bg-stone-50 dark:bg-[#0D1017] border border-stone-200 dark:border-zinc-800 space-y-3.5 text-xs flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-stone-200 dark:border-zinc-800 pb-2.5">
-                      <div className="flex items-center gap-2 font-bold text-blue-700 dark:text-blue-400">
-                        <MapPin className="w-4 h-4" />
-                        <span>
+                <form onSubmit={handleSaveGoogleLinks} className="p-3.5 sm:p-5 rounded-xl max-w-full min-w-0 bg-stone-50 dark:bg-[#0D1017] border border-stone-200 dark:border-zinc-800 space-y-3.5 text-xs flex flex-col justify-between">
+                  <div className="space-y-3 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-zinc-800 pb-2.5 min-w-0">
+                      <div className="flex items-center gap-2 font-bold text-blue-700 dark:text-blue-400 min-w-0">
+                        <MapPin className="w-4 h-4 shrink-0" />
+                        <span className="break-words">
                           {pickLang(lang, {
                             ar: 'روابط Google Business و Maps',
                             fr: 'Liens Google Business & Maps',
