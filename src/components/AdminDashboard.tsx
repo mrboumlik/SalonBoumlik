@@ -147,6 +147,7 @@ import {
 import { AdminShiftPlannerPanel } from './AdminShiftPlannerPanel';
 import { WeeklyWorkloadBarChart } from './WeeklyWorkloadBarChart';
 import { LoyaltyPointsAdminPanel } from './LoyaltyPointsAdminPanel';
+import { SmartRemindersPanel } from './SmartRemindersPanel';
 import { ResourcePlanningSummaryCharts } from './ResourcePlanningSummaryCharts';
 import { AdminCaissePanel } from './AdminCaissePanel';
 import { BarberProfileServicesPanel } from './BarberProfileServicesPanel';
@@ -591,6 +592,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Date Views: 'today' (Upcoming Queue) or 'archive'
   const [activeTab, setActiveTab] = useState<'today' | 'archive'>('today');
+  const [showSmartReminders, setShowSmartReminders] = useState(false);
   const [archiveDateFilter, setArchiveDateFilter] = useState<string>('');
 
   // Status Filter: 'all', 'pending', 'confirmed', 'completed', 'rejected'
@@ -5456,6 +5458,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </span>
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={() => setShowSmartReminders((prev) => !prev)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border ${
+                      showSmartReminders
+                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                        : 'bg-white dark:bg-zinc-900 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 border-emerald-300 dark:border-emerald-500/40'
+                    }`}
+                  >
+                    <Bell className="w-4 h-4" />
+                    <span>
+                      {pickLang(lang, {
+                        ar: 'التذكيرات الذكية',
+                        fr: 'Rappels Intelligents',
+                        amz: 'ⵉⵙⴽⵜⵉⵢⵏ ⵉⵎⵉⵖⵉⵙⵏ',
+                        en: 'Smart Reminders',
+                        es: 'Recordatorios',
+                        zh: '智能提醒',
+                        pt: 'Lembretes',
+                        de: 'Erinnerungen',
+                        hi: 'स्मार्ट रिमाइंडर',
+                      })}
+                    </span>
+                  </button>
+
                   {(session.role === 'master' || session.role === 'barber' || session.role === 'caisse') && (
                     <button
                       type="button"
@@ -7128,6 +7155,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {workspaceSection === 'bookings' && (
               <>
+            {showSmartReminders && (
+              <SmartRemindersPanel
+                bookings={bookings}
+                crmMap={crmClientsMap}
+                lang={lang}
+                barberFilterId={
+                  session.role === 'barber'
+                    ? session.barberId || 'hassan'
+                    : masterBarberFilter
+                }
+              />
+            )}
             {scannedTicketNotice && (
               <div className="p-3.5 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-500/40 rounded-xl text-xs text-blue-900 dark:text-blue-200 flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold">{scannedTicketNotice}</span>

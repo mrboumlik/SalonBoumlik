@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppointmentBooking, CrmClientProfile, Language } from '../types';
 import { normalizeMoroccanPhoneDigits, subscribeToBookings } from './bookingStore';
 import { subscribeToCrmClients } from './crmStore';
-import { computeClientPointsSummary } from './loyaltyEngine';
+import { computeClientPointsSummary, computeLoyaltyProgress } from './loyaltyEngine';
 import { sendDualAlert } from './notifications';
 import { pickLang } from './i18n';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from './safeBrowser';
@@ -456,7 +456,9 @@ export function useClientAppointmentReminders(lang: Language): void {
         }
 
         Object.values(crmMap).forEach((profile) => {
-          const currentPts = computeClientPointsSummary(profile.verifiedVisits ?? 0, profile).pointsBalance;
+          const ptsSummary = computeClientPointsSummary(profile.verifiedVisits ?? 0, profile);
+          const loyaltyProg = computeLoyaltyProgress(profile.verifiedVisits ?? 0, lang);
+          const currentPts = ptsSummary.pointsBalance;
           const previousPts = prevPointsMapRef.current[profile.id];
           if (
             previousPts !== undefined &&
@@ -467,12 +469,26 @@ export function useClientAppointmentReminders(lang: Language): void {
             const eventKey = `pts:${profile.id}:${currentPts}:${profile.updatedAt}`;
             if (!hasNotifiedEvent(eventKey)) {
               markEventNotified(eventKey);
+              const thresholdUnlocked =
+                loyaltyProg.justUnlockedMilestone !== null || ptsSummary.canRedeemAny;
+              const remVisits = loyaltyProg.justUnlockedMilestone ? 0 : loyaltyProg.visitsRemaining;
+              const remPts = ptsSummary.pointsRemainingForNextTier;
+              const stepTextAr = thresholdUnlocked
+                ? '🎁 بلغت عتبة الهدية! اختر: الاستفادة من الهدية أو الاحتفاظ بالنقط.'
+                : `متبقي ${remVisits} زيارة للمكافأة القادمة (أو ${remPts} نقطة).`;
+              const stepTextFr = thresholdUnlocked
+                ? '🎁 Seuil atteint ! Choisissez : profiter du cadeau ou garder vos points.'
+                : `Plus que ${remVisits} visite(s) avant le prochain cadeau (ou ${remPts} pts).`;
+              const stepTextEn = thresholdUnlocked
+                ? '🎁 Reward threshold reached! Choose: Claim Gift or Keep Points.'
+                : `${remVisits} visit(s) left to next reward (or ${remPts} pts).`;
+
               sendDualAlert(
                 pickLang(lang, {
-                  ar: '🪙 تحديث رصيد نقاط الولاء!',
-                  fr: '🪙 Points de Fidélité Mis à Jour !',
+                  ar: thresholdUnlocked ? '🎁 بلغت عتبة مكافأة الولاء!' : '🪙 تحديث رصيد نقاط الولاء!',
+                  fr: thresholdUnlocked ? '🎁 Seuil de Récompense Atteint !' : '🪙 Points de Fidélité Mis à Jour !',
                   amz: '🪙 ⵉⵙⴷⵖⴰ ⵓⵎⵉⴹⴰⵏ ⵏ ⵜⵖⵓⵏⵉ!',
-                  en: '🪙 Loyalty Points Updated!',
+                  en: thresholdUnlocked ? '🎁 Loyalty Reward Threshold Reached!' : '🪙 Loyalty Points Updated!',
                   es: '🪙 ¡Puntos de fidelidad actualizados!',
                   zh: '🪙 会员积分已更新！',
                   pt: '🪙 Pontos de Fidelidade Atualizados!',
@@ -481,10 +497,10 @@ export function useClientAppointmentReminders(lang: Language): void {
                 }),
                 {
                   body: pickLang(lang, {
-                    ar: `${delta > 0 ? `+${delta}` : delta} نقطة — رصيدك الحالي: ${currentPts} نقطة.`,
-                    fr: `${delta > 0 ? `+${delta}` : delta} pts — Nouveau solde : ${currentPts} pts.`,
+                    ar: `${delta > 0 ? `+${delta}` : delta} نقطة — رصيدك: ${currentPts} نقطة. ${stepTextAr}`,
+                    fr: `${delta > 0 ? `+${delta}` : delta} pts — Solde : ${currentPts} pts. ${stepTextFr}`,
                     amz: `${delta > 0 ? `+${delta}` : delta} pts — ⴰⵎⵉⴹⴰⵏ : ${currentPts} pts.`,
-                    en: `${delta > 0 ? `+${delta}` : delta} pts — New balance: ${currentPts} pts.`,
+                    en: `${delta > 0 ? `+${delta}` : delta} pts — Balance: ${currentPts} pts. ${stepTextEn}`,
                     es: `${delta > 0 ? `+${delta}` : delta} pts — Nuevo saldo: ${currentPts} pts.`,
                     zh: `${delta > 0 ? `+${delta}` : delta} 积分 — 当前余额：${currentPts} 积分。`,
                     pt: `${delta > 0 ? `+${delta}` : delta} pts — Novo saldo: ${currentPts} pts.`,

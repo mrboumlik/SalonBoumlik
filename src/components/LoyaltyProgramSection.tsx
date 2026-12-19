@@ -928,6 +928,7 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
             {/* Circular Progress Card linked to live Firebase state */}
             <LoyaltyProgressCard
               clientName={isIdentified ? clientDisplayName : undefined}
+              clientPhone={isIdentified ? resolvedClientIdentity?.rawPhone : undefined}
               crmProfile={crmProfile}
               loyaltyProgress={loyaltyProgress}
               pointsSummary={pointsSummary}

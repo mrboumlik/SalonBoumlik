@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Award,
+  BookmarkCheck,
   Coins,
   Gift,
   Plus,
@@ -16,6 +17,8 @@ import {
   adjustClientLoyaltyPoints,
   buildCrmClientSummaries,
   grantClientCustomDiscount,
+  parseClientRewardDecision,
+  recordClientRewardChoice,
   redeemLoyaltyPointsForDiscount,
 } from '../utils/crmStore';
 import { LOYALTY_POINT_TIERS, DEFAULT_FALLBACK_POINTS_PER_VISIT } from '../utils/loyaltyEngine';
@@ -582,6 +585,103 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                     />
                   </div>
                 </div>
+
+                {/* Reward Choice Status Badge & One-Click Staff Actions */}
+                {(() => {
+                  const thresholdReached =
+                    c.loyaltyPoints >= LOYALTY_POINT_TIERS[0].pointsCost || c.verifiedVisits >= 5;
+                  const decision = parseClientRewardDecision(c.rewardNote, {
+                    customDiscountMAD: c.customDiscountMAD,
+                    thresholdReached,
+                  });
+                  if (!thresholdReached && decision.status === 'none') return null;
+
+                  const eligibleTier =
+                    [...LOYALTY_POINT_TIERS].reverse().find((t) => c.loyaltyPoints >= t.pointsCost) ||
+                    LOYALTY_POINT_TIERS[0];
+
+                  const handleStaffChoice = async (choice: 'redeem' | 'keep') => {
+                    setBusyKey(`${c.id}-choice-${choice}`);
+                    try {
+                      await recordClientRewardChoice({
+                        phone: c.phoneDisplay || c.normalizedPhone,
+                        clientName: c.clientName,
+                        choice,
+                        rewardKind: eligibleTier.rewardKind,
+                        pointsCost: eligibleTier.pointsCost,
+                        discountMAD: c.loyaltyPoints >= eligibleTier.pointsCost ? eligibleTier.discountMAD : 0,
+                        tierLabel: pickLang(lang, eligibleTier.label),
+                        verifiedVisits: c.verifiedVisits,
+                        crmMap,
+                      });
+                      sendDualAlert(
+                        choice === 'redeem'
+                          ? `تم تسجيل الاستفادة من الهدية لـ ${c.clientName} ✓`
+                          : `تم تسجيل الاحتفاظ بالنقط لـ ${c.clientName} ✓`,
+                        { type: 'success', skipSound: true }
+                      );
+                    } catch {
+                      sendDualAlert('تعذر حفظ قرار المكافأة حالياً.', { type: 'warning', skipSound: true });
+                    } finally {
+                      setBusyKey(null);
+                    }
+                  };
+
+                  return (
+                    <div className="p-2.5 rounded-xl bg-stone-50 dark:bg-zinc-900/90 border border-amber-200/80 dark:border-amber-500/30 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+                        <span className="font-bold text-slate-700 dark:text-zinc-300">
+                          {pickLang(lang, {
+                            ar: 'حالة اختيار المكافأة:',
+                            fr: 'Statut du choix :',
+                            en: 'Reward Choice Status:',
+                            es: 'Estado de elección:',
+                            amz: 'ⴰⴷⴷⴰⴷ ⵏ ⵜⵙⵎⵖⵓⵔⵜ:',
+                            zh: '奖励选择状态：',
+                            pt: 'Estado da escolha:',
+                            de: 'Prämienstatus:',
+                            hi: 'रिवॉर्ड स्थिति:',
+                          })}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-bold border ${
+                            decision.status === 'redeemed'
+                              ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40'
+                              : decision.status === 'deferred'
+                              ? 'bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-500/40'
+                              : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
+                          }`}
+                        >
+                          {decision.label}
+                          {decision.date ? ` · ${decision.date}` : ''}
+                        </span>
+                      </div>
+
+                      {thresholdReached && (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            disabled={Boolean(isBusy)}
+                            onClick={() => void handleStaffChoice('redeem')}
+                            className="py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Gift className="w-3 h-3 shrink-0" />
+                            <span>الاستفادة من الهدية</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(isBusy)}
+                            onClick={() => void handleStaffChoice('keep')}
+                            className="py-1.5 px-2 rounded-lg bg-white dark:bg-zinc-950 hover:bg-amber-50 dark:hover:bg-zinc-800 border border-amber-400 dark:border-amber-500/40 text-amber-900 dark:text-amber-300 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <BookmarkCheck className="w-3 h-3 shrink-0" />
+                            <span>الاحتفاظ بالنقط</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Active Discount Credit Banner */}
                 {c.customDiscountMAD > 0 && (

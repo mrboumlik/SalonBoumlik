@@ -2088,6 +2088,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
               {isElVisible('loyalty_card') && (
                 <LoyaltyProgressCard
                   clientName={searchedCrmFallback.clientName}
+                  clientPhone={searchedCrmFallback.phoneDisplay || searchedCrmFallback.normalizedPhone}
                   crmProfile={searchedCrmFallback}
                   loyaltyProgress={loyaltyProgress}
                   pointsSummary={pointsSummary}
@@ -2289,6 +2290,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                 <>
                 <LoyaltyProgressCard
                   clientName={primaryMatchedBooking.clientName}
+                  clientPhone={primaryMatchedBooking.clientPhone}
                   crmProfile={crmClientProfile}
                   loyaltyProgress={loyaltyProgress}
                   pointsSummary={pointsSummary}

@@ -736,6 +736,34 @@ export async function confirmClientAttendance(
   const savedProfile = await persistCrmProfile(nextProfile);
 
   const cLang = booking.clientLanguage || 'ar';
+  const nextMilestoneVisits = (Math.floor(nextVerifiedVisits / 5) + 1) * 5;
+  const remainingVisitsToGift = unlockedMilestone ? 0 : Math.max(0, nextMilestoneVisits - nextVerifiedVisits);
+  const nextTierAfter = computeClientPointsSummary(nextVerifiedVisits, {
+    ...(existing || {
+      id: getCrmDocId(booking.clientPhone),
+      normalizedPhone: digits,
+      phoneDisplay: booking.clientPhone,
+      clientName: booking.clientName,
+      isVip: false,
+      noShowCount: 0,
+      isBanned: false,
+      freeWashesRedeemed: 0,
+      customDiscountMAD: 0,
+      updatedAt: new Date().toISOString(),
+    }),
+    verifiedVisits: nextVerifiedVisits,
+    loyaltyPoints: nextLoyaltyPoints,
+    pointsEarnedTotal: nextEarnedTotal,
+    pointsRedeemedTotal: currentPointsSummary.pointsRedeemedTotal,
+  });
+  const remainingPts = nextTierAfter.pointsRemainingForNextTier;
+  const remainingArText = unlockedMilestone
+    ? '🎉 بلغت عتبة الهدية! افتح تذكرتك لاختيار: الاستفادة من الهدية أو الاحتفاظ بالنقط.'
+    : `متبقي ${remainingVisitsToGift} زيارة للمكافأة القادمة (أو ${remainingPts} نقطة).`;
+  const remainingFrText = unlockedMilestone
+    ? '🎉 Seuil atteint ! Choisissez dans votre suivi : profiter du cadeau ou garder vos points.'
+    : `Plus que ${remainingVisitsToGift} visite(s) avant le prochain cadeau (ou ${remainingPts} pts).`;
+
   void dispatchClientBackgroundPush({
     clientPhone: booking.clientPhone,
     ticketNumber: booking.ticketNumber,
@@ -744,12 +772,12 @@ export async function confirmClientAttendance(
     tag: `sb-attended-${booking.id}`,
     title:
       cLang === 'ar'
-        ? `Salon Boumlik • تم تأكيد حضورك (+${bookingPoints} نقطة ولاء)`
-        : `Salon Boumlik • Présence confirmée (+${bookingPoints} pts)`,
+        ? `Salon Boumlik • +${bookingPoints} نقطة ولاء (الرصيد: ${nextLoyaltyPoints} نقطة)`
+        : `Salon Boumlik • +${bookingPoints} pts (Solde : ${nextLoyaltyPoints} pts)`,
     body:
       cLang === 'ar'
-        ? `تم تسجيل حضورك للتذكرة ${booking.ticketNumber} وإضافة +${bookingPoints} نقطة. رصيدك الحالي: ${nextLoyaltyPoints} نقطة.`
-        : `Votre visite (${booking.ticketNumber}) est validée ! +${bookingPoints} pts ajoutés (solde : ${nextLoyaltyPoints} pts).`,
+        ? `تم تأكيد زيارتك (${booking.ticketNumber}). رصيدك الآن ${nextLoyaltyPoints} نقطة (${nextVerifiedVisits} زيارة مؤكدة). ${remainingArText}`
+        : `Visite (${booking.ticketNumber}) confirmée ! Solde : ${nextLoyaltyPoints} pts (${nextVerifiedVisits} visites). ${remainingFrText}`,
   });
 
   return {
@@ -826,6 +854,176 @@ export async function redeemLoyaltyPointsForDiscount(params: {
     tag: `sb-points-redeem-${id}-${nextRedeemed}`,
     title: 'Salon Boumlik • تحديث نقاط الولاء',
     body: pushBody,
+  });
+
+  return saved;
+}
+
+export type ClientRewardDecisionType = 'none' | 'active' | 'redeemed' | 'deferred';
+
+export interface ClientRewardDecisionInfo {
+  status: ClientRewardDecisionType;
+  label: string;
+  date?: string;
+  rawNote: string;
+}
+
+/**
+ * Parses the client reward choice and status from the CRM profile rewardNote
+ * (plus optional live discount/threshold flags so Caisse clearly sees active, deferred, or redeemed).
+ */
+export function parseClientRewardDecision(
+  rewardNote?: string,
+  options?: { customDiscountMAD?: number; thresholdReached?: boolean }
+): ClientRewardDecisionInfo {
+  const raw = String(rewardNote || '').trim();
+  const dateMatch = raw.match(/(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2})?)/);
+  const extractedDate = dateMatch ? dateMatch[1] : undefined;
+
+  // Check for deferred choice (Keep points)
+  if (
+    raw.includes('الاحتفاظ بالنقط') ||
+    raw.includes('deferred') ||
+    raw.includes('تأجيل') ||
+    raw.includes('احتفاظ')
+  ) {
+    return {
+      status: 'deferred',
+      label: 'مؤجل • الاحتفاظ بالنقط',
+      date: extractedDate,
+      rawNote: raw,
+    };
+  }
+  // Check for redeemed choice (Claim gift / discount)
+  if (
+    raw.includes('الاستفادة من الهدية') ||
+    raw.includes('استبدال') ||
+    raw.includes('تم الاستفادة') ||
+    raw.includes('هدية مفعلة')
+  ) {
+    return {
+      status: 'redeemed',
+      label: 'مستبدل • تم الاستفادة من الهدية',
+      date: extractedDate,
+      rawNote: raw,
+    };
+  }
+  if ((options?.customDiscountMAD ?? 0) > 0 || options?.thresholdReached) {
+    return {
+      status: 'active',
+      label:
+        (options?.customDiscountMAD ?? 0) > 0
+          ? `نشط • خصم -${options?.customDiscountMAD} MAD`
+          : 'نشط • هدية جاهزة للاختيار',
+      date: extractedDate,
+      rawNote: raw,
+    };
+  }
+  return { status: 'none', label: raw, date: extractedDate, rawNote: raw };
+}
+
+/**
+ * Records a client's reward choice at the loyalty threshold:
+ * - 'redeem': claims the reward (deducts points allocation if eligible, or increments freeWashesRedeemed
+ *   for a 5-visit milestone, and logs the timestamped redemption in Firestore `rewardNote`).
+ * - 'keep': keeps all accumulated points for future visits without deducting anything, logging timestamped preference.
+ */
+export async function recordClientRewardChoice(params: {
+  phone: string;
+  clientName: string;
+  choice: 'redeem' | 'keep';
+  rewardKind?: LoyaltyPointRewardKind;
+  pointsCost?: number;
+  discountMAD?: number;
+  tierLabel?: string;
+  verifiedVisits?: number;
+  crmMap?: Record<string, CrmClientProfile>;
+}): Promise<CrmClientProfile> {
+  const crmMap = params.crmMap ?? cachedCrmMap;
+  const existing = findCrmProfileByPhone(params.phone, crmMap);
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const stamp = `${now.toISOString().slice(0, 10)} ${hh}:${mm}`;
+  const visits = Math.max(params.verifiedVisits ?? 0, existing?.verifiedVisits ?? 0);
+  const summary = computeClientPointsSummary(visits, existing);
+  const currentPts = summary.pointsBalance;
+
+  if (params.choice === 'redeem') {
+    const cost = params.pointsCost ?? 35;
+    const discount = params.discountMAD ?? 0;
+    const kind = params.rewardKind ?? 'free_wash';
+    const label = params.tierLabel || (kind === 'free_mask' ? 'ماسك للوجه مجاني' : 'غسل شعر مجاني');
+    const note = `الاستفادة من الهدية: ${label} (${stamp})`.slice(0, 290);
+
+    if (currentPts >= cost) {
+      return redeemLoyaltyPointsForDiscount({
+        phone: params.phone,
+        clientName: params.clientName,
+        pointsCost: cost,
+        discountMAD: discount,
+        rewardKind: kind,
+        label: note,
+        verifiedVisits: visits,
+        crmMap,
+      });
+    }
+
+    // Visit-milestone redemption when points balance is below pointsCost (does not deduct points)
+    const nextWashes = (existing?.freeWashesRedeemed ?? 0) + 1;
+    const next = buildSanitizedCrmProfile(
+      params.phone,
+      params.clientName,
+      {
+        verifiedVisits: visits,
+        freeWashesRedeemed: nextWashes,
+        loyaltyPoints: currentPts,
+        pointsEarnedTotal: summary.pointsEarnedTotal,
+        pointsRedeemedTotal: summary.pointsRedeemedTotal,
+        rewardNote: note,
+      },
+      existing
+    );
+    const saved = await persistCrmProfile(next);
+
+    const id = getCrmDocId(params.phone);
+    void dispatchClientBackgroundPush({
+      clientPhone: params.phone,
+      eventType: 'loyalty_points_updated',
+      url: `/#track=${encodeURIComponent(params.phone)}`,
+      tag: `sb-reward-redeem-${id}-${nextWashes}`,
+      title: 'Salon Boumlik • تم تفعيل هديتك',
+      body: `تم تسجيل اختيارك: الاستفادة من الهدية (${label}). رصيدك الحالي: ${currentPts} نقطة.`,
+    });
+
+    return saved;
+  }
+
+  // choice === 'keep': Keep full points accumulated for future visits without deducting
+  const note = `الاحتفاظ بالنقط (${stamp}) • الرصيد المحفوظ: ${currentPts} نقطة`.slice(0, 290);
+
+  const next = buildSanitizedCrmProfile(
+    params.phone,
+    params.clientName,
+    {
+      verifiedVisits: visits,
+      loyaltyPoints: currentPts,
+      pointsEarnedTotal: summary.pointsEarnedTotal,
+      pointsRedeemedTotal: summary.pointsRedeemedTotal,
+      rewardNote: note,
+    },
+    existing
+  );
+  const saved = await persistCrmProfile(next);
+
+  const id = getCrmDocId(params.phone);
+  void dispatchClientBackgroundPush({
+    clientPhone: params.phone,
+    eventType: 'loyalty_points_updated',
+    url: `/#track=${encodeURIComponent(params.phone)}`,
+    tag: `sb-reward-choice-${id}-${Date.now()}`,
+    title: 'Salon Boumlik • تم تأكيد اختيارك للولاء',
+    body: `تم تأكيد رغبتك في الاحتفاظ بنقاطك (${currentPts} نقطة). رصيدك محفوظ بالكامل للزيارات القادمة!`,
   });
 
   return saved;

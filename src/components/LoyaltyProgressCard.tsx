@@ -1,30 +1,42 @@
 import React, { useState } from 'react';
-import { Gift, Coins, CheckCircle2, Award } from 'lucide-react';
+import { Gift, Coins, CheckCircle2, Award, BookmarkCheck, Loader2 } from 'lucide-react';
 import { CrmClientProfile, Language } from '../types';
 import {
   ClientLoyaltyPointsSummary,
+  LOYALTY_POINT_TIERS,
   LoyaltyProgressState,
 } from '../utils/loyaltyEngine';
+import { parseClientRewardDecision, recordClientRewardChoice } from '../utils/crmStore';
+import { sendDualAlert } from '../utils/notifications';
 import { pickLang } from '../utils/i18n';
 
 interface LoyaltyProgressCardProps {
   clientName?: string;
+  clientPhone?: string;
   crmProfile?: CrmClientProfile | null;
   loyaltyProgress: LoyaltyProgressState;
   pointsSummary: ClientLoyaltyPointsSummary;
   lang: Language;
+  onRewardChoiceSaved?: (updated: CrmClientProfile) => void;
 }
 
 type RingTargetMode = 'free_service' | 'discount_reward';
 
 export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
   clientName,
+  clientPhone,
   crmProfile,
   loyaltyProgress,
   pointsSummary,
   lang,
+  onRewardChoiceSaved,
 }) => {
   const [ringMode, setRingMode] = useState<RingTargetMode>('free_service');
+  const [choiceBusy, setChoiceBusy] = useState<'redeem' | 'keep' | null>(null);
+  const [localDecisionOverride, setLocalDecisionOverride] = useState<{
+    rewardNote?: string;
+    customDiscountMAD?: number;
+  } | null>(null);
 
   // Free Service / Visit Milestone Target math (5 confirmed visits per progressive bracket)
   const visitTierTarget = loyaltyProgress.tierSize; // 5 visits
@@ -421,6 +433,209 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Reward Threshold Choice: Claim Gift vs. Keep Points */}
+      {(() => {
+        const effectivePhone = (clientPhone || crmProfile?.phoneDisplay || crmProfile?.normalizedPhone || '').trim();
+        const thresholdReached =
+          loyaltyProgress.justUnlockedMilestone !== null ||
+          loyaltyProgress.unlockedCount > 0 ||
+          pointsSummary.canRedeemAny;
+        const effectiveNote = localDecisionOverride?.rewardNote ?? crmProfile?.rewardNote;
+        const effectiveDiscount =
+          localDecisionOverride?.customDiscountMAD ?? pointsSummary.activeDiscountMAD;
+        const decision = parseClientRewardDecision(effectiveNote, {
+          customDiscountMAD: effectiveDiscount,
+          thresholdReached,
+        });
+
+        if (!thresholdReached && decision.status === 'none') return null;
+
+        const eligibleTier =
+          [...LOYALTY_POINT_TIERS].reverse().find((t) => pointsSummary.pointsBalance >= t.pointsCost) ||
+          LOYALTY_POINT_TIERS[0];
+
+        const handleChoice = async (choice: 'redeem' | 'keep') => {
+          if (!effectivePhone || choiceBusy) return;
+          setChoiceBusy(choice);
+          try {
+            const tierLabel =
+              pointsSummary.canRedeemAny
+                ? pickLang(lang, eligibleTier.label)
+                : loyaltyProgress.justUnlockedRewardTitle || loyaltyProgress.nextRewardTitle;
+            const updated = await recordClientRewardChoice({
+              phone: effectivePhone,
+              clientName: clientName || crmProfile?.clientName || 'Client',
+              choice,
+              rewardKind: eligibleTier.rewardKind,
+              pointsCost: eligibleTier.pointsCost,
+              discountMAD: pointsSummary.canRedeemAny ? eligibleTier.discountMAD : 0,
+              tierLabel,
+              verifiedVisits: loyaltyProgress.verifiedVisits,
+            });
+            setLocalDecisionOverride({
+              rewardNote: updated.rewardNote,
+              customDiscountMAD: updated.customDiscountMAD,
+            });
+            onRewardChoiceSaved?.(updated);
+            sendDualAlert(
+              choice === 'redeem'
+                ? pickLang(lang, {
+                    ar: '🎁 تم تسجيل طلب الاستفادة من الهدية!',
+                    fr: '🎁 Cadeau activé avec succès !',
+                    amz: '🎁 ⵜⴰⵙⵎⵖⵓⵔⵜ ⵜⴻⵜⵜⵓⵙⵎⵔⵙ!',
+                    en: '🎁 Reward claim recorded!',
+                    es: '🎁 ¡Regalo activado!',
+                    zh: '🎁 已记录领取礼品！',
+                    pt: '🎁 Prémio ativado!',
+                    de: '🎁 Prämie aktiviert!',
+                    hi: '🎁 पुरस्कार दावा दर्ज किया गया!',
+                  })
+                : pickLang(lang, {
+                    ar: '💰 تم تأكيد الاحتفاظ بالنقط كاملة!',
+                    fr: '💰 Points conservés pour vos prochaines visites !',
+                    amz: '💰 ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵏⵏⴽ ⵜⵜⵓⵃⴹⴰⵏⵜ!',
+                    en: '💰 Points kept safely for future visits!',
+                    es: '💰 ¡Puntos guardados para futuras visitas!',
+                    zh: '💰 积分已全部保留供下次使用！',
+                    pt: '💰 Pontos guardados para futuras visitas!',
+                    de: '💰 Punkte für zukünftige Besuche gespeichert!',
+                    hi: '💰 अंक भविष्य की विज़िट के लिए सुरक्षित रखे गए!',
+                  }),
+              {
+                body: updated.rewardNote || '',
+                type: 'success',
+              }
+            );
+          } catch (err) {
+            console.error('Reward choice error:', err);
+            sendDualAlert(
+              pickLang(lang, {
+                ar: 'تعذر حفظ الاختيار حالياً. حاول مرة أخرى.',
+                fr: 'Impossible d’enregistrer votre choix pour le moment.',
+                amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵃⴹⵓ ⴰⴼⵔⴰⵏ.',
+                en: 'Could not save your choice right now. Please try again.',
+                es: 'No se pudo guardar tu elección ahora.',
+                zh: '暂时无法保存选择，请重试。',
+                pt: 'Não foi possível guardar a escolha agora.',
+                de: 'Auswahl konnte nicht gespeichert werden.',
+                hi: 'अभी आपकी पसंद सहेजी नहीं जा सकी।',
+              }),
+              { type: 'warning', skipSound: true }
+            );
+          } finally {
+            setChoiceBusy(null);
+          }
+        };
+
+        return (
+          <div className="pt-3 border-t border-amber-200 dark:border-amber-500/30 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-black text-amber-800 dark:text-amber-300">
+                <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  {pickLang(lang, {
+                    ar: 'اختيارك للمكافأة عند بلوغ العتبة',
+                    fr: 'Votre choix de récompense',
+                    amz: 'ⴰⴼⵔⴰⵏ ⵏ ⵜⵙⵎⵖⵓⵔⵜ ⵏⵏⴽ',
+                    en: 'Reward Threshold Choice',
+                    es: 'Tu elección de recompensa',
+                    zh: '奖励使用选择',
+                    pt: 'Escolha da recompensa',
+                    de: 'Ihre Prämienwahl',
+                    hi: 'रिवॉर्ड सीमा चयन',
+                  })}
+                </span>
+              </div>
+
+              {decision.status !== 'none' && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    decision.status === 'redeemed'
+                      ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40'
+                      : decision.status === 'deferred'
+                      ? 'bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-500/40'
+                      : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
+                  }`}
+                >
+                  {decision.label}
+                  {decision.date ? ` (${decision.date})` : ''}
+                </span>
+              )}
+            </div>
+
+            {effectivePhone ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(choiceBusy)}
+                  onClick={() => void handleChoice('redeem')}
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {choiceBusy === 'redeem' ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <Gift className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>
+                    {pickLang(lang, {
+                      ar: 'الاستفادة من الهدية',
+                      fr: 'Profiter du cadeau',
+                      amz: 'ⴰⵙⵙⵎⵔⵙ ⵏ ⵜⵙⵎⵖⵓⵔⵜ',
+                      en: 'Claim Gift',
+                      es: 'Usar regalo',
+                      zh: '领取礼品',
+                      pt: 'Usar prémio',
+                      de: 'Geschenk einlösen',
+                      hi: 'उपहार का लाभ लें',
+                    })}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(choiceBusy)}
+                  onClick={() => void handleChoice('keep')}
+                  className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 hover:bg-amber-50 dark:hover:bg-zinc-800 border border-amber-400 dark:border-amber-500/50 text-amber-900 dark:text-amber-300 font-black text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {choiceBusy === 'keep' ? (
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : (
+                    <BookmarkCheck className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>
+                    {pickLang(lang, {
+                      ar: 'الاحتفاظ بالنقط',
+                      fr: 'Garder mes points',
+                      amz: 'ⵃⴹⵓ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ',
+                      en: 'Keep Points',
+                      es: 'Conservar puntos',
+                      zh: '保留积分',
+                      pt: 'Guardar pontos',
+                      de: 'Punkte behalten',
+                      hi: 'अंक सुरक्षित रखें',
+                    })}
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <p className="text-[11px] text-stone-600 dark:text-zinc-400">
+                {pickLang(lang, {
+                  ar: 'اختر «الاستفادة من الهدية» أو «الاحتفاظ بالنقط» عند تتبع تذكرتك أو مباشرة لدى الكيس.',
+                  fr: 'Choisissez « Profiter du cadeau » ou « Garder mes points » dans le suivi ou à la caisse.',
+                  amz: 'ⴼⵔⵏ ⵜⴰⵙⵎⵖⵓⵔⵜ ⵏⵖ ⵃⴹⵓ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⴳ ⵓⴹⴼⴰⵕ.',
+                  en: 'Choose Claim Gift or Keep Points in your booking tracker or directly at Caisse.',
+                  es: 'Elige usar regalo o conservar puntos en tu seguimiento o en caja.',
+                  zh: '请在预约追踪或收银台选择“领取礼品”或“保留积分”。',
+                  pt: 'Escolha usar prémio ou guardar pontos no acompanhamento ou na caixa.',
+                  de: 'Wählen Sie Geschenk einlösen oder Punkte behalten im Tracking oder an der Kasse.',
+                  hi: 'अपनी बुकिंग ट्रैकिंग या कैश काउंटर पर उपहार या अंक सुरक्षित रखने का विकल्प चुनें।',
+                })}
+              </p>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };
