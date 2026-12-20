@@ -6,11 +6,17 @@ import {
   getDoc,
   getDocs,
   getDocsFromServer,
+  limit,
   onSnapshot,
+  query,
   setDoc,
 } from 'firebase/firestore';
 import { AppointmentBooking, CrmClientProfile } from '../types';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  isQuotaSoftCapReached,
+  recordFirestoreRead,
+} from './firestoreQuotaStore';
 import {
   emitRealtimeSyncHint,
   registerRealtimeRefreshHandler,
@@ -123,17 +129,20 @@ function coerceCrmProfileDoc(rawInput: unknown, docId: string): CrmClientProfile
 }
 
 function ensureCrmListener() {
+  const crmQuery = query(collection(db, CRM_COLLECTION), limit(300));
   if (!crmRefreshUnsub) {
     crmRefreshUnsub = registerRealtimeRefreshHandler('crm_clients', 'crm', async () => {
       if (crmListeners.size === 0) return;
+      if (isQuotaSoftCapReached()) return;
       ensureCrmListener();
       try {
         let snap;
         try {
-          snap = await getDocsFromServer(collection(db, CRM_COLLECTION));
+          snap = await getDocsFromServer(crmQuery);
         } catch {
-          snap = await getDocs(collection(db, CRM_COLLECTION));
+          snap = await getDocs(crmQuery);
         }
+        recordFirestoreRead(snap.docs.length, 'crm_refresh');
         const next: Record<string, CrmClientProfile> = {};
         snap.docs.forEach((docSnap) => {
           const item = coerceCrmProfileDoc(docSnap.data(), docSnap.id);
@@ -148,9 +157,12 @@ function ensureCrmListener() {
   if (activeCrmUnsubscribe) return;
 
   activeCrmUnsubscribe = onSnapshot(
-    collection(db, CRM_COLLECTION),
+    crmQuery,
     (snapshot) => {
       resetResilientRetry('crm_clients');
+      if (!snapshot.metadata?.fromCache) {
+        recordFirestoreRead(snapshot.docs.length, 'crm_stream', true);
+      }
       const next: Record<string, CrmClientProfile> = {};
       snapshot.docs.forEach((docSnap) => {
         const item = coerceCrmProfileDoc(docSnap.data(), docSnap.id);

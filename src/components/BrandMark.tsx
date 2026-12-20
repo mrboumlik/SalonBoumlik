@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { Language } from '../types';
 import { pickLang } from '../utils/i18n';
 import { OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS } from '../data/barbershopData';
+import { useSiteBrandConfig } from '../utils/siteBrandStore';
 
 export interface SalonBoumlikCrestProps {
   className?: string;
@@ -12,8 +13,8 @@ export interface SalonBoumlikCrestProps {
 
 /**
  * LOCKED AUTHENTIC BRAND EMBLEM — Salon Boumlik (Taroudant).
- * Renders Hassan Ait Boumlik's authentic official Barber Pole PNG inside a clean ivory badge
- * so it remains sharp and 100% consistent in both Light Mode and Dark Mode.
+ * Renders Hassan Ait Boumlik's authentic official Barber Pole PNG (or Studio print emblem override)
+ * inside a clean ivory badge so it remains sharp and 100% consistent in both Light and Dark Mode.
  * Self-contained and safe inside ErrorBoundaries (no React context dependencies).
  */
 export const SalonBoumlikCrest: React.FC<SalonBoumlikCrestProps> = ({
@@ -21,7 +22,14 @@ export const SalonBoumlikCrest: React.FC<SalonBoumlikCrestProps> = ({
   alt = 'Salon Boumlik',
   decorative = false,
 }) => {
+  const siteBrand = useSiteBrandConfig();
+  const emblemSrc =
+    siteBrand.printEmblemUrl || OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialBarberPolePng;
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [emblemSrc]);
 
   return (
     <span
@@ -30,7 +38,7 @@ export const SalonBoumlikCrest: React.FC<SalonBoumlikCrestProps> = ({
     >
       {!imgFailed ? (
         <img
-          src={OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialBarberPolePng}
+          src={emblemSrc}
           alt={decorative ? '' : alt}
           draggable={false}
           decoding="async"
@@ -59,24 +67,29 @@ export interface BrandMarkProps {
   showSignature?: boolean;
 }
 
-function getSignatureLabel(lang: Language): string {
+function getSignatureLabel(
+  lang: Language,
+  locationTagAr: string,
+  locationTagFr: string
+): string {
+  const arTag = (locationTagAr || 'صالون بومليك • تارودانت').trim();
+  const frTag = (locationTagFr || 'TAROUDANT • SALON BOUMLIK').trim();
   return pickLang(lang, {
-    ar: 'صالون بومليك • تارودانت',
+    ar: arTag,
     amz: 'ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ • ⵜⴰⵔⵓⴷⴰⵏⵜ',
-    fr: 'TAROUDANT • EST. 2016',
-    en: 'TAROUDANT • EST. 2016',
-    es: 'TAROUDANT • EST. 2016',
-    zh: '塔鲁丹特 • 创立于 2016',
-    pt: 'TAROUDANT • EST. 2016',
-    de: 'TAROUDANT • SEIT 2016',
-    hi: 'तारूदांत • स्था. 2016',
+    fr: frTag,
+    en: frTag,
+    es: frTag,
+    zh: '塔鲁丹特 • SALON BOUMLIK',
+    pt: frTag,
+    de: frTag,
+    hi: 'तारूदांत • SALON BOUMLIK',
   });
 }
 
 /**
- * LOCKED OFFICIAL BRAND LOCKUP — Salon Boumlik (Taroudant).
- * Exclusively uses Hassan's official Salon Boumlik PNG logo (barber pole + SALON BOUMLIK + mustache).
- * Never substitute generic vector crests or placeholder icons.
+ * OFFICIAL BRAND LOCKUP — Salon Boumlik (Taroudant).
+ * Uses Hassan's official Salon Boumlik PNG logo (or Studio override URL/upload) with safe fallback.
  */
 export const BrandMark: React.FC<BrandMarkProps> = ({
   className = '',
@@ -86,7 +99,14 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
   showSignature,
 }) => {
   const { lang } = useLanguage();
+  const siteBrand = useSiteBrandConfig();
+  const logoSrc =
+    siteBrand.siteLogoUrl || OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialLogoTransparentPng;
   const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logoSrc]);
 
   if (variant === 'mark' || variant === 'pole') {
     return (
@@ -101,6 +121,11 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
     ? 'bg-[#FAF9F6] border border-stone-200 shadow-xs'
     : 'bg-transparent dark:bg-[#FAF9F6] dark:border dark:border-amber-500/35 dark:shadow-sm';
 
+  const fallbackBrandText =
+    lang === 'ar'
+      ? siteBrand.brandNameAr || 'صالون بومليك'
+      : siteBrand.brandNameFr || 'SALON BOUMLIK';
+
   if (variant === 'compact') {
     return (
       <span
@@ -113,7 +138,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
       >
         {!logoFailed ? (
           <img
-            src={OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialLogoTransparentPng}
+            src={logoSrc}
             alt={alt}
             width={168}
             height={90}
@@ -124,10 +149,10 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
           />
         ) : (
           <span
-            dir="ltr"
+            dir={lang === 'ar' ? 'rtl' : 'ltr'}
             className="font-display font-black tracking-[0.06em] text-sm sm:text-base text-slate-900 dark:text-white leading-none whitespace-nowrap"
           >
-            SALON BOUMLIK
+            {fallbackBrandText}
           </span>
         )}
       </span>
@@ -135,7 +160,11 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
   }
 
   const isHero = variant === 'hero';
-  const signature = getSignatureLabel(lang);
+  const signature = getSignatureLabel(
+    lang,
+    siteBrand.locationTagAr,
+    siteBrand.locationTagFr
+  );
   const shouldShowSignature = showSignature !== undefined ? showSignature : true;
 
   return (
@@ -154,7 +183,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
       >
         {!logoFailed ? (
           <img
-            src={OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialLogoTransparentPng}
+            src={logoSrc}
             alt={alt}
             width={isHero ? 260 : 196}
             height={isHero ? 140 : 105}
@@ -169,12 +198,12 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
           />
         ) : (
           <span
-            dir="ltr"
+            dir={lang === 'ar' ? 'rtl' : 'ltr'}
             className={`font-display font-black tracking-[0.06em] text-slate-900 dark:text-white leading-none whitespace-nowrap ${
               isHero ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-xl'
             }`}
           >
-            SALON BOUMLIK
+            {fallbackBrandText}
           </span>
         )}
       </span>

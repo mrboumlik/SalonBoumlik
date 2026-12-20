@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import { HairColorConfig, ServiceBundleRule, ShopPricingConfig } from '../types';
 import { OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS, SALON_INFO } from '../data/barbershopData';
 import {
@@ -13,6 +12,8 @@ import {
 import { CANONICAL_ORIGIN } from './routes';
 import { SALON_WIFI_CONFIG, buildSalonWifiUri } from './wifiConnect';
 import { CIH_BANK_DETAILS, CIH_QR_IMAGE_SRC } from './cihReceipt';
+import { QrPurposeKind, drawBrandedQrOnCanvas } from './liveQrGenerator';
+import { getSocialMonogram, resolveSocialIconKind, type SocialPlatformKey } from './socialIcons';
 
 export type PriceMenuTheme = 'dark' | 'light';
 export type PriceMenuLanguage = 'ar' | 'fr' | 'bilingual';
@@ -49,12 +50,22 @@ export interface PriceMenuBundleItem {
   regularPriceMAD: number;
 }
 
+export interface PriceMenuSocialItem {
+  id: string;
+  platform: string;
+  label: string;
+  handle: string;
+  url: string;
+  iconUrl?: string;
+}
+
 export interface PriceMenuSocialInfo {
   instagramHandle: string;
   facebookHandle: string;
   whatsappDisplay: string;
   /** Optional configurable TikTok handle — empty unless explicitly set via env/modal (never invented) */
   tiktokHandle: string;
+  items?: PriceMenuSocialItem[];
 }
 
 export interface PriceMenuWifiInfo {
@@ -65,6 +76,9 @@ export interface PriceMenuWifiInfo {
 }
 
 export interface PriceMenuCihInfo {
+  bankId?: string;
+  bankName?: string;
+  bankShortLabel?: string;
   qrImageSrc: string;
   accountHolder: string;
   accountNumber: string;
@@ -74,8 +88,17 @@ export interface PriceMenuBuildOptions {
   tiktokHandle?: string;
   instagramHandle?: string;
   facebookHandle?: string;
+  socialLinks?: PriceMenuSocialItem[];
   wifiSsid?: string;
   wifiPassword?: string;
+  wifiSecurity?: 'WPA' | 'WEP' | 'nopass';
+  phoneDisplay?: string;
+  bankId?: string;
+  bankName?: string;
+  bankShortLabel?: string;
+  cihQrImageSrc?: string;
+  cihAccountHolder?: string;
+  cihAccountNumber?: string;
 }
 
 export interface ResolvedPriceMenuData {
@@ -226,22 +249,32 @@ export function buildPriceMenuData(
     options?.facebookHandle ?? (SALON_INFO.social.facebookHandle || '')
   ).trim();
   const wifiSsid = (options?.wifiSsid ?? (SALON_WIFI_CONFIG.ssid || '')).trim();
-  const wifiPassword = (options?.wifiPassword ?? (SALON_WIFI_CONFIG.password || '')).trim();
+  const wifiSecurity: 'WPA' | 'WEP' | 'nopass' =
+    options?.wifiSecurity === 'WEP' || options?.wifiSecurity === 'nopass'
+      ? options.wifiSecurity
+      : 'WPA';
+  const wifiPassword =
+    wifiSecurity === 'nopass'
+      ? ''
+      : (options?.wifiPassword ?? (SALON_WIFI_CONFIG.password || '')).trim();
+  const wifiSecurityLabel =
+    wifiSecurity === 'nopass' ? 'Open' : wifiSecurity === 'WEP' ? 'WEP' : 'WPA/WPA2';
   const wifi: PriceMenuWifiInfo | null = wifiSsid
     ? {
         ssid: wifiSsid,
         password: wifiPassword,
-        security: SALON_WIFI_CONFIG.security || 'WPA/WPA2',
-        qrUri: buildSalonWifiUri(wifiSsid, wifiPassword),
+        security: wifiSecurityLabel,
+        qrUri: buildSalonWifiUri(wifiSsid, wifiPassword, wifiSecurity),
       }
     : null;
+  const resolvedPhone = (options?.phoneDisplay || '').trim() || PRICE_MENU_PHONE_LTR;
 
   return {
     categories,
     bundles,
     bookingUrl: resolveGeneralSalonBookingUrl(),
     displayUrl: 'www.salonboumlik.com',
-    phoneDisplay: PRICE_MENU_PHONE_LTR,
+    phoneDisplay: resolvedPhone,
     addressAr: SALON_INFO.shortAddress.ar,
     addressFr: SALON_INFO.shortAddress.fr,
     hoursAr: hours.ar,
@@ -249,15 +282,28 @@ export function buildPriceMenuData(
     social: {
       instagramHandle: instagramClean,
       facebookHandle: facebookClean,
-      whatsappDisplay: PRICE_MENU_PHONE_LTR,
+      whatsappDisplay: resolvedPhone,
       tiktokHandle: tiktokClean,
+      items: Array.isArray(options?.socialLinks) && options.socialLinks.length > 0
+        ? options.socialLinks.filter((s) => Boolean((s.handle || s.url || s.label || '').trim()))
+        : undefined,
     },
     wifi,
-    cih: {
-      qrImageSrc: CIH_QR_IMAGE_SRC,
-      accountHolder: CIH_BANK_DETAILS.accountHolder,
-      accountNumber: CIH_BANK_DETAILS.accountNumber,
-    },
+    cih: (() => {
+      const resolvedBankId = (options?.bankId || 'cih_bank').trim() || 'cih_bank';
+      const isDefaultCih = resolvedBankId === 'cih_bank';
+      const resolvedBankName = (options?.bankName || '').trim() || (isDefaultCih ? 'CIH Bank' : resolvedBankId);
+      const resolvedBankShort = (options?.bankShortLabel || '').trim() || (isDefaultCih ? 'CIH' : resolvedBankName.slice(0, 6));
+      const rawQr = (options?.cihQrImageSrc || '').trim();
+      return {
+        bankId: resolvedBankId,
+        bankName: resolvedBankName,
+        bankShortLabel: resolvedBankShort,
+        qrImageSrc: rawQr || (isDefaultCih ? CIH_QR_IMAGE_SRC : ''),
+        accountHolder: (options?.cihAccountHolder || '').trim() || CIH_BANK_DETAILS.accountHolder,
+        accountNumber: (options?.cihAccountNumber || '').trim() || (isDefaultCih ? CIH_BANK_DETAILS.accountNumber : ''),
+      };
+    })(),
     generatedDateIso: todayIso,
   };
 }
@@ -618,12 +664,12 @@ export async function renderPriceMenuCanvas(params: {
     ctx.fill();
   }
 
-  // 3. Header: Logo Emblem on Contrast Badge + Brand Label + Title (parallel load logo + CIH QR image)
+  // 3. Header: Logo Emblem on Contrast Badge + Brand Label + Title (parallel load logo + selected bank QR image)
   const [logoImg, cihQrImg] = await Promise.all([
     loadCanvasImage(
       OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialLogoTransparentPng || SALON_INFO.media.logoClean
     ),
-    loadCanvasImage(data.cih.qrImageSrc),
+    data.cih.qrImageSrc ? loadCanvasImage(data.cih.qrImageSrc) : Promise.resolve(null),
   ]);
 
   const badgeW = 266;
@@ -780,15 +826,16 @@ export async function renderPriceMenuCanvas(params: {
     ctx.fillText(truncateTextToWidth(ctx, title, colWidth - 28), midX, y + 23);
 
     // Accepted payments row
+    const activeBankLabel = (data.cih.bankName || 'CIH Bank').trim();
     setDir(isRtl ? 'rtl' : 'ltr');
     ctx.fillStyle = palette.textPrimary;
     ctx.font = 'bold 13.5px "Cairo", "Segoe UI", Tahoma, sans-serif';
     const paymentLine =
       menuLang === 'ar'
-        ? 'الدفع نقداً (Cash)  •  تحويل بنكي (CIH Bank)'
+        ? `الدفع نقداً (Cash)  •  تحويل بنكي (${activeBankLabel})`
         : menuLang === 'fr'
-        ? 'Espèces (Cash)  •  Virement CIH Bank'
-        : 'نقداً (Cash)  •  تحويل بنكي CIH Bank  •  Espèces';
+        ? `Espèces (Cash)  •  Virement ${activeBankLabel}`
+        : `نقداً (Cash)  •  تحويل بنكي ${activeBankLabel}  •  Espèces`;
     ctx.fillText(truncateTextToWidth(ctx, paymentLine, colWidth - 24), midX, y + 46);
 
     // Comfort note
@@ -1104,9 +1151,11 @@ export async function renderPriceMenuCanvas(params: {
     });
   }
 
-  // Helper: Lightweight crisp vector social icons drawn directly on canvas
+  // Helper: Lightweight crisp vector social icons drawn directly on canvas (matches resolveSocialIconKind)
   const drawSocialIcon = (
-    kind: 'instagram' | 'facebook' | 'tiktok' | 'whatsapp',
+    kind: SocialPlatformKey,
+    label: string,
+    url: string,
     cx: number,
     cy: number,
     size: number,
@@ -1115,7 +1164,9 @@ export async function renderPriceMenuCanvas(params: {
     ctx.save();
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 1.75;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     const r = size / 2;
 
     if (kind === 'instagram') {
@@ -1136,27 +1187,119 @@ export async function renderPriceMenuCanvas(params: {
       ctx.font = `bold ${Math.round(size * 0.85)}px "Segoe UI", Arial, sans-serif`;
       ctx.fillText('f', cx + 0.5, cy + size * 0.3);
     } else if (kind === 'tiktok') {
-      // Minimal crisp musical note
       ctx.beginPath();
       ctx.arc(cx - size * 0.14, cy + size * 0.22, size * 0.18, 0, Math.PI * 2);
       ctx.fill();
-      ctx.lineWidth = 2.1;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.moveTo(cx + size * 0.02, cy + size * 0.22);
       ctx.lineTo(cx + size * 0.02, cy - size * 0.34);
       ctx.quadraticCurveTo(cx + size * 0.16, cy - size * 0.12, cx + size * 0.34, cy - size * 0.1);
       ctx.stroke();
-    } else {
-      // WhatsApp chat bubble
+    } else if (kind === 'whatsapp') {
       ctx.beginPath();
       ctx.arc(cx, cy - 0.5, r * 0.94, 0.35 * Math.PI, 2.2 * Math.PI);
       ctx.lineTo(cx - r * 0.85, cy + r * 0.88);
       ctx.closePath();
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(cx - 2, cy - 2, 1.4, 0, Math.PI * 2);
-      ctx.arc(cx + 2.5, cy + 2, 1.4, 0, Math.PI * 2);
+      ctx.arc(cx - 2, cy - 2, 1.35, 0, Math.PI * 2);
+      ctx.arc(cx + 2.5, cy + 2, 1.35, 0, Math.PI * 2);
       ctx.fill();
+    } else if (kind === 'youtube') {
+      drawRoundedBox(ctx, cx - r, cy - r * 0.68, size, size * 0.68 * 2, 4);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - size * 0.12, cy - size * 0.16);
+      ctx.lineTo(cx + size * 0.20, cy);
+      ctx.lineTo(cx - size * 0.12, cy + size * 0.16);
+      ctx.closePath();
+      ctx.fill();
+    } else if (kind === 'snapchat') {
+      ctx.beginPath();
+      ctx.arc(cx, cy - r * 0.14, r * 0.58, Math.PI, 0);
+      ctx.lineTo(cx + r * 0.66, cy + r * 0.52);
+      ctx.lineTo(cx + r * 0.28, cy + r * 0.72);
+      ctx.lineTo(cx, cy + r * 0.56);
+      ctx.lineTo(cx - r * 0.28, cy + r * 0.72);
+      ctx.lineTo(cx - r * 0.66, cy + r * 0.52);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (kind === 'x') {
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.68, cy - r * 0.70);
+      ctx.lineTo(cx + r * 0.68, cy + r * 0.70);
+      ctx.moveTo(cx + r * 0.68, cy - r * 0.70);
+      ctx.lineTo(cx - r * 0.68, cy + r * 0.70);
+      ctx.stroke();
+    } else if (kind === 'telegram') {
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.78, cy);
+      ctx.lineTo(cx + r * 0.78, cy - r * 0.62);
+      ctx.lineTo(cx + r * 0.36, cy + r * 0.70);
+      ctx.lineTo(cx - r * 0.08, cy + r * 0.28);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (kind === 'linkedin') {
+      drawRoundedBox(ctx, cx - r * 0.9, cy - r * 0.9, size * 0.9, size * 0.9, 3.5);
+      ctx.stroke();
+      setDir('ltr');
+      ctx.textAlign = 'center';
+      ctx.font = `bold ${Math.round(size * 0.56)}px "Segoe UI", Arial, sans-serif`;
+      ctx.fillText('in', cx, cy + size * 0.20);
+    } else if (kind === 'threads') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.85, 0, Math.PI * 2);
+      ctx.stroke();
+      setDir('ltr');
+      ctx.textAlign = 'center';
+      ctx.font = `bold ${Math.round(size * 0.62)}px "Segoe UI", Arial, sans-serif`;
+      ctx.fillText('@', cx, cy + size * 0.22);
+    } else if (kind === 'maps') {
+      drawMapPinIcon(cx, cy, size * 0.92, color);
+    } else if (kind === 'review') {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r * 0.92 : r * 0.42;
+        const ang = (i * Math.PI) / 5 - Math.PI / 2;
+        const px = cx + Math.cos(ang) * rad;
+        const py = cy + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    } else if (kind === 'website') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.86, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r * 0.38, r * 0.86, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.85, cy);
+      ctx.lineTo(cx + r * 0.85, cy);
+      ctx.stroke();
+    } else if (kind === 'phone') {
+      ctx.beginPath();
+      ctx.arc(cx + r * 0.08, cy, r * 0.66, Math.PI * 0.45, Math.PI * 1.25);
+      ctx.stroke();
+    } else if (kind === 'email') {
+      drawRoundedBox(ctx, cx - r * 0.92, cy - r * 0.62, size * 0.92, size * 0.62, 3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.84, cy - r * 0.50);
+      ctx.lineTo(cx, cy + r * 0.06);
+      ctx.lineTo(cx + r * 0.84, cy - r * 0.50);
+      ctx.stroke();
+    } else {
+      const mono = getSocialMonogram(label, kind, url);
+      drawRoundedBox(ctx, cx - r * 0.92, cy - r * 0.92, size * 0.92, size * 0.92, 4);
+      ctx.stroke();
+      setDir('ltr');
+      ctx.textAlign = 'center';
+      ctx.font = `bold ${Math.round(size * 0.46)}px "Segoe UI", Arial, sans-serif`;
+      ctx.fillText(mono, cx, cy + size * 0.16);
     }
     ctx.restore();
   };
@@ -1179,7 +1322,7 @@ export async function renderPriceMenuCanvas(params: {
     ctx.restore();
   };
 
-  // 6. Social Media Bar with crisp inline icons
+  // 6. Social Media Bar with crisp inline icons & overflow protection (caps to 6 cleanly spaced cells)
   drawRoundedBox(ctx, contentLeft, socialBarY, fullW, socialBarH, 12);
   ctx.fillStyle = palette.cardBg;
   ctx.fill();
@@ -1187,22 +1330,49 @@ export async function renderPriceMenuCanvas(params: {
   ctx.strokeStyle = palette.cardBorder;
   ctx.stroke();
 
-  const socialItems: Array<{
-    kind: 'instagram' | 'facebook' | 'tiktok' | 'whatsapp';
+  const rawSocialItems: Array<{
+    kind: SocialPlatformKey;
     label: string;
     value: string;
+    url: string;
   }> = [];
-  if (data.social.instagramHandle) {
-    socialItems.push({ kind: 'instagram', label: 'Instagram', value: data.social.instagramHandle });
-  }
-  if (data.social.facebookHandle) {
-    socialItems.push({ kind: 'facebook', label: 'Facebook', value: data.social.facebookHandle });
-  }
-  if (data.social.tiktokHandle) {
-    socialItems.push({ kind: 'tiktok', label: 'TikTok', value: data.social.tiktokHandle });
-  }
-  socialItems.push({ kind: 'whatsapp', label: 'WhatsApp', value: data.social.whatsappDisplay });
 
+  if (Array.isArray(data.social.items) && data.social.items.length > 0) {
+    data.social.items.slice(0, 6).forEach((entry) => {
+      const kind = resolveSocialIconKind(entry.platform, entry.url);
+      const displayVal =
+        (entry.handle || '').trim() ||
+        (kind === 'whatsapp' ? data.social.whatsappDisplay : '') ||
+        entry.url.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '') ||
+        entry.label;
+      if (displayVal) {
+        rawSocialItems.push({
+          kind,
+          label: entry.label || kind,
+          value: displayVal,
+          url: entry.url || '',
+        });
+      }
+    });
+  } else {
+    if (data.social.instagramHandle) {
+      rawSocialItems.push({ kind: 'instagram', label: 'Instagram', value: data.social.instagramHandle, url: '' });
+    }
+    if (data.social.facebookHandle) {
+      rawSocialItems.push({ kind: 'facebook', label: 'Facebook', value: data.social.facebookHandle, url: '' });
+    }
+    if (data.social.tiktokHandle) {
+      rawSocialItems.push({ kind: 'tiktok', label: 'TikTok', value: data.social.tiktokHandle, url: '' });
+    }
+    rawSocialItems.push({ kind: 'whatsapp', label: 'WhatsApp', value: data.social.whatsappDisplay, url: '' });
+  }
+
+  const socialItems =
+    rawSocialItems.length > 0
+      ? rawSocialItems
+      : [{ kind: 'whatsapp' as SocialPlatformKey, label: 'WhatsApp', value: data.social.whatsappDisplay, url: '' }];
+
+  const isCompactSocial = socialItems.length >= 5;
   const socialCellW = fullW / socialItems.length;
   socialItems.forEach((sItem, i) => {
     const cellX = contentLeft + socialCellW * i;
@@ -1216,30 +1386,46 @@ export async function renderPriceMenuCanvas(params: {
       ctx.stroke();
     }
 
-    setDir('ltr');
-    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    const clippedVal = truncateTextToWidth(ctx, sItem.value, socialCellW - 46);
-    const valW = ctx.measureText(clippedVal).width;
-    const iconSize = 18;
-    const iconGap = 8;
-    const totalGroupW = iconSize + iconGap + valW;
-    const startX = cx - totalGroupW / 2;
+    const iconSize = isCompactSocial ? 15 : 18;
+    const iconGap = isCompactSocial ? 6 : 8;
+    const valFontSize = isCompactSocial ? 11.5 : 14;
+    const labelFontSize = isCompactSocial ? 9.5 : 10.5;
+    const maxTextW = Math.max(40, socialCellW - iconSize - iconGap - 18);
 
-    drawSocialIcon(sItem.kind, startX + iconSize / 2, socialBarY + socialBarH / 2, iconSize, palette.goldAccent);
+    setDir('ltr');
+    ctx.font = `bold ${valFontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+    const clippedVal = truncateTextToWidth(ctx, sItem.value, maxTextW);
+    const valW = ctx.measureText(clippedVal).width;
+    ctx.font = `bold ${labelFontSize}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
+    const clippedLabel = truncateTextToWidth(ctx, sItem.label.toUpperCase(), maxTextW);
+    const labelW = ctx.measureText(clippedLabel).width;
+    const totalGroupW = iconSize + iconGap + Math.max(valW, labelW);
+    const startX = Math.max(cellX + 8, cx - totalGroupW / 2);
+
+    drawSocialIcon(
+      sItem.kind,
+      sItem.label,
+      sItem.url,
+      startX + iconSize / 2,
+      socialBarY + socialBarH / 2,
+      iconSize,
+      palette.goldAccent
+    );
 
     ctx.textAlign = 'left';
     ctx.fillStyle = palette.goldText;
-    ctx.font = 'bold 10.5px "Plus Jakarta Sans", "Segoe UI", sans-serif';
-    ctx.fillText(sItem.label.toUpperCase(), startX + iconSize + iconGap, socialBarY + 21);
+    ctx.font = `bold ${labelFontSize}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
+    ctx.fillText(clippedLabel, startX + iconSize + iconGap, socialBarY + 21);
 
     ctx.fillStyle = palette.textPrimary;
-    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.font = `bold ${valFontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
     ctx.fillText(clippedVal, startX + iconSize + iconGap, socialBarY + 40);
   });
 
-  // Helper to draw vector-sharp QR modules directly from matrix
+  // Helper to draw vector-sharp QR modules with Level H + purpose-matched center badge (<= 19%)
   const drawMatrixQr = (
     payload: string,
+    kind: QrPurposeKind,
     boxX: number,
     boxY: number,
     boxSize: number,
@@ -1252,30 +1438,17 @@ export async function renderPriceMenuCanvas(params: {
     ctx.strokeStyle = palette.goldAccent;
     ctx.stroke();
 
-    const qrMatrix = QRCode.create(payload, { errorCorrectionLevel: 'H' });
-    const moduleCount = qrMatrix.modules.size;
-    const quietModules = 1;
-    const totalModules = moduleCount + quietModules * 2;
-    const moduleSize = innerSize / totalModules;
     const ox = boxX + (boxSize - innerSize) / 2;
     const oy = boxY + (boxSize - innerSize) / 2;
-
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#0C0D12';
-    for (let row = 0; row < moduleCount; row += 1) {
-      for (let col = 0; col < moduleCount; col += 1) {
-        if (qrMatrix.modules.get(row, col)) {
-          ctx.fillRect(
-            ox + (col + quietModules) * moduleSize,
-            oy + (row + quietModules) * moduleSize,
-            moduleSize + 0.04,
-            moduleSize + 0.04
-          );
-        }
-      }
-    }
-    ctx.restore();
+    drawBrandedQrOnCanvas({
+      ctx,
+      payload,
+      kind,
+      x: ox,
+      y: oy,
+      size: innerSize,
+      quietModules: 1,
+    });
   };
 
   // 7. Footer: Info Header (Maps cue + +1px Working Hours + LTR Phone) + 3 Equal-Height QR Cards
@@ -1409,6 +1582,7 @@ export async function renderPriceMenuCanvas(params: {
   drawQrCardFrame(bookingCardX, 'حجز المواعيد • Scan to Book', 'rtl');
   drawMatrixQr(
     data.bookingUrl,
+    'booking',
     bookingCardX + (qrCardW - qrWhiteBoxSize) / 2,
     qrCardY + 32,
     qrWhiteBoxSize,
@@ -1424,9 +1598,11 @@ export async function renderPriceMenuCanvas(params: {
   ctx.font = '600 11.5px "Cairo", "Segoe UI", sans-serif';
   ctx.fillText('امسح الرمز لحجز موعدك مباشرة', bookingCardX + qrCardW / 2, qrCardY + 245);
 
-  // Card 2: CIH Bank QR (pure white quiet zone + high-contrast label)
+  // Card 2: Selected Bank QR (pure white quiet zone + high-contrast label)
+  const bankCardLabel = (data.cih.bankName || 'CIH Bank').trim();
+  const bankFallbackShort = (data.cih.bankShortLabel || bankCardLabel).trim().toUpperCase();
   const cihCardX = bookingCardX + qrCardW + qrGap;
-  drawQrCardFrame(cihCardX, 'CIH Bank • دفع سريع / QR', 'rtl');
+  drawQrCardFrame(cihCardX, `${bankCardLabel} • دفع سريع / QR`, 'rtl');
   const cihBoxX = cihCardX + (qrCardW - qrWhiteBoxSize) / 2;
   const cihBoxY = qrCardY + 32;
   drawRoundedBox(ctx, cihBoxX, cihBoxY, qrWhiteBoxSize, qrWhiteBoxSize, 13);
@@ -1462,9 +1638,13 @@ export async function renderPriceMenuCanvas(params: {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#0F172A';
     ctx.font = 'bold 16px "Segoe UI", sans-serif';
-    ctx.fillText('CIH BANK', cihBoxX + qrWhiteBoxSize / 2, cihBoxY + qrWhiteBoxSize / 2 - 4);
+    ctx.fillText(
+      truncateTextToWidth(ctx, bankFallbackShort, qrWhiteBoxSize - 20),
+      cihBoxX + qrWhiteBoxSize / 2,
+      cihBoxY + qrWhiteBoxSize / 2 - 4
+    );
     ctx.font = '600 12px ui-monospace, monospace';
-    ctx.fillText('QR PAY', cihBoxX + qrWhiteBoxSize / 2, cihBoxY + qrWhiteBoxSize / 2 + 16);
+    ctx.fillText('QR / RIB', cihBoxX + qrWhiteBoxSize / 2, cihBoxY + qrWhiteBoxSize / 2 + 16);
   }
 
   setDir('ltr');
@@ -1472,7 +1652,7 @@ export async function renderPriceMenuCanvas(params: {
   ctx.fillStyle = palette.textPrimary;
   ctx.font = 'bold 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
   ctx.fillText(
-    truncateTextToWidth(ctx, data.cih.accountNumber, qrCardW - 20),
+    truncateTextToWidth(ctx, data.cih.accountNumber || bankCardLabel, qrCardW - 20),
     cihCardX + qrCardW / 2,
     qrCardY + 225
   );
@@ -1490,6 +1670,7 @@ export async function renderPriceMenuCanvas(params: {
     drawQrCardFrame(wifiCardX, 'Wi-Fi الصالون • Free Wi-Fi', 'rtl');
     drawMatrixQr(
       data.wifi.qrUri,
+      'wifi',
       wifiCardX + (qrCardW - qrWhiteBoxSize) / 2,
       qrCardY + 32,
       qrWhiteBoxSize,

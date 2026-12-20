@@ -4,6 +4,12 @@ import { SALON_INFO } from '../data/barbershopData';
 import { SalonProfileSettings } from '../types';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
+  isQuotaSoftCapReached,
+  readTtlCache,
+  recordFirestoreRead,
+  writeTtlCache,
+} from './firestoreQuotaStore';
+import {
   emitRealtimeSyncHint,
   registerRealtimeRefreshHandler,
   resetResilientRetry,
@@ -17,6 +23,8 @@ import {
 
 const SETTINGS_COLLECTION = 'settings';
 const SALON_PROFILE_DOC_ID = 'salon_profile';
+const SALON_SETTINGS_CACHE_KEY = 'sb_salon_settings_cache_v1';
+const SALON_SETTINGS_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 export const DEFAULT_SALON_PROFILE_SETTINGS: SalonProfileSettings = {
   googleMapsUrl: SALON_INFO.googleMapsDirectionsUrl,
@@ -107,9 +115,21 @@ function parseSettingsSnapshotData(
   };
 }
 
+function hydrateSettingsFromLocalCache(): SalonProfileSettings | null {
+  const cached = readTtlCache<Partial<SalonProfileSettings>>(
+    SALON_SETTINGS_CACHE_KEY,
+    SALON_SETTINGS_CACHE_TTL_MS
+  );
+  if (cached.hit && cached.value) {
+    return parseSettingsSnapshotData(true, cached.value);
+  }
+  return null;
+}
+
 function commitSettingsCache(next: SalonProfileSettings, broadcastHint = false): void {
   cachedSettings = next;
   hasHydratedSettings = true;
+  writeTtlCache(SALON_SETTINGS_CACHE_KEY, next, SALON_SETTINGS_CACHE_TTL_MS);
   settingsListeners.forEach((cb) => {
     try {
       cb(cachedSettings);
@@ -124,6 +144,13 @@ function commitSettingsCache(next: SalonProfileSettings, broadcastHint = false):
 
 function ensureSalonSettingsListener() {
   const ref = doc(db, SETTINGS_COLLECTION, SALON_PROFILE_DOC_ID);
+  if (!hasHydratedSettings) {
+    const localSeed = hydrateSettingsFromLocalCache();
+    if (localSeed) {
+      cachedSettings = localSeed;
+      hasHydratedSettings = true;
+    }
+  }
 
   if (!settingsRefreshUnsub) {
     settingsRefreshUnsub = registerRealtimeRefreshHandler(
@@ -131,6 +158,7 @@ function ensureSalonSettingsListener() {
       'settings',
       async () => {
         if (settingsListeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
         ensureSalonSettingsListener();
         try {
           let snap;
@@ -139,6 +167,7 @@ function ensureSalonSettingsListener() {
           } catch {
             snap = await getDoc(ref);
           }
+          recordFirestoreRead(1, 'salon_settings_refresh');
           commitSettingsCache(
             parseSettingsSnapshotData(snap.exists(), snap.data() as Partial<SalonProfileSettings>)
           );
@@ -155,6 +184,9 @@ function ensureSalonSettingsListener() {
     ref,
     (snap) => {
       resetResilientRetry('salon_settings');
+      if (!snap.metadata?.fromCache) {
+        recordFirestoreRead(1, 'salon_settings_stream', true);
+      }
       commitSettingsCache(
         parseSettingsSnapshotData(snap.exists(), snap.data() as Partial<SalonProfileSettings>)
       );

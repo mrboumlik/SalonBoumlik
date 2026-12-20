@@ -18,6 +18,7 @@ import { subscribeToCrmClients } from './crmStore';
 import { subscribeToSalonProfileSettings } from './salonSettingsStore';
 import { subscribeToShiftRequests } from './shiftPlannerStore';
 import { subscribeToShopPricingConfig } from './shopPricingStore';
+import { subscribeToSiteBrandConfig } from './siteBrandStore';
 import { subscribeToWaitlist } from './waitlistStore';
 
 const noop = () => {};
@@ -34,6 +35,7 @@ export function bootstrapPublicRealtimeSync(): () => void {
     subscribeToBarberRoster(noop),
     subscribeToBarberProfiles(noop),
     subscribeToBarberSchedules(noop),
+    subscribeToSiteBrandConfig(noop),
   ];
 
   return () => {

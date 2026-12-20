@@ -7,12 +7,19 @@ import {
   getDocFromServer,
   getDocs,
   getDocsFromServer,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
+import {
+  isQuotaSoftCapReached,
+  recordFirestoreRead,
+} from './firestoreQuotaStore';
 import {
   BarberDailyNote,
   CaisseBarberId,
@@ -1204,6 +1211,22 @@ function notifyEntriesListeners() {
   });
 }
 
+function getCaisseActiveCutoffDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 90);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function buildActiveCaisseEntriesQuery() {
+  return query(
+    collection(db, CAISSE_ENTRIES_COLLECTION),
+    where('date', '>=', getCaisseActiveCutoffDate()),
+    limit(500)
+  );
+}
+
 function ensureEntriesListener() {
   if (!entriesRefreshUnsub) {
     entriesRefreshUnsub = registerRealtimeRefreshHandler(
@@ -1211,9 +1234,18 @@ function ensureEntriesListener() {
       'caisse',
       async () => {
         if (entryListeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
         ensureEntriesListener();
         try {
-          const snap = await getCollectionDocsFast(CAISSE_ENTRIES_COLLECTION);
+          const activeQuery = buildActiveCaisseEntriesQuery();
+          const snap = await (async () => {
+            try {
+              return await getDocsFromServer(activeQuery);
+            } catch {
+              return await getDocs(activeQuery);
+            }
+          })();
+          recordFirestoreRead(snap.docs.length, 'caisse_entries_refresh');
           markWebConnectivityOnline();
           rebuildEntriesCacheFromBase(
             snap.docs.map((d) =>
@@ -1234,12 +1266,13 @@ function ensureEntriesListener() {
   if (entriesUnsub) return;
 
   entriesUnsub = onSnapshot(
-    collection(db, CAISSE_ENTRIES_COLLECTION),
+    buildActiveCaisseEntriesQuery(),
     (snapshot) => {
       resetResilientRetry('caisse_entries');
       const isFromServer = !snapshot.metadata?.fromCache;
       if (isFromServer) {
         markWebConnectivityOnline();
+        recordFirestoreRead(snapshot.docs.length, 'caisse_entries_stream', true);
       }
       const mapped = snapshot.docs.map((d) => {
         const hasPending = Boolean(d.metadata?.hasPendingWrites);
@@ -2276,15 +2309,24 @@ function notifyArchivesListeners() {
 }
 
 function ensureArchivesListener() {
+  const archivesQuery = query(collection(db, CAISSE_ARCHIVES_COLLECTION), limit(60));
   if (!archivesRefreshUnsub) {
     archivesRefreshUnsub = registerRealtimeRefreshHandler(
       'caisse_archives',
       'caisse',
       async () => {
         if (archivesListeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
         ensureArchivesListener();
         try {
-          const snap = await getCollectionDocsFast(CAISSE_ARCHIVES_COLLECTION);
+          const snap = await (async () => {
+            try {
+              return await getDocsFromServer(archivesQuery);
+            } catch {
+              return await getDocs(archivesQuery);
+            }
+          })();
+          recordFirestoreRead(snap.docs.length, 'caisse_archives_refresh');
           const next: Record<string, CaisseDailyArchive> = {};
           snap.docs.forEach((d) => {
             next[d.id] = coerceCaisseArchiveDoc(d.data(), d.id);
@@ -2301,9 +2343,12 @@ function ensureArchivesListener() {
   if (archivesUnsub) return;
 
   archivesUnsub = onSnapshot(
-    collection(db, CAISSE_ARCHIVES_COLLECTION),
+    archivesQuery,
     (snapshot) => {
       resetResilientRetry('caisse_archives');
+      if (!snapshot.metadata?.fromCache) {
+        recordFirestoreRead(snapshot.docs.length, 'caisse_archives_stream', true);
+      }
       const next: Record<string, CaisseDailyArchive> = {};
       snapshot.docs.forEach((d) => {
         next[d.id] = coerceCaisseArchiveDoc(d.data(), d.id);
@@ -2379,15 +2424,24 @@ function notifyDailyNotesListeners() {
 }
 
 function ensureDailyNotesListener() {
+  const dailyNotesQuery = query(collection(db, BARBER_DAILY_NOTES_COLLECTION), limit(120));
   if (!dailyNotesRefreshUnsub) {
     dailyNotesRefreshUnsub = registerRealtimeRefreshHandler(
       'caisse_daily_notes',
       'caisse',
       async () => {
         if (dailyNotesListeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
         ensureDailyNotesListener();
         try {
-          const snap = await getCollectionDocsFast(BARBER_DAILY_NOTES_COLLECTION);
+          const snap = await (async () => {
+            try {
+              return await getDocsFromServer(dailyNotesQuery);
+            } catch {
+              return await getDocs(dailyNotesQuery);
+            }
+          })();
+          recordFirestoreRead(snap.docs.length, 'daily_notes_refresh');
           const next: Record<string, BarberDailyNote> = {};
           snap.docs.forEach((d) => {
             next[d.id] = coerceDailyNoteDoc(d.data(), d.id);
@@ -2404,9 +2458,12 @@ function ensureDailyNotesListener() {
   if (dailyNotesUnsub) return;
 
   dailyNotesUnsub = onSnapshot(
-    collection(db, BARBER_DAILY_NOTES_COLLECTION),
+    dailyNotesQuery,
     (snapshot) => {
       resetResilientRetry('caisse_daily_notes');
+      if (!snapshot.metadata?.fromCache) {
+        recordFirestoreRead(snapshot.docs.length, 'daily_notes_stream', true);
+      }
       const next: Record<string, BarberDailyNote> = {};
       snapshot.docs.forEach((d) => {
         next[d.id] = coerceDailyNoteDoc(d.data(), d.id);
@@ -5984,15 +6041,28 @@ function notifyEntryRequestsListeners() {
 }
 
 function ensureEntryRequestsListener() {
+  const pendingEntryRequestsQuery = query(
+    collection(db, CAISSE_ENTRY_REQUESTS_COLLECTION),
+    where('status', '==', 'pending'),
+    limit(100)
+  );
   if (!entryRequestsRefreshUnsub) {
     entryRequestsRefreshUnsub = registerRealtimeRefreshHandler(
       'caisse_entry_requests',
       'caisse',
       async () => {
         if (entryRequestsListeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
         ensureEntryRequestsListener();
         try {
-          const snap = await getCollectionDocsFast(CAISSE_ENTRY_REQUESTS_COLLECTION);
+          const snap = await (async () => {
+            try {
+              return await getDocsFromServer(pendingEntryRequestsQuery);
+            } catch {
+              return await getDocs(pendingEntryRequestsQuery);
+            }
+          })();
+          recordFirestoreRead(snap.docs.length, 'entry_reqs_refresh');
           entryRequestsCache = sortEntryRequestsDesc(
             snap.docs.map((d) => coerceCaisseEntryRequestDoc(d.data({ serverTimestamps: 'estimate' }), d.id))
           );
@@ -6007,9 +6077,12 @@ function ensureEntryRequestsListener() {
   if (entryRequestsUnsub) return;
 
   entryRequestsUnsub = onSnapshot(
-    collection(db, CAISSE_ENTRY_REQUESTS_COLLECTION),
+    pendingEntryRequestsQuery,
     (snapshot) => {
       resetResilientRetry('caisse_entry_requests');
+      if (!snapshot.metadata?.fromCache) {
+        recordFirestoreRead(snapshot.docs.length, 'entry_reqs_stream', true);
+      }
       entryRequestsCache = sortEntryRequestsDesc(
         snapshot.docs.map((d) => coerceCaisseEntryRequestDoc(d.data({ serverTimestamps: 'estimate' }), d.id))
       );

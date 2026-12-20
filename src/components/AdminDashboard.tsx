@@ -68,10 +68,13 @@ import {
   Plus,
   LayoutGrid,
   Landmark,
-  Edit3
+  Edit3,
+  Palette
 } from 'lucide-react';
 import { AdminControlHubPanel } from './AdminControlHubPanel';
 import { BarberBiometricSettingsCard } from './BarberBiometricSettingsCard';
+import { LiveBrandedQr } from './LiveBrandedQr';
+import { normalizeSafeHttpUrl } from '../utils/liveQrGenerator';
 import {
   BARBER_LATEST_UPDATE_NOTICE,
   BiometricMethod,
@@ -154,6 +157,7 @@ import { BarberProfileServicesPanel } from './BarberProfileServicesPanel';
 import { BrandMark } from './BrandMark';
 import { MasterShopPricingPanel } from './MasterShopPricingPanel';
 import { AdminBookingTrackingConfigPanel } from './AdminBookingTrackingConfigPanel';
+import { AdminSiteBrandStudioPanel } from './AdminSiteBrandStudioPanel';
 import { MasterTeamAccessPanel } from './MasterTeamAccessPanel';
 import { MasterClientCreditsPanel } from './MasterClientCreditsPanel';
 import { MasterReviewsModerationPanel } from './MasterReviewsModerationPanel';
@@ -415,7 +419,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     | 'pricing'
     | 'staff'
     | 'credits'
-    | 'booking_tracking_config';
+    | 'booking_tracking_config'
+    | 'site_brand_studio';
 
   const [workspaceSection, setWorkspaceSection] = useState<WorkspaceSectionType>(() =>
     initialSessionRef.current?.role === 'barber' || initialSessionRef.current?.role === 'caisse'
@@ -4437,7 +4442,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {/* Enterprise Workspace Navigation Tabs (4 clear scannable hubs for Master Admin; streamlined Caisse-first tabs untouched for Barbers & Caisse) */}
             {session.role === 'master' ? (() => {
               const masterGroup: 'hub' | 'finance' | 'operations' | 'team_config' =
-                workspaceSection === 'hub'
+                workspaceSection === 'hub' || workspaceSection === 'site_brand_studio'
                   ? 'hub'
                   : ['caisse', 'analytics', 'summary'].includes(workspaceSection)
                   ? 'finance'
@@ -4721,7 +4726,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => setWorkspaceSection('booking_tracking_config')}
-                        className="min-h-[36px] min-w-0 col-span-2 sm:col-span-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
+                        className="min-h-[36px] min-w-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:border-amber-400"
                       >
                         <Sliders className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                         <span className="min-w-0 line-clamp-2 break-words leading-tight">
@@ -4735,6 +4740,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             pt: 'Config. Marcações',
                             de: 'Buchung & Tracking',
                             hi: 'बुकिंग और ट्रैकिंग',
+                          })}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceSection('site_brand_studio')}
+                        className={`min-h-[36px] min-w-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 text-start cursor-pointer border ${
+                          workspaceSection === 'site_brand_studio'
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-white dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700 hover:border-amber-400'
+                        }`}
+                      >
+                        <Palette
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            workspaceSection === 'site_brand_studio'
+                              ? 'text-white'
+                              : 'text-amber-600'
+                          }`}
+                        />
+                        <span className="min-w-0 line-clamp-2 break-words leading-tight">
+                          {pickLang(lang, {
+                            ar: 'تخصيص الموقع والهوية',
+                            fr: 'Studio Site & Marque',
+                            amz: 'ⴰⵙⵏⴼⵍ ⵏ ⵓⵙⵉⵜ',
+                            en: 'Site & Brand Studio',
+                            es: 'Estudio Marca',
+                            zh: '品牌与站点设置',
+                            pt: 'Estúdio da Marca',
+                            de: 'Marken-Studio',
+                            hi: 'ब्रांड स्टूडियो',
                           })}
                         </span>
                       </button>
@@ -6051,6 +6086,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       />
                     </div>
 
+                    {/* Live Google Maps & Google Review QR Previews */}
+                    <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-stone-200 dark:border-zinc-800/80">
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 flex flex-col items-center gap-1.5 min-w-0">
+                        <div className="w-20 h-20 rounded-lg bg-white p-1 border border-stone-200 flex items-center justify-center shrink-0">
+                          <LiveBrandedQr
+                            payload={normalizeSafeHttpUrl(mapsUrlInput)}
+                            kind="maps"
+                            alt="Google Maps QR Preview"
+                            pixelSize={320}
+                          />
+                        </div>
+                        <span className="text-[10px] font-bold text-slate-700 dark:text-zinc-300 text-center">
+                          Google Maps QR
+                        </span>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 flex flex-col items-center gap-1.5 min-w-0">
+                        <div className="w-20 h-20 rounded-lg bg-white p-1 border border-stone-200 flex items-center justify-center shrink-0">
+                          <LiveBrandedQr
+                            payload={normalizeSafeHttpUrl(reviewUrlInput)}
+                            kind="review"
+                            alt="Google Review QR Preview"
+                            pixelSize={320}
+                          />
+                        </div>
+                        <span className="text-[10px] font-bold text-slate-700 dark:text-zinc-300 text-center">
+                          Google Review QR
+                        </span>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-stone-200 dark:border-zinc-800/80">
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1 flex items-center gap-1">
@@ -6439,6 +6504,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {workspaceSection === 'booking_tracking_config' && session.role === 'master' && (
               <AdminBookingTrackingConfigPanel staffName={session.name} />
+            )}
+
+            {workspaceSection === 'site_brand_studio' && session.role === 'master' && (
+              <AdminSiteBrandStudioPanel staffName={session.name} />
             )}
 
             {workspaceSection === 'staff' && session.role === 'master' && (
@@ -12709,10 +12778,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <CihBankLogo className="w-8 h-8 shrink-0" />
                   <div className="min-w-0">
                     <h3 className="font-black text-sm text-zinc-900 dark:text-white truncate">
-                      الحساب البنكي CIH Bank ورمز QR
+                      دفع بنكي / رمز QR
                     </h3>
                     <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                      نسخ بنقرة واحدة أو عرض رمز QR للتحويل
+                      اختر البنك لنسخ رقم الحساب (RIB) أو عرض رمز QR للتحويل
                     </p>
                   </div>
                 </div>

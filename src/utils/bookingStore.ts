@@ -6,13 +6,20 @@ import {
   getDoc,
   getDocs,
   getDocsFromServer,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { AppointmentBooking, BookingAccessProof, BookingStatus } from '../types';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  isQuotaSoftCapReached,
+  recordFirestoreRead,
+} from './firestoreQuotaStore';
 import {
   emitRealtimeSyncHint,
   registerRealtimeRefreshHandler,
@@ -319,6 +326,22 @@ function buildSanitizedBooking(booking: AppointmentBooking): Record<string, unkn
   return sanitized;
 }
 
+function getBookingsActiveCutoffDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 30);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function buildActiveBookingsQuery() {
+  return query(
+    collection(db, BOOKINGS_COLLECTION),
+    where('date', '>=', getBookingsActiveCutoffDate()),
+    limit(250)
+  );
+}
+
 function ensureFirestoreListener() {
   if (!bookingsRefreshUnsub) {
     bookingsRefreshUnsub = registerRealtimeRefreshHandler(
@@ -326,15 +349,18 @@ function ensureFirestoreListener() {
       'bookings',
       async () => {
         if (listeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
         ensureFirestoreListener();
         try {
+          const activeQuery = buildActiveBookingsQuery();
           const snap = await (async () => {
             try {
-              return await getDocsFromServer(collection(db, BOOKINGS_COLLECTION));
+              return await getDocsFromServer(activeQuery);
             } catch {
-              return await getDocs(collection(db, BOOKINGS_COLLECTION));
+              return await getDocs(activeQuery);
             }
           })();
+          recordFirestoreRead(snap.docs.length, 'bookings_refresh');
           const items: AppointmentBooking[] = snap.docs.map((docSnap) =>
             coerceBookingDoc(docSnap.data({ serverTimestamps: 'estimate' }), docSnap.id, {
               serverTimestampPending: Boolean(docSnap.metadata?.hasPendingWrites),
@@ -350,9 +376,12 @@ function ensureFirestoreListener() {
   if (activeUnsubscribe) return;
 
   activeUnsubscribe = onSnapshot(
-    collection(db, BOOKINGS_COLLECTION),
+    buildActiveBookingsQuery(),
     (snapshot) => {
       resetResilientRetry('bookings');
+      if (!snapshot.metadata?.fromCache) {
+        recordFirestoreRead(snapshot.docs.length, 'bookings_stream', true);
+      }
       const nextBookings: AppointmentBooking[] = snapshot.docs.map((docSnap) =>
         coerceBookingDoc(docSnap.data({ serverTimestamps: 'estimate' }), docSnap.id, {
           serverTimestampPending: Boolean(docSnap.metadata?.hasPendingWrites),

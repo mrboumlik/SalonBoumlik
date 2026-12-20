@@ -21,6 +21,12 @@ import {
 } from './pricingEngine';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
+  isQuotaSoftCapReached,
+  readTtlCache,
+  recordFirestoreRead,
+  writeTtlCache,
+} from './firestoreQuotaStore';
+import {
   emitRealtimeSyncHint,
   registerRealtimeRefreshHandler,
   resetResilientRetry,
@@ -29,6 +35,8 @@ import {
 
 const SHOP_PRICING_COLLECTION = 'shop_pricing';
 const SHOP_PRICING_DOC_ID = 'default';
+const SHOP_PRICING_CACHE_KEY = 'sb_shop_pricing_cache_v1';
+const SHOP_PRICING_CACHE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 export const DEFAULT_SERVICE_BUNDLES: ServiceBundleRule[] = [
   {
@@ -381,9 +389,21 @@ function parseShopPricingSnap(
   };
 }
 
+function hydratePricingFromLocalCache(): ShopPricingConfig | null {
+  const cached = readTtlCache<Partial<ShopPricingConfig>>(
+    SHOP_PRICING_CACHE_KEY,
+    SHOP_PRICING_CACHE_TTL_MS
+  );
+  if (cached.hit && cached.value) {
+    return parseShopPricingSnap(true, cached.value);
+  }
+  return null;
+}
+
 function commitShopPricingCache(next: ShopPricingConfig, broadcastHint = false): void {
   cachedShopPricing = next;
   hasHydratedShopPricing = true;
+  writeTtlCache(SHOP_PRICING_CACHE_KEY, next, SHOP_PRICING_CACHE_TTL_MS);
   listeners.forEach((cb) => {
     try {
       cb(cachedShopPricing);
@@ -398,9 +418,17 @@ function commitShopPricingCache(next: ShopPricingConfig, broadcastHint = false):
 
 function ensureShopPricingListener() {
   const ref = doc(db, SHOP_PRICING_COLLECTION, SHOP_PRICING_DOC_ID);
+  if (!hasHydratedShopPricing) {
+    const localSeed = hydratePricingFromLocalCache();
+    if (localSeed) {
+      cachedShopPricing = localSeed;
+      hasHydratedShopPricing = true;
+    }
+  }
   if (!shopPricingRefreshUnsub) {
     shopPricingRefreshUnsub = registerRealtimeRefreshHandler('shop_pricing', 'pricing', async () => {
       if (listeners.size === 0) return;
+      if (isQuotaSoftCapReached()) return;
       ensureShopPricingListener();
       try {
         let snap;
@@ -409,6 +437,7 @@ function ensureShopPricingListener() {
         } catch {
           snap = await getDoc(ref);
         }
+        recordFirestoreRead(1, 'pricing_refresh');
         commitShopPricingCache(
           parseShopPricingSnap(snap.exists(), snap.data() as Partial<ShopPricingConfig>)
         );
@@ -423,6 +452,9 @@ function ensureShopPricingListener() {
     ref,
     (snap) => {
       resetResilientRetry('shop_pricing');
+      if (!snap.metadata?.fromCache) {
+        recordFirestoreRead(1, 'pricing_stream', true);
+      }
       commitShopPricingCache(
         parseShopPricingSnap(snap.exists(), snap.data() as Partial<ShopPricingConfig>)
       );

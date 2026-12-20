@@ -6,6 +6,7 @@ import {
   doc,
   getDocs,
   getDocsFromServer,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
@@ -13,6 +14,10 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import {
+  isQuotaSoftCapReached,
+  recordFirestoreRead,
+} from './firestoreQuotaStore';
 import {
   CaisseBarberId,
   CaisseEntry,
@@ -325,15 +330,24 @@ function clampCreditAmount(val: number | undefined | null): number {
 }
 
 function ensureClientCreditsListener() {
+  const creditsQuery = query(collection(db, CLIENT_CREDITS_COLLECTION), limit(250));
   if (!creditsRefreshUnsub) {
     creditsRefreshUnsub = registerRealtimeRefreshHandler(
       'client_credits',
       'credits',
       async () => {
         if (creditsListeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
         ensureClientCreditsListener();
         try {
-          const snap = await getCreditDocsFast(CLIENT_CREDITS_COLLECTION);
+          const snap = await (async () => {
+            try {
+              return await getDocsFromServer(creditsQuery);
+            } catch {
+              return await getDocs(creditsQuery);
+            }
+          })();
+          recordFirestoreRead(snap.docs.length, 'credits_refresh');
           creditsCache = sortByCreatedAtDesc(
             snap.docs.map((d) => ({
               ...coerceManualCreditDoc(d.data({ serverTimestamps: 'estimate' }), d.id),
@@ -351,9 +365,12 @@ function ensureClientCreditsListener() {
   if (creditsUnsub) return;
 
   creditsUnsub = onSnapshot(
-    collection(db, CLIENT_CREDITS_COLLECTION),
+    creditsQuery,
     (snapshot) => {
       resetResilientRetry('client_credits');
+      if (!snapshot.metadata?.fromCache) {
+        recordFirestoreRead(snapshot.docs.length, 'credits_stream', true);
+      }
       creditsCache = sortByCreatedAtDesc(
         snapshot.docs.map((d) => ({
           ...coerceManualCreditDoc(d.data({ serverTimestamps: 'estimate' }), d.id),
@@ -422,15 +439,24 @@ export function useManualClientCredits(enabled = true): ClientCreditRecord[] {
 }
 
 function ensureCreditDisputesListener() {
+  const disputesQuery = query(collection(db, CREDIT_DISPUTES_COLLECTION), limit(120));
   if (!disputesRefreshUnsub) {
     disputesRefreshUnsub = registerRealtimeRefreshHandler(
       'credit_disputes',
       'credits',
       async () => {
         if (disputesListeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
         ensureCreditDisputesListener();
         try {
-          const snap = await getCreditDocsFast(CREDIT_DISPUTES_COLLECTION);
+          const snap = await (async () => {
+            try {
+              return await getDocsFromServer(disputesQuery);
+            } catch {
+              return await getDocs(disputesQuery);
+            }
+          })();
+          recordFirestoreRead(snap.docs.length, 'disputes_refresh');
           disputesCache = sortByCreatedAtDesc(
             snap.docs.map((d) => coerceCreditDisputeDoc(d.data(), d.id))
           );
@@ -445,9 +471,12 @@ function ensureCreditDisputesListener() {
   if (disputesUnsub) return;
 
   disputesUnsub = onSnapshot(
-    collection(db, CREDIT_DISPUTES_COLLECTION),
+    disputesQuery,
     (snapshot) => {
       resetResilientRetry('credit_disputes');
+      if (!snapshot.metadata?.fromCache) {
+        recordFirestoreRead(snapshot.docs.length, 'disputes_stream', true);
+      }
       disputesCache = sortByCreatedAtDesc(
         snapshot.docs.map((d) => coerceCreditDisputeDoc(d.data(), d.id))
       );
@@ -505,15 +534,28 @@ export function useCreditDisputes(): CreditDisputeRecord[] {
 }
 
 function ensureCreditSettlementRequestsListener() {
+  const pendingSettlementQuery = query(
+    collection(db, CREDIT_SETTLEMENT_REQUESTS_COLLECTION),
+    where('status', '==', 'pending'),
+    limit(100)
+  );
   if (!settlementRequestsRefreshUnsub) {
     settlementRequestsRefreshUnsub = registerRealtimeRefreshHandler(
       'credit_settlement_requests',
       'credits',
       async () => {
         if (settlementRequestsListeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
         ensureCreditSettlementRequestsListener();
         try {
-          const snap = await getCreditDocsFast(CREDIT_SETTLEMENT_REQUESTS_COLLECTION);
+          const snap = await (async () => {
+            try {
+              return await getDocsFromServer(pendingSettlementQuery);
+            } catch {
+              return await getDocs(pendingSettlementQuery);
+            }
+          })();
+          recordFirestoreRead(snap.docs.length, 'settlement_reqs_refresh');
           settlementRequestsCache = sortByCreatedAtDesc(
             snap.docs.map((d) => coerceSettlementRequestDoc(d.data({ serverTimestamps: 'estimate' }), d.id))
           );
@@ -528,9 +570,12 @@ function ensureCreditSettlementRequestsListener() {
   if (settlementRequestsUnsub) return;
 
   settlementRequestsUnsub = onSnapshot(
-    collection(db, CREDIT_SETTLEMENT_REQUESTS_COLLECTION),
+    pendingSettlementQuery,
     (snapshot) => {
       resetResilientRetry('credit_settlement_requests');
+      if (!snapshot.metadata?.fromCache) {
+        recordFirestoreRead(snapshot.docs.length, 'settlement_reqs_stream', true);
+      }
       settlementRequestsCache = sortByCreatedAtDesc(
         snapshot.docs.map((d) => coerceSettlementRequestDoc(d.data({ serverTimestamps: 'estimate' }), d.id))
       );

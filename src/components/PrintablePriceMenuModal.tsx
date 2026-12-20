@@ -26,11 +26,17 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import QRCode from 'qrcode';
 import { useLanguage } from '../context/LanguageContext';
 import { OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS, SALON_INFO } from '../data/barbershopData';
 import { useShopPricingConfig } from '../utils/shopPricingStore';
-import { SALON_WIFI_CONFIG } from '../utils/wifiConnect';
+import {
+  getEnabledBanks,
+  getEnabledSocialLinks,
+  resolvePrintMenuBank,
+  useSiteBrandConfig,
+} from '../utils/siteBrandStore';
+import { resolveSocialIcon } from '../utils/socialIcons';
+import { LiveBrandedQr } from './LiveBrandedQr';
 import {
   PRICE_MENU_DEFAULT_TIKTOK_HANDLE,
   PRICE_MENU_PHONE_LTR,
@@ -60,25 +66,73 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
 }) => {
   const { lang } = useLanguage();
   const shopConfig = useShopPricingConfig();
+  const siteBrand = useSiteBrandConfig();
 
   const [menuLang, setMenuLang] = useState<PriceMenuLanguage>('bilingual');
   const [cardTheme, setCardTheme] = useState<PriceMenuTheme>('dark');
   const [pageFormat, setPageFormat] = useState<PriceMenuPageFormat>('a4');
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [wifiQrDataUrl, setWifiQrDataUrl] = useState<string>('');
-  const [tiktokHandle, setTiktokHandle] = useState<string>(PRICE_MENU_DEFAULT_TIKTOK_HANDLE);
+  const [tiktokHandle, setTiktokHandle] = useState<string>(
+    siteBrand.tiktokHandle || PRICE_MENU_DEFAULT_TIKTOK_HANDLE
+  );
   const [instagramHandle, setInstagramHandle] = useState<string>(
-    SALON_INFO.social.instagramHandle || ''
+    siteBrand.instagramHandle || ''
   );
   const [facebookHandle, setFacebookHandle] = useState<string>(
-    SALON_INFO.social.facebookHandle || ''
+    siteBrand.facebookHandle || ''
   );
-  const [wifiSsid, setWifiSsid] = useState<string>(SALON_WIFI_CONFIG.ssid || '');
-  const [wifiPassword, setWifiPassword] = useState<string>(SALON_WIFI_CONFIG.password || '');
+  const [wifiSsid, setWifiSsid] = useState<string>(siteBrand.wifiSsid || '');
+  const [wifiPassword, setWifiPassword] = useState<string>(siteBrand.wifiPassword || '');
+  const enabledBanks = useMemo(() => getEnabledBanks(siteBrand), [siteBrand]);
+  const [selectedBankId, setSelectedBankId] = useState<string>(
+    () => resolvePrintMenuBank(siteBrand).id
+  );
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [copied, setCopied] = useState(false);
   const [downloadingPng, setDownloadingPng] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  // Keep modal inputs live-synced whenever saved Site & Brand Studio settings update
+  useEffect(() => {
+    setTiktokHandle(siteBrand.tiktokHandle || PRICE_MENU_DEFAULT_TIKTOK_HANDLE);
+    setInstagramHandle(siteBrand.instagramHandle || '');
+    setFacebookHandle(siteBrand.facebookHandle || '');
+    setWifiSsid(siteBrand.wifiSsid || '');
+    setWifiPassword(siteBrand.wifiPassword || '');
+  }, [
+    siteBrand.tiktokHandle,
+    siteBrand.instagramHandle,
+    siteBrand.facebookHandle,
+    siteBrand.wifiSsid,
+    siteBrand.wifiPassword,
+  ]);
+
+  useEffect(() => {
+    setSelectedBankId((prev) => {
+      if (enabledBanks.some((b) => b.id === prev)) return prev;
+      return resolvePrintMenuBank(siteBrand).id;
+    });
+  }, [enabledBanks, siteBrand]);
+
+  const activeMenuBank = useMemo(
+    () => resolvePrintMenuBank(siteBrand, selectedBankId),
+    [siteBrand, selectedBankId]
+  );
+
+  const syncedMenuSocialLinks = useMemo(() => {
+    const base = getEnabledSocialLinks(siteBrand);
+    return base.map((entry) => {
+      if (entry.platform === 'instagram') {
+        return { ...entry, handle: instagramHandle.trim() || entry.handle };
+      }
+      if (entry.platform === 'facebook') {
+        return { ...entry, handle: facebookHandle.trim() || entry.handle };
+      }
+      if (entry.platform === 'tiktok') {
+        return { ...entry, handle: tiktokHandle.trim() || entry.handle };
+      }
+      return entry;
+    });
+  }, [siteBrand, instagramHandle, facebookHandle, tiktokHandle]);
 
   const menuData = useMemo(
     () =>
@@ -86,10 +140,30 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
         tiktokHandle,
         instagramHandle,
         facebookHandle,
+        socialLinks: syncedMenuSocialLinks,
         wifiSsid,
         wifiPassword,
+        wifiSecurity: siteBrand.wifiSecurity,
+        phoneDisplay: siteBrand.phoneDisplay || PRICE_MENU_PHONE_LTR,
+        bankId: activeMenuBank.id,
+        bankName: activeMenuBank.name,
+        bankShortLabel: activeMenuBank.shortLabel,
+        cihQrImageSrc: activeMenuBank.qrImageUrl,
+        cihAccountHolder: activeMenuBank.accountHolder,
+        cihAccountNumber: activeMenuBank.rib,
       }),
-    [shopConfig, tiktokHandle, instagramHandle, facebookHandle, wifiSsid, wifiPassword]
+    [
+      shopConfig,
+      tiktokHandle,
+      instagramHandle,
+      facebookHandle,
+      syncedMenuSocialLinks,
+      wifiSsid,
+      wifiPassword,
+      siteBrand.wifiSecurity,
+      siteBrand.phoneDisplay,
+      activeMenuBank,
+    ]
   );
   const configWarnings = useMemo(() => getPriceMenuConfigWarnings(menuData), [menuData]);
   const { leftCats, rightCats } = useMemo(
@@ -98,51 +172,6 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
   );
   const isLight = cardTheme === 'light';
   const isRtl = menuLang === 'ar' || menuLang === 'bilingual';
-
-  // Generate crisp QR pointing to General Salon Booking Link (https://www.salonboumlik.com)
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    void QRCode.toDataURL(menuData.bookingUrl, {
-      width: 640,
-      margin: 1,
-      errorCorrectionLevel: 'H',
-      color: { dark: '#0C0D12', light: '#FFFFFF' },
-    })
-      .then((url) => {
-        if (active) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setQrDataUrl('');
-      });
-    return () => {
-      active = false;
-    };
-  }, [isOpen, menuData.bookingUrl]);
-
-  // Generate dedicated Wi-Fi QR code (WIFI:T:WPA;S:...;P:...;;)
-  useEffect(() => {
-    if (!isOpen || !menuData.wifi?.qrUri) {
-      setWifiQrDataUrl('');
-      return;
-    }
-    let active = true;
-    void QRCode.toDataURL(menuData.wifi.qrUri, {
-      width: 480,
-      margin: 1,
-      errorCorrectionLevel: 'H',
-      color: { dark: '#0C0D12', light: '#FFFFFF' },
-    })
-      .then((url) => {
-        if (active) setWifiQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setWifiQrDataUrl('');
-      });
-    return () => {
-      active = false;
-    };
-  }, [isOpen, menuData.wifi?.qrUri]);
 
   // Single clean Escape key handler
   useEffect(() => {
@@ -390,10 +419,10 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
             }`}
           >
             {menuLang === 'ar'
-              ? 'الدفع نقداً (Cash) • تحويل بنكي (CIH Bank)'
+              ? `الدفع نقداً (Cash) • تحويل بنكي (${menuData.cih.bankName || 'CIH Bank'})`
               : menuLang === 'fr'
-              ? 'Espèces (Cash) • Virement CIH Bank'
-              : 'نقداً (Cash) • تحويل بنكي CIH Bank • Espèces'}
+              ? `Espèces (Cash) • Virement ${menuData.cih.bankName || 'CIH Bank'}`
+              : `نقداً (Cash) • تحويل بنكي ${menuData.cih.bankName || 'CIH Bank'} • Espèces`}
           </div>
           <div
             className={`text-[8.5px] font-semibold ${
@@ -686,6 +715,28 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
                         className="w-full bg-zinc-950/70 border border-zinc-800 focus:border-amber-400/70 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-white placeholder:text-zinc-500 outline-none"
                       />
                     </label>
+                    <label className="space-y-1">
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-zinc-400">
+                        <Landmark className="w-3 h-3 text-amber-400" />
+                        <span>
+                          {pickLang(lang, {
+                            ar: 'البنك في QR الطباعة (A4)',
+                            fr: 'Banque du QR (A4)',
+                          })}
+                        </span>
+                      </span>
+                      <select
+                        value={activeMenuBank.id}
+                        onChange={(e) => setSelectedBankId(e.target.value)}
+                        className="w-full bg-zinc-950/70 border border-zinc-800 focus:border-amber-400/70 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-white outline-none"
+                      >
+                        {enabledBanks.map((bank) => (
+                          <option key={bank.id} value={bank.id} className="bg-zinc-950 text-white">
+                            {bank.name} ({bank.shortLabel})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
 
                   {configWarnings.length > 0 && (
@@ -869,45 +920,71 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
                     </div>
                   )}
 
-                  {/* Social Media Strip (verified constants + optional TikTok) */}
+                  {/* Social Media Strip (synced with Site & Brand Studio, overflow-safe up to 6 entries) */}
                   <div
                     dir="ltr"
-                    className={`rounded-xl px-2.5 py-2 border flex flex-wrap items-center justify-around gap-x-3 gap-y-1.5 ${
+                    className={`rounded-xl px-2.5 py-2 border flex flex-wrap items-center justify-around gap-x-3 gap-y-1.5 overflow-hidden ${
                       isLight
                         ? 'bg-white/90 border-[#B45309]/25 text-slate-800'
                         : 'bg-[#12141E]/85 border-[#D4AF37]/25 text-zinc-100'
                     }`}
                   >
-                    {menuData.social.instagramHandle && (
-                      <div className="inline-flex items-center gap-1.5 text-[10px] font-bold">
-                        <Instagram className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                        <span className="font-mono [unicode-bidi:isolate]">
-                          {menuData.social.instagramHandle}
-                        </span>
-                      </div>
+                    {menuData.social.items && menuData.social.items.length > 0 ? (
+                      menuData.social.items.slice(0, 6).map((item) => {
+                        const displayVal =
+                          item.handle?.trim() ||
+                          (item.platform === 'whatsapp' ? menuData.social.whatsappDisplay : '') ||
+                          item.url.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '') ||
+                          item.label;
+                        return (
+                          <div
+                            key={item.id}
+                            className="inline-flex items-center gap-1.5 text-[10px] font-bold min-w-0 max-w-full"
+                          >
+                            {resolveSocialIcon(item.platform, item.url, item.iconUrl, {
+                              className: 'w-3.5 h-3.5 text-[#D4AF37] shrink-0',
+                              label: item.label,
+                            })}
+                            <span className="font-mono truncate max-w-[140px] [unicode-bidi:isolate]">
+                              {displayVal}
+                            </span>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <>
+                        {menuData.social.instagramHandle && (
+                          <div className="inline-flex items-center gap-1.5 text-[10px] font-bold">
+                            <Instagram className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                            <span className="font-mono [unicode-bidi:isolate]">
+                              {menuData.social.instagramHandle}
+                            </span>
+                          </div>
+                        )}
+                        {menuData.social.facebookHandle && (
+                          <div className="inline-flex items-center gap-1.5 text-[10px] font-bold">
+                            <Facebook className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                            <span className="font-mono [unicode-bidi:isolate]">
+                              {menuData.social.facebookHandle}
+                            </span>
+                          </div>
+                        )}
+                        {menuData.social.tiktokHandle && (
+                          <div className="inline-flex items-center gap-1.5 text-[10px] font-bold">
+                            <Music2 className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                            <span className="font-mono [unicode-bidi:isolate]">
+                              {menuData.social.tiktokHandle}
+                            </span>
+                          </div>
+                        )}
+                        <div className="inline-flex items-center gap-1.5 text-[10px] font-bold">
+                          <MessageCircle className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                          <span dir="ltr" className="font-mono [unicode-bidi:isolate]">
+                            {PRICE_MENU_PHONE_LTR}
+                          </span>
+                        </div>
+                      </>
                     )}
-                    {menuData.social.facebookHandle && (
-                      <div className="inline-flex items-center gap-1.5 text-[10px] font-bold">
-                        <Facebook className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                        <span className="font-mono [unicode-bidi:isolate]">
-                          {menuData.social.facebookHandle}
-                        </span>
-                      </div>
-                    )}
-                    {menuData.social.tiktokHandle && (
-                      <div className="inline-flex items-center gap-1.5 text-[10px] font-bold">
-                        <Music2 className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                        <span className="font-mono [unicode-bidi:isolate]">
-                          {menuData.social.tiktokHandle}
-                        </span>
-                      </div>
-                    )}
-                    <div className="inline-flex items-center gap-1.5 text-[10px] font-bold">
-                      <MessageCircle className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                      <span dir="ltr" className="font-mono [unicode-bidi:isolate]">
-                        {PRICE_MENU_PHONE_LTR}
-                      </span>
-                    </div>
                   </div>
 
                   {/* Footer: Info Header (Maps cue + +1px Hours + LTR Phone) + 3 Equal-Height QR Cards */}
@@ -1013,15 +1090,13 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
                           حجز المواعيد • Scan to Book
                         </div>
                         <div className="w-24 h-24 rounded-xl bg-white p-1.5 border border-[#D4AF37] flex items-center justify-center shrink-0">
-                          {qrDataUrl ? (
-                            <img
-                              src={qrDataUrl}
-                              alt="Salon Boumlik Booking QR"
-                              className="w-full h-full object-contain sb-qr-crisp select-none"
-                            />
-                          ) : (
-                            <QrCode className="w-9 h-9 text-zinc-400 animate-pulse" />
-                          )}
+                          <LiveBrandedQr
+                            payload={menuData.bookingUrl}
+                            kind="booking"
+                            alt="Salon Boumlik Booking QR"
+                            pixelSize={480}
+                            quietModules={1}
+                          />
                         </div>
                         <div className="text-center leading-tight">
                           <span
@@ -1042,7 +1117,7 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
                         </div>
                       </div>
 
-                      {/* Card 2: CIH Bank QR (pure white quiet zone) */}
+                      {/* Card 2: Selected Bank QR (pure white quiet zone) */}
                       <div
                         className={`rounded-xl p-2.5 border flex flex-col items-center justify-between gap-1.5 w-full ${
                           isLight
@@ -1056,14 +1131,25 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
                           }`}
                         >
                           <Landmark className="w-3 h-3 shrink-0" />
-                          <span>CIH Bank • دفع سريع / QR</span>
+                          <span>{menuData.cih.bankName || 'CIH Bank'} • دفع سريع / QR</span>
                         </div>
                         <div className="w-24 h-24 rounded-xl bg-white p-1.5 border border-[#D4AF37] flex items-center justify-center shrink-0">
-                          <img
-                            src={menuData.cih.qrImageSrc}
-                            alt="Salon Boumlik CIH Bank QR"
-                            className="w-full h-full object-contain select-none"
-                          />
+                          {menuData.cih.qrImageSrc ? (
+                            <img
+                              src={menuData.cih.qrImageSrc}
+                              alt={`Salon Boumlik ${menuData.cih.bankName || 'CIH Bank'} QR`}
+                              className="w-full h-full object-contain select-none"
+                            />
+                          ) : (
+                            <div dir="ltr" className="text-center text-slate-900 leading-tight px-1">
+                              <span className="block text-[11px] font-black uppercase">
+                                {menuData.cih.bankShortLabel || menuData.cih.bankName || 'BANK'}
+                              </span>
+                              <span className="block text-[8px] font-mono font-bold text-slate-600 mt-0.5">
+                                QR / RIB
+                              </span>
+                            </div>
+                          )}
                         </div>
                         <div
                           dir="ltr"
@@ -1072,7 +1158,7 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
                           }`}
                         >
                           <span className="block truncate max-w-[155px]">
-                            {menuData.cih.accountNumber}
+                            {menuData.cih.accountNumber || menuData.cih.bankName || 'CIH Bank'}
                           </span>
                           <span
                             className={`block text-[7.5px] font-sans ${
@@ -1102,15 +1188,13 @@ export const PrintablePriceMenuModal: React.FC<PrintablePriceMenuModalProps> = (
                             <span>Wi-Fi الصالون • Free Wi-Fi</span>
                           </div>
                           <div className="w-24 h-24 rounded-xl bg-white p-1.5 border border-[#D4AF37] flex items-center justify-center shrink-0">
-                            {wifiQrDataUrl ? (
-                              <img
-                                src={wifiQrDataUrl}
-                                alt="Salon Boumlik Wi-Fi QR"
-                                className="w-full h-full object-contain sb-qr-crisp select-none"
-                              />
-                            ) : (
-                              <Wifi className="w-8 h-8 text-zinc-400 animate-pulse" />
-                            )}
+                            <LiveBrandedQr
+                              payload={menuData.wifi.qrUri}
+                              kind="wifi"
+                              alt="Salon Boumlik Wi-Fi QR"
+                              pixelSize={420}
+                              quietModules={1}
+                            />
                           </div>
                           <div
                             dir="ltr"

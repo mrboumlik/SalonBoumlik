@@ -17,6 +17,7 @@ import {
   KeyRound,
   Landmark,
   LayoutGrid,
+  Palette,
   QrCode,
   Scissors,
   Settings,
@@ -78,6 +79,7 @@ import { CIH_BANK_DETAILS } from '../utils/cihReceipt';
 import { safeCopyToClipboard } from '../utils/safeBrowser';
 import { showToast } from '../utils/notifications';
 import { AdminExcelExportModal } from './AdminExcelExportModal';
+import { AdminQuotaArchiveCard } from './AdminQuotaArchiveCard';
 import { BarberQrCardModal } from './BarberQrCardModal';
 import { PrintablePriceMenuModal } from './PrintablePriceMenuModal';
 
@@ -98,7 +100,8 @@ export type AdminHubTargetSection =
   | 'waitlist'
   | 'reviews'
   | 'shifts'
-  | 'booking_tracking_config';
+  | 'booking_tracking_config'
+  | 'site_brand_studio';
 
 interface AdminControlHubPanelProps {
   bookings: AppointmentBooking[];
@@ -1515,6 +1518,9 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
         </div>
       </div>
 
+      {/* Firestore Quota Meter & Paginated Monthly Archive */}
+      <AdminQuotaArchiveCard />
+
       {/* Quick Jump Directory Strip for Secondary Admin Tools */}
       <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2 text-xs max-w-full min-w-0 overflow-x-clip">
         <span className="font-black text-slate-700 dark:text-zinc-300 flex items-center gap-1.5 min-w-0">
@@ -1599,6 +1605,26 @@ export const AdminControlHubPanel: React.FC<AdminControlHubPanelProps> = ({
                 pt: 'Config. Marcações',
                 de: 'Buchung & Tracking',
                 hi: 'बुकिंग और ट्रैकिंग',
+              })}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('site_brand_studio')}
+            className="min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 font-bold text-slate-700 dark:text-zinc-200 hover:border-amber-400 cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <Palette className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="min-w-0 line-clamp-2 break-words leading-tight">
+              {pickLang(lang, {
+                ar: 'تخصيص الموقع والهوية',
+                fr: 'Studio Site & Marque',
+                amz: 'ⴰⵙⵏⴼⵍ ⵏ ⵓⵙⵉⵜ',
+                en: 'Site & Brand Studio',
+                es: 'Estudio Marca',
+                zh: '品牌与站点设置',
+                pt: 'Estúdio da Marca',
+                de: 'Marken-Studio',
+                hi: 'ब्रांड स्टूडियो',
               })}
             </span>
           </button>

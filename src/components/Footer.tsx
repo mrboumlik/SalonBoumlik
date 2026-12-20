@@ -22,6 +22,17 @@ import {
   normalizeSalonTelHref,
   normalizeSalonWhatsappDigits,
 } from '../utils/salonSettingsStore';
+import {
+  getEnabledSocialLinks,
+  getSectionConfigItem,
+  isHomeSectionVisible,
+  resolveSectionLocalizedText,
+  useSiteBrandConfig,
+} from '../utils/siteBrandStore';
+import {
+  isSafeSocialHref,
+  resolveSocialIcon,
+} from '../utils/socialIcons';
 import { pickLang } from '../utils/i18n';
 import { buildWhatsAppInquiryMessage } from '../utils/whatsappAutomation';
 
@@ -54,10 +65,38 @@ export const Footer: React.FC<FooterProps> = ({
 }) => {
   const { lang } = useLanguage();
   const salonSettings = useSalonProfileSettings();
+  const siteBrand = useSiteBrandConfig();
   const lastTapTimeRef = useRef<number>(0);
   const lastTriggerTimeRef = useRef<number>(0);
   const logoTapTimestampsRef = useRef<number[]>([]);
   const [hoveredSocial, setHoveredSocial] = useState<string | null>(null);
+
+  const effectivePhone = siteBrand.phoneDisplay || salonSettings.salonPhone;
+  const effectiveWhatsapp = siteBrand.whatsappDigits || salonSettings.salonWhatsapp;
+  const effectiveMapsUrl = siteBrand.mapsUrl || salonSettings.googleMapsUrl;
+  const effectiveReviewUrl = siteBrand.googleReviewUrl || salonSettings.googleReviewUrl;
+  const enabledSocialLinks = getEnabledSocialLinks(siteBrand);
+  const showSocialStrip = isHomeSectionVisible(siteBrand, 'social_strip');
+  const showFooterNotes = isHomeSectionVisible(siteBrand, 'footer_notes');
+  const socialSectionCfg = getSectionConfigItem(siteBrand, 'social_strip');
+  const footerNotesCfg = getSectionConfigItem(siteBrand, 'footer_notes');
+  const footerNotesTitle = resolveSectionLocalizedText(footerNotesCfg, lang, 'title', '');
+  const effectiveSlogan =
+    lang === 'ar'
+      ? siteBrand.sloganAr || SALON_INFO.slogan.ar
+      : lang === 'fr'
+      ? siteBrand.sloganFr || SALON_INFO.slogan.fr
+      : SALON_INFO.slogan[lang] || siteBrand.sloganFr || SALON_INFO.slogan.fr;
+  const effectiveFooterNote = resolveSectionLocalizedText(
+    footerNotesCfg,
+    lang,
+    'subtitle',
+    lang === 'ar'
+      ? siteBrand.footerNoteAr
+      : lang === 'fr'
+      ? siteBrand.footerNoteFr
+      : ''
+  );
 
   const handleBrandLogoClick = () => {
     if (!onOpenAdmin) return;
@@ -121,7 +160,7 @@ export const Footer: React.FC<FooterProps> = ({
     }
   };
 
-  const whatsappHref = `https://wa.me/${normalizeSalonWhatsappDigits(salonSettings.salonWhatsapp)}?text=${encodeURIComponent(
+  const whatsappHref = `https://wa.me/${normalizeSalonWhatsappDigits(effectiveWhatsapp)}?text=${encodeURIComponent(
     buildWhatsAppInquiryMessage({
       lang,
       requestType: 'inquiry',
@@ -411,146 +450,115 @@ export const Footer: React.FC<FooterProps> = ({
 
               <div className="space-y-1 max-w-md">
                 <p className="text-xs font-semibold text-amber-800 dark:text-amber-300/90">
-                  {SALON_INFO.slogan[lang] || SALON_INFO.slogan.fr}
+                  {effectiveSlogan}
                 </p>
-                <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed text-balance">
-                  {labels.about}
-                </p>
+                {showFooterNotes && (
+                  <div className="space-y-0.5">
+                    {footerNotesTitle && (
+                      <p className="text-[11px] font-black text-slate-800 dark:text-zinc-200">
+                        {footerNotesTitle}
+                      </p>
+                    )}
+                    <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed text-balance">
+                      {effectiveFooterNote || labels.about}
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Social Media: Unified Monochrome Icons on Mobile / Restrained Desktop + Direct WhatsApp CTA */}
+              {showSocialStrip && (
               <div className="space-y-1.5 pt-1">
                 <div className="text-[11px] font-bold text-stone-500 dark:text-zinc-400">
-                  {labels.socialLabel}
+                  {resolveSectionLocalizedText(socialSectionCfg, lang, 'title', labels.socialLabel)}
                 </div>
 
-                {/* Mobile (< sm): Single unified monochrome icon-only row */}
-                <div className="flex sm:hidden items-center justify-center gap-2.5">
-                  <a
-                    href={SALON_INFO.social.instagram}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-stone-200 dark:border-zinc-800 inline-flex items-center justify-center transition-colors shadow-2xs active:scale-95"
-                    title="Instagram @SalonBoumlik"
-                    aria-label="Instagram"
-                  >
-                    <Instagram className="w-4 h-4" />
-                    <span className="sr-only">Instagram</span>
-                  </a>
-
-                  <a
-                    href={SALON_INFO.social.facebook}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-stone-200 dark:border-zinc-800 inline-flex items-center justify-center transition-colors shadow-2xs active:scale-95"
-                    title="Facebook Salon Boumlik"
-                    aria-label="Facebook"
-                  >
-                    <Facebook className="w-4 h-4" />
-                    <span className="sr-only">Facebook</span>
-                  </a>
-
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-stone-200 dark:border-zinc-800 inline-flex items-center justify-center transition-colors shadow-2xs active:scale-95"
-                    title={`WhatsApp ${formatSalonDisplayPhone(salonSettings.salonWhatsapp)}`}
-                    aria-label="WhatsApp"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span className="sr-only">WhatsApp</span>
-                  </a>
+                {/* Mobile (< sm): Single wrapped monochrome icon-only row synced with Site & Brand Studio */}
+                <div className="flex sm:hidden flex-wrap items-center justify-center gap-2.5">
+                  {enabledSocialLinks
+                    .filter((item) => isSafeSocialHref(item.url))
+                    .map((item) => {
+                      const isWa = item.platform === 'whatsapp';
+                      const href = isWa && (!item.url.trim() || /wa\.me\/\d+$/.test(item.url.trim()))
+                        ? whatsappHref
+                        : item.url.trim();
+                      const isExternal = href.startsWith('http://') || href.startsWith('https://');
+                      const hintTitle = item.handle ? `${item.label} ${item.handle}` : item.label;
+                      return (
+                        <a
+                          key={item.id}
+                          href={href}
+                          target={isExternal ? '_blank' : undefined}
+                          rel={isExternal ? 'noopener noreferrer' : undefined}
+                          className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-stone-200 dark:border-zinc-800 inline-flex items-center justify-center transition-colors shadow-2xs active:scale-95 shrink-0"
+                          title={hintTitle}
+                          aria-label={item.label}
+                        >
+                          {resolveSocialIcon(item.platform, href, item.iconUrl, {
+                            className: 'w-4 h-4 shrink-0',
+                            label: item.label,
+                          })}
+                          <span className="sr-only">{item.label}</span>
+                        </a>
+                      );
+                    })}
                 </div>
 
-                {/* Small Tablet (sm to <md): Restrained monochrome Instagram & Facebook + Direct WhatsApp CTA */}
+                {/* Small Tablet (sm to <md): Restrained monochrome links synced with Site & Brand Studio */}
                 <div className="hidden sm:block space-y-1">
                   <div className="flex flex-wrap items-center justify-center gap-2">
-                    <a
-                      href={SALON_INFO.social.instagram}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onMouseEnter={() => setHoveredSocial('Instagram · @SalonBoumlik')}
-                      onMouseLeave={() => setHoveredSocial(null)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-200 hover:border-stone-400 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white border border-stone-200 dark:border-zinc-800 inline-flex items-center gap-1.5 text-[11px] font-bold transition-all duration-150 shadow-2xs"
-                      title="Instagram @SalonBoumlik"
-                      aria-label="Instagram"
-                    >
-                      <Instagram className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>
-                        {pickLang(lang, {
-                          ar: 'إنستغرام',
-                          fr: 'Instagram',
-                          amz: 'Instagram',
-                          en: 'Instagram',
-                          es: 'Instagram',
-                          zh: 'Instagram',
-                          pt: 'Instagram',
-                          de: 'Instagram',
-                          hi: 'Instagram',
-                        })}
-                      </span>
-                    </a>
-
-                    <a
-                      href={SALON_INFO.social.facebook}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onMouseEnter={() => setHoveredSocial('Facebook · Salon Boumlik')}
-                      onMouseLeave={() => setHoveredSocial(null)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-200 hover:border-stone-400 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white border border-stone-200 dark:border-zinc-800 inline-flex items-center gap-1.5 text-[11px] font-bold transition-all duration-150 shadow-2xs"
-                      title="Facebook Salon Boumlik"
-                      aria-label="Facebook"
-                    >
-                      <Facebook className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>
-                        {pickLang(lang, {
-                          ar: 'فيسبوك',
-                          fr: 'Facebook',
-                          amz: 'Facebook',
-                          en: 'Facebook',
-                          es: 'Facebook',
-                          zh: 'Facebook',
-                          pt: 'Facebook',
-                          de: 'Facebook',
-                          hi: 'Facebook',
-                        })}
-                      </span>
-                    </a>
-
-                    <a
-                      href={whatsappHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onMouseEnter={() =>
-                        setHoveredSocial(`WhatsApp · ${formatSalonDisplayPhone(salonSettings.salonWhatsapp)}`)
-                      }
-                      onMouseLeave={() => setHoveredSocial(null)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 dark:border-emerald-500 inline-flex items-center gap-1.5 text-[11px] font-bold transition-all duration-150 shadow-2xs"
-                      title={`WhatsApp ${formatSalonDisplayPhone(salonSettings.salonWhatsapp)}`}
-                      aria-label="WhatsApp"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>
-                        {pickLang(lang, {
-                          ar: 'واتساب',
-                          fr: 'WhatsApp',
-                          amz: 'WhatsApp',
-                          en: 'WhatsApp',
-                          es: 'WhatsApp',
-                          zh: 'WhatsApp',
-                          pt: 'WhatsApp',
-                          de: 'WhatsApp',
-                          hi: 'WhatsApp',
-                        })}
-                      </span>
-                    </a>
+                    {enabledSocialLinks
+                      .filter((item) => isSafeSocialHref(item.url))
+                      .map((item) => {
+                        const isWa = item.platform === 'whatsapp';
+                        const href = isWa && (!item.url.trim() || /wa\.me\/\d+$/.test(item.url.trim()))
+                          ? whatsappHref
+                          : item.url.trim();
+                        const isExternal = href.startsWith('http://') || href.startsWith('https://');
+                        const displayLabel =
+                          item.platform === 'instagram'
+                            ? pickLang(lang, { ar: 'إنستغرام', fr: 'Instagram', amz: 'Instagram', en: 'Instagram', es: 'Instagram', zh: 'Instagram', pt: 'Instagram', de: 'Instagram', hi: 'Instagram' })
+                            : item.platform === 'facebook'
+                            ? pickLang(lang, { ar: 'فيسبوك', fr: 'Facebook', amz: 'Facebook', en: 'Facebook', es: 'Facebook', zh: 'Facebook', pt: 'Facebook', de: 'Facebook', hi: 'Facebook' })
+                            : item.platform === 'whatsapp'
+                            ? pickLang(lang, { ar: 'واتساب', fr: 'WhatsApp', amz: 'WhatsApp', en: 'WhatsApp', es: 'WhatsApp', zh: 'WhatsApp', pt: 'WhatsApp', de: 'WhatsApp', hi: 'WhatsApp' })
+                            : item.label;
+                        const hintText = item.handle
+                          ? `${item.label} · ${item.handle}`
+                          : isWa
+                          ? `WhatsApp · ${formatSalonDisplayPhone(effectiveWhatsapp)}`
+                          : item.label;
+                        return (
+                          <a
+                            key={item.id}
+                            href={href}
+                            target={isExternal ? '_blank' : undefined}
+                            rel={isExternal ? 'noopener noreferrer' : undefined}
+                            onMouseEnter={() => setHoveredSocial(hintText)}
+                            onMouseLeave={() => setHoveredSocial(null)}
+                            className={
+                              isWa
+                                ? 'min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 dark:border-emerald-500 inline-flex items-center gap-1.5 text-[11px] font-bold transition-all duration-150 shadow-2xs min-w-0'
+                                : 'min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 hover:bg-stone-200 hover:border-stone-400 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white border border-stone-200 dark:border-zinc-800 inline-flex items-center gap-1.5 text-[11px] font-bold transition-all duration-150 shadow-2xs min-w-0'
+                            }
+                            title={hintText}
+                            aria-label={item.label}
+                          >
+                            {resolveSocialIcon(item.platform, href, item.iconUrl, {
+                              className: 'w-3.5 h-3.5 shrink-0',
+                              label: item.label,
+                            })}
+                            <span className="truncate">{displayLabel}</span>
+                          </a>
+                        );
+                      })}
                   </div>
                   <p className="min-h-[15px] text-[10px] font-mono text-stone-500 dark:text-zinc-400 text-center">
                     <bdi dir="ltr">{hoveredSocial || '\u00A0'}</bdi>
                   </p>
                 </div>
               </div>
+              )}
             </div>
 
             {/* 2. Quick Links */}
@@ -674,7 +682,7 @@ export const Footer: React.FC<FooterProps> = ({
 
                 <li>
                   <a
-                    href={salonSettings.googleReviewUrl}
+                    href={effectiveReviewUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hover:text-amber-700 dark:hover:text-amber-400 transition-colors inline-flex items-start gap-1.5 py-0.5 text-start"
@@ -686,7 +694,7 @@ export const Footer: React.FC<FooterProps> = ({
 
                 <li>
                   <a
-                    href={salonSettings.googleMapsUrl}
+                    href={effectiveMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hover:text-slate-950 dark:hover:text-white transition-colors inline-flex items-start gap-1.5 py-0.5 text-start"
@@ -706,7 +714,7 @@ export const Footer: React.FC<FooterProps> = ({
               </h4>
               <div className="space-y-2.5 text-xs text-stone-600 dark:text-zinc-400">
                 <a
-                  href={salonSettings.googleMapsUrl}
+                  href={effectiveMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-start gap-2.5 hover:text-amber-700 dark:hover:text-amber-400 transition-colors leading-relaxed"
@@ -716,12 +724,12 @@ export const Footer: React.FC<FooterProps> = ({
                 </a>
 
                 <a
-                  href={normalizeSalonTelHref(salonSettings.salonPhone)}
+                  href={normalizeSalonTelHref(effectivePhone)}
                   className="flex items-center gap-2.5 text-slate-800 dark:text-zinc-200 hover:text-amber-700 dark:hover:text-amber-400 transition-colors"
                 >
                   <Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                   <span dir="ltr" className="font-mono font-bold">
-                    {formatSalonDisplayPhone(salonSettings.salonPhone)}
+                    {formatSalonDisplayPhone(effectivePhone)}
                   </span>
                 </a>
                 {(salonSettings.additionalPhones || []).map((extraPhone) => (
@@ -762,7 +770,7 @@ export const Footer: React.FC<FooterProps> = ({
             </a>
 
             <a
-              href={salonSettings.googleMapsUrl}
+              href={effectiveMapsUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="min-h-[42px] px-4 py-2 rounded-xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 hover:border-amber-400 dark:hover:border-amber-500/40 text-slate-800 dark:text-zinc-200 font-bold text-xs inline-flex items-center gap-2 shadow-2xs transition-colors"
@@ -862,105 +870,82 @@ export const Footer: React.FC<FooterProps> = ({
 
                 <div className="space-y-1.5">
                   <p className="text-xs font-bold text-amber-800 dark:text-amber-300/90">
-                    {SALON_INFO.slogan[lang] || SALON_INFO.slogan.fr}
+                    {effectiveSlogan}
                   </p>
-                  <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
-                    {labels.about}
-                  </p>
+                  {showFooterNotes && (
+                    <div className="space-y-0.5">
+                      {footerNotesTitle && (
+                        <p className="text-[11px] font-black text-slate-800 dark:text-zinc-200">
+                          {footerNotesTitle}
+                        </p>
+                      )}
+                      <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
+                        {effectiveFooterNote || labels.about}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
 
+              {showSocialStrip && (
               <div className="pt-3.5 border-t border-stone-100 dark:border-zinc-800/80 space-y-2">
                 <div className="text-[11px] font-bold text-stone-500 dark:text-zinc-400">
-                  {labels.socialLabel}
+                  {resolveSectionLocalizedText(socialSectionCfg, lang, 'title', labels.socialLabel)}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={SALON_INFO.social.instagram}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onMouseEnter={() => setHoveredSocial('Instagram · @SalonBoumlik')}
-                    onMouseLeave={() => setHoveredSocial(null)}
-                    className="min-h-[34px] px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-900 hover:bg-stone-100 hover:border-stone-300 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white border border-stone-200 dark:border-zinc-800 inline-flex items-center gap-1.5 text-[11px] font-bold transition-colors"
-                    title="Instagram @SalonBoumlik"
-                    aria-label="Instagram"
-                  >
-                    <Instagram className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>
-                      {pickLang(lang, {
-                        ar: 'إنستغرام',
-                        fr: 'Instagram',
-                        amz: 'Instagram',
-                        en: 'Instagram',
-                        es: 'Instagram',
-                        zh: 'Instagram',
-                        pt: 'Instagram',
-                        de: 'Instagram',
-                        hi: 'Instagram',
-                      })}
-                    </span>
-                  </a>
-
-                  <a
-                    href={SALON_INFO.social.facebook}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onMouseEnter={() => setHoveredSocial('Facebook · Salon Boumlik')}
-                    onMouseLeave={() => setHoveredSocial(null)}
-                    className="min-h-[34px] px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-900 hover:bg-stone-100 hover:border-stone-300 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white border border-stone-200 dark:border-zinc-800 inline-flex items-center gap-1.5 text-[11px] font-bold transition-colors"
-                    title="Facebook Salon Boumlik"
-                    aria-label="Facebook"
-                  >
-                    <Facebook className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>
-                      {pickLang(lang, {
-                        ar: 'فيسبوك',
-                        fr: 'Facebook',
-                        amz: 'Facebook',
-                        en: 'Facebook',
-                        es: 'Facebook',
-                        zh: 'Facebook',
-                        pt: 'Facebook',
-                        de: 'Facebook',
-                        hi: 'Facebook',
-                      })}
-                    </span>
-                  </a>
-
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onMouseEnter={() =>
-                      setHoveredSocial(`WhatsApp · ${formatSalonDisplayPhone(salonSettings.salonWhatsapp)}`)
-                    }
-                    onMouseLeave={() => setHoveredSocial(null)}
-                    className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 dark:border-emerald-500 inline-flex items-center gap-1.5 text-[11px] font-bold transition-colors shadow-2xs"
-                    title={`WhatsApp ${formatSalonDisplayPhone(salonSettings.salonWhatsapp)}`}
-                    aria-label="WhatsApp"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span>
-                      {pickLang(lang, {
-                        ar: 'واتساب',
-                        fr: 'WhatsApp',
-                        amz: 'WhatsApp',
-                        en: 'WhatsApp',
-                        es: 'WhatsApp',
-                        zh: 'WhatsApp',
-                        pt: 'WhatsApp',
-                        de: 'WhatsApp',
-                        hi: 'WhatsApp',
-                      })}
-                    </span>
-                  </a>
+                  {enabledSocialLinks
+                    .filter((item) => isSafeSocialHref(item.url))
+                    .map((item) => {
+                      const isWa = item.platform === 'whatsapp';
+                      const href = isWa && (!item.url.trim() || /wa\.me\/\d+$/.test(item.url.trim()))
+                        ? whatsappHref
+                        : item.url.trim();
+                      const isExternal = href.startsWith('http://') || href.startsWith('https://');
+                      const displayLabel =
+                        item.platform === 'instagram'
+                          ? pickLang(lang, { ar: 'إنستغرام', fr: 'Instagram', amz: 'Instagram', en: 'Instagram', es: 'Instagram', zh: 'Instagram', pt: 'Instagram', de: 'Instagram', hi: 'Instagram' })
+                          : item.platform === 'facebook'
+                          ? pickLang(lang, { ar: 'فيسبوك', fr: 'Facebook', amz: 'Facebook', en: 'Facebook', es: 'Facebook', zh: 'Facebook', pt: 'Facebook', de: 'Facebook', hi: 'Facebook' })
+                          : item.platform === 'whatsapp'
+                          ? pickLang(lang, { ar: 'واتساب', fr: 'WhatsApp', amz: 'WhatsApp', en: 'WhatsApp', es: 'WhatsApp', zh: 'WhatsApp', pt: 'WhatsApp', de: 'WhatsApp', hi: 'WhatsApp' })
+                          : item.label;
+                      const hintText = item.handle
+                        ? `${item.label} · ${item.handle}`
+                        : isWa
+                        ? `WhatsApp · ${formatSalonDisplayPhone(effectiveWhatsapp)}`
+                        : item.label;
+                      return (
+                        <a
+                          key={item.id}
+                          href={href}
+                          target={isExternal ? '_blank' : undefined}
+                          rel={isExternal ? 'noopener noreferrer' : undefined}
+                          onMouseEnter={() => setHoveredSocial(hintText)}
+                          onMouseLeave={() => setHoveredSocial(null)}
+                          className={
+                            isWa
+                              ? 'min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 dark:border-emerald-500 inline-flex items-center gap-1.5 text-[11px] font-bold transition-colors shadow-2xs min-w-0'
+                              : 'min-h-[34px] px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-zinc-900 hover:bg-stone-100 hover:border-stone-300 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white border border-stone-200 dark:border-zinc-800 inline-flex items-center gap-1.5 text-[11px] font-bold transition-colors min-w-0'
+                          }
+                          title={hintText}
+                          aria-label={item.label}
+                        >
+                          {resolveSocialIcon(item.platform, href, item.iconUrl, {
+                            className: 'w-3.5 h-3.5 shrink-0',
+                            label: item.label,
+                          })}
+                          <span className="truncate">{displayLabel}</span>
+                        </a>
+                      );
+                    })}
                 </div>
 
                 <p className="min-h-[15px] text-[10px] font-mono text-stone-400 dark:text-zinc-500 text-start">
                   <bdi dir="ltr">{hoveredSocial || '\u00A0'}</bdi>
                 </p>
               </div>
+              )}
             </div>
 
             {/* Card 2: Quick Links */}
@@ -1111,7 +1096,7 @@ export const Footer: React.FC<FooterProps> = ({
 
                 <li>
                   <a
-                    href={salonSettings.googleReviewUrl}
+                    href={effectiveReviewUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full px-2.5 py-1.5 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300 transition-colors flex items-center justify-between gap-2 text-start"
@@ -1126,7 +1111,7 @@ export const Footer: React.FC<FooterProps> = ({
 
                 <li>
                   <a
-                    href={salonSettings.googleMapsUrl}
+                    href={effectiveMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full px-2.5 py-1.5 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 hover:text-slate-950 dark:hover:text-white transition-colors flex items-center justify-between gap-2 text-start"
@@ -1154,7 +1139,7 @@ export const Footer: React.FC<FooterProps> = ({
 
               <div className="space-y-1.5 text-xs text-stone-600 dark:text-zinc-400 flex-1 flex flex-col justify-between">
                 <a
-                  href={salonSettings.googleMapsUrl}
+                  href={effectiveMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-2.5 py-2 -mx-1 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 flex items-start gap-2.5 hover:text-amber-700 dark:hover:text-amber-400 transition-colors leading-relaxed"
@@ -1165,12 +1150,12 @@ export const Footer: React.FC<FooterProps> = ({
 
                 <div className="space-y-1 pt-1 border-t border-stone-100 dark:border-zinc-800/70">
                   <a
-                    href={normalizeSalonTelHref(salonSettings.salonPhone)}
+                    href={normalizeSalonTelHref(effectivePhone)}
                     className="px-2.5 py-1.5 -mx-1 rounded-xl hover:bg-stone-50 dark:hover:bg-zinc-800/60 flex items-center gap-2.5 text-slate-800 dark:text-zinc-200 hover:text-amber-700 dark:hover:text-amber-400 transition-colors"
                   >
                     <Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
                     <span dir="ltr" className="font-mono font-bold">
-                      {formatSalonDisplayPhone(salonSettings.salonPhone)}
+                      {formatSalonDisplayPhone(effectivePhone)}
                     </span>
                   </a>
 
@@ -1218,7 +1203,7 @@ export const Footer: React.FC<FooterProps> = ({
             </a>
 
             <a
-              href={salonSettings.googleMapsUrl}
+              href={effectiveMapsUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="rounded-2xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 hover:border-amber-400 dark:hover:border-amber-500/40 px-5 py-3.5 shadow-2xs flex items-center justify-between gap-3 text-slate-800 dark:text-zinc-200 font-bold text-xs transition-colors"

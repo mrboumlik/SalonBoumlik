@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { LiveBrandedQr } from './LiveBrandedQr';
 import {
   MapPin,
   Star,
@@ -26,13 +27,24 @@ import {
   normalizeSalonTelHref,
   normalizeSalonWhatsappDigits,
 } from '../utils/salonSettingsStore';
+import {
+  getEnabledSocialLinks,
+  getSectionConfigItem,
+  isHomeSectionVisible,
+  isSafeSectionLinkUrl,
+  resolveSectionLocalizedText,
+  useSiteBrandConfig,
+} from '../utils/siteBrandStore';
+import {
+  isSafeSocialHref,
+  resolveSocialIcon,
+} from '../utils/socialIcons';
+import { safeCopyToClipboard } from '../utils/safeBrowser';
 import { pickLang } from '../utils/i18n';
 import { buildWhatsAppInquiryMessage } from '../utils/whatsappAutomation';
 import {
   SALON_WIFI_CONFIG,
   buildSalonWifiUri,
-  copyWifiPasswordSafely,
-  copyWifiSsidSafely,
 } from '../utils/wifiConnect';
 import { ModalPortal } from './ModalPortal';
 import { BrandMark } from './BrandMark';
@@ -50,6 +62,7 @@ export const Hero: React.FC<HeroProps> = ({
 }) => {
   const { lang, t, isRtl } = useLanguage();
   const salonSettings = useSalonProfileSettings();
+  const siteBrand = useSiteBrandConfig();
   const [isWifiModalOpen, setIsWifiModalOpen] = useState(false);
   const [isWifiQrZoomed, setIsWifiQrZoomed] = useState(false);
   const [copiedWifi, setCopiedWifi] = useState(false);
@@ -57,6 +70,52 @@ export const Hero: React.FC<HeroProps> = ({
   const [quickConnectHint, setQuickConnectHint] = useState(false);
   const [hoveredSocialHint, setHoveredSocialHint] = useState<string | null>(null);
   const logoTapTimestampsRef = useRef<number[]>([]);
+
+  const effectivePhone = siteBrand.phoneDisplay || salonSettings.salonPhone;
+  const effectiveWhatsapp = siteBrand.whatsappDigits || salonSettings.salonWhatsapp;
+  const effectiveMapsUrl = siteBrand.mapsUrl || salonSettings.googleMapsUrl;
+  const enabledSocialLinks = useMemo(() => getEnabledSocialLinks(siteBrand), [siteBrand]);
+  const showSocialStrip = isHomeSectionVisible(siteBrand, 'social_strip');
+  const showBookingCtas = isHomeSectionVisible(siteBrand, 'booking_ctas');
+  const socialSectionCfg = getSectionConfigItem(siteBrand, 'social_strip');
+  const bookingCtasCfg = getSectionConfigItem(siteBrand, 'booking_ctas');
+  const bookingCtaBadge = resolveSectionLocalizedText(bookingCtasCfg, lang, 'badge', '');
+  const bookingCtaSubtitle = resolveSectionLocalizedText(bookingCtasCfg, lang, 'subtitle', '');
+  const bookingCtaCustomUrl =
+    bookingCtasCfg.ctaUrl && isSafeSectionLinkUrl(bookingCtasCfg.ctaUrl)
+      ? bookingCtasCfg.ctaUrl.trim()
+      : '';
+  const socialSectionSubtitle = resolveSectionLocalizedText(socialSectionCfg, lang, 'subtitle', '');
+
+  const effectiveSlogan =
+    lang === 'ar'
+      ? siteBrand.sloganAr || SALON_INFO.slogan.ar
+      : lang === 'fr'
+      ? siteBrand.sloganFr || SALON_INFO.slogan.fr
+      : SALON_INFO.slogan[lang] || siteBrand.sloganFr || SALON_INFO.slogan.fr;
+
+  const effectiveHeroSubcopy =
+    lang === 'ar'
+      ? siteBrand.heroSubcopyAr
+      : lang === 'fr'
+      ? siteBrand.heroSubcopyFr
+      : '';
+
+  const effectiveWifiSsid = siteBrand.wifiSsid || SALON_WIFI_CONFIG.ssid;
+  const effectiveWifiSecurity = siteBrand.wifiSecurity || 'WPA';
+  const effectiveWifiPassword =
+    effectiveWifiSecurity === 'nopass' ? '' : siteBrand.wifiPassword;
+  const effectiveWifiSecurityLabel =
+    effectiveWifiSecurity === 'nopass'
+      ? 'Open'
+      : effectiveWifiSecurity === 'WEP'
+      ? 'WEP'
+      : 'WPA/WPA2';
+
+  const wifiUri = useMemo(
+    () => buildSalonWifiUri(effectiveWifiSsid, effectiveWifiPassword, effectiveWifiSecurity),
+    [effectiveWifiSsid, effectiveWifiPassword, effectiveWifiSecurity]
+  );
 
   const handleBrandLogoClick = () => {
     if (!onOpenAdmin) return;
@@ -79,35 +138,36 @@ export const Hero: React.FC<HeroProps> = ({
   }, []);
 
   const handleCopyWifi = () => {
-    void copyWifiPasswordSafely();
+    void safeCopyToClipboard(effectiveWifiPassword);
     setCopiedWifi(true);
     setTimeout(() => setCopiedWifi(false), 2200);
   };
 
   const handleCopySsid = () => {
-    void copyWifiSsidSafely();
+    void safeCopyToClipboard(effectiveWifiSsid);
     setCopiedSsid(true);
     setTimeout(() => setCopiedSsid(false), 2000);
   };
 
   const handleQuickConnectWifi = () => {
-    void copyWifiPasswordSafely();
-    setCopiedWifi(true);
+    if (effectiveWifiPassword) {
+      void safeCopyToClipboard(effectiveWifiPassword);
+      setCopiedWifi(true);
+      setTimeout(() => setCopiedWifi(false), 2200);
+    }
     setQuickConnectHint(true);
-    setTimeout(() => setCopiedWifi(false), 2200);
     setTimeout(() => setQuickConnectHint(false), 5000);
   };
 
-  const wifiUri = buildSalonWifiUri();
   const heroWhatsappHref = useMemo(() => {
-    const digits = normalizeSalonWhatsappDigits(salonSettings.salonWhatsapp);
+    const digits = normalizeSalonWhatsappDigits(effectiveWhatsapp);
     const text = buildWhatsAppInquiryMessage({
       lang,
       requestType: 'inquiry',
       includeMessagePrompt: true,
     });
     return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
-  }, [lang, salonSettings.salonWhatsapp]);
+  }, [lang, effectiveWhatsapp]);
 
   const labels = {
     bookNow: pickLang(lang, {
@@ -372,15 +432,20 @@ export const Hero: React.FC<HeroProps> = ({
         <div className="rounded-3xl bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 p-5 sm:p-8 lg:p-10 shadow-xs">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
             {/* Start Column: Salon Identity, Status & Quick Social/Utility Links */}
-            <div className="lg:col-span-7 flex flex-col items-center lg:items-start text-center lg:text-start gap-4 sm:gap-5">
+            <div className={`${showBookingCtas ? 'lg:col-span-7' : 'lg:col-span-12'} flex flex-col items-center lg:items-start text-center lg:text-start gap-4 sm:gap-5`}>
               <div className="flex flex-col items-center lg:items-start gap-2.5">
                 <div onClick={handleBrandLogoClick} className="inline-flex select-none">
                   <BrandMark variant="hero" className="flex-shrink-0" />
                 </div>
                 <h1 className="sr-only">SALON BOUMLIK</h1>
                 <p className="text-xs sm:text-sm lg:text-base font-semibold text-amber-800 dark:text-amber-300/95 leading-relaxed text-balance max-w-xl">
-                  {SALON_INFO.slogan[lang] || SALON_INFO.slogan.fr}
+                  {effectiveSlogan}
                 </p>
+                {effectiveHeroSubcopy && effectiveHeroSubcopy !== effectiveSlogan && (
+                  <p className="text-[11px] sm:text-xs text-stone-500 dark:text-zinc-400 leading-relaxed max-w-xl">
+                    {effectiveHeroSubcopy}
+                  </p>
+                )}
               </div>
 
               <div className="w-full space-y-2.5 max-w-2xl flex flex-col items-center lg:items-start">
@@ -436,54 +501,60 @@ export const Hero: React.FC<HeroProps> = ({
               </div>
 
               {/* Social Media & Utility Links: Unified Monochrome Icon Row on Mobile / Restrained Desktop Hover Links */}
+              {showSocialStrip && (
               <div className="w-full pt-1 space-y-2">
                 <div className="text-[11px] font-bold text-stone-500 dark:text-zinc-400">
-                  {labels.socialTitle}
+                  {resolveSectionLocalizedText(socialSectionCfg, lang, 'title', labels.socialTitle)}
                 </div>
+                {socialSectionSubtitle && (
+                  <p className="text-[11px] text-stone-500 dark:text-zinc-400 leading-snug">
+                    {socialSectionSubtitle}
+                  </p>
+                )}
 
-                {/* Mobile (< sm): Unified single monochrome icon-only row without text labels */}
-                <div className="flex sm:hidden items-center justify-center gap-2.5">
-                  <a
-                    href={SALON_INFO.social.instagram}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Instagram @SalonBoumlik"
-                    title="Instagram @SalonBoumlik"
-                    className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center transition-colors active:scale-95"
-                  >
-                    <Instagram className="w-4 h-4" />
-                    <span className="sr-only">{labels.instagramLabel}</span>
-                  </a>
+                {/* Mobile (< sm): Unified wrapped monochrome icon-only row synced with Site & Brand Studio */}
+                <div className="flex sm:hidden flex-wrap items-center justify-center gap-2.5">
+                  {enabledSocialLinks
+                    .filter((item) => isSafeSocialHref(item.url))
+                    .map((item) => {
+                      const isWa = item.platform === 'whatsapp';
+                      const href = isWa && (!item.url.trim() || /wa\.me\/\d+$/.test(item.url.trim()))
+                        ? heroWhatsappHref
+                        : item.url.trim();
+                      const isExternal = href.startsWith('http://') || href.startsWith('https://');
+                      const displayLabel =
+                        item.platform === 'instagram'
+                          ? labels.instagramLabel
+                          : item.platform === 'facebook'
+                          ? labels.facebookLabel
+                          : item.platform === 'whatsapp'
+                          ? labels.whatsapp
+                          : item.label;
+                      const hintTitle = item.handle ? `${displayLabel} ${item.handle}` : displayLabel;
+                      return (
+                        <a
+                          key={item.id}
+                          href={href}
+                          target={isExternal ? '_blank' : undefined}
+                          rel={isExternal ? 'noopener noreferrer' : undefined}
+                          aria-label={hintTitle}
+                          title={hintTitle}
+                          className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center transition-colors active:scale-95 shrink-0"
+                        >
+                          {resolveSocialIcon(item.platform, href, item.iconUrl, {
+                            className: 'w-4 h-4 shrink-0',
+                            label: item.label,
+                          })}
+                          <span className="sr-only">{displayLabel}</span>
+                        </a>
+                      );
+                    })}
 
                   <a
-                    href={SALON_INFO.social.facebook}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Facebook Salon Boumlik"
-                    title="Facebook Salon Boumlik"
-                    className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center transition-colors active:scale-95"
-                  >
-                    <Facebook className="w-4 h-4" />
-                    <span className="sr-only">{labels.facebookLabel}</span>
-                  </a>
-
-                  <a
-                    href={heroWhatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="WhatsApp Salon Boumlik"
-                    title={`WhatsApp ${formatSalonDisplayPhone(salonSettings.salonWhatsapp)}`}
-                    className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center transition-colors active:scale-95"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span className="sr-only">{labels.whatsapp}</span>
-                  </a>
-
-                  <a
-                    href={normalizeSalonTelHref(salonSettings.salonPhone)}
+                    href={normalizeSalonTelHref(effectivePhone)}
                     aria-label={labels.callAria}
-                    title={formatSalonDisplayPhone(salonSettings.salonPhone)}
-                    className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center transition-colors active:scale-95"
+                    title={formatSalonDisplayPhone(effectivePhone)}
+                    className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center transition-colors active:scale-95 shrink-0"
                   >
                     <Phone className="w-4 h-4" />
                     <span className="sr-only">{labels.callLabel}</span>
@@ -494,7 +565,7 @@ export const Hero: React.FC<HeroProps> = ({
                     onClick={() => setIsWifiModalOpen(true)}
                     aria-label={labels.wifiAria}
                     title={labels.wifiAria}
-                    className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                    className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0"
                   >
                     <Wifi className="w-4 h-4" />
                     <span className="sr-only">{labels.wifiBtnLabel}</span>
@@ -504,72 +575,60 @@ export const Hero: React.FC<HeroProps> = ({
                 {/* Desktop (sm+): Restrained monochrome styling with crisp hover feedback */}
                 <div className="hidden sm:block space-y-1.5">
                   <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
-                    <a
-                      href={SALON_INFO.social.instagram}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="Instagram @SalonBoumlik"
-                      title="Instagram @SalonBoumlik"
-                      onMouseEnter={() => setHoveredSocialHint('Instagram · @SalonBoumlik')}
-                      onMouseLeave={() => setHoveredSocialHint(null)}
-                      onFocus={() => setHoveredSocialHint('Instagram · @SalonBoumlik')}
-                      onBlur={() => setHoveredSocialHint(null)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 hover:border-stone-400 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all duration-150 active:scale-95"
-                    >
-                      <Instagram className="w-4 h-4 flex-shrink-0" />
-                      <span>{labels.instagramLabel}</span>
-                    </a>
+                    {enabledSocialLinks
+                      .filter((item) => isSafeSocialHref(item.url))
+                      .map((item) => {
+                        const isWa = item.platform === 'whatsapp';
+                        const href = isWa && (!item.url.trim() || /wa\.me\/\d+$/.test(item.url.trim()))
+                          ? heroWhatsappHref
+                          : item.url.trim();
+                        const isExternal = href.startsWith('http://') || href.startsWith('https://');
+                        const displayLabel =
+                          item.platform === 'instagram'
+                            ? labels.instagramLabel
+                            : item.platform === 'facebook'
+                            ? labels.facebookLabel
+                            : item.platform === 'whatsapp'
+                            ? labels.whatsapp
+                            : item.label;
+                        const hintText = item.handle
+                          ? `${item.label} · ${item.handle}`
+                          : isWa
+                          ? `WhatsApp · ${formatSalonDisplayPhone(effectiveWhatsapp)}`
+                          : item.label;
+                        return (
+                          <a
+                            key={item.id}
+                            href={href}
+                            target={isExternal ? '_blank' : undefined}
+                            rel={isExternal ? 'noopener noreferrer' : undefined}
+                            aria-label={hintText}
+                            title={hintText}
+                            onMouseEnter={() => setHoveredSocialHint(hintText)}
+                            onMouseLeave={() => setHoveredSocialHint(null)}
+                            onFocus={() => setHoveredSocialHint(hintText)}
+                            onBlur={() => setHoveredSocialHint(null)}
+                            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 hover:border-stone-400 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all duration-150 active:scale-95 min-w-0 max-w-full"
+                          >
+                            {resolveSocialIcon(item.platform, href, item.iconUrl, {
+                              className: 'w-4 h-4 shrink-0',
+                              label: item.label,
+                            })}
+                            <span className="truncate">{displayLabel}</span>
+                          </a>
+                        );
+                      })}
 
                     <a
-                      href={SALON_INFO.social.facebook}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="Facebook Salon Boumlik"
-                      title="Facebook Salon Boumlik"
-                      onMouseEnter={() => setHoveredSocialHint('Facebook · Salon Boumlik')}
-                      onMouseLeave={() => setHoveredSocialHint(null)}
-                      onFocus={() => setHoveredSocialHint('Facebook · Salon Boumlik')}
-                      onBlur={() => setHoveredSocialHint(null)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 hover:border-stone-400 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all duration-150 active:scale-95"
-                    >
-                      <Facebook className="w-4 h-4 flex-shrink-0" />
-                      <span>{labels.facebookLabel}</span>
-                    </a>
-
-                    <a
-                      href={heroWhatsappHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="WhatsApp Salon Boumlik"
-                      title={`WhatsApp ${formatSalonDisplayPhone(salonSettings.salonWhatsapp)}`}
-                      onMouseEnter={() =>
-                        setHoveredSocialHint(
-                          `WhatsApp · ${formatSalonDisplayPhone(salonSettings.salonWhatsapp)}`
-                        )
-                      }
-                      onMouseLeave={() => setHoveredSocialHint(null)}
-                      onFocus={() =>
-                        setHoveredSocialHint(
-                          `WhatsApp · ${formatSalonDisplayPhone(salonSettings.salonWhatsapp)}`
-                        )
-                      }
-                      onBlur={() => setHoveredSocialHint(null)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 hover:border-stone-400 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all duration-150 active:scale-95"
-                    >
-                      <MessageCircle className="w-4 h-4 flex-shrink-0" />
-                      <span>{labels.whatsapp}</span>
-                    </a>
-
-                    <a
-                      href={normalizeSalonTelHref(salonSettings.salonPhone)}
+                      href={normalizeSalonTelHref(effectivePhone)}
                       aria-label={labels.callAria}
-                      title={formatSalonDisplayPhone(salonSettings.salonPhone)}
+                      title={formatSalonDisplayPhone(effectivePhone)}
                       onMouseEnter={() =>
-                        setHoveredSocialHint(formatSalonDisplayPhone(salonSettings.salonPhone))
+                        setHoveredSocialHint(formatSalonDisplayPhone(effectivePhone))
                       }
                       onMouseLeave={() => setHoveredSocialHint(null)}
                       onFocus={() =>
-                        setHoveredSocialHint(formatSalonDisplayPhone(salonSettings.salonPhone))
+                        setHoveredSocialHint(formatSalonDisplayPhone(effectivePhone))
                       }
                       onBlur={() => setHoveredSocialHint(null)}
                       className="min-h-[38px] px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 hover:border-stone-400 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all duration-150 active:scale-95"
@@ -584,11 +643,11 @@ export const Hero: React.FC<HeroProps> = ({
                       aria-label={labels.wifiAria}
                       title={labels.wifiAria}
                       onMouseEnter={() =>
-                        setHoveredSocialHint(`Wi-Fi · ${SALON_WIFI_CONFIG.ssid}`)
+                        setHoveredSocialHint(`Wi-Fi · ${effectiveWifiSsid}`)
                       }
                       onMouseLeave={() => setHoveredSocialHint(null)}
                       onFocus={() =>
-                        setHoveredSocialHint(`Wi-Fi · ${SALON_WIFI_CONFIG.ssid}`)
+                        setHoveredSocialHint(`Wi-Fi · ${effectiveWifiSsid}`)
                       }
                       onBlur={() => setHoveredSocialHint(null)}
                       className="min-h-[38px] px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 hover:border-stone-400 dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:hover:border-zinc-600 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 hover:text-slate-950 dark:hover:text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all duration-150 active:scale-95 cursor-pointer"
@@ -603,19 +662,43 @@ export const Hero: React.FC<HeroProps> = ({
                   </p>
                 </div>
               </div>
+              )}
             </div>
 
             {/* End Column: Primary Booking & Quick Action Panel */}
+            {showBookingCtas && (
             <div className="lg:col-span-5 lg:p-6 lg:rounded-2xl lg:bg-stone-50 lg:dark:bg-[#181B23] lg:border lg:border-stone-200 lg:dark:border-zinc-800 space-y-2.5">
+              {bookingCtaBadge && (
+                <div className="text-[11px] font-black text-amber-700 dark:text-amber-400 text-center">
+                  {bookingCtaBadge}
+                </div>
+              )}
+
               {/* 1. Primary Large Booking Button */}
-              <button
-                type="button"
-                onClick={onOpenBooking}
-                className="w-full min-h-[54px] px-5 py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-500 active:scale-[0.99] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-sm transition-all duration-150 cursor-pointer"
-              >
-                <Scissors className="w-5 h-5 flex-shrink-0" />
-                <span className="min-w-0 leading-tight text-center">{labels.bookNow}</span>
-              </button>
+              {bookingCtaCustomUrl && /^https?:\/\//i.test(bookingCtaCustomUrl) ? (
+                <a
+                  href={bookingCtaCustomUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[54px] px-5 py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-500 active:scale-[0.99] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-sm transition-all duration-150"
+                >
+                  <Scissors className="w-5 h-5 flex-shrink-0" />
+                  <span className="min-w-0 leading-tight text-center">
+                    {resolveSectionLocalizedText(bookingCtasCfg, lang, 'ctaLabel', labels.bookNow)}
+                  </span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenBooking}
+                  className="w-full min-h-[54px] px-5 py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-500 active:scale-[0.99] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-sm transition-all duration-150 cursor-pointer"
+                >
+                  <Scissors className="w-5 h-5 flex-shrink-0" />
+                  <span className="min-w-0 leading-tight text-center">
+                    {resolveSectionLocalizedText(bookingCtasCfg, lang, 'ctaLabel', labels.bookNow)}
+                  </span>
+                </button>
+              )}
 
               {/* 2. Matching-Weight Track Appointment Button directly below */}
               {onOpenTrackBooking && (
@@ -642,7 +725,7 @@ export const Hero: React.FC<HeroProps> = ({
                 </a>
 
                 <a
-                  href={salonSettings.googleMapsUrl}
+                  href={effectiveMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="min-h-[46px] px-3 sm:px-4 py-2.5 rounded-2xl bg-white hover:bg-stone-100 dark:bg-zinc-950 dark:hover:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-slate-800 dark:text-zinc-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-colors"
@@ -651,7 +734,14 @@ export const Hero: React.FC<HeroProps> = ({
                   <span className="min-w-0 leading-tight text-center">{labels.directions}</span>
                 </a>
               </div>
+
+              {bookingCtaSubtitle && (
+                <p className="text-[11px] text-stone-500 dark:text-zinc-400 text-center leading-snug pt-0.5">
+                  {bookingCtaSubtitle}
+                </p>
+              )}
             </div>
+            )}
           </div>
         </div>
       </div>
@@ -688,13 +778,19 @@ export const Hero: React.FC<HeroProps> = ({
 
               <div className="space-y-2">
                 <div className="p-3 bg-white rounded-2xl border border-stone-200 dark:border-zinc-700 inline-block shadow-xs">
-                  <img
-                    src={SALON_INFO.media.qrWifi}
-                    alt="Wi-Fi QR Code"
+                  <div
                     className={`${
                       isWifiQrZoomed ? 'w-60 h-60' : 'w-40 h-40'
-                    } object-contain mx-auto rounded-lg transition-all duration-200`}
-                  />
+                    } mx-auto transition-all duration-200`}
+                  >
+                    <LiveBrandedQr
+                      payload={wifiUri}
+                      kind="wifi"
+                      alt="Wi-Fi QR Code"
+                      pixelSize={480}
+                      className="w-full h-full object-contain rounded-lg"
+                    />
+                  </div>
                 </div>
                 <div>
                   <button
@@ -722,7 +818,7 @@ export const Hero: React.FC<HeroProps> = ({
                   <span className="text-stone-500 dark:text-zinc-400 min-w-0">{labels.ssidLabel}</span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="font-mono font-bold text-slate-900 dark:text-white" dir="ltr">
-                      {SALON_WIFI_CONFIG.ssid}
+                      {effectiveWifiSsid}
                     </span>
                     <button
                       type="button"
@@ -739,19 +835,21 @@ export const Hero: React.FC<HeroProps> = ({
                   <span className="text-stone-500 dark:text-zinc-400 min-w-0">{labels.securityLabel}</span>
                   <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400 shrink-0" dir="ltr">
                     <Shield className="w-3 h-3 flex-shrink-0" />
-                    <span>{SALON_WIFI_CONFIG.security}</span>
+                    <span>{effectiveWifiSecurityLabel}</span>
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center gap-2 pt-1.5 border-t border-stone-200 dark:border-zinc-800">
-                  <span className="text-stone-500 dark:text-zinc-400 min-w-0">{labels.passLabel}</span>
-                  <span className="font-mono font-bold text-amber-700 dark:text-amber-400 shrink-0" dir="ltr">
-                    {SALON_WIFI_CONFIG.password}
-                  </span>
-                </div>
+                {effectiveWifiSecurity !== 'nopass' && effectiveWifiPassword && (
+                  <div className="flex justify-between items-center gap-2 pt-1.5 border-t border-stone-200 dark:border-zinc-800">
+                    <span className="text-stone-500 dark:text-zinc-400 min-w-0">{labels.passLabel}</span>
+                    <span className="font-mono font-bold text-amber-700 dark:text-amber-400 shrink-0" dir="ltr">
+                      {effectiveWifiPassword}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className={`grid grid-cols-1 ${effectiveWifiSecurity !== 'nopass' && effectiveWifiPassword ? 'sm:grid-cols-2' : ''} gap-2`}>
                 <a
                   href={wifiUri}
                   onClick={handleQuickConnectWifi}
@@ -761,19 +859,21 @@ export const Hero: React.FC<HeroProps> = ({
                   <span className="min-w-0">{labels.quickConnectWifi}</span>
                 </a>
 
-                <button
-                  type="button"
-                  onClick={handleCopyWifi}
-                  className="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-center leading-tight"
-                >
-                  {copiedWifi ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <Copy className="w-4 h-4 flex-shrink-0" />}
-                  <span className="min-w-0">{copiedWifi ? labels.copiedWifi : labels.copyWifi}</span>
-                </button>
+                {effectiveWifiSecurity !== 'nopass' && effectiveWifiPassword && (
+                  <button
+                    type="button"
+                    onClick={handleCopyWifi}
+                    className="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer text-center leading-tight"
+                  >
+                    {copiedWifi ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <Copy className="w-4 h-4 flex-shrink-0" />}
+                    <span className="min-w-0">{copiedWifi ? labels.copiedWifi : labels.copyWifi}</span>
+                  </button>
+                )}
               </div>
 
               {quickConnectHint && (
                 <p className="text-[11px] leading-relaxed text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-700/50 rounded-xl p-2.5 text-start">
-                  {labels.quickConnectNote}
+                  {labels.quickConnectNote.replaceAll('@SalonBoumlik', effectiveWifiSsid)}
                 </p>
               )}
             </div>

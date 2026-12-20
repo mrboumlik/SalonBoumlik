@@ -5248,7 +5248,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           <div className="flex items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-2.5">
             <span className="font-black text-sm text-zinc-900 dark:text-white flex items-center gap-2 min-w-0">
               <Landmark className="w-4 h-4 text-sky-600 shrink-0" />
-              <span className="truncate">معلومات التحويل البنكي — CIH Bank &amp; QR</span>
+              <span className="truncate">التحويل البنكي — دفع / QR</span>
             </span>
             <button
               type="button"

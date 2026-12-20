@@ -24,33 +24,68 @@ import { buildWhatsAppInquiryMessage } from '../utils/whatsappAutomation';
 import {
   SALON_WIFI_CONFIG,
   buildSalonWifiUri,
-  copyWifiPasswordSafely,
-  copyWifiSsidSafely,
 } from '../utils/wifiConnect';
+import { useSiteBrandConfig } from '../utils/siteBrandStore';
+import { safeCopyToClipboard } from '../utils/safeBrowser';
+import {
+  buildWhatsappQrUrl,
+  normalizeSafeHttpUrl,
+} from '../utils/liveQrGenerator';
+import { LiveBrandedQr } from './LiveBrandedQr';
 
 export const QuickQrModals: React.FC = () => {
   const { lang } = useLanguage();
   const salonSettings = useSalonProfileSettings();
+  const siteBrand = useSiteBrandConfig();
   const [activeModal, setActiveModal] = useState<'instagram' | 'wifi' | 'whatsapp' | 'reviews' | null>(null);
   const [copiedWifi, setCopiedWifi] = useState(false);
   const [copiedSsid, setCopiedSsid] = useState(false);
   const [wifiQrZoomed, setWifiQrZoomed] = useState(false);
   const [wifiConnectFeedback, setWifiConnectFeedback] = useState(false);
 
+  const effectiveWhatsappDigits = normalizeSalonWhatsappDigits(
+    siteBrand.whatsappDigits || salonSettings.salonWhatsapp
+  );
+  const effectiveInstagramUrl =
+    normalizeSafeHttpUrl(siteBrand.instagramUrl) || SALON_INFO.social.instagram;
+  const effectiveInstagramHandle =
+    siteBrand.instagramHandle || SALON_INFO.social.instagramHandle;
+  const effectiveReviewUrl =
+    normalizeSafeHttpUrl(siteBrand.googleReviewUrl) ||
+    normalizeSafeHttpUrl(salonSettings.googleReviewUrl) ||
+    SALON_INFO.social.googleReviewUrl;
+  const effectiveWifiSsid = siteBrand.wifiSsid || SALON_WIFI_CONFIG.ssid;
+  const effectiveWifiSecurity = siteBrand.wifiSecurity || 'WPA';
+  const effectiveWifiPassword =
+    effectiveWifiSecurity === 'nopass' ? '' : siteBrand.wifiPassword;
+  const effectiveWifiSecurityLabel =
+    effectiveWifiSecurity === 'nopass'
+      ? 'Open'
+      : effectiveWifiSecurity === 'WEP'
+      ? 'WEP'
+      : 'WPA/WPA2';
+  const effectiveWifiUri = buildSalonWifiUri(
+    effectiveWifiSsid,
+    effectiveWifiPassword,
+    effectiveWifiSecurity
+  );
+
   const handleCopyWifi = () => {
-    void copyWifiPasswordSafely();
+    void safeCopyToClipboard(effectiveWifiPassword);
     setCopiedWifi(true);
     setTimeout(() => setCopiedWifi(false), 2000);
   };
 
   const handleCopySsid = () => {
-    void copyWifiSsidSafely();
+    void safeCopyToClipboard(effectiveWifiSsid);
     setCopiedSsid(true);
     setTimeout(() => setCopiedSsid(false), 2000);
   };
 
   const handleQuickConnectWifi = () => {
-    void copyWifiPasswordSafely();
+    if (effectiveWifiPassword) {
+      void safeCopyToClipboard(effectiveWifiPassword);
+    }
     setCopiedWifi(true);
     setWifiConnectFeedback(true);
     setTimeout(() => setCopiedWifi(false), 2200);
@@ -244,34 +279,38 @@ export const QuickQrModals: React.FC = () => {
 
             {activeModal === 'instagram' && (
               <div className="space-y-4">
-                <div className="p-4 bg-stone-50 dark:bg-zinc-900 rounded-2xl border border-stone-200 dark:border-zinc-800 inline-block">
-                  <img
-                    src={SALON_INFO.media.qrInstagram}
-                    alt="Instagram QR Code"
-                    className="w-48 h-48 object-contain mx-auto rounded-lg"
-                  />
+                <div className="p-4 bg-white rounded-2xl border border-stone-200 dark:border-zinc-700 inline-block">
+                  <div className="w-48 h-48 mx-auto">
+                    <LiveBrandedQr
+                      payload={effectiveInstagramUrl}
+                      kind="instagram"
+                      alt="Instagram QR Code"
+                      pixelSize={480}
+                      className="w-full h-full object-contain rounded-lg"
+                    />
+                  </div>
                 </div>
                 <p className="text-xs text-stone-600 dark:text-zinc-400 font-medium">
                   {pickLang(lang, {
                     ar: 'امسح الكود بكاميرا هاتفك للمتابعة المباشرة',
-                    fr: 'Scannez pour suivre @salonboumlik',
-                    amz: 'ⵙⴽⴰⵏⵉ ⵉ ⵓⴹⴼⴰⵕ ⵏ @salonboumlik',
-                    en: 'Scan with your camera to follow @salonboumlik',
-                    es: 'Escanea para seguir a @salonboumlik',
-                    zh: '使用手机相机扫描关注 @salonboumlik',
-                    pt: 'Digitalize com a câmara para seguir @salonboumlik',
-                    de: 'Mit der Kamera scannen, um @salonboumlik zu folgen',
-                    hi: '@salonboumlik को फ़ॉलो करने के लिए कैमरे से स्कैन करें',
+                    fr: `Scannez pour suivre ${effectiveInstagramHandle}`,
+                    amz: `ⵙⴽⴰⵏⵉ ⵉ ⵓⴹⴼⴰⵕ ⵏ ${effectiveInstagramHandle}`,
+                    en: `Scan with your camera to follow ${effectiveInstagramHandle}`,
+                    es: `Escanea para seguir a ${effectiveInstagramHandle}`,
+                    zh: `使用手机相机扫描关注 ${effectiveInstagramHandle}`,
+                    pt: `Digitalize com a câmara para seguir ${effectiveInstagramHandle}`,
+                    de: `Mit der Kamera scannen, um ${effectiveInstagramHandle} zu folgen`,
+                    hi: `${effectiveInstagramHandle} को फ़ॉलो करने के लिए कैमरे से स्कैन करें`,
                   })}
                 </p>
                 <a
-                  href={SALON_INFO.social.instagram}
+                  href={effectiveInstagramUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
                 >
                   <Instagram className="w-4 h-4" />
-                  <span>@salonboumlik</span>
+                  <span>{effectiveInstagramHandle}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
@@ -281,13 +320,19 @@ export const QuickQrModals: React.FC = () => {
               <div className="space-y-4">
                 <div className="space-y-2">
                   <div className="p-4 bg-white rounded-2xl border border-stone-200 dark:border-zinc-700 inline-block">
-                    <img
-                      src={SALON_INFO.media.qrWifi}
-                      alt="Wi-Fi QR Code"
+                    <div
                       className={`${
                         wifiQrZoomed ? 'w-60 h-60' : 'w-44 h-44'
-                      } object-contain mx-auto rounded-lg transition-all duration-200`}
-                    />
+                      } mx-auto transition-all duration-200`}
+                    >
+                      <LiveBrandedQr
+                        payload={effectiveWifiUri}
+                        kind="wifi"
+                        alt="Wi-Fi QR Code"
+                        pixelSize={480}
+                        className="w-full h-full object-contain rounded-lg"
+                      />
+                    </div>
                   </div>
                   <div>
                     <button
@@ -339,7 +384,7 @@ export const QuickQrModals: React.FC = () => {
                     <span className="text-stone-500">SSID:</span>
                     <div className="flex items-center gap-1.5">
                       <span className="font-mono font-bold text-slate-900 dark:text-white" dir="ltr">
-                        {SALON_WIFI_CONFIG.ssid}
+                        {effectiveWifiSsid}
                       </span>
                       <button
                         type="button"
@@ -367,7 +412,7 @@ export const QuickQrModals: React.FC = () => {
                     </span>
                     <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-700 dark:text-emerald-400" dir="ltr">
                       <Shield className="w-3 h-3" />
-                      <span>{SALON_WIFI_CONFIG.security}</span>
+                      <span>{effectiveWifiSecurityLabel}</span>
                     </span>
                   </div>
                   <div className="flex justify-between items-center gap-2 pt-1.5 border-t border-stone-200 dark:border-zinc-800">
@@ -385,14 +430,14 @@ export const QuickQrModals: React.FC = () => {
                       })}
                     </span>
                     <span className="font-mono font-bold text-amber-700 dark:text-amber-400" dir="ltr">
-                      {SALON_WIFI_CONFIG.password}
+                      {effectiveWifiPassword || '—'}
                     </span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <a
-                    href={buildSalonWifiUri()}
+                    href={effectiveWifiUri}
                     onClick={handleQuickConnectWifi}
                     className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
@@ -465,18 +510,22 @@ export const QuickQrModals: React.FC = () => {
 
             {activeModal === 'whatsapp' && (
               <div className="space-y-4">
-                <div className="p-4 bg-stone-50 dark:bg-zinc-900 rounded-2xl border border-stone-200 dark:border-zinc-800 inline-block">
-                  <img
-                    src={SALON_INFO.media.qrWhatsApp}
-                    alt="WhatsApp QR Code"
-                    className="w-48 h-48 object-contain mx-auto rounded-lg"
-                  />
+                <div className="p-4 bg-white rounded-2xl border border-stone-200 dark:border-zinc-700 inline-block">
+                  <div className="w-48 h-48 mx-auto">
+                    <LiveBrandedQr
+                      payload={buildWhatsappQrUrl(effectiveWhatsappDigits)}
+                      kind="whatsapp"
+                      alt="WhatsApp QR Code"
+                      pixelSize={480}
+                      className="w-full h-full object-contain rounded-lg"
+                    />
+                  </div>
                 </div>
                 <p dir="ltr" className="text-xs text-stone-600 dark:text-zinc-400 font-mono">
-                  {formatSalonDisplayPhone(salonSettings.salonWhatsapp)}
+                  {formatSalonDisplayPhone(effectiveWhatsappDigits)}
                 </p>
                 <a
-                  href={`https://wa.me/${normalizeSalonWhatsappDigits(salonSettings.salonWhatsapp)}?text=${encodeURIComponent(
+                  href={`https://wa.me/${effectiveWhatsappDigits}?text=${encodeURIComponent(
                     buildWhatsAppInquiryMessage({
                       lang,
                       requestType: 'inquiry',
@@ -507,12 +556,16 @@ export const QuickQrModals: React.FC = () => {
 
             {activeModal === 'reviews' && (
               <div className="space-y-4">
-                <div className="p-4 bg-stone-50 dark:bg-zinc-900 rounded-2xl border border-stone-200 dark:border-zinc-800 inline-block">
-                  <img
-                    src={SALON_INFO.media.qrGoogleReview}
-                    alt="Google Review QR Code"
-                    className="w-48 h-48 object-contain mx-auto rounded-lg"
-                  />
+                <div className="p-4 bg-white rounded-2xl border border-stone-200 dark:border-zinc-700 inline-block">
+                  <div className="w-48 h-48 mx-auto">
+                    <LiveBrandedQr
+                      payload={effectiveReviewUrl}
+                      kind="review"
+                      alt="Google Review QR Code"
+                      pixelSize={480}
+                      className="w-full h-full object-contain rounded-lg"
+                    />
+                  </div>
                 </div>
                 <p className="text-xs text-stone-600 dark:text-zinc-400 font-medium">
                   {pickLang(lang, {
@@ -528,7 +581,7 @@ export const QuickQrModals: React.FC = () => {
                   })}
                 </p>
                 <a
-                  href={salonSettings.googleReviewUrl}
+                  href={effectiveReviewUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"

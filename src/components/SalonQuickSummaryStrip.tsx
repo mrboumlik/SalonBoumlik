@@ -12,6 +12,11 @@ interface SalonQuickSummaryStripProps {
   onOpenTrackBooking: () => void;
   onNavigateToSection: (sectionId: HomepageSectionKey) => void;
   onNavigateRoute?: (route: AppRouteKey) => void;
+  titleOverride?: string;
+  subtitleOverride?: string;
+  badgeOverride?: string;
+  ctaLabelOverride?: string;
+  ctaUrlOverride?: string;
 }
 
 export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
@@ -20,6 +25,11 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
   onOpenTrackBooking,
   onNavigateToSection,
   onNavigateRoute,
+  titleOverride,
+  subtitleOverride,
+  badgeOverride,
+  ctaLabelOverride,
+  ctaUrlOverride,
 }) => {
   const { lang } = useLanguage();
 
@@ -145,12 +155,17 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
         {/* 1. Weekly Opening Hours */}
         <div className="p-4 sm:p-5 flex flex-col justify-between gap-2.5">
           <div className="space-y-1.5">
+            {badgeOverride && (
+              <div className="text-[10px] font-black text-amber-700 dark:text-amber-400">
+                {badgeOverride}
+              </div>
+            )}
             <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
               <Clock className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-              <span className="min-w-0">{copy.hoursTitle}</span>
+              <span className="min-w-0">{titleOverride || copy.hoursTitle}</span>
             </h3>
             <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
-              {copy.regularHours
+              {(subtitleOverride || copy.regularHours)
                 .split(/(\d{1,2}:\d{2}\s*[–-]\s*\d{1,2}:\d{2})/)
                 .filter(Boolean)
                 .map((part, idx) =>
@@ -179,17 +194,38 @@ export const SalonQuickSummaryStrip: React.FC<SalonQuickSummaryStripProps> = ({
             </p>
           </div>
           <div>
-            <a
-              href={ROUTE_PATHS.booking}
-              onClick={(e) => {
-                e.preventDefault();
-                if (onNavigateRoute) onNavigateRoute('booking');
-                else onOpenBooking();
-              }}
-              className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline underline-offset-4 cursor-pointer inline-flex items-center gap-1"
-            >
-              <span>{copy.bookAction}</span>
-            </a>
+            {ctaUrlOverride && /^https?:\/\//i.test(ctaUrlOverride) ? (
+              <a
+                href={ctaUrlOverride}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline underline-offset-4 inline-flex items-center gap-1"
+              >
+                <span>{ctaLabelOverride || copy.bookAction}</span>
+                <ArrowUpRight className="w-3.5 h-3.5 flex-shrink-0 rtl:-scale-x-100" />
+              </a>
+            ) : (
+              <a
+                href={ctaUrlOverride && ctaUrlOverride.startsWith('/') ? ctaUrlOverride : ROUTE_PATHS.booking}
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (ctaUrlOverride && ctaUrlOverride.startsWith('/')) {
+                    const matched = (Object.entries(ROUTE_PATHS).find(
+                      ([, path]) => path === ctaUrlOverride
+                    )?.[0] || 'booking') as AppRouteKey;
+                    if (onNavigateRoute) onNavigateRoute(matched);
+                    else onOpenBooking();
+                  } else if (onNavigateRoute) {
+                    onNavigateRoute('booking');
+                  } else {
+                    onOpenBooking();
+                  }
+                }}
+                className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline underline-offset-4 cursor-pointer inline-flex items-center gap-1"
+              >
+                <span>{ctaLabelOverride || copy.bookAction}</span>
+              </a>
+            )}
           </div>
         </div>
 

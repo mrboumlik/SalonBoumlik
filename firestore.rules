@@ -125,6 +125,154 @@ service cloud.firestore {
       && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
     }
 
+    function isValidSectionLocaleFields(m) {
+      return m is map
+      && m.keys().hasOnly(['title', 'subtitle', 'badge', 'ctaLabel'])
+      && (!('title' in m) || (m.title is string && m.title.size() <= 100))
+      && (!('subtitle' in m) || (m.subtitle is string && m.subtitle.size() <= 240))
+      && (!('badge' in m) || (m.badge is string && m.badge.size() <= 60))
+      && (!('ctaLabel' in m) || (m.ctaLabel is string && m.ctaLabel.size() <= 60));
+    }
+
+    function isValidSectionTranslations(t) {
+      return t is map
+      && t.keys().hasOnly(['en', 'amz', 'es', 'zh', 'pt', 'de', 'hi'])
+      && (!('en' in t) || isValidSectionLocaleFields(t.en))
+      && (!('amz' in t) || isValidSectionLocaleFields(t.amz))
+      && (!('es' in t) || isValidSectionLocaleFields(t.es))
+      && (!('zh' in t) || isValidSectionLocaleFields(t.zh))
+      && (!('pt' in t) || isValidSectionLocaleFields(t.pt))
+      && (!('de' in t) || isValidSectionLocaleFields(t.de))
+      && (!('hi' in t) || isValidSectionLocaleFields(t.hi));
+    }
+
+    function isValidHomeSection(s) {
+      return s is map
+      && s.keys().hasAll(['key', 'visible', 'order'])
+      && s.keys().hasOnly([
+        'key', 'visible', 'order',
+        'titleAr', 'titleFr', 'subtitleAr', 'subtitleFr',
+        'badgeAr', 'badgeFr', 'ctaLabelAr', 'ctaLabelFr', 'ctaUrl',
+        'translations', 'autoTranslatedAt', 'translationSourceHash', 'manualLocales'
+      ])
+      && s.key is string && s.key.size() <= 40
+      && s.visible is bool
+      && s.order is number && s.order >= 0 && s.order <= 20
+      && (!('titleAr' in s) || (s.titleAr is string && s.titleAr.size() <= 100))
+      && (!('titleFr' in s) || (s.titleFr is string && s.titleFr.size() <= 100))
+      && (!('subtitleAr' in s) || (s.subtitleAr is string && s.subtitleAr.size() <= 240))
+      && (!('subtitleFr' in s) || (s.subtitleFr is string && s.subtitleFr.size() <= 240))
+      && (!('badgeAr' in s) || (s.badgeAr is string && s.badgeAr.size() <= 60))
+      && (!('badgeFr' in s) || (s.badgeFr is string && s.badgeFr.size() <= 60))
+      && (!('ctaLabelAr' in s) || (s.ctaLabelAr is string && s.ctaLabelAr.size() <= 60))
+      && (!('ctaLabelFr' in s) || (s.ctaLabelFr is string && s.ctaLabelFr.size() <= 60))
+      && (!('ctaUrl' in s) || (
+        s.ctaUrl is string
+        && s.ctaUrl.size() <= 300
+        && !s.ctaUrl.matches('^data:.*')
+        && !s.ctaUrl.matches('^javascript:.*')
+      ))
+      && (!('translations' in s) || isValidSectionTranslations(s.translations))
+      && (!('autoTranslatedAt' in s) || (s.autoTranslatedAt is string && s.autoTranslatedAt.size() <= 64))
+      && (!('translationSourceHash' in s) || (s.translationSourceHash is string && s.translationSourceHash.size() <= 64))
+      && (!('manualLocales' in s) || (s.manualLocales is list && s.manualLocales.size() <= 7));
+    }
+
+    function isValidBankPaymentMethod(b) {
+      return b is map
+      && b.keys().hasAll(['id', 'name', 'shortLabel', 'accountHolder', 'rib', 'qrImageUrl', 'enabled'])
+      && b.keys().hasOnly(['id', 'name', 'shortLabel', 'accountHolder', 'rib', 'qrImageUrl', 'note', 'enabled'])
+      && b.id is string && b.id.size() >= 2 && b.id.size() <= 40 && b.id.matches('^[a-zA-Z0-9_\\-]+$')
+      && b.name is string && b.name.size() >= 1 && b.name.size() <= 80
+      && b.shortLabel is string && b.shortLabel.size() <= 32
+      && b.accountHolder is string && b.accountHolder.size() <= 100
+      && b.rib is string && b.rib.size() <= 48
+      && b.qrImageUrl is string && b.qrImageUrl.size() <= 500 && !b.qrImageUrl.matches('^data:.*')
+      && (!('note' in b) || (b.note is string && b.note.size() <= 180))
+      && b.enabled is bool;
+    }
+
+    function isValidSocialLink(s) {
+      return s is map
+      && s.keys().hasAll(['id', 'platform', 'label', 'handle', 'url', 'enabled', 'includeQr'])
+      && s.keys().hasOnly(['id', 'platform', 'label', 'handle', 'url', 'iconUrl', 'enabled', 'includeQr'])
+      && s.id is string && s.id.size() >= 2 && s.id.size() <= 40 && s.id.matches('^[a-zA-Z0-9_\\-]+$')
+      && s.platform is string && s.platform.size() >= 1 && s.platform.size() <= 32
+      && s.label is string && s.label.size() >= 1 && s.label.size() <= 48
+      && s.handle is string && s.handle.size() <= 80
+      && s.url is string && s.url.size() <= 500 && !s.url.matches('^data:.*') && !s.url.matches('^javascript:.*')
+      && (!('iconUrl' in s) || (s.iconUrl is string && s.iconUrl.size() <= 500 && !s.iconUrl.matches('^data:.*')))
+      && s.enabled is bool
+      && s.includeQr is bool;
+    }
+
+    function isValidSiteBrandConfig(data) {
+      return data.keys().hasAll([
+        'id', 'brandNameAr', 'brandNameFr', 'defaultTheme',
+        'sections', 'wifiSecurity', 'updatedBy', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'siteLogoUrl', 'printEmblemUrl',
+        'brandNameAr', 'brandNameFr', 'locationTagAr', 'locationTagFr',
+        'sloganAr', 'sloganFr', 'heroSubcopyAr', 'heroSubcopyFr',
+        'footerNoteAr', 'footerNoteFr', 'defaultTheme', 'sections',
+        'phoneDisplay', 'whatsappDigits',
+        'instagramHandle', 'instagramUrl', 'tiktokHandle', 'tiktokUrl',
+        'facebookHandle', 'facebookUrl', 'mapsUrl', 'googleReviewUrl',
+        'wifiSsid', 'wifiPassword', 'wifiSecurity',
+        'cihAccountHolder', 'cihAccountNumber', 'cihQrImageUrl', 'cihQrPayload',
+        'banks', 'printMenuBankId', 'socialLinks',
+        'updatedBy', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.id == 'siteBrandStudio'
+      && (!('siteLogoUrl' in data) || (data.siteLogoUrl is string && data.siteLogoUrl.size() <= 500 && !data.siteLogoUrl.matches('^data:.*')))
+      && (!('printEmblemUrl' in data) || (data.printEmblemUrl is string && data.printEmblemUrl.size() <= 500 && !data.printEmblemUrl.matches('^data:.*')))
+      && data.brandNameAr is string && data.brandNameAr.size() >= 1 && data.brandNameAr.size() <= 80
+      && data.brandNameFr is string && data.brandNameFr.size() >= 1 && data.brandNameFr.size() <= 80
+      && (!('locationTagAr' in data) || (data.locationTagAr is string && data.locationTagAr.size() <= 80))
+      && (!('locationTagFr' in data) || (data.locationTagFr is string && data.locationTagFr.size() <= 80))
+      && (!('sloganAr' in data) || (data.sloganAr is string && data.sloganAr.size() <= 160))
+      && (!('sloganFr' in data) || (data.sloganFr is string && data.sloganFr.size() <= 160))
+      && (!('heroSubcopyAr' in data) || (data.heroSubcopyAr is string && data.heroSubcopyAr.size() <= 240))
+      && (!('heroSubcopyFr' in data) || (data.heroSubcopyFr is string && data.heroSubcopyFr.size() <= 240))
+      && (!('footerNoteAr' in data) || (data.footerNoteAr is string && data.footerNoteAr.size() <= 240))
+      && (!('footerNoteFr' in data) || (data.footerNoteFr is string && data.footerNoteFr.size() <= 240))
+      && data.defaultTheme in ['dark_gold', 'light_luxury']
+      && data.sections is list && data.sections.size() <= 10
+      && (data.sections.size() == 0 || isValidHomeSection(data.sections[0]))
+      && (!('phoneDisplay' in data) || (data.phoneDisplay is string && data.phoneDisplay.size() <= 40))
+      && (!('whatsappDigits' in data) || (data.whatsappDigits is string && data.whatsappDigits.size() <= 24))
+      && (!('instagramHandle' in data) || (data.instagramHandle is string && data.instagramHandle.size() <= 80))
+      && (!('instagramUrl' in data) || (data.instagramUrl is string && data.instagramUrl.size() <= 300))
+      && (!('tiktokHandle' in data) || (data.tiktokHandle is string && data.tiktokHandle.size() <= 80))
+      && (!('tiktokUrl' in data) || (data.tiktokUrl is string && data.tiktokUrl.size() <= 300))
+      && (!('facebookHandle' in data) || (data.facebookHandle is string && data.facebookHandle.size() <= 80))
+      && (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 300))
+      && (!('mapsUrl' in data) || (data.mapsUrl is string && data.mapsUrl.size() <= 500))
+      && (!('googleReviewUrl' in data) || (data.googleReviewUrl is string && data.googleReviewUrl.size() <= 500))
+      && (!('wifiSsid' in data) || (data.wifiSsid is string && data.wifiSsid.size() <= 64))
+      && (!('wifiPassword' in data) || (data.wifiPassword is string && data.wifiPassword.size() <= 64))
+      && data.wifiSecurity in ['WPA', 'WEP', 'nopass']
+      && (!('cihAccountHolder' in data) || (data.cihAccountHolder is string && data.cihAccountHolder.size() <= 100))
+      && (!('cihAccountNumber' in data) || (data.cihAccountNumber is string && data.cihAccountNumber.size() <= 48))
+      && (!('cihQrImageUrl' in data) || (data.cihQrImageUrl is string && data.cihQrImageUrl.size() <= 500 && !data.cihQrImageUrl.matches('^data:.*')))
+      && (!('cihQrPayload' in data) || (data.cihQrPayload is string && data.cihQrPayload.size() <= 500))
+      && (!('banks' in data) || (
+        data.banks is list
+        && data.banks.size() <= 12
+        && (data.banks.size() == 0 || isValidBankPaymentMethod(data.banks[0]))
+      ))
+      && (!('printMenuBankId' in data) || (data.printMenuBankId is string && data.printMenuBankId.size() <= 40))
+      && (!('socialLinks' in data) || (
+        data.socialLinks is list
+        && data.socialLinks.size() <= 16
+        && (data.socialLinks.size() == 0 || isValidSocialLink(data.socialLinks[0]))
+      ))
+      && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 100
+      && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+    }
+
     function isValidBarberSchedule(data) {
       return data.keys().hasAll([
         'id', 'barberId', 'offWeekdays', 'offDates',
@@ -748,7 +896,8 @@ service cloud.firestore {
       allow create, update: if isValidId(settingId)
         && (
           (settingId == 'salon_profile' && isValidSalonSettings(incoming())) ||
-          (settingId == 'bookingAndTrackingConfig' && incoming().id == settingId && incoming().keys().hasAll(['bookingFields', 'paymentMethods', 'updatedAt']))
+          (settingId == 'bookingAndTrackingConfig' && incoming().id == settingId && incoming().keys().hasAll(['bookingFields', 'paymentMethods', 'updatedAt'])) ||
+          (settingId == 'siteBrandStudio' && isValidSiteBrandConfig(incoming()))
         );
     }
 

@@ -1,0 +1,1422 @@
+import { useEffect, useState } from 'react';
+import { doc, getDoc, getDocFromServer, onSnapshot, setDoc } from 'firebase/firestore';
+import { OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS, SALON_INFO } from '../data/barbershopData';
+import { CIH_BANK_DETAILS, CIH_QR_IMAGE_SRC } from './cihReceipt';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  acquireWriteCooldown,
+  isQuotaSoftCapReached,
+  readTtlCache,
+  recordFirestoreRead,
+  recordFirestoreWrite,
+  writeTtlCache,
+} from './firestoreQuotaStore';
+import {
+  emitRealtimeSyncHint,
+  registerRealtimeRefreshHandler,
+  resetResilientRetry,
+  scheduleResilientRetry,
+} from './realtimeSync';
+import { safeStorageRemove } from './safeBrowser';
+import {
+  SECONDARY_SECTION_LANGUAGES,
+  SECTION_FIELD_MAX_LENGTH,
+  SectionFieldKey,
+  SectionTranslationsMap,
+  SecondarySectionLang,
+  isSecondarySectionLang,
+} from './sectionTranslator';
+
+export type {
+  SectionFieldKey,
+  SectionTranslationsMap,
+  SecondarySectionLang,
+} from './sectionTranslator';
+
+export type SiteBrandDefaultTheme = 'dark_gold' | 'light_luxury';
+export type WifiSecurityMode = 'WPA' | 'WEP' | 'nopass';
+
+export type HomeSectionKey =
+  | 'services_showcase'
+  | 'packs'
+  | 'loyalty_banner'
+  | 'social_strip'
+  | 'booking_ctas'
+  | 'footer_notes'
+  | 'floating_bottom_bar';
+
+export interface HomeSectionConfigItem {
+  key: HomeSectionKey;
+  visible: boolean;
+  order: number;
+  titleAr?: string;
+  titleFr?: string;
+  subtitleAr?: string;
+  subtitleFr?: string;
+  badgeAr?: string;
+  badgeFr?: string;
+  ctaLabelAr?: string;
+  ctaLabelFr?: string;
+  ctaUrl?: string;
+  translations?: SectionTranslationsMap;
+  autoTranslatedAt?: string;
+  translationSourceHash?: string;
+  manualLocales?: SecondarySectionLang[];
+}
+
+export interface SectionCopyHints {
+  titleAr: string;
+  titleFr: string;
+  subtitleAr: string;
+  subtitleFr: string;
+  badgeAr: string;
+  badgeFr: string;
+  ctaLabelAr: string;
+  ctaLabelFr: string;
+  ctaUrlPlaceholder: string;
+  showTitle?: boolean;
+  showSubtitle?: boolean;
+  showBadge?: boolean;
+  showCtaLabel?: boolean;
+  showCtaUrl?: boolean;
+}
+
+export interface SiteBrandConfig {
+  id: 'siteBrandStudio';
+  // 1. Brand Logos, Identity & Slogan
+  siteLogoUrl: string;
+  printEmblemUrl: string;
+  brandNameAr: string;
+  brandNameFr: string;
+  locationTagAr: string;
+  locationTagFr: string;
+  sloganAr: string;
+  sloganFr: string;
+  heroSubcopyAr: string;
+  heroSubcopyFr: string;
+  footerNoteAr: string;
+  footerNoteFr: string;
+  defaultTheme: SiteBrandDefaultTheme;
+  // 2. Section Visibility & Ordering Controls
+  sections: HomeSectionConfigItem[];
+  // 3. Contact, Socials, Wi-Fi & CIH Bank Config
+  phoneDisplay: string;
+  whatsappDigits: string;
+  instagramHandle: string;
+  instagramUrl: string;
+  tiktokHandle: string;
+  tiktokUrl: string;
+  facebookHandle: string;
+  facebookUrl: string;
+  mapsUrl: string;
+  googleReviewUrl: string;
+  wifiSsid: string;
+  wifiPassword: string;
+  wifiSecurity: WifiSecurityMode;
+  cihAccountHolder: string;
+  cihAccountNumber: string;
+  cihQrImageUrl: string;
+  cihQrPayload: string;
+  banks: BankPaymentMethodConfig[];
+  printMenuBankId: string;
+  socialLinks: SocialLinkConfig[];
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface SocialLinkConfig {
+  id: string;
+  platform: string;
+  label: string;
+  handle: string;
+  url: string;
+  iconUrl?: string;
+  enabled: boolean;
+  includeQr: boolean;
+}
+
+export interface BankPaymentMethodConfig {
+  id: string;
+  name: string;
+  shortLabel: string;
+  accountHolder: string;
+  rib: string;
+  qrImageUrl: string;
+  note?: string;
+  enabled: boolean;
+}
+
+export interface SiteBrandWarning {
+  id: string;
+  field: string;
+  messageAr: string;
+  messageFr: string;
+}
+
+export const SITE_BRAND_SETTINGS_COLLECTION = 'settings';
+export const SITE_BRAND_DOC_ID = 'siteBrandStudio';
+export const SITE_BRAND_LOCAL_CACHE_KEY = 'sb_site_brand_config_v1';
+const SITE_BRAND_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const SITE_BRAND_SAVE_COOLDOWN_MS = 3000; // 3 seconds double-click protection
+
+export const DEFAULT_HOME_SECTIONS: HomeSectionConfigItem[] = [
+  { key: 'services_showcase', visible: true, order: 0 },
+  { key: 'packs', visible: true, order: 1 },
+  { key: 'loyalty_banner', visible: true, order: 2 },
+  { key: 'social_strip', visible: true, order: 3 },
+  { key: 'booking_ctas', visible: true, order: 4 },
+  { key: 'footer_notes', visible: true, order: 5 },
+  { key: 'floating_bottom_bar', visible: true, order: 6 },
+];
+
+export const DEFAULT_BANK_PAYMENT_METHODS: BankPaymentMethodConfig[] = [
+  {
+    id: 'cih_bank',
+    name: 'CIH Bank',
+    shortLabel: 'CIH',
+    accountHolder: CIH_BANK_DETAILS.accountHolder,
+    rib: CIH_BANK_DETAILS.accountNumber,
+    qrImageUrl: CIH_QR_IMAGE_SRC,
+    note: 'تحويل فوري مجاني عبر تطبيق CIH Mobile • امسح رمز QR أو انسخ رقم الحساب',
+    enabled: true,
+  },
+];
+
+export const BANK_QUICK_PRESETS: Array<{
+  idPrefix: string;
+  name: string;
+  shortLabel: string;
+  note: string;
+}> = [
+  {
+    idPrefix: 'attijariwafa',
+    name: 'Attijariwafa Bank',
+    shortLabel: 'AWB',
+    note: 'تحويل بنكي عبر Attijari Mobile أو وكالة بنكية',
+  },
+  {
+    idPrefix: 'bmce_boa',
+    name: 'Bank of Africa (BMCE)',
+    shortLabel: 'BOA',
+    note: 'تحويل بنكي عبر BMCE Direct / Bank of Africa',
+  },
+  {
+    idPrefix: 'credit_agricole',
+    name: 'Crédit Agricole du Maroc',
+    shortLabel: 'CAM',
+    note: 'تحويل بنكي عبر CAM Online',
+  },
+  {
+    idPrefix: 'banque_populaire',
+    name: 'Banque Populaire',
+    shortLabel: 'BP',
+    note: 'تحويل بنكي عبر Chaabi Net / Pocket Bank',
+  },
+  {
+    idPrefix: 'al_barid_bank',
+    name: 'Al Barid Bank',
+    shortLabel: 'ABB',
+    note: 'تحويل بنكي عبر Barid Bank Mobile',
+  },
+];
+
+export const DEFAULT_SOCIAL_LINKS: SocialLinkConfig[] = [
+  {
+    id: 'instagram',
+    platform: 'instagram',
+    label: 'Instagram',
+    handle: SALON_INFO.social.instagramHandle,
+    url: SALON_INFO.social.instagram,
+    enabled: true,
+    includeQr: true,
+  },
+  {
+    id: 'facebook',
+    platform: 'facebook',
+    label: 'Facebook',
+    handle: SALON_INFO.social.facebookHandle,
+    url: SALON_INFO.social.facebook,
+    enabled: true,
+    includeQr: true,
+  },
+  {
+    id: 'whatsapp',
+    platform: 'whatsapp',
+    label: 'WhatsApp',
+    handle: '+212 6 35 39 25 03',
+    url: `https://wa.me/${SALON_INFO.whatsappNumber}`,
+    enabled: true,
+    includeQr: true,
+  },
+  {
+    id: 'tiktok',
+    platform: 'tiktok',
+    label: 'TikTok',
+    handle: '',
+    url: '',
+    enabled: false,
+    includeQr: true,
+  },
+];
+
+export const DEFAULT_SITE_BRAND_CONFIG: SiteBrandConfig = {
+  id: SITE_BRAND_DOC_ID,
+  siteLogoUrl: OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialLogoTransparentPng,
+  printEmblemUrl: OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS.officialBarberPolePng,
+  brandNameAr: SALON_INFO.name.ar,
+  brandNameFr: SALON_INFO.name.fr,
+  locationTagAr: 'صالون بومليك • تارودانت',
+  locationTagFr: 'TAROUDANT • SALON BOUMLIK',
+  sloganAr: SALON_INFO.slogan.ar,
+  sloganFr: SALON_INFO.slogan.fr,
+  heroSubcopyAr: SALON_INFO.tagline.ar,
+  heroSubcopyFr: SALON_INFO.tagline.fr,
+  footerNoteAr: 'صالون حلاقة وعناية متكاملة مخصص للرجال في تارودانت.',
+  footerNoteFr: 'Salon de coiffure et barbier exclusivement masculin à Taroudant.',
+  defaultTheme: 'light_luxury',
+  sections: DEFAULT_HOME_SECTIONS.map((s) => ({ ...s })),
+  phoneDisplay: '+212 6 35 39 25 03',
+  whatsappDigits: SALON_INFO.whatsappNumber,
+  instagramHandle: SALON_INFO.social.instagramHandle,
+  instagramUrl: SALON_INFO.social.instagram,
+  tiktokHandle: '',
+  tiktokUrl: '',
+  facebookHandle: SALON_INFO.social.facebookHandle,
+  facebookUrl: SALON_INFO.social.facebook,
+  mapsUrl: SALON_INFO.googleMapsDirectionsUrl,
+  googleReviewUrl: SALON_INFO.social.googleReviewUrl,
+  wifiSsid: SALON_INFO.media.wifiSsid,
+  wifiPassword: SALON_INFO.media.wifiPassword,
+  wifiSecurity: 'WPA',
+  cihAccountHolder: CIH_BANK_DETAILS.accountHolder,
+  cihAccountNumber: CIH_BANK_DETAILS.accountNumber,
+  cihQrImageUrl: CIH_QR_IMAGE_SRC,
+  cihQrPayload: '',
+  banks: DEFAULT_BANK_PAYMENT_METHODS.map((b) => ({ ...b })),
+  printMenuBankId: 'cih_bank',
+  socialLinks: DEFAULT_SOCIAL_LINKS.map((s) => ({ ...s })),
+  updatedBy: 'default',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+const VALID_SECTION_KEYS: HomeSectionKey[] = [
+  'services_showcase',
+  'packs',
+  'loyalty_banner',
+  'social_strip',
+  'booking_ctas',
+  'footer_notes',
+  'floating_bottom_bar',
+];
+
+const PLACEHOLDER_PATTERNS = [
+  /placeholder/i,
+  /your[_-]?handle/i,
+  /example\.com/i,
+  /change[_-]?me/i,
+  /todo/i,
+  /xxx/i,
+  /@username/i,
+  /0000000000/,
+];
+
+export function isSafeMediaUrl(value: string): boolean {
+  const trimmed = (value || '').trim();
+  if (!trimmed || trimmed.length > 500) return false;
+  if (/^data:/i.test(trimmed)) return false;
+  return trimmed.startsWith('/') || trimmed.startsWith('https://');
+}
+
+function isSafeExternalUrl(value: string): boolean {
+  if (!value) return true; // optional empty URL allowed
+  return value.startsWith('https://') || value.startsWith('http://');
+}
+
+function clampString(value: unknown, maxLen: number, fallback = ''): string {
+  if (typeof value !== 'string') return fallback;
+  return value.trim().slice(0, maxLen);
+}
+
+function stripForbiddenYear(value: string, fallback: string): string {
+  if (!value) return fallback;
+  const cleaned = value
+    .replace(/\s*[•·|-]?\s*(?:EST\.?|SEIT|创立于|स्था\.?)\s*2016/gi, '')
+    .trim();
+  return cleaned || fallback;
+}
+
+export function isSafeSectionLinkUrl(value: string): boolean {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 300) return false;
+  if (/^(?:data:|javascript:|vbscript:)/i.test(trimmed)) return false;
+  return (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://')
+  );
+}
+
+export const DEFAULT_SECTION_COPY_HINTS: Record<HomeSectionKey, SectionCopyHints> = {
+  services_showcase: {
+    titleAr: 'الخدمات والأثمنة',
+    titleFr: 'Services & Tarifs',
+    subtitleAr: 'قصات رجالية، تدريج دقيق، لحية وعناية بالبشرة بأثمنة واضحة.',
+    subtitleFr: 'Coupes, dégradés, taille de barbe et soins avec tarifs transparents.',
+    badgeAr: 'ابتداءً من 30 درهم مغربي (MAD)',
+    badgeFr: 'À partir de 30 MAD (Dirham)',
+    ctaLabelAr: 'تصفح اللائحة',
+    ctaLabelFr: 'Voir les tarifs',
+    ctaUrlPlaceholder: '/services',
+    showTitle: true,
+    showSubtitle: true,
+    showBadge: true,
+    showCtaLabel: true,
+    showCtaUrl: true,
+  },
+  packs: {
+    titleAr: 'ساعات العمل الأسبوعية',
+    titleFr: "Horaires d'ouverture",
+    subtitleAr: 'الثلاثاء – الأحد: 11:00 – 13:00 · 16:00 – 22:00',
+    subtitleFr: 'Mar – Dim : 11:00 – 13:00 · 16:00 – 22:00',
+    badgeAr: 'باقات وعروض',
+    badgeFr: 'Packs & Résumé',
+    ctaLabelAr: 'احجز موعدك الآن',
+    ctaLabelFr: 'Réserver un créneau',
+    ctaUrlPlaceholder: '/booking',
+    showTitle: true,
+    showSubtitle: true,
+    showBadge: true,
+    showCtaLabel: true,
+    showCtaUrl: true,
+  },
+  loyalty_banner: {
+    titleAr: 'برنامج الولاء',
+    titleFr: 'Fidélité & Cadeaux',
+    subtitleAr: 'نقاط مضمونة مع كل زيارة مؤكدة ومكافآت تبدأ بعد 5 زيارات.',
+    subtitleFr: 'Cumulez des points à chaque visite et profitez de remises dès 5 visites.',
+    badgeAr: '+3 إلى +22 نقطة / زيارة',
+    badgeFr: '+3 à +22 pts / visite',
+    ctaLabelAr: 'رصيد نقاطي',
+    ctaLabelFr: 'Mes avantages',
+    ctaUrlPlaceholder: '/loyalty',
+    showTitle: true,
+    showSubtitle: true,
+    showBadge: true,
+    showCtaLabel: true,
+    showCtaUrl: true,
+  },
+  social_strip: {
+    titleAr: 'مواقع التواصل:',
+    titleFr: 'Réseaux sociaux :',
+    subtitleAr: 'تابع أحدث قصات الصالون يومياً',
+    subtitleFr: 'Suivez nos dernières coupes au quotidien',
+    badgeAr: '@SalonBoumlik',
+    badgeFr: '@SalonBoumlik',
+    ctaLabelAr: 'متابعة',
+    ctaLabelFr: 'Suivre',
+    ctaUrlPlaceholder: 'https://instagram.com/salonboumlik',
+    showTitle: true,
+    showSubtitle: true,
+    showBadge: false,
+    showCtaLabel: false,
+    showCtaUrl: false,
+  },
+  booking_ctas: {
+    titleAr: 'حجز المواعيد السريع',
+    titleFr: 'Réservation rapide',
+    subtitleAr: 'اختر الحلاق والوقت المناسب بدون انتظار طويل.',
+    subtitleFr: 'Choisissez votre barbier et votre créneau sans attente.',
+    badgeAr: 'حجز فوري ومؤكّد',
+    badgeFr: 'Confirmation rapide',
+    ctaLabelAr: 'احجز موعد',
+    ctaLabelFr: 'Réserver un rendez-vous',
+    ctaUrlPlaceholder: '/booking',
+    showTitle: false,
+    showSubtitle: true,
+    showBadge: true,
+    showCtaLabel: true,
+    showCtaUrl: true,
+  },
+  footer_notes: {
+    titleAr: 'صالون بومليك • تارودانت',
+    titleFr: 'Salon Boumlik • Taroudant',
+    subtitleAr: 'صالون حلاقة وعناية متكاملة مخصص للرجال في تارودانت.',
+    subtitleFr: 'Salon de coiffure et barbier exclusivement masculin à Taroudant.',
+    badgeAr: '',
+    badgeFr: '',
+    ctaLabelAr: '',
+    ctaLabelFr: '',
+    ctaUrlPlaceholder: '/about',
+    showTitle: true,
+    showSubtitle: true,
+    showBadge: false,
+    showCtaLabel: false,
+    showCtaUrl: false,
+  },
+  floating_bottom_bar: {
+    titleAr: 'الشريط السفلي السريع',
+    titleFr: 'Barre rapide mobile',
+    subtitleAr: 'يظهر في الصفحة الرئيسية على الهاتف فقط.',
+    subtitleFr: 'Visible sur mobile depuis la page d’accueil uniquement.',
+    badgeAr: 'تتبع',
+    badgeFr: 'Suivi',
+    ctaLabelAr: 'احجز الآن',
+    ctaLabelFr: 'Réserver',
+    ctaUrlPlaceholder: '/booking',
+    showTitle: false,
+    showSubtitle: false,
+    showBadge: true,
+    showCtaLabel: true,
+    showCtaUrl: false,
+  },
+};
+
+function sanitizeSectionItem(
+  obj: Partial<HomeSectionConfigItem>,
+  fallbackOrder: number
+): HomeSectionConfigItem {
+  const item: HomeSectionConfigItem = {
+    key: obj.key as HomeSectionKey,
+    visible: typeof obj.visible === 'boolean' ? obj.visible : true,
+    order:
+      typeof obj.order === 'number' && Number.isFinite(obj.order)
+        ? Math.max(0, Math.min(20, Math.round(obj.order)))
+        : fallbackOrder,
+  };
+
+  const titleAr = clampString(obj.titleAr, 100, '');
+  const titleFr = clampString(obj.titleFr, 100, '');
+  const subtitleAr = clampString(obj.subtitleAr, 240, '');
+  const subtitleFr = clampString(obj.subtitleFr, 240, '');
+  const badgeAr = clampString(obj.badgeAr, 60, '');
+  const badgeFr = clampString(obj.badgeFr, 60, '');
+  const ctaLabelAr = clampString(obj.ctaLabelAr, 60, '');
+  const ctaLabelFr = clampString(obj.ctaLabelFr, 60, '');
+  const rawCtaUrl = clampString(obj.ctaUrl, 300, '');
+
+  if (titleAr) item.titleAr = titleAr;
+  if (titleFr) item.titleFr = titleFr;
+  if (subtitleAr) item.subtitleAr = subtitleAr;
+  if (subtitleFr) item.subtitleFr = subtitleFr;
+  if (badgeAr) item.badgeAr = badgeAr;
+  if (badgeFr) item.badgeFr = badgeFr;
+  if (ctaLabelAr) item.ctaLabelAr = ctaLabelAr;
+  if (ctaLabelFr) item.ctaLabelFr = ctaLabelFr;
+  if (rawCtaUrl && isSafeSectionLinkUrl(rawCtaUrl)) item.ctaUrl = rawCtaUrl;
+
+  if (obj.translations && typeof obj.translations === 'object') {
+    const cleanTranslations: SectionTranslationsMap = {};
+    const fields: SectionFieldKey[] = ['title', 'subtitle', 'badge', 'ctaLabel'];
+    const rawTranslations = obj.translations as Record<string, unknown>;
+    for (const locale of SECONDARY_SECTION_LANGUAGES) {
+      const localeBucket = rawTranslations[locale];
+      if (!localeBucket || typeof localeBucket !== 'object') continue;
+      const bucketRecord = localeBucket as Record<string, unknown>;
+      const cleanBucket: Partial<Record<SectionFieldKey, string>> = {};
+      for (const field of fields) {
+        const clamped = clampString(bucketRecord[field], SECTION_FIELD_MAX_LENGTH[field], '');
+        if (clamped) {
+          cleanBucket[field] = clamped;
+        }
+      }
+      if (Object.keys(cleanBucket).length > 0) {
+        cleanTranslations[locale] = cleanBucket;
+      }
+    }
+    if (Object.keys(cleanTranslations).length > 0) {
+      item.translations = cleanTranslations;
+    }
+  }
+
+  const autoTranslatedAt = clampString(obj.autoTranslatedAt, 64, '');
+  if (autoTranslatedAt) item.autoTranslatedAt = autoTranslatedAt;
+
+  const translationSourceHash = clampString(obj.translationSourceHash, 64, '');
+  if (translationSourceHash) item.translationSourceHash = translationSourceHash;
+
+  if (Array.isArray(obj.manualLocales) && obj.manualLocales.length > 0) {
+    const deduped = Array.from(
+      new Set(
+        obj.manualLocales.filter((loc): loc is SecondarySectionLang =>
+          isSecondarySectionLang(loc)
+        )
+      )
+    ).slice(0, 7);
+    if (deduped.length > 0) {
+      item.manualLocales = deduped;
+    }
+  }
+
+  return item;
+}
+
+export function hasSectionCustomCopy(item?: HomeSectionConfigItem): boolean {
+  if (!item) return false;
+  const hasTranslations =
+    Boolean(item.translations) &&
+    SECONDARY_SECTION_LANGUAGES.some((locale) => {
+      const bucket = item.translations?.[locale];
+      if (!bucket) return false;
+      return Boolean(
+        bucket.title?.trim() ||
+          bucket.subtitle?.trim() ||
+          bucket.badge?.trim() ||
+          bucket.ctaLabel?.trim()
+      );
+    });
+  return Boolean(
+    item.titleAr?.trim() ||
+      item.titleFr?.trim() ||
+      item.subtitleAr?.trim() ||
+      item.subtitleFr?.trim() ||
+      item.badgeAr?.trim() ||
+      item.badgeFr?.trim() ||
+      item.ctaLabelAr?.trim() ||
+      item.ctaLabelFr?.trim() ||
+      item.ctaUrl?.trim() ||
+      hasTranslations
+  );
+}
+
+export function normalizeHomeSections(raw: unknown): HomeSectionConfigItem[] {
+  const byKey = new Map<HomeSectionKey, HomeSectionConfigItem>();
+  if (Array.isArray(raw)) {
+    raw.forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
+      const obj = item as Partial<HomeSectionConfigItem>;
+      if (!obj.key || !VALID_SECTION_KEYS.includes(obj.key)) return;
+      byKey.set(obj.key, sanitizeSectionItem(obj, idx));
+    });
+  }
+
+  const merged = DEFAULT_HOME_SECTIONS.map((def, idx) => {
+    const existing = byKey.get(def.key);
+    return existing ? { ...existing } : { ...def, order: idx };
+  });
+
+  merged.sort((a, b) => a.order - b.order);
+  return merged.map((item, idx) => ({ ...item, order: idx }));
+}
+
+export function sanitizeBankId(raw: string, fallback = 'bank'): string {
+  const cleaned = (raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+  if (cleaned.length >= 2) return cleaned;
+  return `${fallback}_${Date.now().toString(36).slice(-4)}`.slice(0, 40);
+}
+
+export function normalizeBankPaymentMethods(
+  raw: unknown,
+  legacyCih: { holder: string; rib: string; qrImageUrl: string }
+): BankPaymentMethodConfig[] {
+  const seedCih = (): BankPaymentMethodConfig => ({
+    id: 'cih_bank',
+    name: 'CIH Bank',
+    shortLabel: 'CIH',
+    accountHolder: legacyCih.holder || CIH_BANK_DETAILS.accountHolder,
+    rib: legacyCih.rib || CIH_BANK_DETAILS.accountNumber,
+    qrImageUrl: isSafeMediaUrl(legacyCih.qrImageUrl) ? legacyCih.qrImageUrl : CIH_QR_IMAGE_SRC,
+    note: DEFAULT_BANK_PAYMENT_METHODS[0].note,
+    enabled: true,
+  });
+
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return [seedCih()];
+  }
+
+  const seenIds = new Set<string>();
+  const normalized: BankPaymentMethodConfig[] = [];
+
+  for (let i = 0; i < Math.min(raw.length, 12); i++) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Partial<BankPaymentMethodConfig>;
+    let id = sanitizeBankId(typeof obj.id === 'string' ? obj.id : `bank_${i + 1}`, `bank_${i + 1}`);
+    while (seenIds.has(id)) {
+      id = `${id.slice(0, 35)}_${i + 1}`;
+    }
+    seenIds.add(id);
+
+    const name = clampString(obj.name, 80, '');
+    if (!name) continue;
+    const shortLabel = clampString(obj.shortLabel, 32, name.slice(0, 4).toUpperCase());
+    const accountHolder = clampString(obj.accountHolder, 100, legacyCih.holder || CIH_BANK_DETAILS.accountHolder);
+    const rib = clampString(obj.rib, 48, '');
+    const rawQr = clampString(obj.qrImageUrl, 500, '');
+    const qrImageUrl =
+      rawQr && isSafeMediaUrl(rawQr)
+        ? rawQr
+        : id === 'cih_bank'
+        ? CIH_QR_IMAGE_SRC
+        : '';
+    const note = clampString(obj.note, 180, '');
+
+    const clean: BankPaymentMethodConfig = {
+      id,
+      name,
+      shortLabel,
+      accountHolder,
+      rib,
+      qrImageUrl,
+      enabled: typeof obj.enabled === 'boolean' ? obj.enabled : true,
+    };
+    if (note) clean.note = note;
+    normalized.push(clean);
+  }
+
+  return normalized.length > 0 ? normalized : [seedCih()];
+}
+
+export function getEnabledBanks(config: SiteBrandConfig): BankPaymentMethodConfig[] {
+  const list = Array.isArray(config.banks) && config.banks.length > 0
+    ? config.banks
+    : DEFAULT_BANK_PAYMENT_METHODS;
+  const enabled = list.filter((b) => b.enabled !== false);
+  return enabled.length > 0 ? enabled : [list[0]];
+}
+
+export function resolvePrintMenuBank(
+  config: SiteBrandConfig,
+  preferredBankId?: string
+): BankPaymentMethodConfig {
+  const enabled = getEnabledBanks(config);
+  const targetId = (preferredBankId || config.printMenuBankId || '').trim();
+  if (targetId) {
+    const matched = enabled.find((b) => b.id === targetId);
+    if (matched) return matched;
+  }
+  return enabled[0] || DEFAULT_BANK_PAYMENT_METHODS[0];
+}
+
+export function sanitizeSocialId(raw: string, fallback = 'social'): string {
+  const cleaned = (raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+  if (cleaned.length >= 2) return cleaned;
+  return `${fallback}_${Date.now().toString(36).slice(-4)}`.slice(0, 40);
+}
+
+function isSafeSocialHrefInternal(value: string): boolean {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 500) return false;
+  if (/^(?:data:|javascript:|vbscript:)/i.test(trimmed)) return false;
+  return (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('tel:') ||
+    trimmed.startsWith('mailto:') ||
+    trimmed.startsWith('/')
+  );
+}
+
+export function normalizeSocialLinks(
+  raw: unknown,
+  legacy: {
+    phoneDisplay: string;
+    whatsappDigits: string;
+    instagramHandle: string;
+    instagramUrl: string;
+    facebookHandle: string;
+    facebookUrl: string;
+    tiktokHandle: string;
+    tiktokUrl: string;
+  }
+): SocialLinkConfig[] {
+  const seedFromLegacy = (): SocialLinkConfig[] => {
+    const waDigits = (legacy.whatsappDigits || SALON_INFO.whatsappNumber).replace(/\D/g, '');
+    const waUrl = waDigits.length >= 8 ? `https://wa.me/${waDigits}` : '';
+    return [
+      {
+        id: 'instagram',
+        platform: 'instagram',
+        label: 'Instagram',
+        handle: legacy.instagramHandle || SALON_INFO.social.instagramHandle,
+        url: legacy.instagramUrl || SALON_INFO.social.instagram,
+        enabled: true,
+        includeQr: true,
+      },
+      {
+        id: 'facebook',
+        platform: 'facebook',
+        label: 'Facebook',
+        handle: legacy.facebookHandle || SALON_INFO.social.facebookHandle,
+        url: legacy.facebookUrl || SALON_INFO.social.facebook,
+        enabled: true,
+        includeQr: true,
+      },
+      {
+        id: 'whatsapp',
+        platform: 'whatsapp',
+        label: 'WhatsApp',
+        handle: legacy.phoneDisplay || '+212 6 35 39 25 03',
+        url: waUrl,
+        enabled: Boolean(waUrl),
+        includeQr: true,
+      },
+      {
+        id: 'tiktok',
+        platform: 'tiktok',
+        label: 'TikTok',
+        handle: legacy.tiktokHandle || '',
+        url: legacy.tiktokUrl || '',
+        enabled: Boolean((legacy.tiktokUrl || '').trim()),
+        includeQr: true,
+      },
+    ];
+  };
+
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return seedFromLegacy();
+  }
+
+  const seenIds = new Set<string>();
+  const normalized: SocialLinkConfig[] = [];
+
+  for (let i = 0; i < Math.min(raw.length, 16); i++) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Partial<SocialLinkConfig>;
+    let id = sanitizeSocialId(
+      typeof obj.id === 'string' ? obj.id : `social_${i + 1}`,
+      `social_${i + 1}`
+    );
+    while (seenIds.has(id)) {
+      id = `${id.slice(0, 35)}_${i + 1}`;
+    }
+    seenIds.add(id);
+
+    const platform = clampString(obj.platform, 32, 'custom').toLowerCase() || 'custom';
+    const label = clampString(obj.label, 48, platform);
+    const handle = clampString(obj.handle, 80, '');
+    const rawUrl = clampString(obj.url, 500, '');
+    const url = isSafeSocialHrefInternal(rawUrl) ? rawUrl : '';
+    const rawIconUrl = clampString(obj.iconUrl, 500, '');
+    const iconUrl = rawIconUrl && isSafeMediaUrl(rawIconUrl) ? rawIconUrl : '';
+
+    const clean: SocialLinkConfig = {
+      id,
+      platform,
+      label: label || platform,
+      handle,
+      url,
+      enabled: typeof obj.enabled === 'boolean' ? obj.enabled : true,
+      includeQr: typeof obj.includeQr === 'boolean' ? obj.includeQr : true,
+    };
+    if (iconUrl) clean.iconUrl = iconUrl;
+    normalized.push(clean);
+  }
+
+  return normalized.length > 0 ? normalized : seedFromLegacy();
+}
+
+export function getEnabledSocialLinks(config: SiteBrandConfig): SocialLinkConfig[] {
+  const list =
+    Array.isArray(config.socialLinks) && config.socialLinks.length > 0
+      ? config.socialLinks
+      : DEFAULT_SOCIAL_LINKS;
+  return list.filter((s) => s.enabled !== false && (Boolean(s.url?.trim()) || Boolean(s.handle?.trim())));
+}
+
+export function getQrSocialLinks(config: SiteBrandConfig): SocialLinkConfig[] {
+  return getEnabledSocialLinks(config).filter(
+    (s) => s.includeQr !== false && Boolean(s.url?.trim())
+  );
+}
+
+export function normalizeSiteBrandConfig(raw: unknown): SiteBrandConfig {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...DEFAULT_SITE_BRAND_CONFIG,
+      sections: DEFAULT_HOME_SECTIONS.map((s) => ({ ...s })),
+      banks: DEFAULT_BANK_PAYMENT_METHODS.map((b) => ({ ...b })),
+      socialLinks: DEFAULT_SOCIAL_LINKS.map((s) => ({ ...s })),
+    };
+  }
+  const data = raw as Partial<SiteBrandConfig>;
+  const rawLogo = clampString(data.siteLogoUrl, 500, DEFAULT_SITE_BRAND_CONFIG.siteLogoUrl);
+  const rawEmblem = clampString(
+    data.printEmblemUrl,
+    500,
+    DEFAULT_SITE_BRAND_CONFIG.printEmblemUrl
+  );
+  const rawCihQr = clampString(data.cihQrImageUrl, 500, DEFAULT_SITE_BRAND_CONFIG.cihQrImageUrl);
+
+  const rawMaps = clampString(data.mapsUrl, 500, DEFAULT_SITE_BRAND_CONFIG.mapsUrl);
+  const rawReview = clampString(
+    data.googleReviewUrl,
+    500,
+    DEFAULT_SITE_BRAND_CONFIG.googleReviewUrl
+  );
+  const rawIgUrl = clampString(data.instagramUrl, 300, DEFAULT_SITE_BRAND_CONFIG.instagramUrl);
+  const rawTtUrl = clampString(data.tiktokUrl, 300, '');
+  const rawFbUrl = clampString(data.facebookUrl, 300, DEFAULT_SITE_BRAND_CONFIG.facebookUrl);
+
+  const wifiSecurity: WifiSecurityMode =
+    data.wifiSecurity === 'WEP' || data.wifiSecurity === 'nopass' ? data.wifiSecurity : 'WPA';
+  const defaultTheme: SiteBrandDefaultTheme =
+    data.defaultTheme === 'dark_gold' ? 'dark_gold' : 'light_luxury';
+
+  const normalizedCihHolder = clampString(
+    data.cihAccountHolder,
+    100,
+    DEFAULT_SITE_BRAND_CONFIG.cihAccountHolder
+  );
+  const normalizedCihRib = clampString(
+    data.cihAccountNumber,
+    48,
+    DEFAULT_SITE_BRAND_CONFIG.cihAccountNumber
+  );
+  const normalizedCihQr = isSafeMediaUrl(rawCihQr)
+    ? rawCihQr
+    : DEFAULT_SITE_BRAND_CONFIG.cihQrImageUrl;
+
+  const banks = normalizeBankPaymentMethods(data.banks, {
+    holder: normalizedCihHolder,
+    rib: normalizedCihRib,
+    qrImageUrl: normalizedCihQr,
+  });
+
+  const cihEntry = banks.find((b) => b.id === 'cih_bank') || banks[0];
+  const rawPrintBankId = clampString(data.printMenuBankId, 40, '');
+  const validPrintBankId =
+    banks.find((b) => b.id === rawPrintBankId && b.enabled)?.id ||
+    banks.find((b) => b.enabled)?.id ||
+    banks[0]?.id ||
+    'cih_bank';
+
+  const normalizedPhone = clampString(data.phoneDisplay, 40, DEFAULT_SITE_BRAND_CONFIG.phoneDisplay);
+  const normalizedWaDigits = clampString(
+    data.whatsappDigits,
+    24,
+    DEFAULT_SITE_BRAND_CONFIG.whatsappDigits
+  ).replace(/\D/g, '');
+  const legacyIgHandle = clampString(
+    data.instagramHandle,
+    80,
+    DEFAULT_SITE_BRAND_CONFIG.instagramHandle
+  );
+  const legacyIgUrl = isSafeExternalUrl(rawIgUrl) ? rawIgUrl : DEFAULT_SITE_BRAND_CONFIG.instagramUrl;
+  const legacyTtHandle = clampString(data.tiktokHandle, 80, '');
+  const legacyTtUrl = isSafeExternalUrl(rawTtUrl) ? rawTtUrl : '';
+  const legacyFbHandle = clampString(
+    data.facebookHandle,
+    80,
+    DEFAULT_SITE_BRAND_CONFIG.facebookHandle
+  );
+  const legacyFbUrl = isSafeExternalUrl(rawFbUrl) ? rawFbUrl : DEFAULT_SITE_BRAND_CONFIG.facebookUrl;
+
+  const socialLinks = normalizeSocialLinks(data.socialLinks, {
+    phoneDisplay: normalizedPhone,
+    whatsappDigits: normalizedWaDigits,
+    instagramHandle: legacyIgHandle,
+    instagramUrl: legacyIgUrl,
+    facebookHandle: legacyFbHandle,
+    facebookUrl: legacyFbUrl,
+    tiktokHandle: legacyTtHandle,
+    tiktokUrl: legacyTtUrl,
+  });
+
+  const igEntry = socialLinks.find((s) => s.platform === 'instagram');
+  const fbEntry = socialLinks.find((s) => s.platform === 'facebook');
+  const ttEntry = socialLinks.find((s) => s.platform === 'tiktok');
+
+  return {
+    id: SITE_BRAND_DOC_ID,
+    siteLogoUrl: isSafeMediaUrl(rawLogo) ? rawLogo : DEFAULT_SITE_BRAND_CONFIG.siteLogoUrl,
+    printEmblemUrl: isSafeMediaUrl(rawEmblem)
+      ? rawEmblem
+      : DEFAULT_SITE_BRAND_CONFIG.printEmblemUrl,
+    brandNameAr: clampString(data.brandNameAr, 80, DEFAULT_SITE_BRAND_CONFIG.brandNameAr),
+    brandNameFr: clampString(data.brandNameFr, 80, DEFAULT_SITE_BRAND_CONFIG.brandNameFr),
+    locationTagAr: stripForbiddenYear(
+      clampString(data.locationTagAr, 80, DEFAULT_SITE_BRAND_CONFIG.locationTagAr),
+      DEFAULT_SITE_BRAND_CONFIG.locationTagAr
+    ),
+    locationTagFr: stripForbiddenYear(
+      clampString(data.locationTagFr, 80, DEFAULT_SITE_BRAND_CONFIG.locationTagFr),
+      DEFAULT_SITE_BRAND_CONFIG.locationTagFr
+    ),
+    sloganAr: clampString(data.sloganAr, 160, DEFAULT_SITE_BRAND_CONFIG.sloganAr),
+    sloganFr: clampString(data.sloganFr, 160, DEFAULT_SITE_BRAND_CONFIG.sloganFr),
+    heroSubcopyAr: clampString(data.heroSubcopyAr, 240, DEFAULT_SITE_BRAND_CONFIG.heroSubcopyAr),
+    heroSubcopyFr: clampString(data.heroSubcopyFr, 240, DEFAULT_SITE_BRAND_CONFIG.heroSubcopyFr),
+    footerNoteAr: clampString(data.footerNoteAr, 240, DEFAULT_SITE_BRAND_CONFIG.footerNoteAr),
+    footerNoteFr: clampString(data.footerNoteFr, 240, DEFAULT_SITE_BRAND_CONFIG.footerNoteFr),
+    defaultTheme,
+    sections: normalizeHomeSections(data.sections),
+    phoneDisplay: normalizedPhone,
+    whatsappDigits: normalizedWaDigits,
+    instagramHandle: igEntry ? igEntry.handle : legacyIgHandle,
+    instagramUrl: igEntry ? igEntry.url : legacyIgUrl,
+    tiktokHandle: ttEntry ? ttEntry.handle : legacyTtHandle,
+    tiktokUrl: ttEntry ? (ttEntry.enabled ? ttEntry.url : '') : legacyTtUrl,
+    facebookHandle: fbEntry ? fbEntry.handle : legacyFbHandle,
+    facebookUrl: fbEntry ? fbEntry.url : legacyFbUrl,
+    mapsUrl: rawMaps.startsWith('https://') ? rawMaps : DEFAULT_SITE_BRAND_CONFIG.mapsUrl,
+    googleReviewUrl: rawReview.startsWith('https://')
+      ? rawReview
+      : DEFAULT_SITE_BRAND_CONFIG.googleReviewUrl,
+    wifiSsid: clampString(data.wifiSsid, 64, ''),
+    wifiPassword: clampString(data.wifiPassword, 64, ''),
+    wifiSecurity,
+    cihAccountHolder: cihEntry?.accountHolder || normalizedCihHolder,
+    cihAccountNumber: cihEntry?.rib || normalizedCihRib,
+    cihQrImageUrl: cihEntry?.qrImageUrl || normalizedCihQr,
+    cihQrPayload: clampString(data.cihQrPayload, 500, ''),
+    banks,
+    printMenuBankId: validPrintBankId,
+    socialLinks,
+    updatedBy: clampString(data.updatedBy, 100, 'default'),
+    updatedAt: clampString(data.updatedAt, 64, new Date().toISOString()),
+  };
+}
+
+function readCachedConfigFromStorage(): SiteBrandConfig {
+  try {
+    const cached = readTtlCache<unknown>(SITE_BRAND_LOCAL_CACHE_KEY, SITE_BRAND_CACHE_TTL_MS);
+    if (!cached.hit || !cached.value) return DEFAULT_SITE_BRAND_CONFIG;
+    return normalizeSiteBrandConfig(cached.value);
+  } catch {
+    return DEFAULT_SITE_BRAND_CONFIG;
+  }
+}
+
+function writeCachedConfigToStorage(config: SiteBrandConfig): void {
+  writeTtlCache(SITE_BRAND_LOCAL_CACHE_KEY, config, SITE_BRAND_CACHE_TTL_MS);
+}
+
+export function getSiteBrandConfigWarnings(config: SiteBrandConfig): SiteBrandWarning[] {
+  const warnings: SiteBrandWarning[] = [];
+  const hasPlaceholder = (val: string) => PLACEHOLDER_PATTERNS.some((re) => re.test(val));
+
+  if (!config.tiktokHandle.trim() || !config.tiktokUrl.trim()) {
+    warnings.push({
+      id: 'tiktok_missing',
+      field: 'TikTok',
+      messageAr: 'حساب TikTok غير مضبوط بعد (اختياري — لن يُعرض إذا كان فارغاً).',
+      messageFr: 'Compte TikTok non configuré (optionnel — masqué si vide).',
+    });
+  } else if (hasPlaceholder(config.tiktokHandle) || hasPlaceholder(config.tiktokUrl)) {
+    warnings.push({
+      id: 'tiktok_placeholder',
+      field: 'TikTok',
+      messageAr: 'يبدو أن رابط أو معرف TikTok يحتوي على قيمة مؤقتة (placeholder).',
+      messageFr: 'Le lien ou pseudo TikTok semble contenir une valeur temporaire.',
+    });
+  }
+
+  if (
+    hasPlaceholder(config.instagramHandle) ||
+    hasPlaceholder(config.instagramUrl) ||
+    hasPlaceholder(config.facebookHandle) ||
+    hasPlaceholder(config.facebookUrl)
+  ) {
+    warnings.push({
+      id: 'social_placeholder',
+      field: 'Socials',
+      messageAr: 'توجد قيم مؤقتة (placeholder) في روابط إنستغرام أو فيسبوك.',
+      messageFr: 'Des valeurs temporaires subsistent dans Instagram ou Facebook.',
+    });
+  }
+
+  if (!config.wifiSsid.trim()) {
+    warnings.push({
+      id: 'wifi_ssid_empty',
+      field: 'Wi-Fi',
+      messageAr: 'اسم شبكة Wi-Fi (SSID) فارغ حالياً.',
+      messageFr: 'Le nom du réseau Wi-Fi (SSID) est vide.',
+    });
+  }
+
+  if (config.wifiSecurity !== 'nopass' && !config.wifiPassword.trim()) {
+    warnings.push({
+      id: 'wifi_password_empty',
+      field: 'Wi-Fi',
+      messageAr: 'كلمة مرور Wi-Fi فارغة رغم تفعيل الحماية (WPA/WEP).',
+      messageFr: 'Mot de passe Wi-Fi vide alors que la sécurité est activée.',
+    });
+  } else if (
+    config.wifiSecurity !== 'nopass' &&
+    (hasPlaceholder(config.wifiPassword) ||
+      config.wifiPassword.trim().toLowerCase() === 'password' ||
+      config.wifiPassword.trim() === '12345678')
+  ) {
+    warnings.push({
+      id: 'wifi_password_placeholder',
+      field: 'Wi-Fi',
+      messageAr: 'تحذير: كلمة مرور Wi-Fi تبدو مؤقتة أو ضعيفة.',
+      messageFr: 'Attention : le mot de passe Wi-Fi semble temporaire ou faible.',
+    });
+  }
+
+  if (hasPlaceholder(config.cihQrImageUrl) || hasPlaceholder(config.cihQrPayload)) {
+    warnings.push({
+      id: 'cih_placeholder',
+      field: 'CIH Bank',
+      messageAr: 'تحذير: صورة أو بيانات QR الخاص ببنك CIH تحتوي على قيمة مؤقتة.',
+      messageFr: 'Attention : le QR ou payload CIH Bank contient une valeur temporaire.',
+    });
+  }
+
+  if (
+    !config.cihAccountNumber.trim() ||
+    config.cihAccountNumber.trim().length < 10 ||
+    hasPlaceholder(config.cihAccountNumber)
+  ) {
+    warnings.push({
+      id: 'cih_rib_check',
+      field: 'CIH Bank',
+      messageAr: 'يرجى التحقق من رقم حساب CIH Bank (RIB) لتفادي أخطاء التحويل.',
+      messageFr: 'Vérifiez le numéro de compte CIH Bank (RIB).',
+    });
+  }
+
+  if (
+    /2016/.test(config.locationTagAr) ||
+    /2016/.test(config.locationTagFr) ||
+    /est\.\s*2016/i.test(config.locationTagFr)
+  ) {
+    warnings.push({
+      id: 'no_est_2016',
+      field: 'Identity',
+      messageAr: 'لا يُنصح بإدراج EST. 2016 في وسم الموقع؛ سيتم تنظيفه تلقائياً عند الحفظ.',
+      messageFr: 'Évitez « EST. 2016 » dans le badge de lieu ; il sera retiré automatiquement.',
+    });
+  }
+
+  return warnings;
+}
+
+export function getSectionConfigItem(
+  config: SiteBrandConfig,
+  key: HomeSectionKey
+): HomeSectionConfigItem {
+  const found = config.sections.find((s) => s.key === key);
+  if (found) return found;
+  const fallback = DEFAULT_HOME_SECTIONS.find((s) => s.key === key);
+  return fallback ? { ...fallback } : { key, visible: true, order: 99 };
+}
+
+export function resolveSectionLocalizedText(
+  item: HomeSectionConfigItem | undefined,
+  lang: string,
+  field: 'title' | 'subtitle' | 'badge' | 'ctaLabel',
+  fallback: string
+): string {
+  if (!item) return fallback;
+  const arVal = item[`${field}Ar`]?.trim() || '';
+  const frVal = item[`${field}Fr`]?.trim() || '';
+
+  if (lang === 'ar') {
+    return arVal || fallback;
+  }
+  if (lang === 'fr') {
+    return frVal || fallback;
+  }
+
+  if (isSecondarySectionLang(lang)) {
+    const translatedVal = item.translations?.[lang]?.[field]?.trim();
+    if (translatedVal) {
+      return translatedVal;
+    }
+    if (arVal || frVal) {
+      return (lang === 'amz' ? arVal || frVal : frVal || arVal) || fallback;
+    }
+  }
+
+  return fallback;
+}
+
+export function isHomeSectionVisible(config: SiteBrandConfig, key: HomeSectionKey): boolean {
+  const found = config.sections.find((s) => s.key === key);
+  return found ? found.visible : true;
+}
+
+export function getHomeSectionOrder(config: SiteBrandConfig, key: HomeSectionKey): number {
+  const idx = config.sections.findIndex((s) => s.key === key);
+  return idx >= 0 ? idx : 99;
+}
+
+/**
+ * Compresses an uploaded brand logo / print emblem image so it stays crisp and small
+ * for Firestore storage (<= ~140KB data URL) and fast on older browsers.
+ */
+export function compressBrandImageFile(file: File, maxDim = 420): Promise<string> {
+  const isImageByType = file.type.startsWith('image/');
+  const isImageByExt = /\.(png|jpe?g|webp|gif|svg)$/i.test(file.name || '');
+  if (!isImageByType && !isImageByExt) {
+    return Promise.reject(new Error('INVALID_IMAGE_TYPE'));
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('READ_FAILED'));
+    reader.onload = () => {
+      const rawResult = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawResult) {
+        reject(new Error('EMPTY_IMAGE'));
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = () => reject(new Error('INVALID_IMAGE_DATA'));
+      img.onload = () => {
+        const srcW = Math.max(1, img.width || maxDim);
+        const srcH = Math.max(1, img.height || maxDim);
+        const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+        const width = Math.max(1, Math.round(srcW * scale));
+        const height = Math.max(1, Math.round(srcH * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('CANVAS_UNAVAILABLE'));
+          return;
+        }
+
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const pngDataUrl = canvas.toDataURL('image/png');
+        if (pngDataUrl.length <= 140000) {
+          resolve(pngDataUrl);
+          return;
+        }
+
+        let quality = 0.85;
+        let jpegDataUrl = canvas.toDataURL('image/jpeg', quality);
+        while (jpegDataUrl.length > 140000 && quality > 0.45) {
+          quality -= 0.1;
+          jpegDataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+
+        if (jpegDataUrl.length > 155000) {
+          reject(new Error('IMAGE_TOO_LARGE'));
+          return;
+        }
+        resolve(jpegDataUrl);
+      };
+      img.src = rawResult;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+let cachedSiteBrandConfig: SiteBrandConfig = readCachedConfigFromStorage();
+const siteBrandListeners = new Set<(cfg: SiteBrandConfig) => void>();
+let activeSiteBrandUnsub: (() => void) | null = null;
+let siteBrandRefreshUnsub: (() => void) | null = null;
+
+function commitSiteBrandCache(next: SiteBrandConfig, broadcastHint = false): void {
+  cachedSiteBrandConfig = next;
+  writeCachedConfigToStorage(next);
+  siteBrandListeners.forEach((cb) => {
+    try {
+      cb(cachedSiteBrandConfig);
+    } catch (err) {
+      console.warn('SiteBrandConfig listener error:', err);
+    }
+  });
+  if (broadcastHint) {
+    emitRealtimeSyncHint('settings');
+  }
+}
+
+function ensureSiteBrandListener(): void {
+  const ref = doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID);
+
+  if (!siteBrandRefreshUnsub) {
+    siteBrandRefreshUnsub = registerRealtimeRefreshHandler(
+      'site_brand_studio',
+      'settings',
+      async () => {
+        if (siteBrandListeners.size === 0) return;
+        if (isQuotaSoftCapReached()) return;
+        ensureSiteBrandListener();
+        try {
+          let snap;
+          try {
+            snap = await getDocFromServer(ref);
+          } catch {
+            snap = await getDoc(ref);
+          }
+          recordFirestoreRead(1, 'site_brand_refresh');
+          if (snap.exists()) {
+            commitSiteBrandCache(normalizeSiteBrandConfig(snap.data()));
+          }
+        } catch (err) {
+          console.warn('SiteBrandConfig wake refresh warning:', err);
+        }
+      }
+    );
+  }
+
+  if (activeSiteBrandUnsub) return;
+
+  activeSiteBrandUnsub = onSnapshot(
+    ref,
+    (snap) => {
+      resetResilientRetry('site_brand_studio');
+      if (!snap.metadata?.fromCache) {
+        recordFirestoreRead(1, 'site_brand_stream', true);
+      }
+      if (snap.exists()) {
+        commitSiteBrandCache(normalizeSiteBrandConfig(snap.data()));
+      } else {
+        // Keep defaults in memory without overwriting local state unnecessarily
+        commitSiteBrandCache(DEFAULT_SITE_BRAND_CONFIG);
+      }
+    },
+    (error) => {
+      if (activeSiteBrandUnsub) {
+        try {
+          activeSiteBrandUnsub();
+        } catch {
+          // Ignore
+        }
+        activeSiteBrandUnsub = null;
+      }
+      scheduleResilientRetry(
+        'site_brand_studio',
+        () => siteBrandListeners.size > 0,
+        () => ensureSiteBrandListener(),
+        error
+      );
+    }
+  );
+}
+
+export function subscribeToSiteBrandConfig(
+  onData: (config: SiteBrandConfig) => void
+): () => void {
+  siteBrandListeners.add(onData);
+  // Immediately emit cached/localStorage config for instant first paint on older hardware
+  onData(cachedSiteBrandConfig);
+  ensureSiteBrandListener();
+
+  return () => {
+    siteBrandListeners.delete(onData);
+    if (siteBrandListeners.size === 0) {
+      resetResilientRetry('site_brand_studio');
+      if (activeSiteBrandUnsub) {
+        activeSiteBrandUnsub();
+        activeSiteBrandUnsub = null;
+      }
+      if (siteBrandRefreshUnsub) {
+        siteBrandRefreshUnsub();
+        siteBrandRefreshUnsub = null;
+      }
+    }
+  };
+}
+
+export function getCachedSiteBrandConfig(): SiteBrandConfig {
+  return cachedSiteBrandConfig;
+}
+
+export async function saveSiteBrandConfig(
+  draft: Omit<SiteBrandConfig, 'id' | 'updatedAt' | 'updatedBy'>,
+  updatedBy: string
+): Promise<SiteBrandConfig> {
+  const hasBase64InBanks =
+    Array.isArray(draft.banks) &&
+    draft.banks.some((b) => /^data:/i.test((b?.qrImageUrl || '').trim()));
+  const hasBase64InSocials =
+    Array.isArray(draft.socialLinks) &&
+    draft.socialLinks.some((s) => /^data:/i.test((s?.iconUrl || '').trim()));
+
+  if (
+    /^data:/i.test((draft.siteLogoUrl || '').trim()) ||
+    /^data:/i.test((draft.printEmblemUrl || '').trim()) ||
+    /^data:/i.test((draft.cihQrImageUrl || '').trim()) ||
+    hasBase64InBanks ||
+    hasBase64InSocials
+  ) {
+    throw new Error('BASE64_NOT_ALLOWED');
+  }
+
+  const cooldown = acquireWriteCooldown('site_brand_save', SITE_BRAND_SAVE_COOLDOWN_MS);
+  if (!cooldown.allowed) {
+    throw new Error(`WRITE_COOLDOWN:${Math.ceil(cooldown.retryAfterMs / 1000)}`);
+  }
+
+  const normalized = normalizeSiteBrandConfig({
+    ...draft,
+    id: SITE_BRAND_DOC_ID,
+    updatedBy: String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan',
+    updatedAt: new Date().toISOString(),
+  });
+
+  const path = `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`;
+  try {
+    await setDoc(doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID), normalized);
+    recordFirestoreWrite(1, 'site_brand_save');
+    commitSiteBrandCache(normalized, true);
+    return normalized;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function resetSiteBrandConfig(updatedBy: string): Promise<SiteBrandConfig> {
+  const cooldown = acquireWriteCooldown('site_brand_save', SITE_BRAND_SAVE_COOLDOWN_MS);
+  if (!cooldown.allowed) {
+    throw new Error(`WRITE_COOLDOWN:${Math.ceil(cooldown.retryAfterMs / 1000)}`);
+  }
+
+  const next: SiteBrandConfig = {
+    ...DEFAULT_SITE_BRAND_CONFIG,
+    sections: DEFAULT_HOME_SECTIONS.map((s) => ({ ...s })),
+    banks: DEFAULT_BANK_PAYMENT_METHODS.map((b) => ({ ...b })),
+    socialLinks: DEFAULT_SOCIAL_LINKS.map((s) => ({ ...s })),
+    updatedBy: String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan',
+    updatedAt: new Date().toISOString(),
+  };
+
+  const path = `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`;
+  try {
+    await setDoc(doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID), next);
+    recordFirestoreWrite(1, 'site_brand_reset');
+    safeStorageRemove(SITE_BRAND_LOCAL_CACHE_KEY, 'local');
+    commitSiteBrandCache(next, true);
+    return next;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function exportSiteBrandConfigJson(config: SiteBrandConfig): void {
+  if (typeof document === 'undefined') return;
+  const blob = new Blob([JSON.stringify(config, null, 2)], {
+    type: 'application/json;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const datePart = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `salon-boumlik-brand-studio-${datePart}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function useSiteBrandConfig(): SiteBrandConfig {
+  const [config, setConfig] = useState<SiteBrandConfig>(() => cachedSiteBrandConfig);
+
+  useEffect(() => {
+    const unsub = subscribeToSiteBrandConfig(setConfig);
+    return () => unsub();
+  }, []);
+
+  return config;
+}

@@ -19,9 +19,12 @@ function escapeWifiField(value: string): string {
  */
 export function buildSalonWifiUri(
   ssid: string = SALON_WIFI_CONFIG.ssid,
-  password: string = SALON_WIFI_CONFIG.password
+  password: string = SALON_WIFI_CONFIG.password,
+  qrType: 'WPA' | 'WEP' | 'nopass' = SALON_WIFI_CONFIG.qrType
 ): string {
-  return `WIFI:T:${SALON_WIFI_CONFIG.qrType};S:${escapeWifiField(ssid)};P:${escapeWifiField(password)};;`;
+  const cleanType = qrType === 'nopass' ? 'nopass' : qrType === 'WEP' ? 'WEP' : 'WPA';
+  const passPart = cleanType === 'nopass' ? '' : `P:${escapeWifiField(password)};`;
+  return `WIFI:T:${cleanType};S:${escapeWifiField(ssid)};${passPart};`;
 }
 
 export function formatWifiCredentialsSummary(lang: Language): string {

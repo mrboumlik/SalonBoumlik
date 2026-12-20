@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { AppTheme } from '../types';
 import { safeStorageGet, safeStorageSet } from '../utils/safeBrowser';
+import { getCachedSiteBrandConfig } from '../utils/siteBrandStore';
 
 interface ThemeContextType {
   theme: AppTheme;
@@ -64,7 +65,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (saved && (saved === 'luxury_gold' || saved === 'charcoal' || saved === 'minimal_light')) {
       return saved;
     }
-    return 'minimal_light';
+    const studioDefault = getCachedSiteBrandConfig().defaultTheme;
+    return studioDefault === 'dark_gold' ? 'luxury_gold' : 'minimal_light';
   });
 
   const isDark = theme !== 'minimal_light';

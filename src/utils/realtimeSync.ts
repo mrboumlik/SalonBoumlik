@@ -1,6 +1,8 @@
 // Resilient Real-Time Firestore Synchronization & Cross-Tab Recovery Helper
 // Compatible with modern Chrome/Safari PWAs as well as legacy Chromium (Win7 / Supermium).
 
+import { isQuotaSoftCapReached } from './firestoreQuotaStore';
+
 export type RealtimeSyncScope =
   | 'all'
   | 'bookings'
@@ -18,6 +20,8 @@ export type RealtimeSyncScope =
 
 const SYNC_CHANNEL_NAME = 'salon_boumlik_rt_sync_v1';
 const SYNC_STORAGE_PING_KEY = 'salon_boumlik_rt_ping_v1';
+const AUTO_WAKE_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes between automatic focus/visibility refreshes
+const ONLINE_RECOVERY_COOLDOWN_MS = 30 * 1000; // 30s cooldown on reconnect
 
 type RefreshHandler = () => void | Promise<void>;
 type SyncHintListener = (scope: RealtimeSyncScope) => void;
@@ -58,7 +62,7 @@ function dispatchScopeRefresh(scope: RealtimeSyncScope, fromSiblingTab = false):
     }
   });
 
-  if (fromSiblingTab) {
+  if (fromSiblingTab && !isQuotaSoftCapReached()) {
     refreshHandlers.forEach(({ scope: handlerScope, handler }) => {
       if (scope === 'all' || handlerScope === scope) {
         try {
@@ -71,9 +75,16 @@ function dispatchScopeRefresh(scope: RealtimeSyncScope, fromSiblingTab = false):
   }
 }
 
-export function forceRealtimeRefresh(scope: RealtimeSyncScope = 'all'): void {
+export function forceRealtimeRefresh(
+  scope: RealtimeSyncScope = 'all',
+  options?: { manual?: boolean }
+): void {
+  const manual = Boolean(options?.manual);
+  if (!manual && isQuotaSoftCapReached()) {
+    return;
+  }
   const now = Date.now();
-  if (scope === 'all' && now - lastGlobalRefreshAt < 1200) {
+  if (!manual && scope === 'all' && now - lastGlobalRefreshAt < 10000) {
     return;
   }
   if (scope === 'all') {
@@ -108,14 +119,17 @@ function bindGlobalRecoveryHooks(): void {
     // Ignore storage listener errors in restricted iframes
   }
 
-  const triggerWakeRefresh = () => {
+  const triggerWakeRefresh = (cooldownMs: number) => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    forceRealtimeRefresh('all');
+    if (isQuotaSoftCapReached()) return;
+    const now = Date.now();
+    if (now - lastGlobalRefreshAt < cooldownMs) return;
+    forceRealtimeRefresh('all', { manual: false });
   };
 
   try {
-    window.addEventListener('online', triggerWakeRefresh);
-    window.addEventListener('focus', triggerWakeRefresh);
+    window.addEventListener('online', () => triggerWakeRefresh(ONLINE_RECOVERY_COOLDOWN_MS));
+    window.addEventListener('focus', () => triggerWakeRefresh(AUTO_WAKE_COOLDOWN_MS));
   } catch {
     // Ignore
   }
@@ -124,7 +138,7 @@ function bindGlobalRecoveryHooks(): void {
     try {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
-          triggerWakeRefresh();
+          triggerWakeRefresh(AUTO_WAKE_COOLDOWN_MS);
         }
       });
     } catch {

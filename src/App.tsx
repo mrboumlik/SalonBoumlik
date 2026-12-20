@@ -61,6 +61,14 @@ import {
   normalizeSalonTelHref,
   useSalonProfileSettings,
 } from './utils/salonSettingsStore';
+import {
+  getHomeSectionOrder,
+  getSectionConfigItem,
+  isHomeSectionVisible,
+  isSafeSectionLinkUrl,
+  resolveSectionLocalizedText,
+  useSiteBrandConfig,
+} from './utils/siteBrandStore';
 import { bootstrapRealtimeSync } from './utils/bootstrapRealtimeSync';
 import {
   ensureAnalyticsBootstrapped,
@@ -86,6 +94,7 @@ const LazyAdminDashboard = React.lazy(() =>
 function SalonBoumlikApp() {
   const { lang, isRtl } = useLanguage();
   const salonSettings = useSalonProfileSettings();
+  const siteBrand = useSiteBrandConfig();
   const barberRoster = useBarberRoster();
   const barberProfiles = useBarberProfiles();
 
@@ -1105,16 +1114,82 @@ function SalonBoumlikApp() {
               </div>
 
               {/* 6-Card Balanced Vertical Grid (2-col Mobile / 3-col Desktop) */}
+              {(() => {
+                const showServices = isHomeSectionVisible(siteBrand, 'services_showcase');
+                const showLoyalty = isHomeSectionVisible(siteBrand, 'loyalty_banner');
+                const servicesCfg = getSectionConfigItem(siteBrand, 'services_showcase');
+                const loyaltyCfg = getSectionConfigItem(siteBrand, 'loyalty_banner');
+                const servicesOrder = getHomeSectionOrder(siteBrand, 'services_showcase');
+                const loyaltyOrder = getHomeSectionOrder(siteBrand, 'loyalty_banner');
+                const visibleCards = homeShowcaseCards
+                  .filter((card) => {
+                    if (card.route === 'services' && !showServices) return false;
+                    if (card.route === 'loyalty' && !showLoyalty) return false;
+                    return true;
+                  })
+                  .map((card) => {
+                    if (card.route === 'services') {
+                      return {
+                        ...card,
+                        title: resolveSectionLocalizedText(servicesCfg, lang, 'title', card.title),
+                        summary: resolveSectionLocalizedText(servicesCfg, lang, 'subtitle', card.summary),
+                        metaLine: resolveSectionLocalizedText(servicesCfg, lang, 'badge', card.metaLine),
+                        ctaLabel: resolveSectionLocalizedText(servicesCfg, lang, 'ctaLabel', card.ctaLabel),
+                        customUrl:
+                          servicesCfg.ctaUrl && isSafeSectionLinkUrl(servicesCfg.ctaUrl)
+                            ? servicesCfg.ctaUrl.trim()
+                            : '',
+                      };
+                    }
+                    if (card.route === 'loyalty') {
+                      return {
+                        ...card,
+                        title: resolveSectionLocalizedText(loyaltyCfg, lang, 'title', card.title),
+                        summary: resolveSectionLocalizedText(loyaltyCfg, lang, 'subtitle', card.summary),
+                        metaLine: resolveSectionLocalizedText(loyaltyCfg, lang, 'badge', card.metaLine),
+                        ctaLabel: resolveSectionLocalizedText(loyaltyCfg, lang, 'ctaLabel', card.ctaLabel),
+                        customUrl:
+                          loyaltyCfg.ctaUrl && isSafeSectionLinkUrl(loyaltyCfg.ctaUrl)
+                            ? loyaltyCfg.ctaUrl.trim()
+                            : '',
+                      };
+                    }
+                    return { ...card, customUrl: '' };
+                  });
+                if (showServices && showLoyalty && loyaltyOrder < servicesOrder) {
+                  const sIdx = visibleCards.findIndex((c) => c.route === 'services');
+                  const lIdx = visibleCards.findIndex((c) => c.route === 'loyalty');
+                  if (sIdx !== -1 && lIdx !== -1 && sIdx < lIdx) {
+                    const tmp = visibleCards[sIdx];
+                    visibleCards[sIdx] = visibleCards[lIdx];
+                    visibleCards[lIdx] = tmp;
+                  }
+                }
+                if (visibleCards.length === 0) return null;
+                return (
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5 items-stretch">
-                {homeShowcaseCards.map((card) => {
+                {visibleCards.map((card) => {
                   const Icon = card.icon;
+                  const isExternalCustomUrl = Boolean(
+                    card.customUrl && /^https?:\/\//i.test(card.customUrl)
+                  );
                   return (
                     <a
                       key={card.route}
-                      href={ROUTE_PATHS[card.route]}
+                      href={card.customUrl || ROUTE_PATHS[card.route]}
+                      target={isExternalCustomUrl ? '_blank' : undefined}
+                      rel={isExternalCustomUrl ? 'noopener noreferrer' : undefined}
                       onClick={(e) => {
+                        if (isExternalCustomUrl) return;
                         e.preventDefault();
-                        navigateToRoute(card.route);
+                        if (card.customUrl && card.customUrl.startsWith('/')) {
+                          const matchedRoute = (Object.entries(ROUTE_PATHS).find(
+                            ([, path]) => path === card.customUrl
+                          )?.[0] || card.route) as AppRouteKey;
+                          navigateToRoute(matchedRoute);
+                        } else {
+                          navigateToRoute(card.route);
+                        }
                       }}
                       className="h-full min-h-[188px] sm:min-h-[214px] group rounded-2xl p-3.5 sm:p-6 bg-white dark:bg-[#13151B] border border-stone-200 dark:border-zinc-800 hover:border-amber-400/80 dark:hover:border-amber-500/40 flex flex-col justify-between gap-3 sm:gap-4 transition-all duration-150 cursor-pointer shadow-2xs active:scale-[0.99]"
                     >
@@ -1168,14 +1243,30 @@ function SalonBoumlikApp() {
                   );
                 })}
               </div>
+                );
+              })()}
 
-              <SalonQuickSummaryStrip
-                googleMapsUrl={salonSettings.googleMapsUrl}
-                onOpenBooking={() => navigateToRoute('booking')}
-                onOpenTrackBooking={() => navigateToRoute('track')}
-                onNavigateToSection={handleNavigateToSection}
-                onNavigateRoute={(route) => navigateToRoute(route)}
-              />
+              {isHomeSectionVisible(siteBrand, 'packs') && (() => {
+                const packsCfg = getSectionConfigItem(siteBrand, 'packs');
+                return (
+                  <SalonQuickSummaryStrip
+                    googleMapsUrl={siteBrand.mapsUrl || salonSettings.googleMapsUrl}
+                    onOpenBooking={() => navigateToRoute('booking')}
+                    onOpenTrackBooking={() => navigateToRoute('track')}
+                    onNavigateToSection={handleNavigateToSection}
+                    onNavigateRoute={(route) => navigateToRoute(route)}
+                    titleOverride={resolveSectionLocalizedText(packsCfg, lang, 'title', '')}
+                    subtitleOverride={resolveSectionLocalizedText(packsCfg, lang, 'subtitle', '')}
+                    badgeOverride={resolveSectionLocalizedText(packsCfg, lang, 'badge', '')}
+                    ctaLabelOverride={resolveSectionLocalizedText(packsCfg, lang, 'ctaLabel', '')}
+                    ctaUrlOverride={
+                      packsCfg.ctaUrl && isSafeSectionLinkUrl(packsCfg.ctaUrl)
+                        ? packsCfg.ctaUrl.trim()
+                        : ''
+                    }
+                  />
+                );
+              })()}
             </section>
           </>
         )}
@@ -1340,47 +1431,54 @@ function SalonBoumlikApp() {
       />
 
       {/* 5. Floating Mobile Quick Action Bar (Home View Only) */}
-      {currentRoute === 'home' && !isDrawerOpen && (
-        <aside
-          aria-label={ui.mobileBarAria}
-          className="sm:hidden fixed bottom-3 inset-x-3 z-40 max-w-md mx-auto bg-white dark:bg-[#13151B] p-2 rounded-2xl border border-stone-200 dark:border-zinc-800 shadow-lg flex items-center gap-2"
-        >
-          <a
-            href={normalizeSalonTelHref(salonSettings.salonPhone)}
-            aria-label={ui.mobileCallAria}
-            title={formatSalonDisplayPhone(salonSettings.salonPhone)}
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 flex items-center justify-center active:scale-95 transition-all flex-shrink-0"
-          >
-            <Phone className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-          </a>
+      {currentRoute === 'home' &&
+        !isDrawerOpen &&
+        isHomeSectionVisible(siteBrand, 'floating_bottom_bar') && (() => {
+          const barCfg = getSectionConfigItem(siteBrand, 'floating_bottom_bar');
+          const trackLabel = resolveSectionLocalizedText(barCfg, lang, 'badge', ui.mobileTrackShort);
+          const bookLabel = resolveSectionLocalizedText(barCfg, lang, 'ctaLabel', ui.mobileBookLabel);
+          return (
+            <aside
+              aria-label={ui.mobileBarAria}
+              className="sm:hidden fixed bottom-3 inset-x-3 z-40 max-w-md mx-auto bg-white dark:bg-[#13151B] p-2 rounded-2xl border border-stone-200 dark:border-zinc-800 shadow-lg flex items-center gap-2"
+            >
+              <a
+                href={normalizeSalonTelHref(siteBrand.phoneDisplay || salonSettings.salonPhone)}
+                aria-label={ui.mobileCallAria}
+                title={formatSalonDisplayPhone(siteBrand.phoneDisplay || salonSettings.salonPhone)}
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 flex items-center justify-center active:scale-95 transition-all flex-shrink-0"
+              >
+                <Phone className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
+              </a>
 
-          <a
-            href={ROUTE_PATHS.track}
-            onClick={(e) => {
-              e.preventDefault();
-              navigateToRoute('track');
-            }}
-            className="min-h-[44px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer flex-shrink-0 max-w-[42%]"
-            title={ui.mobileTrackTitle}
-            aria-label={ui.mobileTrackTitle}
-          >
-            <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
-            <span className="truncate">{ui.mobileTrackShort}</span>
-          </a>
+              <a
+                href={ROUTE_PATHS.track}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToRoute('track');
+                }}
+                className="min-h-[44px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-stone-200 dark:border-zinc-800 text-slate-900 dark:text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer flex-shrink-0 max-w-[42%]"
+                title={ui.mobileTrackTitle}
+                aria-label={ui.mobileTrackTitle}
+              >
+                <Ticket className="w-4 h-4 text-amber-700 dark:text-amber-400 flex-shrink-0" />
+                <span className="truncate">{trackLabel}</span>
+              </a>
 
-          <a
-            href={ROUTE_PATHS.booking}
-            onClick={(e) => {
-              e.preventDefault();
-              navigateToRoute('booking');
-            }}
-            className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
-          >
-            <Scissors className="w-4 h-4 flex-shrink-0" />
-            <span className="truncate leading-tight">{ui.mobileBookLabel}</span>
-          </a>
-        </aside>
-      )}
+              <a
+                href={ROUTE_PATHS.booking}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToRoute('booking');
+                }}
+                className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+              >
+                <Scissors className="w-4 h-4 flex-shrink-0" />
+                <span className="truncate leading-tight">{bookLabel}</span>
+              </a>
+            </aside>
+          );
+        })()}
 
       {/* 6. Right-Side High-Contrast Quick Scroll Control */}
       <QuickScrollControl hidden={isDrawerOpen} />
@@ -1396,7 +1494,11 @@ function SalonBoumlikApp() {
       <SalonSmartAssistant
         selectedBarberId={selectedBarberId}
         bookingState={assistantBookingState}
-        hasMobileBottomBar={currentRoute === 'home' && !isDrawerOpen}
+        hasMobileBottomBar={
+          currentRoute === 'home' &&
+          !isDrawerOpen &&
+          isHomeSectionVisible(siteBrand, 'floating_bottom_bar')
+        }
         onOpenBooking={(barberId) => {
           if (barberId) {
             setSelectedBarberId(barberId);
@@ -1406,7 +1508,11 @@ function SalonBoumlikApp() {
           }
         }}
         onOpenTrackBooking={() => navigateToRoute('track')}
-        hidden={isDrawerOpen}
+        hidden={
+          isDrawerOpen ||
+          (currentRoute === 'home' &&
+            !isHomeSectionVisible(siteBrand, 'floating_bottom_bar'))
+        }
       />
     </div>
   );
