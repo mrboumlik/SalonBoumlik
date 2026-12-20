@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Download,
   Eye,
   EyeOff,
@@ -34,6 +36,7 @@ import {
   Sun,
   Trash2,
   Wifi,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
@@ -47,19 +50,26 @@ import {
   DEFAULT_SOCIAL_LINKS,
   HomeSectionConfigItem,
   HomeSectionKey,
+  SITE_BRAND_SECURITY_RULE_HINT,
   SiteBrandConfig,
+  SiteBrandDraftBackup,
   SocialLinkConfig,
   WifiSecurityMode,
+  clearSiteBrandDraftBackup,
   exportSiteBrandConfigJson,
+  extractFirestoreErrorMeta,
   getSiteBrandConfigWarnings,
   hasSectionCustomCopy,
   isSafeSectionLinkUrl,
+  readSiteBrandDraftBackup,
   resetSiteBrandConfig,
   resolveSectionLocalizedText,
   sanitizeBankId,
   sanitizeSocialId,
   saveSiteBrandConfig,
+  saveSiteBrandDraftBackup,
   useSiteBrandConfig,
+  validateSiteBrandMediaAssets,
 } from '../utils/siteBrandStore';
 import {
   SECONDARY_LOCALE_META,
@@ -169,6 +179,18 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
   const [resetting, setResetting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [saveErrorInfo, setSaveErrorInfo] = useState<{
+    code: string;
+    message: string;
+    at: string;
+    savedLocally: boolean;
+  } | null>(null);
+  const [ruleHintExpanded, setRuleHintExpanded] = useState(false);
+  const [copiedRuleHint, setCopiedRuleHint] = useState(false);
+  const [pendingBackup, setPendingBackup] = useState<SiteBrandDraftBackup | null>(() => {
+    const existing = readSiteBrandDraftBackup();
+    return existing && existing.pendingCloudSync ? existing : null;
+  });
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -176,12 +198,54 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
     return () => window.clearTimeout(t);
   }, [cooldownSec]);
 
+  useEffect(() => {
+    if (!copiedRuleHint) return;
+    const t = window.setTimeout(() => setCopiedRuleHint(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [copiedRuleHint]);
+
   // Sync incoming Firestore updates only when user is not editing unsaved draft
   useEffect(() => {
     if (!isDirty) {
       setDraft(savedConfig);
     }
   }, [savedConfig, isDirty]);
+
+  const showPendingBackupBanner = Boolean(
+    pendingBackup &&
+      pendingBackup.pendingCloudSync &&
+      !isDirty &&
+      (!savedConfig.updatedAt || pendingBackup.savedAt >= savedConfig.updatedAt)
+  );
+
+  const handleRestoreLocalBackup = () => {
+    if (!pendingBackup) return;
+    setDraft(pendingBackup.config);
+    setIsDirty(true);
+    setConfirmReset(false);
+    setSaveErrorInfo(null);
+    showToast(
+      lang === 'fr' ? 'Brouillon local restauré ✓' : 'تمت استعادة المسودة المحلية ✓',
+      lang === 'fr'
+        ? 'Cliquez sur « Enregistrer » pour publier vers Firestore dès que la connexion est prête.'
+        : 'اضغط «حفظ ونشر» لنشر التعديلات إلى Firestore عندما يكون الاتصال متاحاً.',
+      'info'
+    );
+  };
+
+  const handleDismissLocalBackup = () => {
+    clearSiteBrandDraftBackup();
+    setPendingBackup(null);
+  };
+
+  const handleCopyRuleHint = async () => {
+    try {
+      await navigator.clipboard?.writeText(SITE_BRAND_SECURITY_RULE_HINT);
+      setCopiedRuleHint(true);
+    } catch {
+      // Clipboard may be blocked in restricted contexts
+    }
+  };
 
   const warnings = useMemo(() => getSiteBrandConfigWarnings(draft), [draft]);
 
@@ -660,37 +724,64 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
     );
   };
 
-  const hasBase64Asset =
-    /^data:/i.test((draft.siteLogoUrl || '').trim()) ||
-    /^data:/i.test((draft.printEmblemUrl || '').trim()) ||
-    /^data:/i.test((draft.cihQrImageUrl || '').trim()) ||
-    draft.banks.some((b) => /^data:/i.test((b.qrImageUrl || '').trim())) ||
-    draft.socialLinks.some((s) => /^data:/i.test((s.iconUrl || '').trim()));
+  const mediaValidation = useMemo(() => validateSiteBrandMediaAssets(draft), [draft]);
 
   const handleSave = async () => {
     if (saving || cooldownSec > 0) return;
-    if (hasBase64Asset) {
+
+    // Always back up the explicit draft locally first so edits are never lost
+    saveSiteBrandDraftBackup(draft, { pendingCloudSync: true });
+    setPendingBackup(readSiteBrandDraftBackup());
+
+    if (!mediaValidation.ok) {
+      const code = mediaValidation.reason === 'base64' ? 'base64-not-allowed' : 'oversized-url';
+      const detailMsg = `${mediaValidation.fieldLabel}: ${
+        mediaValidation.reason === 'base64'
+          ? 'data:image/base64 blocked (use https:// or /... URL)'
+          : 'URL exceeds 500 chars'
+      }`;
+      saveSiteBrandDraftBackup(draft, {
+        pendingCloudSync: true,
+        lastErrorCode: code,
+        lastErrorMessage: detailMsg,
+      });
+      setSaveErrorInfo({
+        code,
+        message: detailMsg,
+        at: new Date().toISOString(),
+        savedLocally: true,
+      });
       showToast(
-        pickLang(lang, {
-          ar: 'لحماية حصة Firestore، يُمنع حفظ صور base64 — أدخل رابط https:// أو مسار /...',
-          fr: 'Base64 bloqué pour protéger le quota Firestore — utilisez une URL https:// ou /...',
-          amz: 'ⵙⵙⵎⵔⵙ URL https:// ⵏⵖ /...',
-          en: 'Base64 images are blocked to protect Firestore quota — use https:// or /... URL',
-          es: 'Usa una URL https:// o /... (sin base64)',
-          zh: '为保护 Firestore 配额，禁止保存 base64 图片，请使用 https:// 或 /... 路径',
-          pt: 'Use uma URL https:// ou /... (sem base64)',
-          de: 'Kein Base64 erlaubt — bitte https://- oder /...-URL verwenden',
-          hi: 'Firestore कोटा की सुरक्षा के लिए base64 बंद है — https:// या /... URL उपयोग करें',
-        }),
-        '',
+        lang === 'fr'
+          ? mediaValidation.reason === 'base64'
+            ? 'Image base64 bloquée'
+            : 'URL trop longue (> 500)'
+          : mediaValidation.reason === 'base64'
+          ? 'صورة base64 مرفوضة'
+          : 'الرابط طويل جداً (> 500)',
+        lang === 'fr'
+          ? `${mediaValidation.fieldLabel} — Utilisez une URL https:// ou /... (max 500 caractères). Brouillon conservé localement.`
+          : `${mediaValidation.fieldLabel} — أدخل رابط https:// أو مسار /... (أقل من 500 حرف). تم حفظ المسودة محلياً.`,
         'warning'
       );
       return;
     }
+
     setSaving(true);
     setConfirmReset(false);
+    setSaveErrorInfo(null);
     try {
-      const syncedSections = await syncAllSectionsOnSave(draft.sections);
+      let syncedSections = draft.sections;
+      try {
+        syncedSections = await syncAllSectionsOnSave(draft.sections);
+      } catch (translationErr) {
+        console.warn(
+          '[AdminSiteBrandStudioPanel] Non-blocking section auto-translation fallback:',
+          translationErr
+        );
+        syncedSections = draft.sections;
+      }
+
       const { id: _id, updatedAt: _u, updatedBy: _b, ...restPayload } = draft;
       const saved = await saveSiteBrandConfig(
         {
@@ -702,19 +793,31 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
       setDraft(saved);
       setIsDirty(false);
       setCooldownSec(3);
+      setPendingBackup(null);
+      setSaveErrorInfo(null);
       showToast(
         pickLang(lang, {
-          ar: 'تم حفظ ونشر إعدادات الهوية والموقع في Firestore ✓',
-          fr: 'Configuration Studio enregistrée et publiée ✓',
-          amz: 'ⵉⵜⵜⵓⵃⴹⴰ ⵓⵙⵖⴰⵍ ✓',
-          en: 'Site & Brand Studio settings saved ✓',
-          es: 'Configuración guardada y publicada ✓',
-          zh: '品牌与网站设置已保存并发布 ✓',
-          pt: 'Configurações guardadas e publicadas ✓',
-          de: 'Einstellungen gespeichert & veröffentlicht ✓',
-          hi: 'साइट और ब्रांड सेटिंग्स सहेजी गईं ✓',
+          ar: 'تم الحفظ في Firestore ✓',
+          fr: 'Enregistré dans Firestore ✓',
+          amz: 'ⵉⵜⵜⵓⵃⴹⴰ ✓',
+          en: 'Saved to Firestore ✓',
+          es: 'Guardado en Firestore ✓',
+          zh: '已保存至 Firestore ✓',
+          pt: 'Guardado no Firestore ✓',
+          de: 'In Firestore gespeichert ✓',
+          hi: 'Firestore में सहेजा गया ✓',
         }),
-        '',
+        pickLang(lang, {
+          ar: 'تم نشر إعدادات الهوية والموقع بنجاح.',
+          fr: 'Configuration Studio enregistrée et publiée.',
+          amz: 'ⵉⵜⵜⵓⵃⴹⴰ ⵓⵙⵖⴰⵍ ⵏ ⵓⵙⵉⵜ.',
+          en: 'Site & Brand Studio settings published successfully.',
+          es: 'Configuración publicada correctamente.',
+          zh: '品牌与网站设置已成功发布。',
+          pt: 'Configurações publicadas com sucesso.',
+          de: 'Studio-Einstellungen erfolgreich veröffentlicht.',
+          hi: 'साइट और ब्रांड सेटिंग्स सफलतापूर्वक प्रकाशित हुईं।',
+        }),
         'success'
       );
     } catch (err) {
@@ -723,26 +826,54 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
         const secs = Math.max(1, Number(msg.split(':')[1]) || 3);
         setCooldownSec(secs);
         showToast(
+          lang === 'fr' ? `Patientez (${secs}s)` : `يرجى الانتظار (${secs}ث)`,
           lang === 'fr'
-            ? `Veuillez patienter ${secs}s avant de ré-enregistrer`
-            : `يرجى الانتظار ${secs} ثوانٍ قبل الحفظ مجدداً`,
-          '',
+            ? 'Protection anti-clics multiples active.'
+            : 'حماية من الضغط المتكرر لحصة Firestore.',
           'info'
         );
       } else {
+        const { code, message } = extractFirestoreErrorMeta(err);
+        console.error('[AdminSiteBrandStudioPanel] Save to Firestore failed:', {
+          code,
+          message,
+          err,
+        });
+        const refreshedBackup = readSiteBrandDraftBackup();
+        setPendingBackup(refreshedBackup && refreshedBackup.pendingCloudSync ? refreshedBackup : null);
+        setSaveErrorInfo({
+          code,
+          message,
+          at: new Date().toISOString(),
+          savedLocally: true,
+        });
+        if (code === 'permission-denied' || code === 'unauthenticated') {
+          setRuleHintExpanded(true);
+        }
+
         showToast(
           pickLang(lang, {
-            ar: 'تعذّر الحفظ في Firestore — تحقّق من الاتصال والصلاحيات',
-            fr: 'Erreur d’enregistrement Firestore — vérifiez la connexion',
-            amz: 'ⵜⴰⵣⴳⵍⵜ ⴳ ⵓⵃⴹⵓ',
-            en: 'Could not save to Firestore — check connection',
-            es: 'No se pudo guardar en Firestore',
-            zh: '保存至 Firestore 失败',
-            pt: 'Erro ao guardar no Firestore',
-            de: 'Speichern in Firestore fehlgeschlagen',
-            hi: 'Firestore में सहेजा नहीं जा सका',
+            ar: `تعذّر الحفظ (${code})`,
+            fr: `Erreur Firestore (${code})`,
+            amz: `ⵜⴰⵣⴳⵍⵜ (${code})`,
+            en: `Save failed (${code})`,
+            es: `Error al guardar (${code})`,
+            zh: `保存失败 (${code})`,
+            pt: `Erro ao guardar (${code})`,
+            de: `Speicherfehler (${code})`,
+            hi: `सहेजना विफल (${code})`,
           }),
-          '',
+          pickLang(lang, {
+            ar: 'تم حفظ مسودتك محلياً حتى لا تضيع التعديلات. راجع تفاصيل الخطأ أدناه.',
+            fr: 'Brouillon sauvegardé localement pour éviter toute perte. Voir le détail ci-dessous.',
+            amz: 'ⵉⵜⵜⵓⵃⴹⴰ ⵓⵙⵖⴰⵍ ⴳ ⵓⵎⵙⵙⵓⴷⵙ.',
+            en: 'A local draft backup was saved so your edits are safe. See error details below.',
+            es: 'Se guardó un respaldo local para no perder tus cambios.',
+            zh: '已在本地保存草稿备份，修改不会丢失，请查看下方错误详情。',
+            pt: 'Rascunho guardado localmente para proteger as alterações.',
+            de: 'Ein lokaler Entwurf wurde gesichert. Details siehe unten.',
+            hi: 'बदलाव सुरक्षित रखने के लिए स्थानीय ड्राफ़्ट सहेजा गया है।',
+          }),
           'warning'
         );
       }
@@ -950,6 +1081,174 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
         </div>
       </div>
 
+      {/* Firestore Save Failure Diagnostic + Local Backup Notice */}
+      {saveErrorInfo && (
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 border border-rose-300 dark:border-rose-500/40 text-rose-950 dark:text-rose-100 space-y-2.5 max-w-full min-w-0 overflow-x-clip">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-black">
+                    {lang === 'fr' ? 'Échec de publication Firestore' : 'تعذّر الحفظ في Firestore'}
+                  </span>
+                  <span
+                    dir="ltr"
+                    className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-mono font-black break-all"
+                  >
+                    {saveErrorInfo.code}
+                  </span>
+                  {saveErrorInfo.savedLocally && (
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 text-[10px] font-black text-emerald-900 dark:text-emerald-200">
+                      {lang === 'fr' ? 'Sauvegarde locale ✓' : 'تم حفظ نسخة محلية ✓'}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[11px] leading-relaxed break-words">
+                  {saveErrorInfo.code === 'permission-denied' || saveErrorInfo.code === 'unauthenticated'
+                    ? lang === 'fr'
+                      ? 'Les règles de sécurité Firestore ont refusé l’écriture sur settings/siteBrandStudio (vérifiez le déploiement de firestore.rules).'
+                      : 'رفضت قواعد أمان Firestore الكتابة في المسار settings/siteBrandStudio — تأكد من نشر قواعد الأمان المحدثة.'
+                    : saveErrorInfo.code === 'invalid-argument'
+                    ? lang === 'fr'
+                      ? 'Un champ contient une valeur non valide pour Firestore (vérifiez les liens et longueurs).'
+                      : 'أحد الحقول يحتوي قيمة غير صالحة لـ Firestore — تحقّق من الروابط وطول النصوص.'
+                    : saveErrorInfo.code === 'unavailable' || saveErrorInfo.code === 'deadline-exceeded'
+                    ? lang === 'fr'
+                      ? 'Connexion réseau interrompue ou serveur indisponible. Vos modifications restent sauvegardées localement.'
+                      : 'تعذّر الاتصال بـ Firestore مؤقتاً. تعديلاتك محفوظة محلياً ولن تضيع.'
+                    : saveErrorInfo.message}
+                </p>
+
+                {saveErrorInfo.message && (
+                  <p dir="ltr" className="text-[10px] font-mono text-rose-800/90 dark:text-rose-200/85 break-all">
+                    {saveErrorInfo.message}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSaveErrorInfo(null)}
+              aria-label="Close error banner"
+              className="p-1 rounded-lg hover:bg-rose-200/60 dark:hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              disabled={saving || cooldownSec > 0}
+              onClick={() => void handleSave()}
+              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{lang === 'fr' ? 'Réessayer' : 'إعادة المحاولة'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-500/40 text-rose-900 dark:text-rose-100 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{lang === 'fr' ? 'Exporter JSON' : 'نسخة JSON احتياطية'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRuleHintExpanded((prev) => !prev)}
+              className="px-3 py-1.5 rounded-lg bg-white/80 dark:bg-zinc-900/80 border border-rose-200 dark:border-rose-500/30 text-rose-900 dark:text-rose-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>
+                {lang === 'fr' ? 'Règle Firestore requise' : 'متطلب قاعدة Firestore'}
+              </span>
+              {ruleHintExpanded ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+
+          {ruleHintExpanded && (
+            <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-rose-200 dark:border-rose-500/30 space-y-1.5 min-w-0 max-w-full">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] font-black text-slate-700 dark:text-zinc-300">
+                  {lang === 'fr'
+                    ? 'Chemin cible : settings/siteBrandStudio'
+                    : 'المسار المطلوب في firestore.rules : settings/siteBrandStudio'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyRuleHint()}
+                  className="px-2 py-1 rounded-md bg-stone-100 dark:bg-zinc-900 hover:bg-stone-200 dark:hover:bg-zinc-800 text-[10px] font-bold text-slate-800 dark:text-zinc-200 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedRuleHint ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedRuleHint ? (lang === 'fr' ? 'Copié' : 'تم النسخ') : (lang === 'fr' ? 'Copier' : 'نسخ')}</span>
+                </button>
+              </div>
+              <pre
+                dir="ltr"
+                className="text-[10px] font-mono text-slate-800 dark:text-zinc-200 whitespace-pre-wrap break-all bg-stone-50 dark:bg-zinc-900 p-2 rounded-lg border border-stone-200 dark:border-zinc-800"
+              >
+                {SITE_BRAND_SECURITY_RULE_HINT}
+              </pre>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Pending Local Draft Recovery Banner */}
+      {showPendingBackupBanner && pendingBackup && (
+        <div className="p-3.5 rounded-2xl bg-sky-50 dark:bg-sky-500/10 border border-sky-300 dark:border-sky-500/40 text-sky-950 dark:text-sky-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 max-w-full min-w-0">
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-black">
+              <RotateCcw className="w-4 h-4 text-sky-700 dark:text-sky-300 shrink-0" />
+              <span>
+                {lang === 'fr'
+                  ? 'Un brouillon local non synchronisé a été retrouvé'
+                  : 'توجد مسودة محلية محفوظة لم تُنشر بعد إلى Firestore'}
+              </span>
+              {pendingBackup.lastErrorCode && (
+                <span
+                  dir="ltr"
+                  className="px-1.5 py-0.5 rounded bg-sky-200/80 dark:bg-sky-500/25 text-[10px] font-mono"
+                >
+                  {pendingBackup.lastErrorCode}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-sky-900/85 dark:text-sky-200/85">
+              {lang === 'fr'
+                ? 'Restaurez votre dernière version locale pour ne perdre aucune modification.'
+                : 'يمكنك استعادة آخر تعديل محفوظ محلياً على هذا الجهاز ثم إعادة الحفظ.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleRestoreLocalBackup}
+              className="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-600 text-white text-xs font-black cursor-pointer"
+            >
+              {lang === 'fr' ? 'Restaurer le brouillon' : 'استعادة المسودة المحلية'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissLocalBackup}
+              className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-sky-200 dark:border-sky-500/35 text-sky-900 dark:text-sky-200 text-xs font-bold cursor-pointer"
+            >
+              {lang === 'fr' ? 'Ignorer' : 'تجاهل'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Explicit Placeholder / Missing Values Warning Banner */}
       {warnings.length > 0 && (
         <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/40 text-amber-950 dark:text-amber-100 space-y-1.5 max-w-full min-w-0">
@@ -1054,6 +1353,18 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
                     placeholder="/assets/salon-boumlik-logo.png"
                     className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-slate-900 dark:text-white"
                   />
+                  {(/^data:/i.test(draft.siteLogoUrl.trim()) ||
+                    draft.siteLogoUrl.trim().length > 500) && (
+                    <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                      {/^data:/i.test(draft.siteLogoUrl.trim())
+                        ? lang === 'fr'
+                          ? 'Base64 bloqué — utilisez une URL https:// ou /...'
+                          : 'صور base64 مرفوضة — أدخل رابط https:// أو /...'
+                        : lang === 'fr'
+                        ? 'URL trop longue (maximum 500 caractères)'
+                        : 'الرابط يتجاوز الحد المسموح (500 حرف)'}
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[10px] font-bold text-stone-500 dark:text-zinc-400">
                       {lang === 'fr'
@@ -1084,6 +1395,18 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
                     placeholder="/assets/salon-boumlik-pole.png"
                     className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-700 text-xs font-mono text-slate-900 dark:text-white"
                   />
+                  {(/^data:/i.test(draft.printEmblemUrl.trim()) ||
+                    draft.printEmblemUrl.trim().length > 500) && (
+                    <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                      {/^data:/i.test(draft.printEmblemUrl.trim())
+                        ? lang === 'fr'
+                          ? 'Base64 bloqué — utilisez une URL https:// ou /...'
+                          : 'صور base64 مرفوضة — أدخل رابط https:// أو /...'
+                        : lang === 'fr'
+                        ? 'URL trop longue (maximum 500 caractères)'
+                        : 'الرابط يتجاوز الحد المسموح (500 حرف)'}
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[10px] font-bold text-stone-500 dark:text-zinc-400">
                       {lang === 'fr'

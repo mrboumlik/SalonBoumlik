@@ -1031,5 +1031,19 @@ export function pruneClearedFieldTranslations<T extends TranslatableSectionLike>
 export async function syncAllSectionsOnSave<T extends TranslatableSectionLike>(
   sections: T[]
 ): Promise<T[]> {
-  return Promise.all(sections.map((section) => syncSectionTranslations(section)));
+  try {
+    return await Promise.all(
+      sections.map(async (section) => {
+        try {
+          return await syncSectionTranslations(section);
+        } catch (err) {
+          console.warn('Section auto-translation skipped cleanly:', err);
+          return section;
+        }
+      })
+    );
+  } catch (err) {
+    console.warn('Batch section auto-translation skipped cleanly:', err);
+    return sections;
+  }
 }

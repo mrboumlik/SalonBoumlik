@@ -17,7 +17,7 @@ import {
   resetResilientRetry,
   scheduleResilientRetry,
 } from './realtimeSync';
-import { safeStorageRemove } from './safeBrowser';
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from './safeBrowser';
 import {
   SECONDARY_SECTION_LANGUAGES,
   SECTION_FIELD_MAX_LENGTH,
@@ -156,8 +156,61 @@ export interface SiteBrandWarning {
 export const SITE_BRAND_SETTINGS_COLLECTION = 'settings';
 export const SITE_BRAND_DOC_ID = 'siteBrandStudio';
 export const SITE_BRAND_LOCAL_CACHE_KEY = 'sb_site_brand_config_v1';
+export const SITE_BRAND_DRAFT_BACKUP_KEY = 'sb_site_brand_draft_backup_v1';
 const SITE_BRAND_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const SITE_BRAND_SAVE_COOLDOWN_MS = 3000; // 3 seconds double-click protection
+
+export const SITE_BRAND_SECURITY_RULE_HINT =
+  "match /settings/{settingId} { allow get: if isValidId(settingId) && request.time != null; allow create, update: if isValidId(settingId) && (settingId == 'siteBrandStudio' && isValidSiteBrandConfig(incoming())); }";
+
+export interface SiteBrandDraftBackup {
+  config: SiteBrandConfig;
+  savedAt: string;
+  pendingCloudSync: boolean;
+  lastErrorCode?: string;
+  lastErrorMessage?: string;
+}
+
+export class SiteBrandSaveError extends Error {
+  code: string;
+  rawMessage: string;
+
+  constructor(code: string, rawMessage: string) {
+    super(rawMessage || code);
+    this.name = 'SiteBrandSaveError';
+    this.code = code || 'unknown';
+    this.rawMessage = rawMessage || '';
+  }
+}
+
+export function extractFirestoreErrorMeta(error: unknown): {
+  code: string;
+  message: string;
+} {
+  if (error instanceof SiteBrandSaveError) {
+    return { code: error.code, message: error.rawMessage || error.message };
+  }
+  const obj = error as { code?: unknown; message?: unknown } | null;
+  let code = typeof obj?.code === 'string' && obj.code.trim() ? obj.code.trim() : '';
+  const message =
+    error instanceof Error ? error.message : typeof obj?.message === 'string' ? obj.message : String(error || '');
+
+  if (!code && message) {
+    const codeMatch = message.match(/\b(permission-denied|invalid-argument|unavailable|failed-precondition|unauthenticated|resource-exhausted|deadline-exceeded|not-found|aborted|already-exists|cancelled|data-loss|internal|unknown)\b/i);
+    if (codeMatch?.[1]) {
+      code = codeMatch[1].toLowerCase();
+    } else if (/insufficient permissions/i.test(message)) {
+      code = 'permission-denied';
+    } else if (/offline|network/i.test(message)) {
+      code = 'unavailable';
+    }
+  }
+
+  return {
+    code: code || 'unknown',
+    message: message || 'Firestore write rejected',
+  };
+}
 
 export const DEFAULT_HOME_SECTIONS: HomeSectionConfigItem[] = [
   { key: 'services_showcase', visible: true, order: 0 },
@@ -322,7 +375,7 @@ const PLACEHOLDER_PATTERNS = [
 
 export function isSafeMediaUrl(value: string): boolean {
   const trimmed = (value || '').trim();
-  if (!trimmed || trimmed.length > 500) return false;
+  if (!trimmed || trimmed.length > 500 || /[\r\n]/.test(trimmed)) return false;
   if (/^data:/i.test(trimmed)) return false;
   return trimmed.startsWith('/') || trimmed.startsWith('https://');
 }
@@ -335,6 +388,67 @@ function isSafeExternalUrl(value: string): boolean {
 function clampString(value: unknown, maxLen: number, fallback = ''): string {
   if (typeof value !== 'string') return fallback;
   return value.trim().slice(0, maxLen);
+}
+
+function clampNonEmptyString(value: unknown, maxLen: number, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const cleaned = value.trim().slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+export function validateSiteBrandMediaAssets(
+  draft: Pick<
+    SiteBrandConfig,
+    'siteLogoUrl' | 'printEmblemUrl' | 'cihQrImageUrl' | 'banks' | 'socialLinks'
+  >
+): { ok: true } | { ok: false; reason: 'base64' | 'oversized_url'; fieldLabel: string } {
+  const mediaFields: Array<{ label: string; value: string }> = [
+    { label: 'Site Logo URL', value: draft.siteLogoUrl || '' },
+    { label: 'Print Emblem URL', value: draft.printEmblemUrl || '' },
+    { label: 'CIH QR URL', value: draft.cihQrImageUrl || '' },
+    ...(Array.isArray(draft.banks)
+      ? draft.banks.map((b) => ({
+          label: `Bank QR (${b?.name || b?.id || 'bank'})`,
+          value: b?.qrImageUrl || '',
+        }))
+      : []),
+    ...(Array.isArray(draft.socialLinks)
+      ? draft.socialLinks.map((s) => ({
+          label: `Social Icon (${s?.label || s?.platform || 'social'})`,
+          value: s?.iconUrl || '',
+        }))
+      : []),
+  ];
+
+  for (const item of mediaFields) {
+    const trimmed = item.value.trim();
+    if (!trimmed) continue;
+    if (/^data:/i.test(trimmed) || /;base64,/i.test(trimmed)) {
+      return { ok: false, reason: 'base64', fieldLabel: item.label };
+    }
+    if (trimmed.length > 500) {
+      return { ok: false, reason: 'oversized_url', fieldLabel: item.label };
+    }
+  }
+
+  return { ok: true };
+}
+
+function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v === undefined) continue;
+      out[k] = stripUndefinedDeep(v);
+    }
+    return out as T;
+  }
+  return value;
 }
 
 function stripForbiddenYear(value: string, fallback: string): string {
@@ -933,8 +1047,8 @@ export function normalizeSiteBrandConfig(raw: unknown): SiteBrandConfig {
     printEmblemUrl: isSafeMediaUrl(rawEmblem)
       ? rawEmblem
       : DEFAULT_SITE_BRAND_CONFIG.printEmblemUrl,
-    brandNameAr: clampString(data.brandNameAr, 80, DEFAULT_SITE_BRAND_CONFIG.brandNameAr),
-    brandNameFr: clampString(data.brandNameFr, 80, DEFAULT_SITE_BRAND_CONFIG.brandNameFr),
+    brandNameAr: clampNonEmptyString(data.brandNameAr, 80, DEFAULT_SITE_BRAND_CONFIG.brandNameAr),
+    brandNameFr: clampNonEmptyString(data.brandNameFr, 80, DEFAULT_SITE_BRAND_CONFIG.brandNameFr),
     locationTagAr: stripForbiddenYear(
       clampString(data.locationTagAr, 80, DEFAULT_SITE_BRAND_CONFIG.locationTagAr),
       DEFAULT_SITE_BRAND_CONFIG.locationTagAr
@@ -954,11 +1068,11 @@ export function normalizeSiteBrandConfig(raw: unknown): SiteBrandConfig {
     phoneDisplay: normalizedPhone,
     whatsappDigits: normalizedWaDigits,
     instagramHandle: igEntry ? igEntry.handle : legacyIgHandle,
-    instagramUrl: igEntry ? igEntry.url : legacyIgUrl,
+    instagramUrl: (igEntry ? igEntry.url : legacyIgUrl).slice(0, 300),
     tiktokHandle: ttEntry ? ttEntry.handle : legacyTtHandle,
-    tiktokUrl: ttEntry ? (ttEntry.enabled ? ttEntry.url : '') : legacyTtUrl,
+    tiktokUrl: (ttEntry ? (ttEntry.enabled ? ttEntry.url : '') : legacyTtUrl).slice(0, 300),
     facebookHandle: fbEntry ? fbEntry.handle : legacyFbHandle,
-    facebookUrl: fbEntry ? fbEntry.url : legacyFbUrl,
+    facebookUrl: (fbEntry ? fbEntry.url : legacyFbUrl).slice(0, 300),
     mapsUrl: rawMaps.startsWith('https://') ? rawMaps : DEFAULT_SITE_BRAND_CONFIG.mapsUrl,
     googleReviewUrl: rawReview.startsWith('https://')
       ? rawReview
@@ -973,9 +1087,54 @@ export function normalizeSiteBrandConfig(raw: unknown): SiteBrandConfig {
     banks,
     printMenuBankId: validPrintBankId,
     socialLinks,
-    updatedBy: clampString(data.updatedBy, 100, 'default'),
-    updatedAt: clampString(data.updatedAt, 64, new Date().toISOString()),
+    updatedBy: clampNonEmptyString(data.updatedBy, 100, 'Hassan'),
+    updatedAt: (() => {
+      const candidate = clampString(data.updatedAt, 64, '');
+      return candidate.length >= 10 ? candidate : new Date().toISOString();
+    })(),
   };
+}
+
+export function saveSiteBrandDraftBackup(
+  draft: SiteBrandConfig,
+  meta: { pendingCloudSync: boolean; lastErrorCode?: string; lastErrorMessage?: string }
+): void {
+  try {
+    const cleanConfig = stripUndefinedDeep(normalizeSiteBrandConfig(draft));
+    const payload: SiteBrandDraftBackup = {
+      config: cleanConfig,
+      savedAt: new Date().toISOString(),
+      pendingCloudSync: meta.pendingCloudSync,
+      ...(meta.lastErrorCode ? { lastErrorCode: meta.lastErrorCode } : {}),
+      ...(meta.lastErrorMessage ? { lastErrorMessage: meta.lastErrorMessage.slice(0, 240) } : {}),
+    };
+    safeStorageSet(SITE_BRAND_DRAFT_BACKUP_KEY, JSON.stringify(payload), 'local');
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+export function readSiteBrandDraftBackup(): SiteBrandDraftBackup | null {
+  try {
+    const raw = safeStorageGet(SITE_BRAND_DRAFT_BACKUP_KEY, 'local');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SiteBrandDraftBackup>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.config) return null;
+    return {
+      config: normalizeSiteBrandConfig(parsed.config),
+      savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : new Date().toISOString(),
+      pendingCloudSync: Boolean(parsed.pendingCloudSync),
+      lastErrorCode: typeof parsed.lastErrorCode === 'string' ? parsed.lastErrorCode : undefined,
+      lastErrorMessage:
+        typeof parsed.lastErrorMessage === 'string' ? parsed.lastErrorMessage : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearSiteBrandDraftBackup(): void {
+  safeStorageRemove(SITE_BRAND_DRAFT_BACKUP_KEY, 'local');
 }
 
 function readCachedConfigFromStorage(): SiteBrandConfig {
@@ -1327,43 +1486,66 @@ export async function saveSiteBrandConfig(
   draft: Omit<SiteBrandConfig, 'id' | 'updatedAt' | 'updatedBy'>,
   updatedBy: string
 ): Promise<SiteBrandConfig> {
-  const hasBase64InBanks =
-    Array.isArray(draft.banks) &&
-    draft.banks.some((b) => /^data:/i.test((b?.qrImageUrl || '').trim()));
-  const hasBase64InSocials =
-    Array.isArray(draft.socialLinks) &&
-    draft.socialLinks.some((s) => /^data:/i.test((s?.iconUrl || '').trim()));
-
-  if (
-    /^data:/i.test((draft.siteLogoUrl || '').trim()) ||
-    /^data:/i.test((draft.printEmblemUrl || '').trim()) ||
-    /^data:/i.test((draft.cihQrImageUrl || '').trim()) ||
-    hasBase64InBanks ||
-    hasBase64InSocials
-  ) {
-    throw new Error('BASE64_NOT_ALLOWED');
+  const mediaCheck = validateSiteBrandMediaAssets(draft);
+  if (!mediaCheck.ok) {
+    throw new SiteBrandSaveError(
+      mediaCheck.reason === 'base64' ? 'base64-not-allowed' : 'oversized-url',
+      `${mediaCheck.fieldLabel}: ${mediaCheck.reason}`
+    );
   }
+
+  const normalized = stripUndefinedDeep(
+    normalizeSiteBrandConfig({
+      ...draft,
+      id: SITE_BRAND_DOC_ID,
+      updatedBy: String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan',
+      updatedAt: new Date().toISOString(),
+    })
+  );
+
+  // Always preserve a local draft backup on explicit save BEFORE hitting Firestore
+  saveSiteBrandDraftBackup(normalized, { pendingCloudSync: true });
 
   const cooldown = acquireWriteCooldown('site_brand_save', SITE_BRAND_SAVE_COOLDOWN_MS);
   if (!cooldown.allowed) {
     throw new Error(`WRITE_COOLDOWN:${Math.ceil(cooldown.retryAfterMs / 1000)}`);
   }
 
-  const normalized = normalizeSiteBrandConfig({
-    ...draft,
-    id: SITE_BRAND_DOC_ID,
-    updatedBy: String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan',
-    updatedAt: new Date().toISOString(),
-  });
-
   const path = `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`;
   try {
-    await setDoc(doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID), normalized);
+    await setDoc(doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID), normalized, {
+      merge: true,
+    });
     recordFirestoreWrite(1, 'site_brand_save');
+    clearSiteBrandDraftBackup();
     commitSiteBrandCache(normalized, true);
     return normalized;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    const rawCode =
+      typeof (error as { code?: unknown })?.code === 'string'
+        ? (error as { code: string }).code
+        : 'unknown';
+    const rawMessage = error instanceof Error ? error.message : String(error || 'Firestore write failed');
+
+    console.error('[SiteBrandStudio] Firestore setDoc failed:', {
+      code: rawCode,
+      message: rawMessage,
+      path,
+      error,
+    });
+
+    saveSiteBrandDraftBackup(normalized, {
+      pendingCloudSync: true,
+      lastErrorCode: rawCode,
+      lastErrorMessage: rawMessage,
+    });
+
+    try {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    } catch {
+      // Fall through and throw structured error carrying exact error.code & message
+    }
+    throw new SiteBrandSaveError(rawCode, rawMessage);
   }
 }
 
