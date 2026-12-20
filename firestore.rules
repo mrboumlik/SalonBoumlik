@@ -947,32 +947,11 @@ service cloud.firestore {
     // Public Google Maps & Business Profile configuration
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && request.time != null;
-      allow create: if isValidId(settingId)
+      allow create, update: if isValidId(settingId)
         && (
           (settingId == 'salon_profile' && isValidSalonSettings(incoming())) ||
           (settingId == 'bookingAndTrackingConfig' && incoming().id == settingId && incoming().keys().hasAll(['bookingFields', 'paymentMethods', 'updatedAt'])) ||
           (settingId == 'siteBrandStudio' && isValidSiteBrandConfig(incoming()))
-        );
-      allow update: if isValidId(settingId)
-        && (
-          (settingId == 'salon_profile' && isValidSalonSettings(incoming())) ||
-          (settingId == 'bookingAndTrackingConfig' && incoming().id == settingId && incoming().keys().hasAll(['bookingFields', 'paymentMethods', 'updatedAt'])) ||
-          (settingId == 'siteBrandStudio'
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'id', 'siteLogoUrl', 'printEmblemUrl',
-              'brandNameAr', 'brandNameFr', 'locationTagAr', 'locationTagFr',
-              'sloganAr', 'sloganFr', 'heroSubcopyAr', 'heroSubcopyFr',
-              'footerNoteAr', 'footerNoteFr', 'defaultTheme', 'sections',
-              'phoneDisplay', 'whatsappDigits',
-              'instagramHandle', 'instagramUrl', 'tiktokHandle', 'tiktokUrl',
-              'facebookHandle', 'facebookUrl', 'mapsUrl', 'googleReviewUrl',
-              'wifiSsid', 'wifiPassword', 'wifiSecurity',
-              'cihAccountHolder', 'cihAccountNumber', 'cihQrImageUrl', 'cihQrPayload',
-              'banks', 'printMenuBankId', 'socialLinks',
-              'autoTranslatedAt', 'translationMeta',
-              'updatedBy', 'updatedAt'
-            ])
-            && isValidSiteBrandConfig(incoming()))
         );
     }
 
