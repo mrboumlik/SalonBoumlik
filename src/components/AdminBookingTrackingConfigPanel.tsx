@@ -30,6 +30,7 @@ import { Language } from '../types';
 import { CIH_QR_IMAGE_SRC, compressBankQrImageFile } from '../utils/cihReceipt';
 import { MultiLangText, pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
+import { formatDateTimeDMY, useTimeFormatMode } from '../utils/dateFormat';
 import {
   BookingBannerConfig,
   BookingFieldOptionConfig,
@@ -74,6 +75,7 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
   staffName,
 }) => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const config = useBookingAndTrackingConfig();
 
   // Which language the admin is currently editing in the configurator ('default' maps to 'ar' with fallback badge)
@@ -1749,7 +1751,7 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
 
       {/* Footer Quick Actions: Restore Factory Defaults */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-stone-500 dark:text-zinc-400">
-        <span>آخر تحديث: {new Date(config.updatedAt).toLocaleString('fr-FR')} · {config.updatedBy}</span>
+        <span>آخر تحديث: {formatDateTimeDMY(config.updatedAt)} · {config.updatedBy}</span>
         <button
           type="button"
           onClick={() => {

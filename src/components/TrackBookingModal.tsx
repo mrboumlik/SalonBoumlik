@@ -98,6 +98,12 @@ import {
   useSalonProfileSettings,
 } from '../utils/salonSettingsStore';
 import { formatServerTimestampCasablanca } from '../utils/trustedTime';
+import {
+  formatDateDMY,
+  formatDateTimeDMY,
+  formatTimeHM,
+  useTimeFormatMode,
+} from '../utils/dateFormat';
 import { submitBarberReview, useFirestoreReviews } from '../utils/reviewsStore';
 import { ModalPortal } from './ModalPortal';
 
@@ -260,6 +266,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
 }) => {
   const isActive = isOpen || Boolean(inlinePage);
   const { lang, t, isRtl } = useLanguage();
+  const [timeFormatMode] = useTimeFormatMode();
   const salonSettings = useSalonProfileSettings();
   const trackingConfig = useBookingAndTrackingConfig();
   const liveSalonDisplayPhone = formatSalonDisplayPhone(salonSettings.salonPhone);
@@ -2785,29 +2792,9 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                         <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                           {loyaltyHistoryEntries.map(({ visitNumber, booking: visit }) => {
                             const isMilestoneVisit = visitNumber % 5 === 0;
-                            const localeByLang: Record<string, string> = {
-                              ar: 'ar-MA',
-                              en: 'en-GB',
-                              es: 'es-ES',
-                              pt: 'pt-PT',
-                              de: 'de-DE',
-                              zh: 'zh-CN',
-                              hi: 'hi-IN',
-                              fr: 'fr-FR',
-                              amz: 'fr-FR',
-                            };
                             const confirmedDateText = visit.attendanceConfirmedAt
-                              ? new Date(visit.attendanceConfirmedAt).toLocaleString(
-                                  localeByLang[lang] || 'fr-FR',
-                                  {
-                                    year: 'numeric',
-                                    month: 'short',
-                                    day: '2-digit',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  }
-                                )
-                              : `${visit.date} • ${visit.timeSlot}`;
+                              ? formatDateTimeDMY(visit.attendanceConfirmedAt, timeFormatMode)
+                              : `${formatDateDMY(visit.date)} - ${formatTimeHM(visit.timeSlot, timeFormatMode)}`;
                             const serviceLabels =
                               (visit.cartItemsSummary || []).map((i) => i.name).join(' + ') ||
                               pickLang(lang, {
@@ -2938,7 +2925,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                           })}
                         </span>
                         <p className="font-mono text-sm font-black text-amber-700 dark:text-amber-300 mt-1">
-                          📅 {booking.rescheduledTo.date} • ⏰ {booking.rescheduledTo.time}
+                          📅 {formatDateDMY(booking.rescheduledTo.date)} • ⏰ {formatTimeHM(booking.rescheduledTo.time, timeFormatMode)}
                         </p>
                         <p className="text-[11px] text-stone-700 dark:text-zinc-300 mt-1">
                           {pickLang(lang, {
@@ -3099,7 +3086,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                         hi: 'निर्धारित तिथि',
                       })}
                     </span>
-                    <span className="font-mono font-bold text-slate-900 dark:text-white block">{booking.date}</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white block">{formatDateDMY(booking.date)}</span>
                   </div>
 
                   <div className="p-2.5 rounded-xl bg-white dark:bg-black/40 border border-stone-200 dark:border-zinc-800/80">
@@ -3129,7 +3116,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                             de: 'Flexibel (Barbier-Auswahl)',
                             hi: 'लचीला (नाई द्वारा तय)',
                           })
-                        : <bdi dir="ltr" className="font-mono tabular-nums">{booking.timeSlot}</bdi>}
+                        : <bdi dir="ltr" className="font-mono tabular-nums">{formatTimeHM(booking.timeSlot, timeFormatMode)}</bdi>}
                     </span>
                   </div>
                 </div>
@@ -3868,7 +3855,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                           />
                           <span className="font-mono font-bold text-slate-900 dark:text-white">{hist.ticketNumber}</span>
                           <span className="text-stone-500 dark:text-zinc-400 font-mono">
-                            {hist.date} • {hist.timeSlot}
+                            {formatDateDMY(hist.date)} • {formatTimeHM(hist.timeSlot, timeFormatMode)}
                           </span>
                           <span className="text-stone-700 dark:text-zinc-300 truncate">{hist.barberName}</span>
                         </div>

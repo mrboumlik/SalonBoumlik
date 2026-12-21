@@ -9,6 +9,7 @@ import {
 import { parseClientRewardDecision, recordClientRewardChoice } from '../utils/crmStore';
 import { sendDualAlert } from '../utils/notifications';
 import { pickLang } from '../utils/i18n';
+import { formatDateDMY } from '../utils/dateFormat';
 
 interface LoyaltyProgressCardProps {
   clientName?: string;
@@ -559,7 +560,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                   }`}
                 >
                   {decision.label}
-                  {decision.date ? ` (${decision.date})` : ''}
+                  {decision.date ? ` (${formatDateDMY(decision.date)})` : ''}
                 </span>
               )}
             </div>

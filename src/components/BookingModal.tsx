@@ -36,6 +36,7 @@ import { createNewBooking } from '../utils/bookingStore';
 import { formatDurationMinutes, pickLang } from '../utils/i18n';
 import { calculateCartPricing } from '../utils/pricingEngine';
 import { getEffectiveStandaloneNoWaitRules, useShopPricingConfig } from '../utils/shopPricingStore';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 import { PrivacyNoticeBanner } from './PrivacyNoticeBanner';
 
 interface BookingModalProps {
@@ -56,6 +57,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   onAppointmentBooked,
 }) => {
   const { lang, t, isRtl } = useLanguage();
+  const [timeFormatMode] = useTimeFormatMode();
   const shopPricingConfig = useShopPricingConfig();
 
   // Client Details
@@ -277,7 +279,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       hi: 'तिथि:',
                     })}
                   </span>
-                  <div className="font-semibold text-white mt-0.5">{confirmedBooking.date}</div>
+                  <div className="font-semibold text-white mt-0.5">{formatDateDMY(confirmedBooking.date)}</div>
                 </div>
                 <div>
                   <span className="text-zinc-400">
@@ -293,7 +295,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       hi: 'समय:',
                     })}
                   </span>
-                  <div className="font-semibold text-amber-300 mt-0.5">{confirmedBooking.timeSlot}</div>
+                  <div className="font-semibold text-amber-300 mt-0.5">{formatTimeHM(confirmedBooking.timeSlot, timeFormatMode)}</div>
                 </div>
                 <div>
                   <span className="text-zinc-400">
@@ -740,7 +742,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   >
                     {availableTimeSlots.map((time) => (
                       <option key={time} value={time}>
-                        {time}
+                        {formatTimeHM(time, timeFormatMode)}
                       </option>
                     ))}
                   </select>

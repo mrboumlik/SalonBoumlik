@@ -20,6 +20,7 @@ import {
   normalizeSalonWhatsappDigits,
 } from '../utils/salonSettingsStore';
 import { formatDurationMinutes, pickLang } from '../utils/i18n';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 
 interface MyAppointmentsModalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
   onOpenBooking,
 }) => {
   const { lang, t } = useLanguage();
+  const [timeFormatMode] = useTimeFormatMode();
   const salonSettings = useSalonProfileSettings();
 
   if (!isOpen) return null;
@@ -170,11 +172,11 @@ export const MyAppointmentsModal: React.FC<MyAppointmentsModalProps> = ({
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="flex items-center gap-1.5 text-zinc-300">
                     <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{appt.date}</span>
+                    <span>{formatDateDMY(appt.date)}</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-zinc-300">
                     <Clock className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{appt.timeSlot}</span>
+                    <span>{formatTimeHM(appt.timeSlot, timeFormatMode)}</span>
                   </div>
                 </div>
 

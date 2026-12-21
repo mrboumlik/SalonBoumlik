@@ -22,6 +22,7 @@ import { showToast } from '../utils/notifications';
 import { ModalPortal } from './ModalPortal';
 import { ClearableSearchInput } from './SearchInputBar';
 import { matchesClientSearch } from '../utils/searchMatch';
+import { formatDateDMY, formatDateTimeDMY, useTimeFormatMode } from '../utils/dateFormat';
 
 interface MasterReviewsModerationPanelProps {
   reviews: CustomerReview[];
@@ -31,6 +32,7 @@ export const MasterReviewsModerationPanel: React.FC<
   MasterReviewsModerationPanelProps
 > = ({ reviews }) => {
   const { lang, isRtl } = useLanguage();
+  useTimeFormatMode();
   const barberRoster = useBarberRoster();
   const barberProfiles = useBarberProfiles();
   const mergedBarbers = useMemo(
@@ -430,9 +432,9 @@ export const MasterReviewsModerationPanel: React.FC<
                 : '';
             const barberBadges = getBarberBadges(rev);
             const dateDisplay = rev.createdAt
-              ? rev.createdAt.slice(0, 16).replace('T', ' ')
+              ? formatDateTimeDMY(rev.createdAt)
               : typeof rev.date === 'string'
-              ? rev.date
+              ? formatDateDMY(rev.date)
               : '';
 
             return (

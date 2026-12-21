@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { safeCompareAsc } from '../utils/safeCoerce';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 import {
   AppointmentBooking,
   BarberBreakRange,
@@ -1262,6 +1263,7 @@ export const BarberSchedulePanel: React.FC<{
   ownBarberId: string;
 }> = ({ schedules, bookings = [], role, ownBarberId }) => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const roster = useBarberRoster();
   const profilesMap = useBarberProfiles();
   const salonSettings = useSalonProfileSettings();
@@ -2395,7 +2397,7 @@ export const BarberSchedulePanel: React.FC<{
 
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums">
             <span className="text-slate-500 dark:text-zinc-400" dir="ltr">
-              {weekDays[0].dateStr} → {weekDays[6].dateStr}
+              {formatDateDMY(weekDays[0].dateStr)} → {formatDateDMY(weekDays[6].dateStr)}
             </span>
             {saving && <span className="text-amber-600 dark:text-amber-400 font-sans font-bold">{ui.saving}</span>}
           </div>
@@ -2550,7 +2552,7 @@ export const BarberSchedulePanel: React.FC<{
                     : 'bg-stone-50 dark:bg-[#191D28] border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:border-amber-500/60'
                 }`}
               >
-                {allBlocked ? ui.unblockWeek(preset) : ui.blockWeek(preset)}
+                {allBlocked ? ui.unblockWeek(formatTimeHM(preset)) : ui.blockWeek(formatTimeHM(preset))}
               </button>
             );
           })}
@@ -2622,7 +2624,7 @@ export const BarberSchedulePanel: React.FC<{
                       dir="ltr"
                       className="p-2.5 font-mono font-black text-xs text-slate-700 dark:text-zinc-300 bg-stone-50 dark:bg-zinc-950/70 border-e border-stone-200 dark:border-zinc-800/80 tabular-nums"
                     >
-                      {slot}
+                      {formatTimeHM(slot)}
                     </td>
 
                     {weekDays.map((day) => {
@@ -2669,7 +2671,7 @@ export const BarberSchedulePanel: React.FC<{
                               type="button"
                               disabled={saving}
                               onClick={() => handleOpenOutOfHoursCell(day.dateStr, slot)}
-                              title={`${barberDisp} — ${day.dateStr} ${slot} (+)`}
+                              title={`${barberDisp} — ${formatDateDMY(day.dateStr)} ${formatTimeHM(slot)} (+)`}
                               className="w-full py-2 px-1.5 rounded-lg border border-dashed border-stone-300 dark:border-zinc-700 text-[10px] font-bold text-slate-500 dark:text-zinc-400 hover:bg-emerald-50 hover:border-emerald-400 hover:text-emerald-700 dark:hover:bg-emerald-950/40 dark:hover:border-emerald-500/50 dark:hover:text-emerald-300 transition-colors cursor-pointer"
                             >
                               + {ui.outOfHoursCell}
@@ -2720,7 +2722,7 @@ export const BarberSchedulePanel: React.FC<{
                                 ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 dark:border-amber-500/60 dark:text-amber-200'
                                 : 'bg-emerald-50 hover:bg-amber-50 border-emerald-300 hover:border-amber-400 text-emerald-700 hover:text-amber-800 dark:bg-emerald-950/35 dark:hover:bg-amber-500/20 dark:border-emerald-500/35 dark:hover:border-amber-500/60 dark:text-emerald-300 dark:hover:text-amber-200'
                             }`}
-                            title={`${barberDisp} — ${day.dateStr} ${slot}`}
+                            title={`${barberDisp} — ${formatDateDMY(day.dateStr)} ${formatTimeHM(slot)}`}
                           >
                             {isSpecificBlock
                               ? ui.blockedCell
@@ -2805,7 +2807,7 @@ export const BarberSchedulePanel: React.FC<{
                     dir="ltr"
                     className="px-2 py-1 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-500/40 text-red-700 dark:text-red-200 font-mono text-[10px] flex items-center gap-1.5"
                   >
-                    <span>⏸ {r.start} → {r.end}</span>
+                    <span>⏸ {formatTimeHM(r.start)} → {formatTimeHM(r.end)}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveBreakRange(r.id)}
@@ -2834,7 +2836,7 @@ export const BarberSchedulePanel: React.FC<{
                       : 'bg-stone-50 dark:bg-[#191D28] border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-amber-500/50'
                   }`}
                 >
-                  {isBlocked ? `⏸ ${slot}` : slot}
+                  {isBlocked ? `⏸ ${formatTimeHM(slot)}` : formatTimeHM(slot)}
                 </button>
               );
             })}
@@ -2958,7 +2960,7 @@ export const BarberSchedulePanel: React.FC<{
                   key={d}
                   className="px-2 py-1 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-500/40 text-red-700 dark:text-red-200 font-mono text-[10px] flex items-center gap-1"
                 >
-                  <span>{d}</span>
+                  <span>{formatDateDMY(d)}</span>
                   <button
                     type="button"
                     onClick={() => handleRemoveOffDate(d)}
@@ -3059,7 +3061,7 @@ export const BarberSchedulePanel: React.FC<{
                         : 'bg-stone-50 dark:bg-zinc-950 border-stone-200 dark:border-zinc-800 text-slate-400 dark:text-zinc-500'
                     }`}
                   >
-                    {slot}
+                    {formatTimeHM(slot)}
                   </button>
                 );
               })}
@@ -3080,6 +3082,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
   onOpenClientTracking?: (query: string) => void;
 }> = ({ bookings, crmMap, onOpenClientTracking }) => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const caisseEntries = useCaisseEntries();
   const manualCredits = useManualClientCredits();
   const roster = useBarberRoster();
@@ -4228,7 +4231,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                           <span className="font-black">{scannedTicketMatch.ticketNumber}</span> ·{' '}
                           <span>{scannedTicketMatch.barberName}</span> ·{' '}
                           <span dir="ltr" className="font-mono">
-                            {scannedTicketMatch.date} ({scannedTicketMatch.timeSlot})
+                            {formatDateDMY(scannedTicketMatch.date)} ({formatTimeHM(scannedTicketMatch.timeSlot)})
                           </span>
                         </div>
                       </div>
@@ -4407,7 +4410,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                               className="flex items-center justify-between gap-2 text-[10px] px-2 py-1 rounded-lg bg-white dark:bg-zinc-900/80 border border-stone-200/80 dark:border-zinc-800"
                             >
                               <span className="truncate text-slate-700 dark:text-zinc-300">
-                                <span dir="ltr" className="font-mono font-bold">{b.date}</span> · {b.barberName}
+                                <span dir="ltr" className="font-mono font-bold">{formatDateDMY(b.date)}</span> · {b.barberName}
                               </span>
                               <span className="font-mono font-black text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
                                 +{computeBookingLoyaltyPoints(b).points} pts · {b.finalTotalMAD ?? 0} MAD
@@ -4881,7 +4884,7 @@ export const CrmLoyaltyBlacklistPanel: React.FC<{
                                     <span>{b.barberName}</span>
                                   </div>
                                   <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
-                                    {b.date} · {b.timeSlot} · {b.status}
+                                    {formatDateDMY(b.date)} · {formatTimeHM(b.timeSlot)} · {b.status}
                                   </div>
                                 </div>
                               </div>
@@ -5187,6 +5190,7 @@ export const WaitlistManagementPanel: React.FC<{
   ownBarberId: string;
 }> = ({ entries, role, ownBarberId }) => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const [waitlistSearch, setWaitlistSearch] = useState('');
   const visibleBase = entries.filter((e) =>
     role === 'master' ? true : e.barberId === ownBarberId
@@ -5322,16 +5326,18 @@ export const WaitlistManagementPanel: React.FC<{
         <div className="space-y-2.5">
           {visible.map((entry) => {
             const clientWa = formatMoroccanWhatsAppNumber(entry.clientPhone);
+            const dispEntryDate = formatDateDMY(entry.date);
+            const dispEntryTime = formatTimeHM(entry.preferredTime);
             const waText = pickLang(lang, {
-              ar: `مرحباً ${entry.clientName}، معك صالون بومليك! توفر الآن مكان شاغر بتاريخ ${entry.date} مع ${entry.barberName} (توقيتك المفضل: ${entry.preferredTime}). هل ترغب في تأكيد الحجز الآن؟`,
-              fr: `Bonjour ${entry.clientName}, ici Salon Boumlik ! Un créneau vient de se libérer le ${entry.date} avec ${entry.barberName} (heure souhaitée : ${entry.preferredTime}). Souhaitez-vous confirmer le rendez-vous ?`,
-              amz: `Azul ${entry.clientName}, ⵙⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ! ⵉⵍⵍⴰ ⵓⵎⴽⴰⵏ ⴰⵙⵙ ⵏ ${entry.date} ⴷ ${entry.barberName} (${entry.preferredTime}). ⵉⵙ ⵜⵔⵉⴷ ⴰⴷ ⵜⵙⴷⵓⴷ ⴰⵙⵉⵀⵍ ?`,
-              en: `Hello ${entry.clientName}, this is Salon Boumlik! A spot just opened on ${entry.date} with ${entry.barberName} (preferred time: ${entry.preferredTime}). Would you like to confirm now?`,
-              es: `Hola ${entry.clientName}, te contactamos de Salon Boumlik. Quedó libre una cita el ${entry.date} con ${entry.barberName} (hora: ${entry.preferredTime}). ¿Quieres confirmarla?`,
-              zh: `您好 ${entry.clientName}，这里是 Salon Boumlik！${entry.date} 与 ${entry.barberName} 刚空出一个预约名额（偏好时间：${entry.preferredTime}）。您现在要确认预约吗？`,
-              pt: `Olá ${entry.clientName}, daqui Salon Boumlik! Abriu uma vaga no dia ${entry.date} com ${entry.barberName} (hora preferida: ${entry.preferredTime}). Gostaria de confirmar agora?`,
-              de: `Hallo ${entry.clientName}, hier ist Salon Boumlik! Am ${entry.date} ist bei ${entry.barberName} ein Termin frei geworden (Wunschzeit: ${entry.preferredTime}). Möchten Sie jetzt bestätigen?`,
-              hi: `नमस्ते ${entry.clientName}, सैलून बूमलिक से संपर्क! ${entry.date} को ${entry.barberName} के साथ स्लॉट खाली हुआ है (पसंदीदा समय: ${entry.preferredTime})। क्या आप अभी पुष्टि करना चाहेंगे?`,
+              ar: `مرحباً ${entry.clientName}، معك صالون بومليك! توفر الآن مكان شاغر بتاريخ ${dispEntryDate} مع ${entry.barberName} (توقيتك المفضل: ${dispEntryTime}). هل ترغب في تأكيد الحجز الآن؟`,
+              fr: `Bonjour ${entry.clientName}, ici Salon Boumlik ! Un créneau vient de se libérer le ${dispEntryDate} avec ${entry.barberName} (heure souhaitée : ${dispEntryTime}). Souhaitez-vous confirmer le rendez-vous ?`,
+              amz: `Azul ${entry.clientName}, ⵙⴳ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ! ⵉⵍⵍⴰ ⵓⵎⴽⴰⵏ ⴰⵙⵙ ⵏ ${dispEntryDate} ⴷ ${entry.barberName} (${dispEntryTime}). ⵉⵙ ⵜⵔⵉⴷ ⴰⴷ ⵜⵙⴷⵓⴷ ⴰⵙⵉⵀⵍ ?`,
+              en: `Hello ${entry.clientName}, this is Salon Boumlik! A spot just opened on ${dispEntryDate} with ${entry.barberName} (preferred time: ${dispEntryTime}). Would you like to confirm now?`,
+              es: `Hola ${entry.clientName}, te contactamos de Salon Boumlik. Quedó libre una cita el ${dispEntryDate} con ${entry.barberName} (hora: ${dispEntryTime}). ¿Quieres confirmarla?`,
+              zh: `您好 ${entry.clientName}，这里是 Salon Boumlik！${dispEntryDate} 与 ${entry.barberName} 刚空出一个预约名额（偏好时间：${dispEntryTime}）。您现在要确认预约吗？`,
+              pt: `Olá ${entry.clientName}, daqui Salon Boumlik! Abriu uma vaga no dia ${dispEntryDate} com ${entry.barberName} (hora preferida: ${dispEntryTime}). Gostaria de confirmar agora?`,
+              de: `Hallo ${entry.clientName}, hier ist Salon Boumlik! Am ${dispEntryDate} ist bei ${entry.barberName} ein Termin frei geworden (Wunschzeit: ${dispEntryTime}). Möchten Sie jetzt bestätigen?`,
+              hi: `नमस्ते ${entry.clientName}, सैलून बूमलिक से संपर्क! ${dispEntryDate} को ${entry.barberName} के साथ स्लॉट खाली हुआ है (पसंदीदा समय: ${dispEntryTime})। क्या आप अभी पुष्टि करना चाहेंगे?`,
             });
             return (
               <div
@@ -5367,7 +5373,7 @@ export const WaitlistManagementPanel: React.FC<{
                   <div className="text-[11px] text-slate-600 dark:text-zinc-300 flex flex-wrap items-center gap-3">
                     <span>✂️ {entry.barberName}</span>
                     <span className="font-mono text-amber-700 dark:text-amber-300">
-                      📅 {entry.date} • ⏰ {entry.preferredTime}
+                      📅 {dispEntryDate} • ⏰ {dispEntryTime}
                     </span>
                     {entry.servicesSummary && (
                       <span className="text-slate-500 dark:text-zinc-400">({entry.servicesSummary})</span>

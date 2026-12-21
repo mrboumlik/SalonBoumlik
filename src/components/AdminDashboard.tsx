@@ -226,6 +226,8 @@ import { QuickScrollControl } from './QuickScrollControl';
 import { ClientCreditProfileModal } from './ClientCreditProfileModal';
 import { bootstrapStaffRealtimeSync } from '../utils/bootstrapRealtimeSync';
 import { CaissePendingRequestsModal } from './CaissePendingRequestsModal';
+import { TimeFormatToggle } from './TimeFormatToggle';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 
 interface AdminDashboardProps {
   isOpen: boolean;
@@ -280,29 +282,14 @@ const getLocalTodayDateStr = (): string => {
 };
 
 const formatBarberCreditTxTime = (createdAt?: string, fallbackDate?: string): string => {
-  const datePart = asDateString(fallbackDate, '') || asIsoString(createdAt, '').slice(0, 10);
   const rawIso = asIsoString(createdAt, '');
   if (rawIso) {
-    const parsed = new Date(rawIso);
-    if (!Number.isNaN(parsed.getTime())) {
-      try {
-        const hhmm = parsed.toLocaleTimeString('fr-MA', {
-          timeZone: 'Africa/Casablanca',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        });
-        const ymd = parsed.toLocaleDateString('en-CA', { timeZone: 'Africa/Casablanca' });
-        if (ymd && hhmm) return `${ymd} · ${hhmm}`;
-      } catch {
-        const hhmmLocal = `${String(parsed.getHours()).padStart(2, '0')}:${String(
-          parsed.getMinutes()
-        ).padStart(2, '0')}`;
-        if (datePart) return `${datePart} · ${hhmmLocal}`;
-      }
-    }
+    const dateStr = formatDateDMY(rawIso) || formatDateDMY(asDateString(fallbackDate, ''));
+    const timeStr = formatTimeHM(rawIso);
+    if (dateStr && timeStr) return `${dateStr} · ${timeStr}`;
+    if (dateStr) return dateStr;
   }
-  return datePart || '—';
+  return formatDateDMY(asDateString(fallbackDate, '')) || '—';
 };
 
 const parseBookingStartMinutes = (timeSlot?: string): number => {
@@ -348,6 +335,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onOpenClientTracking,
 }) => {
   const { lang, isRtl } = useLanguage();
+  useTimeFormatMode();
   const langRef = useRef(lang);
   useEffect(() => {
     langRef.current = lang;
@@ -836,7 +824,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 de: 'Flexible Zeit — Auswahl ausstehend',
                 hi: 'लचीला समय — चयन प्रतीक्षित',
               })
-            : nb.timeSlot;
+            : formatTimeHM(nb.timeSlot);
+          const dispNbDate = formatDateDMY(nb.date);
           sendDualAlert(
             isFlex
               ? pickLang(curLang, {
@@ -864,26 +853,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {
               body: nb.cihReceiptName
                 ? pickLang(curLang, {
-                    ar: `حجز #${nb.ticketNumber} - ${nb.clientName} مع ${nb.barberName} (${nb.date} ${timeText}) مع إيصال CIH.`,
-                    fr: `Ticket #${nb.ticketNumber} - ${nb.clientName} avec ${nb.barberName} (${nb.date} ${timeText}) avec reçu CIH.`,
-                    amz: `ⴰⵏⵜⵜⵉⴽⵉ #${nb.ticketNumber} - ${nb.clientName} ⴷ ${nb.barberName} (${nb.date} ${timeText}) ⵙ ⵜⴰⵡⵔⵉⵇⵜ CIH.`,
-                    en: `Booking #${nb.ticketNumber} - ${nb.clientName} with ${nb.barberName} (${nb.date} ${timeText}) with CIH receipt.`,
-                    es: `Reserva #${nb.ticketNumber} - ${nb.clientName} con ${nb.barberName} (${nb.date} ${timeText}) con recibo CIH.`,
-                    zh: `预约 #${nb.ticketNumber} - ${nb.clientName} 与 ${nb.barberName} (${nb.date} ${timeText}) 附 CIH 回执。`,
-                    pt: `Marcação #${nb.ticketNumber} - ${nb.clientName} com ${nb.barberName} (${nb.date} ${timeText}) com recibo CIH.`,
-                    de: `Buchung #${nb.ticketNumber} - ${nb.clientName} bei ${nb.barberName} (${nb.date} ${timeText}) mit CIH-Beleg.`,
-                    hi: `बुकिंग #${nb.ticketNumber} - ${nb.clientName} (${nb.barberName}, ${nb.date} ${timeText}) CIH रसीद सहित।`,
+                    ar: `حجز #${nb.ticketNumber} - ${nb.clientName} مع ${nb.barberName} (${dispNbDate} ${timeText}) مع إيصال CIH.`,
+                    fr: `Ticket #${nb.ticketNumber} - ${nb.clientName} avec ${nb.barberName} (${dispNbDate} ${timeText}) avec reçu CIH.`,
+                    amz: `ⴰⵏⵜⵜⵉⴽⵉ #${nb.ticketNumber} - ${nb.clientName} ⴷ ${nb.barberName} (${dispNbDate} ${timeText}) ⵙ ⵜⴰⵡⵔⵉⵇⵜ CIH.`,
+                    en: `Booking #${nb.ticketNumber} - ${nb.clientName} with ${nb.barberName} (${dispNbDate} ${timeText}) with CIH receipt.`,
+                    es: `Reserva #${nb.ticketNumber} - ${nb.clientName} con ${nb.barberName} (${dispNbDate} ${timeText}) con recibo CIH.`,
+                    zh: `预约 #${nb.ticketNumber} - ${nb.clientName} 与 ${nb.barberName} (${dispNbDate} ${timeText}) 附 CIH 回执。`,
+                    pt: `Marcação #${nb.ticketNumber} - ${nb.clientName} com ${nb.barberName} (${dispNbDate} ${timeText}) com recibo CIH.`,
+                    de: `Buchung #${nb.ticketNumber} - ${nb.clientName} bei ${nb.barberName} (${dispNbDate} ${timeText}) mit CIH-Beleg.`,
+                    hi: `बुकिंग #${nb.ticketNumber} - ${nb.clientName} (${nb.barberName}, ${dispNbDate} ${timeText}) CIH रसीद सहित।`,
                   })
                 : pickLang(curLang, {
-                    ar: `حجز #${nb.ticketNumber} - ${nb.clientName} مع ${nb.barberName} (${nb.date} ${timeText}).`,
-                    fr: `Ticket #${nb.ticketNumber} - ${nb.clientName} avec ${nb.barberName} (${nb.date} ${timeText}).`,
-                    amz: `ⴰⵏⵜⵜⵉⴽⵉ #${nb.ticketNumber} - ${nb.clientName} ⴷ ${nb.barberName} (${nb.date} ${timeText}).`,
-                    en: `Booking #${nb.ticketNumber} - ${nb.clientName} with ${nb.barberName} (${nb.date} ${timeText}).`,
-                    es: `Reserva #${nb.ticketNumber} - ${nb.clientName} con ${nb.barberName} (${nb.date} ${timeText}).`,
-                    zh: `预约 #${nb.ticketNumber} - ${nb.clientName} 与 ${nb.barberName} (${nb.date} ${timeText})。`,
-                    pt: `Marcação #${nb.ticketNumber} - ${nb.clientName} com ${nb.barberName} (${nb.date} ${timeText}).`,
-                    de: `Buchung #${nb.ticketNumber} - ${nb.clientName} bei ${nb.barberName} (${nb.date} ${timeText}).`,
-                    hi: `बुकिंग #${nb.ticketNumber} - ${nb.clientName} (${nb.barberName}, ${nb.date} ${timeText})।`,
+                    ar: `حجز #${nb.ticketNumber} - ${nb.clientName} مع ${nb.barberName} (${dispNbDate} ${timeText}).`,
+                    fr: `Ticket #${nb.ticketNumber} - ${nb.clientName} avec ${nb.barberName} (${dispNbDate} ${timeText}).`,
+                    amz: `ⴰⵏⵜⵜⵉⴽⵉ #${nb.ticketNumber} - ${nb.clientName} ⴷ ${nb.barberName} (${dispNbDate} ${timeText}).`,
+                    en: `Booking #${nb.ticketNumber} - ${nb.clientName} with ${nb.barberName} (${dispNbDate} ${timeText}).`,
+                    es: `Reserva #${nb.ticketNumber} - ${nb.clientName} con ${nb.barberName} (${dispNbDate} ${timeText}).`,
+                    zh: `预约 #${nb.ticketNumber} - ${nb.clientName} 与 ${nb.barberName} (${dispNbDate} ${timeText})。`,
+                    pt: `Marcação #${nb.ticketNumber} - ${nb.clientName} com ${nb.barberName} (${dispNbDate} ${timeText}).`,
+                    de: `Buchung #${nb.ticketNumber} - ${nb.clientName} bei ${nb.barberName} (${dispNbDate} ${timeText}).`,
+                    hi: `बुकिंग #${nb.ticketNumber} - ${nb.clientName} (${nb.barberName}, ${dispNbDate} ${timeText})।`,
                   }),
               type: 'info',
               tag: `sb-admin-booking-${nb.id}`,
@@ -916,15 +905,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }),
             {
               body: pickLang(curLang, {
-                ar: `قام الزبون ${b.clientName} بإرفاق إيصال التحويل البنكي CIH لموعد ${b.date} (${b.timeSlot}).`,
-                fr: `${b.clientName} a joint un reçu de virement CIH pour le ${b.date} (${b.timeSlot}).`,
-                amz: `${b.clientName} ⵉⵔⵏⴰ ⵜⴰⵡⵔⵉⵇⵜ CIH ⵉ ⵡⴰⵙⵙ ${b.date} (${b.timeSlot}).`,
-                en: `${b.clientName} attached a CIH bank transfer receipt for ${b.date} (${b.timeSlot}).`,
-                es: `${b.clientName} adjuntó un recibo bancario CIH para el ${b.date} (${b.timeSlot}).`,
-                zh: `${b.clientName} 已为 ${b.date} (${b.timeSlot}) 附上 CIH 转账回执。`,
-                pt: `${b.clientName} anexou um comprovativo CIH para ${b.date} (${b.timeSlot}).`,
-                de: `${b.clientName} hat einen CIH-Überweisungsbeleg für ${b.date} (${b.timeSlot}) angehängt.`,
-                hi: `${b.clientName} ने ${b.date} (${b.timeSlot}) के लिए CIH बैंक रसीद संलग्न की है।`,
+                ar: `قام الزبون ${b.clientName} بإرفاق إيصال التحويل البنكي CIH لموعد ${formatDateDMY(b.date)} (${formatTimeHM(b.timeSlot)}).`,
+                fr: `${b.clientName} a joint un reçu de virement CIH pour le ${formatDateDMY(b.date)} (${formatTimeHM(b.timeSlot)}).`,
+                amz: `${b.clientName} ⵉⵔⵏⴰ ⵜⴰⵡⵔⵉⵇⵜ CIH ⵉ ⵡⴰⵙⵙ ${formatDateDMY(b.date)} (${formatTimeHM(b.timeSlot)}).`,
+                en: `${b.clientName} attached a CIH bank transfer receipt for ${formatDateDMY(b.date)} (${formatTimeHM(b.timeSlot)}).`,
+                es: `${b.clientName} adjuntó un recibo bancario CIH para el ${formatDateDMY(b.date)} (${formatTimeHM(b.timeSlot)}).`,
+                zh: `${b.clientName} 已为 ${formatDateDMY(b.date)} (${formatTimeHM(b.timeSlot)}) 附上 CIH 转账回执。`,
+                pt: `${b.clientName} anexou um comprovativo CIH para ${formatDateDMY(b.date)} (${formatTimeHM(b.timeSlot)}).`,
+                de: `${b.clientName} hat einen CIH-Überweisungsbeleg für ${formatDateDMY(b.date)} (${formatTimeHM(b.timeSlot)}) angehängt.`,
+                hi: `${b.clientName} ने ${formatDateDMY(b.date)} (${formatTimeHM(b.timeSlot)}) के लिए CIH बैंक रसीद संलग्न की है।`,
               }),
               type: 'success',
               tag: `sb-admin-cih-${b.id}`,
@@ -1016,7 +1005,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               hi: '📋 प्रतीक्षा सूची में नया ग्राहक!',
             }),
             {
-              body: `${w.clientName} (${w.barberName} • ${w.date} ${w.preferredTime})`,
+              body: `${w.clientName} (${w.barberName} • ${formatDateDMY(w.date)} ${w.preferredTime ? formatTimeHM(w.preferredTime) : ''})`,
               type: 'info',
               tag: `sb-admin-wl-${w.id}`,
               data: { url: '/admin' },
@@ -2181,19 +2170,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setAdvancePromptAmount(suggestedAdvance);
     setAdvancePromptBarberId(defaultBarberId);
     setAdvancePromptPaymentMethod('cash');
+    const dispPromptDate = formatDateDMY(booking.date);
+    const dispPromptTime = booking.timeSlot === 'FLEXIBLE' ? 'مرن' : formatTimeHM(booking.timeSlot);
+    const dispPromptTimeRaw = booking.timeSlot === 'FLEXIBLE' ? 'FLEXIBLE' : formatTimeHM(booking.timeSlot);
     setAdvancePromptNote(
       pickLang(lang, {
-        ar: `تسبيق موعد ${booking.ticketNumber} (${booking.date} ${
-          booking.timeSlot === 'FLEXIBLE' ? 'مرن' : booking.timeSlot
-        }) — ${booking.clientName}${advancePaidMAD > 0 ? ` · دفعة إضافية` : ''}`,
-        fr: `Acompte RDV ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
+        ar: `تسبيق موعد ${booking.ticketNumber} (${dispPromptDate} ${dispPromptTime}) — ${booking.clientName}${advancePaidMAD > 0 ? ` · دفعة إضافية` : ''}`,
+        fr: `Acompte RDV ${booking.ticketNumber} (${dispPromptDate} ${dispPromptTimeRaw}) — ${booking.clientName}`,
         amz: `ⵜⴰⵣⵡⴰⵔⴰ ⵏ ⵓⵙⵉⵀⴰⵔ ${booking.ticketNumber} — ${booking.clientName}`,
-        en: `Advance deposit ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
-        es: `Anticipo cita ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
-        zh: `预约定金 ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
-        pt: `Sinal marcação ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
-        de: `Anzahlung Termin ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
-        hi: `अग्रिम जमा ${booking.ticketNumber} (${booking.date} ${booking.timeSlot}) — ${booking.clientName}`,
+        en: `Advance deposit ${booking.ticketNumber} (${dispPromptDate} ${dispPromptTimeRaw}) — ${booking.clientName}`,
+        es: `Anticipo cita ${booking.ticketNumber} (${dispPromptDate} ${dispPromptTimeRaw}) — ${booking.clientName}`,
+        zh: `预约定金 ${booking.ticketNumber} (${dispPromptDate} ${dispPromptTimeRaw}) — ${booking.clientName}`,
+        pt: `Sinal marcação ${booking.ticketNumber} (${dispPromptDate} ${dispPromptTimeRaw}) — ${booking.clientName}`,
+        de: `Anzahlung Termin ${booking.ticketNumber} (${dispPromptDate} ${dispPromptTimeRaw}) — ${booking.clientName}`,
+        hi: `अग्रिम जमा ${booking.ticketNumber} (${dispPromptDate} ${dispPromptTimeRaw}) — ${booking.clientName}`,
       })
     );
   };
@@ -2249,17 +2239,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               de: 'Flexibel',
               hi: 'लचीला',
             })
-          : bookingSnapshot.timeSlot;
+          : formatTimeHM(bookingSnapshot.timeSlot);
+      const dispSnapDate = formatDateDMY(bookingSnapshot.date);
       const defaultDepositNote = pickLang(lang, {
-        ar: `تسبيق موعد ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
-        fr: `Acompte RDV ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
-        amz: `ⵜⴰⵣⵡⴰⵔⴰ ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
-        en: `Deposit ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
-        es: `Anticipo ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
-        zh: `定金 ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
-        pt: `Sinal ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
-        de: `Anzahlung ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
-        hi: `अग्रिम ${bookingSnapshot.ticketNumber} (${bookingSnapshot.date} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        ar: `تسبيق موعد ${bookingSnapshot.ticketNumber} (${dispSnapDate} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        fr: `Acompte RDV ${bookingSnapshot.ticketNumber} (${dispSnapDate} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        amz: `ⵜⴰⵣⵡⴰⵔⴰ ${bookingSnapshot.ticketNumber} (${dispSnapDate} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        en: `Deposit ${bookingSnapshot.ticketNumber} (${dispSnapDate} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        es: `Anticipo ${bookingSnapshot.ticketNumber} (${dispSnapDate} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        zh: `定金 ${bookingSnapshot.ticketNumber} (${dispSnapDate} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        pt: `Sinal ${bookingSnapshot.ticketNumber} (${dispSnapDate} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        de: `Anzahlung ${bookingSnapshot.ticketNumber} (${dispSnapDate} ${timeLabel}) — ${bookingSnapshot.clientName}`,
+        hi: `अग्रिम ${bookingSnapshot.ticketNumber} (${dispSnapDate} ${timeLabel}) — ${bookingSnapshot.clientName}`,
       });
       const entry = queueCaisseEntryInstant({
         barberId: targetBarberId,
@@ -3322,42 +3313,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
 
       const staffLabel = session?.name || booking.barberName;
+      const dispOrigSlot = formatTimeHM(booking.timeSlot);
+      const dispPickedDate = formatDateDMY(picked.date);
+      const dispPickedTime = formatTimeHM(picked.time);
       const noteText = pickLang(lang, {
-        ar: `بسبب التأخر عن الموعد (${booking.timeSlot})، تم تأجيله إلى أقرب وقت متاح (${picked.date} · ${picked.time}) بواسطة ${staffLabel}.`,
-        fr: `Suite au retard (${booking.timeSlot}), déplacé au créneau le plus proche (${picked.date} · ${picked.time}) par ${staffLabel}.`,
-        amz: `ⵙ ⵓⵙⵔⴰⴳ ⵏ ⵓⵎⴰⵟⵟⵍ (${booking.timeSlot}), ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ (${picked.date} · ${picked.time}).`,
-        en: `Moved due to late arrival (${booking.timeSlot}) to nearest slot (${picked.date} · ${picked.time}) by ${staffLabel}.`,
-        es: `Movido por retraso (${booking.timeSlot}) al horario más cercano (${picked.date} · ${picked.time}).`,
-        zh: `因迟到（${booking.timeSlot}），已由 ${staffLabel} 改期至最近时段（${picked.date} · ${picked.time}）。`,
-        pt: `Movido por atraso (${booking.timeSlot}) para o horário mais próximo (${picked.date} · ${picked.time}) por ${staffLabel}.`,
-        de: `Wegen Verspätung (${booking.timeSlot}) auf nächsten freien Termin (${picked.date} · ${picked.time}) verschoben von ${staffLabel}.`,
-        hi: `देरी (${booking.timeSlot}) के कारण ${staffLabel} द्वारा निकटतम स्लॉट (${picked.date} · ${picked.time}) पर स्थानांतरित।`,
+        ar: `بسبب التأخر عن الموعد (${dispOrigSlot})، تم تأجيله إلى أقرب وقت متاح (${dispPickedDate} · ${dispPickedTime}) بواسطة ${staffLabel}.`,
+        fr: `Suite au retard (${dispOrigSlot}), déplacé au créneau le plus proche (${dispPickedDate} · ${dispPickedTime}) par ${staffLabel}.`,
+        amz: `ⵙ ⵓⵙⵔⴰⴳ ⵏ ⵓⵎⴰⵟⵟⵍ (${dispOrigSlot}), ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ (${dispPickedDate} · ${dispPickedTime}).`,
+        en: `Moved due to late arrival (${dispOrigSlot}) to nearest slot (${dispPickedDate} · ${dispPickedTime}) by ${staffLabel}.`,
+        es: `Movido por retraso (${dispOrigSlot}) al horario más cercano (${dispPickedDate} · ${dispPickedTime}).`,
+        zh: `因迟到（${dispOrigSlot}），已由 ${staffLabel} 改期至最近时段（${dispPickedDate} · ${dispPickedTime}）。`,
+        pt: `Movido por atraso (${dispOrigSlot}) para o horário mais próximo (${dispPickedDate} · ${dispPickedTime}) por ${staffLabel}.`,
+        de: `Wegen Verspätung (${dispOrigSlot}) auf nächsten freien Termin (${dispPickedDate} · ${dispPickedTime}) verschoben von ${staffLabel}.`,
+        hi: `देरी (${dispOrigSlot}) के कारण ${staffLabel} द्वारा निकटतम स्लॉट (${dispPickedDate} · ${dispPickedTime}) पर स्थानांतरित।`,
       });
 
       await rescheduleBookingToNearestSlot(booking.id, picked.date, picked.time, noteText);
       sendDualAlert(
         pickLang(lang, {
-          ar: `تم تأجيل الموعد لأقرب وقت (${picked.time}) ✓`,
-          fr: `Déplacé au créneau le plus proche (${picked.time}) ✓`,
-          amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ ⵡⴰⴽⵓⴷ (${picked.time}) ✓`,
-          en: `Moved to Nearest Slot (${picked.time}) ✓`,
-          es: `Movido al hueco cercano (${picked.time}) ✓`,
-          zh: `已移至最近可用时段 (${picked.time}) ✓`,
-          pt: `Movido para o horário mais próximo (${picked.time}) ✓`,
-          de: `Auf nächsten Termin verschoben (${picked.time}) ✓`,
-          hi: `निकटतम स्लॉट (${picked.time}) में स्थानांतरित ✓`,
+          ar: `تم تأجيل الموعد لأقرب وقت (${dispPickedTime}) ✓`,
+          fr: `Déplacé au créneau le plus proche (${dispPickedTime}) ✓`,
+          amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ ⵡⴰⴽⵓⴷ (${dispPickedTime}) ✓`,
+          en: `Moved to Nearest Slot (${dispPickedTime}) ✓`,
+          es: `Movido al hueco cercano (${dispPickedTime}) ✓`,
+          zh: `已移至最近可用时段 (${dispPickedTime}) ✓`,
+          pt: `Movido para o horário mais próximo (${dispPickedTime}) ✓`,
+          de: `Auf nächsten Termin verschoben (${dispPickedTime}) ✓`,
+          hi: `निकटतम स्लॉट (${dispPickedTime}) में स्थानांतरित ✓`,
         }),
         {
           body: pickLang(lang, {
-            ar: `تم تحرير الموعد القديم ونقل ${booking.clientName} إلى ${picked.date} الساعة ${picked.time}.`,
-            fr: `L’ancien créneau est libéré et ${booking.clientName} est déplacé au ${picked.date} à ${picked.time}.`,
-            amz: `ⴰⴽⵓⴷ ⴰⵣⴰⵢⴽⵓ ⵉⵔⵥⵎ, ${booking.clientName} ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ ${picked.date} · ${picked.time}.`,
-            en: `Original slot freed and ${booking.clientName} moved to ${picked.date} at ${picked.time}.`,
-            es: `El hueco anterior quedó libre y ${booking.clientName} pasó al ${picked.date} a las ${picked.time}.`,
-            zh: `原时段已释放，${booking.clientName} 已移至 ${picked.date} ${picked.time}。`,
-            pt: `O horário anterior foi libertado e ${booking.clientName} passou para ${picked.date} às ${picked.time}.`,
-            de: `Alter Termin freigegeben, ${booking.clientName} auf ${picked.date} um ${picked.time} verschoben.`,
-            hi: `पुराना समय खाली हो गया और ${booking.clientName} को ${picked.date} को ${picked.time} पर ले जाया गया।`,
+            ar: `تم تحرير الموعد القديم ونقل ${booking.clientName} إلى ${dispPickedDate} الساعة ${dispPickedTime}.`,
+            fr: `L’ancien créneau est libéré et ${booking.clientName} est déplacé au ${dispPickedDate} à ${dispPickedTime}.`,
+            amz: `ⴰⴽⵓⴷ ⴰⵣⴰⵢⴽⵓ ⵉⵔⵥⵎ, ${booking.clientName} ⵉⵜⵜⵓⵙⵏⴼⵍ ⵉ ${dispPickedDate} · ${dispPickedTime}.`,
+            en: `Original slot freed and ${booking.clientName} moved to ${dispPickedDate} at ${dispPickedTime}.`,
+            es: `El hueco anterior quedó libre y ${booking.clientName} pasó al ${dispPickedDate} a las ${dispPickedTime}.`,
+            zh: `原时段已释放，${booking.clientName} 已移至 ${dispPickedDate} ${dispPickedTime}。`,
+            pt: `O horário anterior foi libertado e ${booking.clientName} passou para ${dispPickedDate} às ${dispPickedTime}.`,
+            de: `Alter Termin freigegeben, ${booking.clientName} auf ${dispPickedDate} um ${dispPickedTime} verschoben.`,
+            hi: `पुराना समय खाली हो गया और ${booking.clientName} को ${dispPickedDate} को ${dispPickedTime} पर ले जाया गया।`,
           }),
           type: 'success',
           skipSound: true,
@@ -3419,33 +3413,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 de: 'Jeder freie Termin',
                 hi: 'कोई भी खाली समय',
               })
-            : pickLang(lang, {
-                ar: `بعد ${booking.timeSlot} (متأخر)`,
-                fr: `Après ${booking.timeSlot} (retard)`,
-                amz: `ⴷⴼⴼⵉⵔ ${booking.timeSlot} (ⴰⵎⴰⵟⵟⵍ)`,
-                en: `After ${booking.timeSlot} (late)`,
-                es: `Después de ${booking.timeSlot} (retraso)`,
-                zh: `${booking.timeSlot} 之后（迟到）`,
-                pt: `Após ${booking.timeSlot} (atraso)`,
-                de: `Nach ${booking.timeSlot} (verspätet)`,
-                hi: `${booking.timeSlot} के बाद (देरी)`,
-              }),
+            : (() => {
+                const dispLateSlot = formatTimeHM(booking.timeSlot);
+                return pickLang(lang, {
+                  ar: `بعد ${dispLateSlot} (متأخر)`,
+                  fr: `Après ${dispLateSlot} (retard)`,
+                  amz: `ⴷⴼⴼⵉⵔ ${dispLateSlot} (ⴰⵎⴰⵟⵟⵍ)`,
+                  en: `After ${dispLateSlot} (late)`,
+                  es: `Después de ${dispLateSlot} (retraso)`,
+                  zh: `${dispLateSlot} 之后（迟到）`,
+                  pt: `Após ${dispLateSlot} (atraso)`,
+                  de: `Nach ${dispLateSlot} (verspätet)`,
+                  hi: `${dispLateSlot} के बाद (देरी)`,
+                });
+              })(),
         clientName: booking.clientName,
         clientPhone: booking.clientPhone,
         servicesSummary,
       });
 
       const staffLabel = session?.name || booking.barberName;
+      const dispOrigSlot = formatTimeHM(booking.timeSlot);
       const noteText = pickLang(lang, {
-        ar: `بسبب التأخر عن الموعد (${booking.timeSlot})، تم تحويل ${booking.clientName} إلى طابور الانتظار وتحرير الحصة بواسطة ${staffLabel}.`,
-        fr: `Suite au retard (${booking.timeSlot}), ${booking.clientName} a été placé en liste d’attente et le créneau libéré par ${staffLabel}.`,
+        ar: `بسبب التأخر عن الموعد (${dispOrigSlot})، تم تحويل ${booking.clientName} إلى طابور الانتظار وتحرير الحصة بواسطة ${staffLabel}.`,
+        fr: `Suite au retard (${dispOrigSlot}), ${booking.clientName} a été placé en liste d’attente et le créneau libéré par ${staffLabel}.`,
         amz: `ⵙ ⵓⵙⵔⴰⴳ ⵏ ⵓⵎⴰⵟⵟⵍ, ${booking.clientName} ⵉⵜⵜⵓⵙⵙⵉⴷ ⵉ ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⴳⴰⵏⵉ.`,
-        en: `Moved ${booking.clientName} to Smart Waitlist due to late arrival (${booking.timeSlot}) and freed slot by ${staffLabel}.`,
-        es: `Pasado a lista de espera por retraso (${booking.timeSlot}) y liberado el horario por ${staffLabel}.`,
-        zh: `因迟到（${booking.timeSlot}），${staffLabel} 已将 ${booking.clientName} 移入候补队列并释放该时段。`,
-        pt: `Por atraso (${booking.timeSlot}), ${booking.clientName} passou para a lista de espera por ${staffLabel}.`,
-        de: `Wegen Verspätung (${booking.timeSlot}) wurde ${booking.clientName} von ${staffLabel} auf die Warteliste gesetzt.`,
-        hi: `देरी (${booking.timeSlot}) के कारण ${staffLabel} द्वारा ${booking.clientName} को प्रतीक्षा सूची में डाला गया।`,
+        en: `Moved ${booking.clientName} to Smart Waitlist due to late arrival (${dispOrigSlot}) and freed slot by ${staffLabel}.`,
+        es: `Pasado a lista de espera por retraso (${dispOrigSlot}) y liberado el horario por ${staffLabel}.`,
+        zh: `因迟到（${dispOrigSlot}），${staffLabel} 已将 ${booking.clientName} 移入候补队列并释放该时段。`,
+        pt: `Por atraso (${dispOrigSlot}), ${booking.clientName} passou para a lista de espera por ${staffLabel}.`,
+        de: `Wegen Verspätung (${dispOrigSlot}) wurde ${booking.clientName} von ${staffLabel} auf die Warteliste gesetzt.`,
+        hi: `देरी (${dispOrigSlot}) के कारण ${staffLabel} द्वारा ${booking.clientName} को प्रतीक्षा सूची में डाला गया।`,
       });
 
       await updateBookingStatus(booking.id, 'cancelled', noteText);
@@ -3464,15 +3462,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         }),
         {
           body: pickLang(lang, {
-            ar: `تمت إضافة ${booking.clientName} لقائمة الانتظار وتحرير ساعة ${booking.timeSlot}.`,
-            fr: `${booking.clientName} a rejoint la liste d’attente et ${booking.timeSlot} est libre.`,
+            ar: `تمت إضافة ${booking.clientName} لقائمة الانتظار وتحرير ساعة ${dispOrigSlot}.`,
+            fr: `${booking.clientName} a rejoint la liste d’attente et ${dispOrigSlot} est libre.`,
             amz: `${booking.clientName} ⵉⵍⵍⴰ ⴳ ⵜⴰⵍⴳⴰⵎⵜ ⵏ ⵓⴳⴰⵏⵉ.`,
-            en: `${booking.clientName} added to waitlist and ${booking.timeSlot} slot opened.`,
-            es: `${booking.clientName} en lista de espera y horario ${booking.timeSlot} liberado.`,
-            zh: `${booking.clientName} 已加入候补，${booking.timeSlot} 时段已空出。`,
-            pt: `${booking.clientName} adicionado à lista de espera e ${booking.timeSlot} ficou livre.`,
-            de: `${booking.clientName} auf Warteliste gesetzt, ${booking.timeSlot} ist wieder frei.`,
-            hi: `${booking.clientName} को प्रतीक्षा सूची में जोड़ा गया और ${booking.timeSlot} स्लॉट खुल गया।`,
+            en: `${booking.clientName} added to waitlist and ${dispOrigSlot} slot opened.`,
+            es: `${booking.clientName} en lista de espera y horario ${dispOrigSlot} liberado.`,
+            zh: `${booking.clientName} 已加入候补，${dispOrigSlot} 时段已空出。`,
+            pt: `${booking.clientName} adicionado à lista de espera e ${dispOrigSlot} ficou livre.`,
+            de: `${booking.clientName} auf Warteliste gesetzt, ${dispOrigSlot} ist wieder frei.`,
+            hi: `${booking.clientName} को प्रतीक्षा सूची में जोड़ा गया और ${dispOrigSlot} स्लॉट खुल गया।`,
           }),
           type: 'success',
           skipSound: true,
@@ -4325,7 +4323,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           })}
                         </h3>
                         <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
-                          {todayStr}
+                          {formatDateDMY(todayStr)}
                         </span>
                       </div>
                       <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
@@ -5455,15 +5453,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <CalendarDays className="w-4 h-4 shrink-0" />
                     <span className="min-w-0 line-clamp-2 break-words leading-tight">
                       {pickLang(lang, {
-                        ar: `المواعيد القادمة (${todayStr})`,
-                        fr: `Rendez-vous à venir (${todayStr})`,
-                        amz: `ⵉⵙⵉⵀⴰⵔⵏ ⴷ ⵉⴷⴷⴰⵏ (${todayStr})`,
-                        en: `Upcoming Queue (${todayStr})`,
-                        es: `Próximas citas (${todayStr})`,
-                        zh: `即将到来预约 (${todayStr})`,
-                        pt: `Próximos Agendamentos (${todayStr})`,
-                        de: `Anstehende Termine (${todayStr})`,
-                        hi: `आगामी अपॉइंटमेंट (${todayStr})`,
+                        ar: `المواعيد القادمة (${formatDateDMY(todayStr)})`,
+                        fr: `Rendez-vous à venir (${formatDateDMY(todayStr)})`,
+                        amz: `ⵉⵙⵉⵀⴰⵔⵏ ⴷ ⵉⴷⴷⴰⵏ (${formatDateDMY(todayStr)})`,
+                        en: `Upcoming Queue (${formatDateDMY(todayStr)})`,
+                        es: `Próximas citas (${formatDateDMY(todayStr)})`,
+                        zh: `即将到来预约 (${formatDateDMY(todayStr)})`,
+                        pt: `Próximos Agendamentos (${formatDateDMY(todayStr)})`,
+                        de: `Anstehende Termine (${formatDateDMY(todayStr)})`,
+                        hi: `आगामी अपॉइंटमेंट (${formatDateDMY(todayStr)})`,
                       })}
                     </span>
                   </button>
@@ -6359,6 +6357,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     )}
                   </div>
                 </form>
+                <div className="mt-4">
+                  <TimeFormatToggle />
+                </div>
               </div>
             )}
 
@@ -7751,15 +7752,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <p className="text-zinc-600 dark:text-zinc-400 text-xs font-medium">
                   {activeTab === 'today'
                     ? pickLang(lang, {
-                        ar: `لا توجد مواعيد قادمة مبرمجة حالياً ابتداءً من اليوم (${todayStr}).`,
-                        fr: `Aucun rendez-vous à venir programmé à partir d’aujourd’hui (${todayStr}).`,
-                        amz: `ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⴷ ⵉⴷⴷⴰⵏ (${todayStr}).`,
-                        en: `No upcoming appointments scheduled from today (${todayStr}).`,
-                        es: `No hay próximas citas programadas desde hoy (${todayStr}).`,
-                        zh: `自今日 (${todayStr}) 起暂无已安排的即将到来预约。`,
-                        pt: `Nenhum agendamento futuro programado a partir de hoje (${todayStr}).`,
-                        de: `Ab heute (${todayStr}) sind keine anstehenden Termine geplant.`,
-                        hi: `आज (${todayStr}) से कोई आगामी अपॉइंटमेंट निर्धारित नहीं है।`,
+                        ar: `لا توجد مواعيد قادمة مبرمجة حالياً ابتداءً من اليوم (${formatDateDMY(todayStr)}).`,
+                        fr: `Aucun rendez-vous à venir programmé à partir d’aujourd’hui (${formatDateDMY(todayStr)}).`,
+                        amz: `ⵓⵔ ⵍⵍⵉⵏ ⵉⵙⵉⵀⴰⵔⵏ ⴷ ⵉⴷⴷⴰⵏ (${formatDateDMY(todayStr)}).`,
+                        en: `No upcoming appointments scheduled from today (${formatDateDMY(todayStr)}).`,
+                        es: `No hay próximas citas programadas desde hoy (${formatDateDMY(todayStr)}).`,
+                        zh: `自今日 (${formatDateDMY(todayStr)}) 起暂无已安排的即将到来预约。`,
+                        pt: `Nenhum agendamento futuro programado a partir de hoje (${formatDateDMY(todayStr)}).`,
+                        de: `Ab heute (${formatDateDMY(todayStr)}) sind keine anstehenden Termine geplant.`,
+                        hi: `आज (${formatDateDMY(todayStr)}) से कोई आगामी अपॉइंटमेंट निर्धारित नहीं है।`,
                       })
                     : pickLang(lang, {
                         ar: 'لا توجد أي تذاكر مطابقة في الأرشيف أو البحث.',
@@ -7896,8 +7897,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       de: 'Flexibel',
                                       hi: 'लचीला',
                                     })
-                                  : booking.timeSlot}{' '}
-                                · {booking.date.slice(5)} · {durationLabel}
+                                  : formatTimeHM(booking.timeSlot)}{' '}
+                                · {formatDateDMY(booking.date)} · {durationLabel}
                               </span>
                               <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                                 booking.status === 'completed'
@@ -8169,7 +8170,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {booking.ticketNumber}
                           </span>
                           <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
-                            {booking.date} • {booking.timeSlot}
+                            {formatDateDMY(booking.date)} • {booking.timeSlot === 'FLEXIBLE' ? 'FLEXIBLE' : formatTimeHM(booking.timeSlot)}
                           </span>
                         </div>
 
@@ -8472,8 +8473,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                             de: 'Gleicher Tag',
                                             hi: 'उसी दिन',
                                           })
-                                        : slotOpt.date.slice(5)}{' '}
-                                      · {slotOpt.time}
+                                        : formatDateDMY(slotOpt.date)}{' '}
+                                      · {formatTimeHM(slotOpt.time)}
                                     </span>
                                   </button>
                                 ))}
@@ -9833,15 +9834,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           <span>
                             {pickLang(lang, {
-                              ar: `مواعيد اليوم المتبقية (${todayStr})`,
-                              fr: `Rendez-vous restants aujourd'hui (${todayStr})`,
-                              amz: `ⵉⵙⵉⵀⴰⵔⵏ ⵏ ⵡⴰⵙⵙⴰ (${todayStr})`,
-                              en: `Today's Remaining Appointments (${todayStr})`,
-                              es: `Citas restantes de hoy (${todayStr})`,
-                              zh: `今日剩余预约 (${todayStr})`,
-                              pt: `Agendamentos restantes de hoje (${todayStr})`,
-                              de: `Heutige verbleibende Termine (${todayStr})`,
-                              hi: `आज के शेष अपॉइंटमेंट (${todayStr})`,
+                              ar: `مواعيد اليوم المتبقية (${formatDateDMY(todayStr)})`,
+                              fr: `Rendez-vous restants aujourd'hui (${formatDateDMY(todayStr)})`,
+                              amz: `ⵉⵙⵉⵀⴰⵔⵏ ⵏ ⵡⴰⵙⵙⴰ (${formatDateDMY(todayStr)})`,
+                              en: `Today's Remaining Appointments (${formatDateDMY(todayStr)})`,
+                              es: `Citas restantes de hoy (${formatDateDMY(todayStr)})`,
+                              zh: `今日剩余预约 (${formatDateDMY(todayStr)})`,
+                              pt: `Agendamentos restantes de hoje (${formatDateDMY(todayStr)})`,
+                              de: `Heutige verbleibende Termine (${formatDateDMY(todayStr)})`,
+                              hi: `आज के शेष अपॉइंटमेंट (${formatDateDMY(todayStr)})`,
                             })}
                           </span>
                         </h4>
@@ -10457,7 +10458,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     hi: 'नाई:',
                   })}{' '}
                   <span className="font-bold text-slate-900 dark:text-white">{checkInConfirmModal.booking.barberName}</span> ·{' '}
-                  <span className="font-mono">{checkInConfirmModal.booking.date} ({checkInConfirmModal.booking.timeSlot})</span>
+                  <span className="font-mono">{formatDateDMY(checkInConfirmModal.booking.date)} ({checkInConfirmModal.booking.timeSlot === 'FLEXIBLE' ? 'FLEXIBLE' : formatTimeHM(checkInConfirmModal.booking.timeSlot)})</span>
                 </div>
                 {(checkInConfirmModal.booking.clientPhone || checkInConfirmModal.booking.checkInToken) && (
                   <div className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 font-bold">
@@ -11197,7 +11198,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                     <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                       <span>
-                        {advancePromptBooking.date} ·{' '}
+                        {formatDateDMY(advancePromptBooking.date)} ·{' '}
                         {advancePromptBooking.timeSlot === 'FLEXIBLE'
                           ? pickLang(lang, {
                               ar: 'مرن',
@@ -11210,7 +11211,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               de: 'Flexibel',
                               hi: 'लचीला',
                             })
-                          : advancePromptBooking.timeSlot}
+                          : formatTimeHM(advancePromptBooking.timeSlot)}
                       </span>
                       <span dir="ltr" className="font-mono">
                         {advancePromptBooking.clientPhone}
@@ -11508,7 +11509,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onBookingConfirmed={(created) => {
                   showToast(
                     pickLang(lang, {
-                      ar: `تم إضافة حجز مباشر لـ ${created.clientName} (${created.timeSlot}) ✓`,
+                      ar: `تم إضافة حجز مباشر لـ ${created.clientName} (${formatTimeHM(created.timeSlot)}) ✓`,
                       fr: `Réservation directe ajoutée pour ${created.clientName} ✓`,
                       amz: `ⴰⵙⵉⵀⴰⵔ ⵓⵙⵔⵉⴷ ⵉⵜⵜⵓⵔⵏⴰ ⵉ ${created.clientName} ✓`,
                       en: `Direct walk-in booking created for ${created.clientName} ✓`,
@@ -11546,7 +11547,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               de: 'Heutige Tickets',
               hi: 'आज के टिकट',
             }),
-            subtitle: `${todayStr}`,
+            subtitle: `${formatDateDMY(todayStr)}`,
             items: [...todayTickets].sort(
               (a, b) => parseBookingStartMinutes(a.timeSlot) - parseBookingStartMinutes(b.timeSlot)
             ),
@@ -11564,7 +11565,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               de: 'Heutige ausstehende Buchungen',
               hi: 'आज की लंबित बुकिंग',
             }),
-            subtitle: `${todayStr}`,
+            subtitle: `${formatDateDMY(todayStr)}`,
             items: todayTickets
               .filter((b) => ['pending', 'flexible_pending', 'pending_quote'].includes(b.status))
               .sort(
@@ -11584,7 +11585,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               de: 'Heutige bestätigte Termine',
               hi: 'आज के पुष्ट अपॉइंटमेंट',
             }),
-            subtitle: `${todayStr}`,
+            subtitle: `${formatDateDMY(todayStr)}`,
             items: todayTickets
               .filter((b) => b.status === 'confirmed')
               .sort(
@@ -11604,7 +11605,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               de: 'Heute abgelehnte',
               hi: 'आज की अस्वीकृत',
             }),
-            subtitle: `${todayStr}`,
+            subtitle: `${formatDateDMY(todayStr)}`,
             items: todayTickets
               .filter((b) => b.status === 'rejected')
               .sort(
@@ -11614,13 +11615,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           },
           queue_active: {
             title: pickLang(lang, { ar: 'باقي اليوم (الزبناء القادمون)', fr: 'Reste du jour (à venir)', amz: 'ⵎⴰⵢⴷ ⵉⵇⵇⵉⵎⵏ ⴰⵙⵙⴰ', en: 'Remaining Today (Upcoming)', es: 'Resto de hoy (próximos)', zh: '今日剩余预约', pt: 'Restante hoje (próximos)', de: 'Heute verbleibend', hi: 'आज शेष (आगामी)' }),
-            subtitle: pickLang(lang, { ar: `مواعيد نشطة لليوم (${todayStr})`, fr: `Rendez-vous actifs du jour (${todayStr})`, amz: `ⵉⵙⵉⵀⴰⵔⵏ ⵏ ⵡⴰⵙⵙⴰ (${todayStr})`, en: `Active appointments today (${todayStr})`, es: `Citas activas de hoy (${todayStr})`, zh: `今日有效预约 (${todayStr})`, pt: `Agendamentos ativos hoje (${todayStr})`, de: `Aktive Termine heute (${todayStr})`, hi: `आज के सक्रिय अपॉइंटमेंट (${todayStr})` }),
+            subtitle: pickLang(lang, { ar: `مواعيد نشطة لليوم (${formatDateDMY(todayStr)})`, fr: `Rendez-vous actifs du jour (${formatDateDMY(todayStr)})`, amz: `ⵉⵙⵉⵀⴰⵔⵏ ⵏ ⵡⴰⵙⵙⴰ (${formatDateDMY(todayStr)})`, en: `Active appointments today (${formatDateDMY(todayStr)})`, es: `Citas activas de hoy (${formatDateDMY(todayStr)})`, zh: `今日有效预约 (${formatDateDMY(todayStr)})`, pt: `Agendamentos ativos hoje (${formatDateDMY(todayStr)})`, de: `Aktive Termine heute (${formatDateDMY(todayStr)})`, hi: `आज के सक्रिय अपॉइंटमेंट (${formatDateDMY(todayStr)})` }),
             items: todayActiveQueue,
             badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300',
           },
           queue_future: {
             title: pickLang(lang, { ar: 'الأيام القادمة / الأسبوع المقبل', fr: 'Jours à venir / Semaine prochaine', amz: 'ⵓⵙⵙⴰⵏ ⴷ ⵉⴷⴷⴰⵏ', en: 'Upcoming Days / Next Week', es: 'Próximos días / Semana', zh: '未来几天 / 下周', pt: 'Próximos dias / Próxima semana', de: 'Kommende Tage / Nächste Woche', hi: 'आगामी दिन / अगला सप्ताह' }),
-            subtitle: pickLang(lang, { ar: `المواعيد المبرمجة بعد ${todayStr}`, fr: `Rendez-vous programmés après ${todayStr}`, amz: `ⵉⵙⵉⵀⴰⵔⵏ ⴷⴼⴼⵉⵔ ${todayStr}`, en: `Scheduled after ${todayStr}`, es: `Programadas después de ${todayStr}`, zh: `${todayStr} 之后的预约`, pt: `Agendados após ${todayStr}`, de: `Geplant nach ${todayStr}`, hi: `${todayStr} के बाद निर्धारित` }),
+            subtitle: pickLang(lang, { ar: `المواعيد المبرمجة بعد ${formatDateDMY(todayStr)}`, fr: `Rendez-vous programmés après ${formatDateDMY(todayStr)}`, amz: `ⵉⵙⵉⵀⴰⵔⵏ ⴷⴼⴼⵉⵔ ${formatDateDMY(todayStr)}`, en: `Scheduled after ${formatDateDMY(todayStr)}`, es: `Programadas después de ${formatDateDMY(todayStr)}`, zh: `${formatDateDMY(todayStr)} 之后的预约`, pt: `Agendados após ${formatDateDMY(todayStr)}`, de: `Geplant nach ${formatDateDMY(todayStr)}`, hi: `${formatDateDMY(todayStr)} के बाद निर्धारित` }),
             items: futureUpcomingQueue,
             badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300',
           },
@@ -11755,7 +11756,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </div>
                             <p className="text-[11px] text-zinc-600 dark:text-zinc-300">
                               <span className="font-mono font-bold">
-                                {booking.date} · {booking.timeSlot === 'FLEXIBLE' ? pickLang(lang, { ar: 'مرن', fr: 'Flexible', amz: 'ⵉⴼⵙⵙⵓⵙ', en: 'Flexible', es: 'Flexible', zh: '灵活时间', pt: 'Flexível', de: 'Flexibel', hi: 'लचीला' }) : booking.timeSlot}
+                                {formatDateDMY(booking.date)} · {booking.timeSlot === 'FLEXIBLE' ? pickLang(lang, { ar: 'مرن', fr: 'Flexible', amz: 'ⵉⴼⵙⵙⵓⵙ', en: 'Flexible', es: 'Flexible', zh: '灵活时间', pt: 'Flexível', de: 'Flexibel', hi: 'लचीला' }) : formatTimeHM(booking.timeSlot)}
                               </span>
                               {' · '}
                               <span>{servicesText}</span>
@@ -12042,7 +12043,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                     <span>
-                      {deleteTargetBooking.date} • {deleteTargetBooking.timeSlot} • {deleteTargetBooking.barberName}
+                      {formatDateDMY(deleteTargetBooking.date)} • {deleteTargetBooking.timeSlot === 'FLEXIBLE' ? 'FLEXIBLE' : formatTimeHM(deleteTargetBooking.timeSlot)} • {deleteTargetBooking.barberName}
                     </span>
                     <span className="font-mono font-bold text-amber-700 dark:text-amber-400">
                       {deleteTargetBooking.finalTotalMAD ??
@@ -12175,7 +12176,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       })}
                     </h3>
                     <p className="text-[11px] text-orange-700 dark:text-orange-300 truncate">
-                      {noShowTargetBooking.date} • {noShowTargetBooking.timeSlot} • {noShowTargetBooking.barberName}
+                      {formatDateDMY(noShowTargetBooking.date)} • {noShowTargetBooking.timeSlot === 'FLEXIBLE' ? 'FLEXIBLE' : formatTimeHM(noShowTargetBooking.timeSlot)} • {noShowTargetBooking.barberName}
                     </p>
                   </div>
                 </div>
@@ -12702,7 +12703,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       })}
                     </h3>
                     <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300">
-                      {BARBER_LATEST_UPDATE_NOTICE.dateLabel}
+                      {formatDateDMY(BARBER_LATEST_UPDATE_NOTICE.dateLabel)}
                     </p>
                   </div>
                 </div>
@@ -12874,7 +12875,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               </div>
               <div className="text-zinc-700 dark:text-zinc-300 font-bold">
-                {archiveCreditAmountPrompt.booking.clientName} · {archiveCreditAmountPrompt.booking.date}
+                {archiveCreditAmountPrompt.booking.clientName} · {formatDateDMY(archiveCreditAmountPrompt.booking.date)}
               </div>
               <div>
                 <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">

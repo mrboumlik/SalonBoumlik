@@ -5,6 +5,7 @@ import { getBarberIdentityTokens } from './barberIdentity';
 import { buildBookingCheckInQrPayload } from './clientQr';
 import { pickLang } from './i18n';
 import { formatServerTimestampCasablanca } from './trustedTime';
+import { formatDateDMY, formatTimeHM } from './dateFormat';
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -450,7 +451,7 @@ export async function downloadTicketAsPng(
         de: 'DATUM',
         hi: 'तारीख • DATE',
       }),
-      value: booking.date,
+      value: formatDateDMY(booking.date),
       color: '#FBBF24',
     },
     {
@@ -480,7 +481,7 @@ export async function downloadTicketAsPng(
               de: 'Wahl des Barbiers',
               hi: 'नाई की पसंद (लचीला)',
             })
-          : booking.timeSlot,
+          : formatTimeHM(booking.timeSlot),
       color: '#60A5FA',
     },
   ];

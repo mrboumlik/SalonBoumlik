@@ -44,6 +44,7 @@ import {
 import { sendDualAlert } from '../utils/notifications';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 
 interface AdminShiftPlannerPanelProps {
   requests: ShiftRequest[];
@@ -179,6 +180,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
   todayStr,
 }) => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const roster = useBarberRoster();
   const profilesMap = useBarberProfiles();
   const mergedBarbers = useMemo(
@@ -927,7 +929,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                     dir="ltr"
                     className="p-2 font-mono font-black text-xs text-slate-700 dark:text-zinc-300 bg-stone-50 dark:bg-zinc-950/70 border-l border-stone-200 dark:border-zinc-800/80 tabular-nums"
                   >
-                    {slot}
+                    {formatTimeHM(slot)}
                   </td>
 
                   {weekDays.map((day) => {
@@ -1182,8 +1184,8 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                 {requestType === 'day_off' || requestType === 'day_open' ? (
                   <div className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 font-bold">
                     {requestType === 'day_off'
-                      ? pickLang(lang, { ar: `يوم عطلة كامل بتاريخ ${targetDate}`, fr: `Journée complète de congé : ${targetDate}`, amz: `ⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ ${targetDate}`, en: `Full day off on ${targetDate}`, es: `Día libre completo el ${targetDate}`, zh: `${targetDate} 全天休假`, pt: `Dia inteiro de folga em ${targetDate}`, de: `Ganzer freier Tag am ${targetDate}`, hi: `${targetDate} को पूरे दिन की छुट्टी` })
-                      : pickLang(lang, { ar: `فتح يوم عمل كامل بتاريخ ${targetDate}`, fr: `Ouvrir journée complète : ${targetDate}`, amz: `ⵕⵥⵎ ⴰⵙⵙ ${targetDate}`, en: `Open full workday on ${targetDate}`, es: `Abrir día completo el ${targetDate}`, zh: `${targetDate} 开放全天营业`, pt: `Abrir dia completo em ${targetDate}`, de: `Ganzen Arbeitstag am ${targetDate} öffnen`, hi: `${targetDate} को पूरा कार्यदिवस खोलें` })}
+                      ? pickLang(lang, { ar: `يوم عطلة كامل بتاريخ ${formatDateDMY(targetDate)}`, fr: `Journée complète de congé : ${formatDateDMY(targetDate)}`, amz: `ⴰⵙⵙ ⵏ ⵓⵙⵓⵏⴼⵓ ${formatDateDMY(targetDate)}`, en: `Full day off on ${formatDateDMY(targetDate)}`, es: `Día libre completo el ${formatDateDMY(targetDate)}`, zh: `${formatDateDMY(targetDate)} 全天休假`, pt: `Dia inteiro de folga em ${formatDateDMY(targetDate)}`, de: `Ganzer freier Tag am ${formatDateDMY(targetDate)}`, hi: `${formatDateDMY(targetDate)} को पूरे दिन की छुट्टी` })
+                      : pickLang(lang, { ar: `فتح يوم عمل كامل بتاريخ ${formatDateDMY(targetDate)}`, fr: `Ouvrir journée complète : ${formatDateDMY(targetDate)}`, amz: `ⵕⵥⵎ ⴰⵙⵙ ${formatDateDMY(targetDate)}`, en: `Open full workday on ${formatDateDMY(targetDate)}`, es: `Abrir día completo el ${formatDateDMY(targetDate)}`, zh: `${formatDateDMY(targetDate)} 开放全天营业`, pt: `Abrir dia completo em ${formatDateDMY(targetDate)}`, de: `Ganzen Arbeitstag am ${formatDateDMY(targetDate)} öffnen`, hi: `${formatDateDMY(targetDate)} को पूरा कार्यदिवस खोलें` })}
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
@@ -1200,7 +1202,7 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                               : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                           }`}
                         >
-                          {slot}
+                          {formatTimeHM(slot)}
                         </button>
                       );
                     })}
@@ -1398,16 +1400,16 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-700 dark:text-zinc-300 tabular-nums">
-                        <span>📅 {req.targetDate}</span>
+                        <span>📅 {formatDateDMY(req.targetDate)}</span>
                         {req.targetSlots && req.targetSlots.length > 0 && (
                           <span className="text-amber-700 dark:text-amber-300">
-                            🕒 {req.targetSlots.join(' · ')}
+                            🕒 {req.targetSlots.map((s) => formatTimeHM(s)).join(' · ')}
                           </span>
                         )}
                         {req.requestType === 'shift_swap' && swapPartnerName && (
                           <span className="font-sans text-blue-700 dark:text-blue-300 font-bold">
                             ⇄ {pickLang(lang, { ar: `مع ${swapPartnerName}`, fr: `avec ${swapPartnerName}`, amz: `ⴷ ${swapPartnerName}`, en: `with ${swapPartnerName}`, es: `con ${swapPartnerName}`, zh: `与 ${swapPartnerName}`, pt: `com ${swapPartnerName}`, de: `mit ${swapPartnerName}`, hi: `${swapPartnerName} के साथ` })}
-                            {req.swapDate ? ` (${req.swapDate})` : ''}
+                            {req.swapDate ? ` (${formatDateDMY(req.swapDate)})` : ''}
                           </span>
                         )}
                       </div>
@@ -1437,15 +1439,15 @@ export const AdminShiftPlannerPanel: React.FC<AdminShiftPlannerPanelProps> = ({
                       <AlertTriangle className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 flex-shrink-0" />
                       <span>
                         {pickLang(lang, {
-                          ar: `تنبيه: يوجد ${conflicts.length} موعد حجز نشط لهذا الحلاق في هذا التاريخ (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join('، ')}).`,
-                          fr: `Attention : ${conflicts.length} RDV actif(s) à cette date (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')}).`,
+                          ar: `تنبيه: يوجد ${conflicts.length} موعد حجز نشط لهذا الحلاق في هذا التاريخ (${conflicts.map((c) => `${formatTimeHM(c.timeSlot)} ${c.clientName}`).slice(0, 2).join('، ')}).`,
+                          fr: `Attention : ${conflicts.length} RDV actif(s) à cette date (${conflicts.map((c) => `${formatTimeHM(c.timeSlot)} ${c.clientName}`).slice(0, 2).join(', ')}).`,
                           amz: `ⵜⴰⵖⴹⴼⵜ: ⵍⵍⴰⵏ ${conflicts.length} ⵉⵎⵓⵄⵉⴷⵏ ⴳ ⵓⵙⴰⴽⵓⴷ ⴰⴷ.`,
-                          en: `Warning: ${conflicts.length} active booking(s) on this date (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')}).`,
-                          es: `Aviso: ${conflicts.length} cita(s) activa(s) en esta fecha (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')}).`,
-                          zh: `提醒：该日期此理发师已有 ${conflicts.length} 个有效预约 (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')})。`,
-                          pt: `Aviso: existem ${conflicts.length} marcações ativas nesta data (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')}).`,
-                          de: `Warnung: ${conflicts.length} aktive Buchung(en) an diesem Datum (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')}).`,
-                          hi: `चेतावनी: इस तिथि पर ${conflicts.length} सक्रिय बुकिंग हैं (${conflicts.map((c) => `${c.timeSlot} ${c.clientName}`).slice(0, 2).join(', ')})।`,
+                          en: `Warning: ${conflicts.length} active booking(s) on this date (${conflicts.map((c) => `${formatTimeHM(c.timeSlot)} ${c.clientName}`).slice(0, 2).join(', ')}).`,
+                          es: `Aviso: ${conflicts.length} cita(s) activa(s) en esta fecha (${conflicts.map((c) => `${formatTimeHM(c.timeSlot)} ${c.clientName}`).slice(0, 2).join(', ')}).`,
+                          zh: `提醒：该日期此理发师已有 ${conflicts.length} 个有效预约 (${conflicts.map((c) => `${formatTimeHM(c.timeSlot)} ${c.clientName}`).slice(0, 2).join(', ')})。`,
+                          pt: `Aviso: existem ${conflicts.length} marcações ativas nesta data (${conflicts.map((c) => `${formatTimeHM(c.timeSlot)} ${c.clientName}`).slice(0, 2).join(', ')}).`,
+                          de: `Warnung: ${conflicts.length} aktive Buchung(en) an diesem Datum (${conflicts.map((c) => `${formatTimeHM(c.timeSlot)} ${c.clientName}`).slice(0, 2).join(', ')}).`,
+                          hi: `चेतावनी: इस तिथि पर ${conflicts.length} सक्रिय बुकिंग हैं (${conflicts.map((c) => `${formatTimeHM(c.timeSlot)} ${c.clientName}`).slice(0, 2).join(', ')})।`,
                         })}
                       </span>
                     </div>

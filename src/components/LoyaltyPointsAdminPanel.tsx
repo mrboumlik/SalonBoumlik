@@ -27,6 +27,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
 import { ClearableSearchInput } from './SearchInputBar';
 import { matchesClientSearch } from '../utils/searchMatch';
+import { formatDateDMY, useTimeFormatMode } from '../utils/dateFormat';
 
 interface LoyaltyPointsAdminPanelProps {
   bookings: AppointmentBooking[];
@@ -40,6 +41,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
   onOpenClientTracking,
 }) => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'redeemable' | 'active_discount' | 'vip'>('all');
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -653,7 +655,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                           }`}
                         >
                           {decision.label}
-                          {decision.date ? ` · ${decision.date}` : ''}
+                          {decision.date ? ` · ${formatDateDMY(decision.date)}` : ''}
                         </span>
                       </div>
 

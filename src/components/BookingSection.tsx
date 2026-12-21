@@ -155,6 +155,7 @@ import {
   rememberTrackedTicket,
 } from '../utils/clientReminderWatcher';
 import { formatServerTimestampCasablanca } from '../utils/trustedTime';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 import { ModalPortal } from './ModalPortal';
 import { computeBarberReviewStats, useFirestoreReviews } from '../utils/reviewsStore';
 import { sendDualAlert, showToast } from '../utils/notifications';
@@ -235,6 +236,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   onBookingStateChange,
 }) => {
   const { lang, t, isRtl } = useLanguage();
+  const [timeFormatMode] = useTimeFormatMode();
   const [localColorConfig, setLocalColorConfig] = useState<HairColorConfig>(propColorConfig);
   const colorConfig = onChangeColorConfig ? propColorConfig : localColorConfig;
   const handleColorConfigChange = (next: HairColorConfig) => {
@@ -2055,17 +2057,19 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
         if (nextDateStr && nextTimeStr) {
           setDate(nextDateStr);
           setTimeSlot(nextTimeStr);
+          const dispNextDate = formatDateDMY(nextDateStr);
+          const dispNextTime = formatTimeHM(nextTimeStr);
           showToast(
             pickLang(lang, {
-              ar: `تم تغيير الحلاق إلى ${targetBarberName} وتحديث الموعد لأقرب وقت متاح (${nextDateStr} · ${nextTimeStr})`,
-              fr: `Barbier changé pour ${targetBarberName} — créneau ajusté (${nextDateStr} · ${nextTimeStr})`,
-              amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵓⵎⴽⵕⴰⴹ ⵖⵔ ${targetBarberName} (${nextDateStr} · ${nextTimeStr})`,
-              en: `Switched to ${targetBarberName} — slot adjusted to ${nextDateStr} · ${nextTimeStr}`,
-              es: `Cambiado a ${targetBarberName} — horario ajustado (${nextDateStr} · ${nextTimeStr})`,
-              zh: `已切换理发师为 ${targetBarberName} — 已调整至最近时段 (${nextDateStr} · ${nextTimeStr})`,
-              pt: `Barbeiro alterado para ${targetBarberName} — horário ajustado (${nextDateStr} · ${nextTimeStr})`,
-              de: `Zu ${targetBarberName} gewechselt — Zeit angepasst (${nextDateStr} · ${nextTimeStr})`,
-              hi: `नाई बदलकर ${targetBarberName} किया गया — समय अपडेट (${nextDateStr} · ${nextTimeStr})`,
+              ar: `تم تغيير الحلاق إلى ${targetBarberName} وتحديث الموعد لأقرب وقت متاح (${dispNextDate} · ${dispNextTime})`,
+              fr: `Barbier changé pour ${targetBarberName} — créneau ajusté (${dispNextDate} · ${dispNextTime})`,
+              amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵓⵎⴽⵕⴰⴹ ⵖⵔ ${targetBarberName} (${dispNextDate} · ${dispNextTime})`,
+              en: `Switched to ${targetBarberName} — slot adjusted to ${dispNextDate} · ${dispNextTime}`,
+              es: `Cambiado a ${targetBarberName} — horario ajustado (${dispNextDate} · ${dispNextTime})`,
+              zh: `已切换理发师为 ${targetBarberName} — 已调整至最近时段 (${dispNextDate} · ${dispNextTime})`,
+              pt: `Barbeiro alterado para ${targetBarberName} — horário ajustado (${dispNextDate} · ${dispNextTime})`,
+              de: `Zu ${targetBarberName} gewechselt — Zeit angepasst (${dispNextDate} · ${dispNextTime})`,
+              hi: `नाई बदलकर ${targetBarberName} किया गया — समय अपडेट (${dispNextDate} · ${dispNextTime})`,
             }),
             '',
             'info'
@@ -2188,15 +2192,15 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
       }
       showToast(
         pickLang(lang, {
-          ar: `تم اختيار يوم ${foundDay.dateStr} بثمن أقل (${foundDay.totalMAD} MAD) ✓`,
-          fr: `Jour moins cher sélectionné : ${foundDay.dateStr} (${foundDay.totalMAD} MAD) ✓`,
-          amz: `ⵉⵜⵜⵓⵙⵜⵉ ⵡⴰⵙⵙ ⵙ ⵡⴰⵜⵉⴳ ⵉⴷⵔⵓⵙⵏ : ${foundDay.dateStr} (${foundDay.totalMAD} MAD) ✓`,
-          en: `Switched to earlier lower-price day: ${foundDay.dateStr} (${foundDay.totalMAD} MAD) ✓`,
-          es: `Día anterior con menor precio seleccionado: ${foundDay.dateStr} (${foundDay.totalMAD} MAD) ✓`,
-          zh: `已选择更优惠日期：${foundDay.dateStr} (${foundDay.totalMAD} MAD) ✓`,
-          pt: `Dia anterior mais económico selecionado: ${foundDay.dateStr} (${foundDay.totalMAD} MAD) ✓`,
-          de: `Günstigerer früherer Tag gewählt: ${foundDay.dateStr} (${foundDay.totalMAD} MAD) ✓`,
-          hi: `कम कीमत वाला पिछला दिन चुना गया: ${foundDay.dateStr} (${foundDay.totalMAD} MAD) ✓`,
+          ar: `تم اختيار يوم ${formatDateDMY(foundDay.dateStr)} بثمن أقل (${foundDay.totalMAD} MAD) ✓`,
+          fr: `Jour moins cher sélectionné : ${formatDateDMY(foundDay.dateStr)} (${foundDay.totalMAD} MAD) ✓`,
+          amz: `ⵉⵜⵜⵓⵙⵜⵉ ⵡⴰⵙⵙ ⵙ ⵡⴰⵜⵉⴳ ⵉⴷⵔⵓⵙⵏ : ${formatDateDMY(foundDay.dateStr)} (${foundDay.totalMAD} MAD) ✓`,
+          en: `Switched to earlier lower-price day: ${formatDateDMY(foundDay.dateStr)} (${foundDay.totalMAD} MAD) ✓`,
+          es: `Día anterior con menor precio seleccionado: ${formatDateDMY(foundDay.dateStr)} (${foundDay.totalMAD} MAD) ✓`,
+          zh: `已选择更优惠日期：${formatDateDMY(foundDay.dateStr)} (${foundDay.totalMAD} MAD) ✓`,
+          pt: `Dia anterior mais económico selecionado: ${formatDateDMY(foundDay.dateStr)} (${foundDay.totalMAD} MAD) ✓`,
+          de: `Günstigerer früherer Tag gewählt: ${formatDateDMY(foundDay.dateStr)} (${foundDay.totalMAD} MAD) ✓`,
+          hi: `कम कीमत वाला पिछला दिन चुना गया: ${formatDateDMY(foundDay.dateStr)} (${foundDay.totalMAD} MAD) ✓`,
         }),
         '',
         'success'
@@ -4060,9 +4064,10 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
 
   const displayTimeSlotLabel =
     timeSlot && timeSlot !== 'FLEXIBLE'
-      ? timeSlot
-      : earliestAvailableSlot?.timeSlot ||
-        pickLang(lang, {
+      ? formatTimeHM(timeSlot, timeFormatMode)
+      : earliestAvailableSlot?.timeSlot
+      ? formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)
+      : pickLang(lang, {
           ar: 'أقرب وقت متاح',
           fr: 'Premier créneau',
           amz: 'ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ',
@@ -4299,7 +4304,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     <>
                       <span className="text-zinc-300 dark:text-zinc-700">•</span>
                       <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400 font-bold" dir="ltr">
-                        {date.slice(5)} {displayTimeSlotLabel}
+                        {formatDateDMY(date)} · {displayTimeSlotLabel}
                       </span>
                       <span className="text-zinc-300 dark:text-zinc-700">•</span>
                       <span className="text-zinc-600 dark:text-zinc-400 font-medium">
@@ -5218,7 +5223,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                   <div className="text-[11px] font-mono font-bold text-amber-700 dark:text-amber-400 truncate mt-0.5 tabular-nums">
                                     {earliestAvailableSlot ? (
                                       <bdi dir="ltr">
-                                        {earliestAvailableSlot.dateStr} · {earliestAvailableSlot.timeSlot}
+                                        {formatDateDMY(earliestAvailableSlot.dateStr)} · {formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)}
                                       </bdi>
                                     ) : (
                                       pickLang(lang, {
@@ -5292,7 +5297,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                               })}
                                             </span>
                                             <bdi dir="ltr" className="mt-0.5 block font-mono font-black text-zinc-900 dark:text-white tabular-nums">
-                                              {earliestAvailableSlot.dateStr}
+                                              {formatDateDMY(earliestAvailableSlot.dateStr)}
                                             </bdi>
                                           </div>
                                           <div className="border-s border-stone-200/70 dark:border-zinc-800/70">
@@ -5310,7 +5315,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                               })}
                                             </span>
                                             <bdi dir="ltr" className="mt-0.5 block font-mono font-black text-amber-600 dark:text-amber-400 tabular-nums">
-                                              {earliestAvailableSlot.timeSlot}
+                                              {formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)}
                                             </bdi>
                                           </div>
                                         </div>
@@ -5406,7 +5411,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                     {timeOptionMode === 'specific' && timeSlot && (
                                       <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-mono font-black tabular-nums">
                                         <Check className="w-3 h-3 stroke-[3]" />
-                                        <bdi dir="ltr">{date} · {timeSlot}</bdi>
+                                        <bdi dir="ltr">{formatDateDMY(date)} · {formatTimeHM(timeSlot, timeFormatMode)}</bdi>
                                       </span>
                                     )}
                                   </div>
@@ -5717,7 +5722,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                                   }`}
                                                 >
                                                   <span dir="ltr" className={!allowAdminBypass && !slot.available ? 'line-through opacity-80' : ''}>
-                                                    {slot.time}
+                                                    {formatTimeHM(slot.time, timeFormatMode)}
                                                   </span>
                                                   {!slot.available && (
                                                     <span
@@ -5880,7 +5885,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                                           className={`min-h-[42px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-xs flex items-center gap-2 shadow-sm cursor-pointer transition-all`}
                                                         >
                                                           <span className={`w-2 h-2 rounded-full flex-shrink-0 ${altTone.dotClass}`} />
-                                                          <span>{`${altName} • ${targetHourForAlternatives}`}</span>
+                                                          <span>{`${altName} • ${formatTimeHM(targetHourForAlternatives, timeFormatMode)}`}</span>
                                                           <Check className="w-3.5 h-3.5 stroke-[3]" />
                                                         </button>
                                                       );
@@ -5892,15 +5897,15 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                                   <p className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
                                                     {targetHourForAlternatives
                                                       ? pickLang(lang, {
-                                                          ar: `لا يوجد حلاق متاح في الساعة (${targetHourForAlternatives}). يمكنك اختيار أقرب وقت متاح أو التسجيل في لائحة الانتظار.`,
-                                                          fr: `Aucun barbier n’est libre à ${targetHourForAlternatives}. Choisissez le premier créneau disponible ou la liste d’attente.`,
-                                                          amz: `ⵓⵔ ⵉⵍⵍⵉ ⴰⵎⵥⵥⴰⵡ ⵉⵕⵥⵎⵏ ⴳ ${targetHourForAlternatives}.`,
-                                                          en: `No barber is open at ${targetHourForAlternatives}. Pick the earliest available slot or join the waitlist.`,
-                                                          es: `No hay barberos libres a las ${targetHourForAlternatives}. Elige la próxima hora libre o la lista de espera.`,
-                                                          zh: `${targetHourForAlternatives} 暂无空闲理发师，可选择最早空位或加入候补。`,
-                                                          pt: `Nenhum barbeiro livre às ${targetHourForAlternatives}. Escolha o próximo horário ou a lista de espera.`,
-                                                          de: `Kein Friseur frei um ${targetHourForAlternatives}. Früheste Zeit oder Warteliste wählen.`,
-                                                          hi: `${targetHourForAlternatives} पर कोई नाई उपलब्ध नहीं है। सबसे नज़दीकी समय चुनें या प्रतीक्षा सूची में जुड़ें।`,
+                                                          ar: `لا يوجد حلاق متاح في الساعة (${formatTimeHM(targetHourForAlternatives, timeFormatMode)}). يمكنك اختيار أقرب وقت متاح أو التسجيل في لائحة الانتظار.`,
+                                                          fr: `Aucun barbier n’est libre à ${formatTimeHM(targetHourForAlternatives, timeFormatMode)}. Choisissez le premier créneau disponible ou la liste d’attente.`,
+                                                          amz: `ⵓⵔ ⵉⵍⵍⵉ ⴰⵎⵥⵥⴰⵡ ⵉⵕⵥⵎⵏ ⴳ ${formatTimeHM(targetHourForAlternatives, timeFormatMode)}.`,
+                                                          en: `No barber is open at ${formatTimeHM(targetHourForAlternatives, timeFormatMode)}. Pick the earliest available slot or join the waitlist.`,
+                                                          es: `No hay barberos libres a las ${formatTimeHM(targetHourForAlternatives, timeFormatMode)}. Elige la próxima hora libre o la lista de espera.`,
+                                                          zh: `${formatTimeHM(targetHourForAlternatives, timeFormatMode)} 暂无空闲理发师，可选择最早空位或加入候补。`,
+                                                          pt: `Nenhum barbeiro livre às ${formatTimeHM(targetHourForAlternatives, timeFormatMode)}. Escolha o próximo horário ou a lista de espera.`,
+                                                          de: `Kein Friseur frei um ${formatTimeHM(targetHourForAlternatives, timeFormatMode)}. Früheste Zeit oder Warteliste wählen.`,
+                                                          hi: `${formatTimeHM(targetHourForAlternatives, timeFormatMode)} पर कोई नाई उपलब्ध नहीं है। सबसे नज़दीकी समय चुनें या प्रतीक्षा सूची में जुड़ें।`,
                                                         })
                                                       : pickLang(lang, {
                                                           ar: 'يمكنك اختيار أقرب وقت متاح أو التسجيل في لائحة الانتظار.',
@@ -5929,15 +5934,15 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                                         className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 text-zinc-900 dark:text-white font-bold text-[11px] cursor-pointer hover:border-amber-500"
                                                       >
                                                         {pickLang(lang, {
-                                                          ar: `أقرب وقت (${earliestAvailableSlot.timeSlot})`,
-                                                          fr: `Premier créneau (${earliestAvailableSlot.timeSlot})`,
-                                                          amz: `ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ (${earliestAvailableSlot.timeSlot})`,
-                                                          en: `Earliest (${earliestAvailableSlot.timeSlot})`,
-                                                          es: `Próxima hora (${earliestAvailableSlot.timeSlot})`,
-                                                          zh: `最早时段 (${earliestAvailableSlot.timeSlot})`,
-                                                          pt: `Mais próximo (${earliestAvailableSlot.timeSlot})`,
-                                                          de: `Früheste (${earliestAvailableSlot.timeSlot})`,
-                                                          hi: `सबसे नज़दीकी (${earliestAvailableSlot.timeSlot})`,
+                                                          ar: `أقرب وقت (${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                                                          fr: `Premier créneau (${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                                                          amz: `ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ (${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                                                          en: `Earliest (${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                                                          es: `Próxima hora (${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                                                          zh: `最早时段 (${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                                                          pt: `Mais próximo (${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                                                          de: `Früheste (${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                                                          hi: `सबसे नज़दीकी (${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
                                                         })}
                                                       </button>
                                                     )}
@@ -7518,7 +7523,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                           </button>
                           <span className="text-zinc-300 dark:text-zinc-700">•</span>
                           <bdi dir="ltr" className="inline-block font-mono text-xs text-zinc-600 dark:text-zinc-300">
-                            {date} ({displayTimeSlotLabel})
+                            {formatDateDMY(date)} ({displayTimeSlotLabel})
                           </bdi>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -8759,7 +8764,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                           {createdBooking.clientName}
                         </div>
                         <div className="text-xs text-amber-400 font-semibold">
-                          📅 <bdi dir="ltr" className="font-mono tabular-nums">{createdBooking.date}</bdi>
+                          📅 <bdi dir="ltr" className="font-mono tabular-nums">{formatDateDMY(createdBooking.date)}</bdi>
                         </div>
                         <div className="text-xs text-blue-400 font-bold">
                           ⏰{' '}
@@ -8778,7 +8783,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                               })}
                             </span>
                           ) : (
-                            <bdi dir="ltr" className="font-mono tabular-nums">{createdBooking.timeSlot}</bdi>
+                            <bdi dir="ltr" className="font-mono tabular-nums">{formatTimeHM(createdBooking.timeSlot, timeFormatMode)}</bdi>
                           )}
                         </div>
                         {(() => {

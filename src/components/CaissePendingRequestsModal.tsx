@@ -16,7 +16,7 @@ import {
   RosterMemberAccount,
 } from '../types';
 import { getCaisseBarberMeta } from '../utils/caisseStore';
-import { safeFormatTime } from '../utils/safeCoerce';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 import { ModalPortal } from './ModalPortal';
 
 interface CaissePendingRequestsModalProps {
@@ -65,6 +65,7 @@ export const CaissePendingRequestsModal: React.FC<CaissePendingRequestsModalProp
   onApprove,
   onReject,
 }) => {
+  useTimeFormatMode();
   if (!isOpen) return null;
 
   return (
@@ -153,8 +154,8 @@ export const CaissePendingRequestsModal: React.FC<CaissePendingRequestsModalProp
                   : null;
                 const matchedEntry = entries.find((e) => e.id === req.entryId);
                 const isBusy = busyRequestId === req.id;
-                const reqTimeLabel = safeFormatTime(req.createdAt);
-                const reqDateLabel = req.createdAt ? req.createdAt.slice(0, 10) : req.entryDate;
+                const reqTimeLabel = formatTimeHM(req.createdAt);
+                const reqDateLabel = formatDateDMY(req.createdAt || req.entryDate);
 
                 return (
                   <div
@@ -209,7 +210,7 @@ export const CaissePendingRequestsModal: React.FC<CaissePendingRequestsModalProp
                     <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 space-y-1 text-[11px]">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="text-zinc-500 dark:text-zinc-400 font-semibold">
-                          العملية الأصلية ({getEntryTypeLabelAr(req.originalType)} · {req.entryDate}):
+                          العملية الأصلية ({getEntryTypeLabelAr(req.originalType)} · {formatDateDMY(req.entryDate)}):
                         </span>
                         <span dir="ltr" className="font-mono font-black text-zinc-900 dark:text-white">
                           {req.originalAmountMAD} MAD

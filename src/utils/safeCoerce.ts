@@ -3,6 +3,7 @@
  * Prevents TypeError / RangeError crashes when Firestore returns missing fields,
  * Firestore Timestamp objects, non-array payloads, or invalid date values.
  */
+import { formatTimeHM } from './dateFormat';
 
 export function asStr(val: unknown, fallback = ''): string {
   if (typeof val === 'string') return val;
@@ -109,6 +110,10 @@ export function safeFormatTime(
   const iso = asIsoString(val, '');
   const raw = iso || asStr(val, '');
   if (!raw) return fallback;
+  if (typeof options.hour12 !== 'boolean' && !options.second) {
+    const unified = formatTimeHM(val);
+    if (unified) return unified;
+  }
   try {
     const d = new Date(raw);
     if (!Number.isFinite(d.getTime())) return fallback;

@@ -40,6 +40,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
 import { safeCopyToClipboard } from '../utils/safeBrowser';
 import { asStr, safeCompareDesc } from '../utils/safeCoerce';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 import { ModalPortal } from './ModalPortal';
 
 interface AdminQrCheckInGeneratorModalProps {
@@ -60,6 +61,7 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
   onMarkBookingCompleted,
 }) => {
   const { lang, isRtl } = useLanguage();
+  useTimeFormatMode();
   const roster = useBarberRoster();
   const profilesMap = useBarberProfiles();
   const mergedBarbers = useMemo(
@@ -768,7 +770,7 @@ export const AdminQrCheckInGeneratorModal: React.FC<AdminQrCheckInGeneratorModal
                             <div className="min-w-0">
                               <div className="font-bold truncate">{b.clientName}</div>
                               <div className="text-[10px] text-slate-500 dark:text-zinc-400 font-mono truncate" dir="ltr">
-                                {b.ticketNumber} · {b.date} ({b.timeSlot})
+                                {b.ticketNumber} · {formatDateDMY(b.date)} ({b.timeSlot === 'FLEXIBLE' ? 'مرن' : formatTimeHM(b.timeSlot)})
                               </div>
                             </div>
                             <span

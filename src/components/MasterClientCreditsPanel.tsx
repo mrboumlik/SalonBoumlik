@@ -67,31 +67,17 @@ import { PaymentMethodToggle } from './PaymentMethodToggle';
 import { ClearableSearchInput } from './SearchInputBar';
 import { matchesClientSearch } from '../utils/searchMatch';
 import { asDateString, asIsoString, asStr } from '../utils/safeCoerce';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 
 function formatTxTimestamp(createdAt?: string, fallbackDate?: string): string {
-  const datePart = asDateString(fallbackDate, '') || asIsoString(createdAt, '').slice(0, 10);
   const rawIso = asIsoString(createdAt, '');
   if (rawIso) {
-    const parsed = new Date(rawIso);
-    if (!Number.isNaN(parsed.getTime())) {
-      try {
-        const hhmm = parsed.toLocaleTimeString('fr-MA', {
-          timeZone: 'Africa/Casablanca',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        });
-        const ymd = parsed.toLocaleDateString('en-CA', { timeZone: 'Africa/Casablanca' });
-        if (ymd && hhmm) return `${ymd} · ${hhmm}`;
-      } catch {
-        const hhmmLocal = `${String(parsed.getHours()).padStart(2, '0')}:${String(
-          parsed.getMinutes()
-        ).padStart(2, '0')}`;
-        if (datePart) return `${datePart} · ${hhmmLocal}`;
-      }
-    }
+    const timeStr = formatTimeHM(rawIso);
+    const dateStr = formatDateDMY(rawIso) || formatDateDMY(asDateString(fallbackDate, ''));
+    if (dateStr && timeStr) return `${dateStr} · ${timeStr}`;
+    if (dateStr) return dateStr;
   }
-  return datePart || '—';
+  return formatDateDMY(asDateString(fallbackDate, '')) || '—';
 }
 
 function parseImportedContactText(rawText: string): {
@@ -160,6 +146,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
   staffName,
 }) => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const manualCredits = useManualClientCredits();
   const creditDisputes = useCreditDisputes();
   const settlementRequests = useCreditSettlementRequests();
@@ -1261,7 +1248,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                     ) : (
                       <div className="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
                         <span>
-                          بواسطة: {req.reviewedBy || staffName} · {(asIsoString(req.reviewedAt, '') || asIsoString(req.updatedAt, '')).slice(0, 10)}
+                          بواسطة: {req.reviewedBy || staffName} · {formatDateDMY(asIsoString(req.reviewedAt, '') || asIsoString(req.updatedAt, ''))}
                           {req.reviewerNote ? ` · ${req.reviewerNote}` : ''}
                         </span>
                         <button
@@ -1352,7 +1339,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                       </span>
                     </div>
                     <span className="text-[10px] font-mono text-zinc-400">
-                      {asIsoString(disp.createdAt, '').slice(0, 10)}
+                      {formatDateDMY(asIsoString(disp.createdAt, ''))}
                     </span>
                   </div>
 
@@ -2903,7 +2890,7 @@ export const MasterClientCreditsPanel: React.FC<MasterClientCreditsPanelProps> =
                               <span className="font-mono font-black text-orange-700 dark:text-orange-300 tabular-nums">
                                 {getEffectiveCaisseCreditRemaining(ce)} MAD
                               </span>
-                              <span className="font-mono text-zinc-400">· {ce.date}</span>
+                              <span className="font-mono text-zinc-400">· {formatDateDMY(ce.date)}</span>
                               {ce.note && (
                                 <span className="text-zinc-500 dark:text-zinc-400">· {ce.note}</span>
                               )}

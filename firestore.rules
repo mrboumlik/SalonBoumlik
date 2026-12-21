@@ -172,28 +172,10 @@ service cloud.firestore {
         && !s.ctaUrl.matches('^data:.*')
         && !s.ctaUrl.matches('^javascript:.*')
       ))
-      && (!('translations' in s) || (
-        s.translations is map
-        && s.translations.keys().hasOnly(['en', 'amz', 'es', 'zh', 'pt', 'de', 'hi'])
-      ))
+      && (!('translations' in s) || isValidSectionTranslations(s.translations))
       && (!('autoTranslatedAt' in s) || (s.autoTranslatedAt is string && s.autoTranslatedAt.size() <= 64))
       && (!('translationSourceHash' in s) || (s.translationSourceHash is string && s.translationSourceHash.size() <= 64))
       && (!('manualLocales' in s) || (s.manualLocales is list && s.manualLocales.size() <= 7));
-    }
-
-    function isValidHomeSectionsList(sections) {
-      return sections is list
-      && sections.size() <= 10
-      && (sections.size() <= 0 || (isValidHomeSection(sections[0]) && (!('translations' in sections[0]) || isValidSectionTranslations(sections[0].translations))))
-      && (sections.size() <= 1 || isValidHomeSection(sections[1]))
-      && (sections.size() <= 2 || isValidHomeSection(sections[2]))
-      && (sections.size() <= 3 || isValidHomeSection(sections[3]))
-      && (sections.size() <= 4 || isValidHomeSection(sections[4]))
-      && (sections.size() <= 5 || isValidHomeSection(sections[5]))
-      && (sections.size() <= 6 || isValidHomeSection(sections[6]))
-      && (sections.size() <= 7 || isValidHomeSection(sections[7]))
-      && (sections.size() <= 8 || isValidHomeSection(sections[8]))
-      && (sections.size() <= 9 || isValidHomeSection(sections[9]));
     }
 
     function isValidBankPaymentMethod(b) {
@@ -210,23 +192,6 @@ service cloud.firestore {
       && b.enabled is bool;
     }
 
-    function isValidBankPaymentMethodsList(banks) {
-      return banks is list
-      && banks.size() <= 12
-      && (banks.size() <= 0 || isValidBankPaymentMethod(banks[0]))
-      && (banks.size() <= 1 || isValidBankPaymentMethod(banks[1]))
-      && (banks.size() <= 2 || isValidBankPaymentMethod(banks[2]))
-      && (banks.size() <= 3 || isValidBankPaymentMethod(banks[3]))
-      && (banks.size() <= 4 || isValidBankPaymentMethod(banks[4]))
-      && (banks.size() <= 5 || isValidBankPaymentMethod(banks[5]))
-      && (banks.size() <= 6 || isValidBankPaymentMethod(banks[6]))
-      && (banks.size() <= 7 || isValidBankPaymentMethod(banks[7]))
-      && (banks.size() <= 8 || isValidBankPaymentMethod(banks[8]))
-      && (banks.size() <= 9 || isValidBankPaymentMethod(banks[9]))
-      && (banks.size() <= 10 || isValidBankPaymentMethod(banks[10]))
-      && (banks.size() <= 11 || isValidBankPaymentMethod(banks[11]));
-    }
-
     function isValidSocialLink(s) {
       return s is map
       && s.keys().hasAll(['id', 'platform', 'label', 'handle', 'url', 'enabled', 'includeQr'])
@@ -241,30 +206,23 @@ service cloud.firestore {
       && s.includeQr is bool;
     }
 
-    function isValidSocialLinksList(links) {
-      return links is list
-      && links.size() <= 16
-      && (links.size() <= 0 || isValidSocialLink(links[0]))
-      && (links.size() <= 1 || isValidSocialLink(links[1]))
-      && (links.size() <= 2 || isValidSocialLink(links[2]))
-      && (links.size() <= 3 || isValidSocialLink(links[3]))
-      && (links.size() <= 4 || isValidSocialLink(links[4]))
-      && (links.size() <= 5 || isValidSocialLink(links[5]))
-      && (links.size() <= 6 || isValidSocialLink(links[6]))
-      && (links.size() <= 7 || isValidSocialLink(links[7]))
-      && (links.size() <= 8 || isValidSocialLink(links[8]))
-      && (links.size() <= 9 || isValidSocialLink(links[9]))
-      && (links.size() <= 10 || isValidSocialLink(links[10]))
-      && (links.size() <= 11 || isValidSocialLink(links[11]))
-      && (links.size() <= 12 || isValidSocialLink(links[12]))
-      && (links.size() <= 13 || isValidSocialLink(links[13]))
-      && (links.size() <= 14 || isValidSocialLink(links[14]))
-      && (links.size() <= 15 || isValidSocialLink(links[15]));
-    }
-
-    function isValidSiteBrandConfigFields(data) {
+    function isValidSiteBrandConfig(data) {
       return data.keys().hasAll([
         'id', 'brandNameAr', 'brandNameFr', 'defaultTheme',
+        'updatedBy', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'siteLogoUrl', 'printEmblemUrl',
+        'brandNameAr', 'brandNameFr', 'locationTagAr', 'locationTagFr',
+        'sloganAr', 'sloganFr', 'heroSubcopyAr', 'heroSubcopyFr',
+        'footerNoteAr', 'footerNoteFr', 'defaultTheme', 'sections',
+        'phoneDisplay', 'whatsappDigits',
+        'instagramHandle', 'instagramUrl', 'tiktokHandle', 'tiktokUrl',
+        'facebookHandle', 'facebookUrl', 'mapsUrl', 'googleReviewUrl',
+        'wifiSsid', 'wifiPassword', 'wifiSecurity',
+        'cihAccountHolder', 'cihAccountNumber', 'cihQrImageUrl', 'cihQrPayload',
+        'banks', 'printMenuBankId', 'socialLinks',
+        'autoTranslatedAt', 'translationMeta',
         'updatedBy', 'updatedAt'
       ])
       && isValidId(data.id)
@@ -282,7 +240,11 @@ service cloud.firestore {
       && (!('footerNoteAr' in data) || (data.footerNoteAr is string && data.footerNoteAr.size() <= 240))
       && (!('footerNoteFr' in data) || (data.footerNoteFr is string && data.footerNoteFr.size() <= 240))
       && data.defaultTheme in ['dark_gold', 'light_luxury']
-      && (!('sections' in data) || isValidHomeSectionsList(data.sections))
+      && (!('sections' in data) || (
+        data.sections is list
+        && data.sections.size() <= 10
+        && (data.sections.size() == 0 || isValidHomeSection(data.sections[0]))
+      ))
       && (!('phoneDisplay' in data) || (data.phoneDisplay is string && data.phoneDisplay.size() <= 40))
       && (!('whatsappDigits' in data) || (data.whatsappDigits is string && data.whatsappDigits.size() <= 24))
       && (!('instagramHandle' in data) || (data.instagramHandle is string && data.instagramHandle.size() <= 80))
@@ -300,16 +262,24 @@ service cloud.firestore {
       && (!('cihAccountNumber' in data) || (data.cihAccountNumber is string && data.cihAccountNumber.size() <= 48))
       && (!('cihQrImageUrl' in data) || (data.cihQrImageUrl is string && data.cihQrImageUrl.size() <= 500 && !data.cihQrImageUrl.matches('^data:.*')))
       && (!('cihQrPayload' in data) || (data.cihQrPayload is string && data.cihQrPayload.size() <= 500))
-      && (!('banks' in data) || isValidBankPaymentMethodsList(data.banks))
+      && (!('banks' in data) || (
+        data.banks is list
+        && data.banks.size() <= 12
+        && (data.banks.size() == 0 || isValidBankPaymentMethod(data.banks[0]))
+      ))
       && (!('printMenuBankId' in data) || (data.printMenuBankId is string && data.printMenuBankId.size() <= 40))
-      && (!('socialLinks' in data) || isValidSocialLinksList(data.socialLinks))
+      && (!('socialLinks' in data) || (
+        data.socialLinks is list
+        && data.socialLinks.size() <= 16
+        && (data.socialLinks.size() == 0 || isValidSocialLink(data.socialLinks[0]))
+      ))
       && (!('autoTranslatedAt' in data) || (data.autoTranslatedAt is string && data.autoTranslatedAt.size() <= 64))
       && (!('translationMeta' in data) || (data.translationMeta is map && data.translationMeta.size() <= 10))
       && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 100
       && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
     }
 
-    function isValidSiteBrandConfig(data) {
+    function isValidSiteBrandUpdate(data) {
       return data.keys().hasOnly([
         'id', 'siteLogoUrl', 'printEmblemUrl',
         'brandNameAr', 'brandNameFr', 'locationTagAr', 'locationTagFr',
@@ -324,7 +294,16 @@ service cloud.firestore {
         'autoTranslatedAt', 'translationMeta',
         'updatedBy', 'updatedAt'
       ])
-      && isValidSiteBrandConfigFields(data);
+      && data.id is string
+      && data.id == 'siteBrandStudio'
+      && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 100
+      && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64
+      && (!('siteLogoUrl' in data) || (data.siteLogoUrl is string && data.siteLogoUrl.size() <= 500 && !data.siteLogoUrl.matches('^data:.*')))
+      && (!('printEmblemUrl' in data) || (data.printEmblemUrl is string && data.printEmblemUrl.size() <= 500 && !data.printEmblemUrl.matches('^data:.*')))
+      && (!('cihQrImageUrl' in data) || (data.cihQrImageUrl is string && data.cihQrImageUrl.size() <= 500 && !data.cihQrImageUrl.matches('^data:.*')))
+      && (!('sections' in data) || (data.sections is list && data.sections.size() <= 10))
+      && (!('banks' in data) || (data.banks is list && data.banks.size() <= 12))
+      && (!('socialLinks' in data) || (data.socialLinks is list && data.socialLinks.size() <= 16));
     }
 
     function isValidBarberSchedule(data) {
@@ -947,11 +926,17 @@ service cloud.firestore {
     // Public Google Maps & Business Profile configuration
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && request.time != null;
-      allow create, update: if isValidId(settingId)
+      allow create: if isValidId(settingId)
         && (
           (settingId == 'salon_profile' && isValidSalonSettings(incoming())) ||
           (settingId == 'bookingAndTrackingConfig' && incoming().id == settingId && incoming().keys().hasAll(['bookingFields', 'paymentMethods', 'updatedAt'])) ||
           (settingId == 'siteBrandStudio' && isValidSiteBrandConfig(incoming()))
+        );
+      allow update: if isValidId(settingId)
+        && (
+          (settingId == 'salon_profile' && isValidSalonSettings(incoming())) ||
+          (settingId == 'bookingAndTrackingConfig' && incoming().id == settingId && incoming().keys().hasAll(['bookingFields', 'paymentMethods', 'updatedAt'])) ||
+          (settingId == 'siteBrandStudio' && isValidSiteBrandUpdate(incoming()))
         );
     }
 

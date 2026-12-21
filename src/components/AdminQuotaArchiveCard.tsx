@@ -38,24 +38,16 @@ import {
 } from '../utils/archiveHistoryStore';
 import { forceRealtimeRefresh } from '../utils/realtimeSync';
 import { showToast } from '../utils/notifications';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 
 function formatSyncTime(iso: string): string {
   if (!iso) return '—';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  try {
-    return parsed.toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch {
-    return iso.slice(11, 19);
-  }
+  return formatTimeHM(iso) || '—';
 }
 
 export const AdminQuotaArchiveCard: React.FC = () => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const meter = useQuotaMeter();
 
   // Soft-cap settings editor state (saved only on explicit click)
@@ -228,7 +220,7 @@ export const AdminQuotaArchiveCard: React.FC = () => {
         >
           <div className="min-w-0">
             <span className="font-mono font-bold text-slate-700 dark:text-zinc-300 me-2" dir="ltr">
-              {String(row.date ?? '')}
+              {formatDateDMY(String(row.date ?? ''))}
             </span>
             <span className="font-black text-slate-900 dark:text-white">
               {String(row.barberName ?? row.barberId ?? '—')}
@@ -260,7 +252,7 @@ export const AdminQuotaArchiveCard: React.FC = () => {
         >
           <div className="min-w-0">
             <span className="font-mono font-bold text-slate-700 dark:text-zinc-300 me-2" dir="ltr">
-              {String(row.date ?? '')} {String(row.timeSlot ?? '')}
+              {formatDateDMY(String(row.date ?? ''))} {formatTimeHM(String(row.timeSlot ?? ''))}
             </span>
             <span className="font-black text-slate-900 dark:text-white">
               {String(row.clientName ?? '—')}

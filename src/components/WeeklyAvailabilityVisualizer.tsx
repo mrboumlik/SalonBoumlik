@@ -23,6 +23,7 @@ import {
   parseSlotMinutes,
 } from '../utils/barberScheduleStore';
 import { pickLang } from '../utils/i18n';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 
 /**
  * Canonical Barbershop Opening Hours mirrored from index.html Schema.org OpeningHoursSpecification:
@@ -80,6 +81,7 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
   allowUnrestrictedSelection = false,
   onSelectDateAndSlot,
 }) => {
+  const [timeFormatMode] = useTimeFormatMode();
   const [isExpanded, setIsExpanded] = useState(false);
   const [weekOffset, setWeekOffset] = useState<number>(0);
 
@@ -427,7 +429,7 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                     dir="ltr"
                     className="flex items-center justify-center font-mono font-bold text-[10px] text-zinc-600 dark:text-zinc-400 tabular-nums"
                   >
-                    {hour}
+                    {formatTimeHM(hour, timeFormatMode)}
                   </div>
 
                   {weekDays.map((day) => {
@@ -452,14 +454,14 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                         ? pickLang(lang, { ar: 'استراحة', amz: 'ⴰⵙⵓⵏⴼⵓ', en: 'Break', es: 'Pausa', fr: 'Pause', zh: '休息', pt: 'Pausa', de: 'Pause', hi: 'ब्रेक' })
                         : slotInfo?.reason === 'blocked'
                         ? pickLang(lang, { ar: 'محجوب', amz: 'ⵓⵔ ⵉⵍⵍⵉ', en: 'Block', es: 'Bloq.', fr: 'Bloq.', zh: '锁定', pt: 'Bloq.', de: 'Gesp.', hi: 'अवरुद्ध' })
-                        : hour;
+                        : formatTimeHM(hour, timeFormatMode);
 
                       return (
                         <button
                           key={`${day.dateStr}-${hour}`}
                           type="button"
                           onClick={() => onSelectDateAndSlot(day.dateStr, hour)}
-                          title={`${day.dayShort} ${day.dateLabel} · ${hour} (${statusLabel})`}
+                          title={`${day.dayShort} ${formatDateDMY(day.dateStr)} · ${formatTimeHM(hour, timeFormatMode)} (${statusLabel})`}
                           className={`h-8 rounded-lg border font-mono font-bold transition-all cursor-pointer flex items-center justify-center gap-0.5 tabular-nums ${
                             isSelectedCell
                               ? 'bg-amber-500 border-amber-400 text-black shadow-sm scale-[1.03]'
@@ -562,7 +564,7 @@ export const WeeklyAvailabilityVisualizer: React.FC<WeeklyAvailabilityVisualizer
                           key={`${day.dateStr}-${hour}`}
                           type="button"
                           onClick={() => onSelectDateAndSlot(day.dateStr, hour)}
-                          title={`${day.dayShort} ${day.dateLabel} · ${hour}`}
+                          title={`${day.dayShort} ${formatDateDMY(day.dateStr)} · ${formatTimeHM(hour, timeFormatMode)}`}
                           className={`h-8 rounded-lg border font-mono font-bold transition-all cursor-pointer flex items-center justify-center gap-0.5 tabular-nums ${
                             isSelectedCell
                               ? 'bg-amber-500 border-amber-400 text-black shadow-sm scale-[1.03]'

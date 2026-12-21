@@ -123,6 +123,7 @@ import {
 } from '../utils/shopPricingStore';
 import { downloadTicketAsPng } from '../utils/ticketCanvas';
 import { formatServerTimestampCasablanca } from '../utils/trustedTime';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 import { addToWaitlist, getAllWaitlistEntries } from '../utils/waitlistStore';
 import {
   detectNotificationEnvironment,
@@ -178,6 +179,7 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
   onBookingStateChange,
 }) => {
   const { lang, isRtl } = useLanguage();
+  const [timeFormatMode] = useTimeFormatMode();
   const salonSettings = useSalonProfileSettings();
   const liveSalonDisplayPhone = formatSalonDisplayPhone(salonSettings.salonPhone);
   const liveSalonWhatsappDigits = normalizeSalonWhatsappDigits(salonSettings.salonWhatsapp);
@@ -688,17 +690,18 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
         setDate(pendingSlot.date);
         setTimeSlot(pendingSlot.timeSlot);
         setHasPickedSlotManually(true);
+        const dispPreservedTime = formatTimeHM(pendingSlot.timeSlot);
         setSwitchFeedbackMsg(
           pickLang(lang, {
-            ar: `تم التبديل مع الاحتفاظ ببياناتك والتوقيت المختار (${pendingSlot.timeSlot}) ✓`,
-            fr: `Barbier modifié — vos infos et l’heure (${pendingSlot.timeSlot}) sont conservées ✓`,
-            amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵓⵎⴽⵕⴰⴹ — ⵉⵜⵜⵓⵃⴹⴰ ⵡⴰⴽⵓⴷ (${pendingSlot.timeSlot}) ✓`,
-            en: `Barber switched — your details & chosen time (${pendingSlot.timeSlot}) preserved ✓`,
-            es: `Barbero cambiado — datos y hora (${pendingSlot.timeSlot}) conservados ✓`,
-            zh: `已切换理发师——您的资料与已选时段 (${pendingSlot.timeSlot}) 已保留 ✓`,
-            pt: `Barbeiro alterado — dados e hora (${pendingSlot.timeSlot}) mantidos ✓`,
-            de: `Friseur gewechselt — Angaben & Zeit (${pendingSlot.timeSlot}) beibehalten ✓`,
-            hi: `नाई बदल गया — आपका विवरण और समय (${pendingSlot.timeSlot}) सुरक्षित है ✓`,
+            ar: `تم التبديل مع الاحتفاظ ببياناتك والتوقيت المختار (${dispPreservedTime}) ✓`,
+            fr: `Barbier modifié — vos infos et l’heure (${dispPreservedTime}) sont conservées ✓`,
+            amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵓⵎⴽⵕⴰⴹ — ⵉⵜⵜⵓⵃⴹⴰ ⵡⴰⴽⵓⴷ (${dispPreservedTime}) ✓`,
+            en: `Barber switched — your details & chosen time (${dispPreservedTime}) preserved ✓`,
+            es: `Barbero cambiado — datos y hora (${dispPreservedTime}) conservados ✓`,
+            zh: `已切换理发师——您的资料与已选时段 (${dispPreservedTime}) 已保留 ✓`,
+            pt: `Barbeiro alterado — dados e hora (${dispPreservedTime}) mantidos ✓`,
+            de: `Friseur gewechselt — Angaben & Zeit (${dispPreservedTime}) beibehalten ✓`,
+            hi: `नाई बदल गया — आपका विवरण और समय (${dispPreservedTime}) सुरक्षित है ✓`,
           })
         );
         return;
@@ -707,17 +710,18 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
         setDate(pendingSlot.date);
         setTimeSlot(nextAvail.availableSlots[0]);
         setHasPickedSlotManually(true);
+        const dispFallbackTime = formatTimeHM(nextAvail.availableSlots[0]);
         setSwitchFeedbackMsg(
           pickLang(lang, {
-            ar: `تم التبديل مع حفظ بياناتك واختيار أقرب وقت متاح (${nextAvail.availableSlots[0]})`,
-            fr: `Barbier modifié — infos conservées et créneau libre (${nextAvail.availableSlots[0]}) sélectionné`,
-            amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵓⵎⴽⵕⴰⴹ — ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ (${nextAvail.availableSlots[0]})`,
-            en: `Barber switched — details kept & nearest open time (${nextAvail.availableSlots[0]}) picked`,
-            es: `Barbero cambiado — datos conservados y próximo turno (${nextAvail.availableSlots[0]})`,
-            zh: `已切换理发师——已保留资料并选择最近空档 (${nextAvail.availableSlots[0]})`,
-            pt: `Barbeiro alterado — dados mantidos e próximo livre (${nextAvail.availableSlots[0]})`,
-            de: `Friseur gewechselt — Daten behalten & nächste freie Zeit (${nextAvail.availableSlots[0]}) gewählt`,
-            hi: `नाई बदल गया — विवरण सुरक्षित, निकटतम समय (${nextAvail.availableSlots[0]}) चुना गया`,
+            ar: `تم التبديل مع حفظ بياناتك واختيار أقرب وقت متاح (${dispFallbackTime})`,
+            fr: `Barbier modifié — infos conservées et créneau libre (${dispFallbackTime}) sélectionné`,
+            amz: `ⵉⵜⵜⵓⵙⵏⴼⵍ ⵓⵎⴽⵕⴰⴹ — ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ (${dispFallbackTime})`,
+            en: `Barber switched — details kept & nearest open time (${dispFallbackTime}) picked`,
+            es: `Barbero cambiado — datos conservados y próximo turno (${dispFallbackTime})`,
+            zh: `已切换理发师——已保留资料并选择最近空档 (${dispFallbackTime})`,
+            pt: `Barbeiro alterado — dados mantidos e próximo livre (${dispFallbackTime})`,
+            de: `Friseur gewechselt — Daten behalten & nächste freie Zeit (${dispFallbackTime}) gewählt`,
+            hi: `नाई बदल गया — विवरण सुरक्षित, निकटतम समय (${dispFallbackTime}) चुना गया`,
           })
         );
         return;
@@ -1800,7 +1804,7 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
               </div>
               <div className="text-xs text-amber-400 font-semibold flex flex-wrap items-center gap-1">
                 <span>📅</span>
-                <bdi dir="ltr" className="font-mono tabular-nums">{createdBooking.date}</bdi>
+                <bdi dir="ltr" className="font-mono tabular-nums">{formatDateDMY(createdBooking.date)}</bdi>
                 <span>· ⏰</span>
                 {createdBooking.timeSlot === 'FLEXIBLE' ? (
                   <span>
@@ -1817,7 +1821,7 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
                     })}
                   </span>
                 ) : (
-                  <bdi dir="ltr" className="font-mono tabular-nums">{createdBooking.timeSlot}</bdi>
+                  <bdi dir="ltr" className="font-mono tabular-nums">{formatTimeHM(createdBooking.timeSlot, timeFormatMode)}</bdi>
                 )}
               </div>
               <div className="text-[10px] text-zinc-400 flex flex-wrap items-center gap-1">
@@ -2198,11 +2202,11 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
               </span>
             </div>
             <div className="text-[11px] font-semibold text-stone-600 dark:text-zinc-400 mt-0.5 flex flex-wrap items-center gap-1.5">
-              <span>{selectedDayMeta ? `${selectedDayMeta.dayShort} (${selectedDayMeta.dayNum})` : date}</span>
+              <span>{selectedDayMeta ? `${selectedDayMeta.dayShort} (${formatDateDMY(selectedDayMeta.dateStr)})` : formatDateDMY(date)}</span>
               <span>·</span>
               {timeSlot ? (
                 <span className="font-mono font-black text-emerald-700 dark:text-emerald-400">
-                  ⏰ {timeSlot} (
+                  ⏰ {formatTimeHM(timeSlot, timeFormatMode)} (
                   {pickLang(lang, {
                     ar: 'مختار تلقائياً',
                     fr: 'sélectionné',
@@ -2437,15 +2441,15 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
                     <Zap className="w-3.5 h-3.5" />
                     <span>
                       {pickLang(lang, {
-                        ar: `الانتقال لأقرب وقت (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                        fr: `Aller au prochain créneau (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                        amz: `ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                        en: `Jump to earliest open (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                        es: `Ir al próximo (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                        zh: `跳至最近可用时段 (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                        pt: `Ir para o próximo livre (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                        de: `Zum nächsten freien Termin (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                        hi: `निकटतम खाली समय पर जाएं (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
+                        ar: `الانتقال لأقرب وقت (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                        fr: `Aller au prochain créneau (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                        amz: `ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                        en: `Jump to earliest open (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                        es: `Ir al próximo (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                        zh: `跳至最近可用时段 (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                        pt: `Ir para o próximo livre (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                        de: `Zum nächsten freien Termin (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                        hi: `निकटतम खाली समय पर जाएं (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
                       })}
                     </span>
                   </button>
@@ -2509,7 +2513,7 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
                           !slot.available ? 'line-through' : ''
                         }`}
                       >
-                        {slot.time}
+                        {formatTimeHM(slot.time, timeFormatMode)}
                       </span>
                       <span className="inline-flex items-center gap-0.5 text-[9px] font-bold mt-0.5">
                         {slot.available ? (
@@ -2716,15 +2720,15 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
                       <Zap className="w-3.5 h-3.5" />
                       <span>
                         {pickLang(lang, {
-                          ar: `الانتقال لأقرب وقت متاح (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                          fr: `Aller au prochain créneau (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                          amz: `ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                          en: `Jump to next free slot (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                          es: `Ir al próximo libre (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                          zh: `跳至最近可用时段 (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                          pt: `Ir para o próximo livre (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                          de: `Zum nächsten freien Termin (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
-                          hi: `अगले खाली समय पर जाएं (${earliestAvailableSlot.dateStr} · ${earliestAvailableSlot.timeSlot})`,
+                          ar: `الانتقال لأقرب وقت متاح (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                          fr: `Aller au prochain créneau (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                          amz: `ⴰⴽⵓⴷ ⵉⵇⵔⴱⵏ (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                          en: `Jump to next free slot (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                          es: `Ir al próximo libre (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                          zh: `跳至最近可用时段 (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                          pt: `Ir para o próximo livre (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                          de: `Zum nächsten freien Termin (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
+                          hi: `अगले खाली समय पर जाएं (${formatDateDMY(earliestAvailableSlot.dateStr)} · ${formatTimeHM(earliestAvailableSlot.timeSlot, timeFormatMode)})`,
                         })}
                       </span>
                     </button>
@@ -3408,15 +3412,15 @@ export const QuickBarberQrBookingView: React.FC<QuickBarberQrBookingViewProps> =
                   hi: 'सबमिट हो रहा है...',
                 })
               : pickLang(lang, {
-                  ar: `تأكيد الطلب السريع (${timeSlot || '--:--'} · ${grandTotal} MAD)`,
-                  fr: `Confirmer rapidement (${timeSlot || '--:--'} · ${grandTotal} MAD)`,
-                  amz: `ⵙⵏⵜⵎ ⴰⵙⵉⵀⵍ (${timeSlot || '--:--'} · ${grandTotal} MAD)`,
-                  en: `Book Quick Slot (${timeSlot || '--:--'} · ${grandTotal} MAD)`,
-                  es: `Confirmar cita (${timeSlot || '--:--'} · ${grandTotal} MAD)`,
-                  zh: `确认快速预约 (${timeSlot || '--:--'} · ${grandTotal} MAD)`,
-                  pt: `Confirmar marcação rápida (${timeSlot || '--:--'} · ${grandTotal} MAD)`,
-                  de: `Schnelltermin buchen (${timeSlot || '--:--'} · ${grandTotal} MAD)`,
-                  hi: `त्वरित बुकिंग पुष्टि करें (${timeSlot || '--:--'} · ${grandTotal} MAD)`,
+                  ar: `تأكيد الطلب السريع (${timeSlot ? formatTimeHM(timeSlot, timeFormatMode) : '--:--'} · ${grandTotal} MAD)`,
+                  fr: `Confirmer rapidement (${timeSlot ? formatTimeHM(timeSlot, timeFormatMode) : '--:--'} · ${grandTotal} MAD)`,
+                  amz: `ⵙⵏⵜⵎ ⴰⵙⵉⵀⵍ (${timeSlot ? formatTimeHM(timeSlot, timeFormatMode) : '--:--'} · ${grandTotal} MAD)`,
+                  en: `Book Quick Slot (${timeSlot ? formatTimeHM(timeSlot, timeFormatMode) : '--:--'} · ${grandTotal} MAD)`,
+                  es: `Confirmar cita (${timeSlot ? formatTimeHM(timeSlot, timeFormatMode) : '--:--'} · ${grandTotal} MAD)`,
+                  zh: `确认快速预约 (${timeSlot ? formatTimeHM(timeSlot, timeFormatMode) : '--:--'} · ${grandTotal} MAD)`,
+                  pt: `Confirmar marcação rápida (${timeSlot ? formatTimeHM(timeSlot, timeFormatMode) : '--:--'} · ${grandTotal} MAD)`,
+                  de: `Schnelltermin buchen (${timeSlot ? formatTimeHM(timeSlot, timeFormatMode) : '--:--'} · ${grandTotal} MAD)`,
+                  hi: `त्वरित बुकिंग पुष्टि करें (${timeSlot ? formatTimeHM(timeSlot, timeFormatMode) : '--:--'} · ${grandTotal} MAD)`,
                 })}
           </span>
         </button>

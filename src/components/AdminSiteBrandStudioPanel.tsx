@@ -41,6 +41,7 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
+import { TimeFormatToggle } from './TimeFormatToggle';
 import {
   BANK_QUICK_PRESETS,
   BankPaymentMethodConfig,
@@ -1002,6 +1003,7 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
         </div>
 
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto min-w-0">
+          <TimeFormatToggle compact />
           <button
             type="button"
             onClick={handleExportJson}
@@ -1607,6 +1609,9 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
                   </button>
                 </div>
               </div>
+
+              {/* Local Date & Time Format Preference (24h / 12h) */}
+              <TimeFormatToggle />
             </div>
           )}
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { safeStorageGet, safeStorageSet } from './safeBrowser';
+import { formatDateTimeDMY } from './dateFormat';
 
 export type TrustedTimeSource =
   | 'server_api'
@@ -328,9 +329,7 @@ export function formatServerTimestampCasablanca(
   isoOrDate: string | Date | undefined | null
 ): string {
   if (!isoOrDate) return '';
-  const { dateStr, timeStr } = formatMoroccoDateTime(isoOrDate, '');
-  if (!dateStr || !timeStr) return '';
-  return `${dateStr} · ${timeStr}`;
+  return formatDateTimeDMY(isoOrDate);
 }
 
 export function formatClockOffsetHumanAr(offsetMs: number): string {

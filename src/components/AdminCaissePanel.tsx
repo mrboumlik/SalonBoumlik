@@ -112,7 +112,6 @@ import {
 } from '../utils/caisseStore';
 import {
   formatClockOffsetHumanAr,
-  formatMoroccoClockTime,
   getTrustedNowMs,
   useTrustedTimeStatus,
 } from '../utils/trustedTime';
@@ -142,7 +141,13 @@ import { getBarberIdentityTokens } from '../utils/barberIdentity';
 import { buildCreditWhatsAppReminderUrl } from '../utils/whatsappAutomation';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
-import { asDateString, asIsoString, asStr, safeCompareDesc, safeFormatTime } from '../utils/safeCoerce';
+import { asDateString, asIsoString, asStr, safeCompareDesc } from '../utils/safeCoerce';
+import {
+  formatDateDMY,
+  formatTimeHM,
+  formatDateTimeDMY,
+  useTimeFormatMode,
+} from '../utils/dateFormat';
 import { showToast } from '../utils/notifications';
 import { ModalPortal } from './ModalPortal';
 import { OnlineBankSummaryCard } from './OnlineBankSummaryCard';
@@ -184,6 +189,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const effectiveCihOpen = propCihModalOpen !== undefined ? propCihModalOpen : localCihModalOpen;
   const setEffectiveCihOpen = propSetCihModalOpen !== undefined ? propSetCihModalOpen : setLocalCihModalOpen;
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const entries = useCaisseEntries();
   const settingsMap = useCaisseSettings();
   const settlementsMap = useCaisseSettlements();
@@ -1335,7 +1341,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       }
     });
     return {
-      scopeLabel: selectedDate,
+      scopeLabel: formatDateDMY(selectedDate),
       floatInMAD: Math.round(floatInMAD),
       floatOutMAD: Math.round(floatOutMAD),
       floatMAD: Math.round(floatInMAD - floatOutMAD),
@@ -1948,8 +1954,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           );
       return {
         title: isViewingOwnAccount
-          ? `تفاصيل شحال حطيت (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : selectedDate})`
-          : `تفاصيل شحال حط ${activeBarberMeta.arName} (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : selectedDate})`,
+          ? `تفاصيل شحال حطيت (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : formatDateDMY(selectedDate)})`
+          : `تفاصيل شحال حط ${activeBarberMeta.arName} (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : formatDateDMY(selectedDate)})`,
         totalLabel: fmt(displayedDayIntakeStats.displayedIncomeMAD),
         subtitle: displayedDayIntakeStats.hasAnyDailyClose
           ? `آخر تصفية يومية (${fmt(displayedDayIntakeStats.closedAtAmountMAD)}) · العمليات المفتوحة حالياً (${list.length})`
@@ -1977,8 +1983,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       return {
         title:
           sessionRole === 'caisse' || !isViewingOwnAccount
-            ? `تفاصيل شحال هز ${activeBarberMeta.arName} (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : selectedDate})`
-            : `تفاصيل شحال هزيت (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : selectedDate})`,
+            ? `تفاصيل شحال هز ${activeBarberMeta.arName} (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : formatDateDMY(selectedDate)})`
+            : `تفاصيل شحال هزيت (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : formatDateDMY(selectedDate)})`,
         totalLabel: fmt(totalAmt),
         subtitle:
           sessionRole === 'caisse'
@@ -2109,7 +2115,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               (!closedIso || e.createdAt > closedIso)
           );
       return {
-        title: `تفاصيل حصة المحل من ${activeBarberMeta.arName} (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : selectedDate})`,
+        title: `تفاصيل حصة المحل من ${activeBarberMeta.arName} (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : formatDateDMY(selectedDate)})`,
         totalLabel: fmt(displayedDayIntakeStats.displayedShopShareMAD),
         subtitle: displayedDayIntakeStats.isIntakeClosed
           ? `تمت التصفية اليومية (${fmt(displayedDayIntakeStats.closedShopShareMAD)}) · 0 عملية مفتوحة`
@@ -2149,7 +2155,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               (!closedIso || e.createdAt > closedIso)
           );
       return {
-        title: `تفاصيل الصرف (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : selectedDate}) — حساب حسن الشخصي`,
+        title: `تفاصيل الصرف (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : formatDateDMY(selectedDate)}) — حساب حسن الشخصي`,
         totalLabel: fmt(displayedDayIntakeStats.displayedFloatMAD),
         subtitle: `${list.length} عملية (مضاف: ${fmt(displayedDayIntakeStats.displayedFloatInMAD)} · مرجوع: ${fmt(displayedDayIntakeStats.displayedFloatOutMAD)} · غير محسوب في المداخيل)`,
         accentCls: 'text-amber-700 dark:text-amber-300',
@@ -2183,7 +2189,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       (e) => matchesCaisseFinancialBarber(e, targetId, roster) && e.date === selectedDate
     );
     return {
-      title: `حساب المحل والعمليات — ${targetMeta.arName} (${selectedDate})`,
+      title: `حساب المحل والعمليات — ${targetMeta.arName} (${formatDateDMY(selectedDate)})`,
       totalLabel: fmt(targetDayStats.shopShareMAD),
       subtitle: `إجمالي الدخل: ${fmt(targetDayStats.incomeMAD)} · حصة الحلاق (${pct}%): ${fmt(targetDayStats.barberGrossShareMAD)} · المصروف: ${fmt(targetDayStats.expensesMAD)}`,
       accentCls: 'text-emerald-700 dark:text-emerald-400',
@@ -2567,7 +2573,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       const dupKind = isClientDeposit ? 'client_deposit' : 'income';
       const dup = findRecentDuplicateEntry(dupKind, paidNum);
       if (dup) {
-        const matchedTimeLabel = safeFormatTime(dup.createdAt, [], { hour: '2-digit', minute: '2-digit' }, '');
+        const matchedTimeLabel = formatTimeHM(dup.createdAt);
         setDuplicateWarning({
           kind: dupKind,
           amount: Math.round(paidNum),
@@ -2728,7 +2734,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     if (!bypassDuplicateCheck) {
       const dup = findRecentDuplicateEntry('expense', amt);
       if (dup) {
-        const matchedTimeLabel = safeFormatTime(dup.createdAt, [], { hour: '2-digit', minute: '2-digit' }, '');
+        const matchedTimeLabel = formatTimeHM(dup.createdAt);
         setDuplicateWarning({
           kind: 'expense',
           amount: Math.round(amt),
@@ -4085,7 +4091,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         masterUpdatedBy: staffName,
         existingNote: currentDailyNote,
       });
-      showToast(`تم حفظ الملاحظة اليومية لـ ${activeBarberMeta.arName} ✓`, selectedDate, 'success');
+      showToast(`تم حفظ الملاحظة اليومية لـ ${activeBarberMeta.arName} ✓`, formatDateDMY(selectedDate), 'success');
     } catch (err) {
       console.error('Failed to save master daily note:', err);
     } finally {
@@ -4107,7 +4113,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         barberRepliedBy: staffName,
         existingNote: currentDailyNote,
       });
-      showToast('تم إرسال الرد للإدارة (Hassan) ✓', selectedDate, 'success');
+      showToast('تم إرسال الرد للإدارة (Hassan) ✓', formatDateDMY(selectedDate), 'success');
     } catch (err) {
       console.error('Failed to save barber note reply:', err);
     } finally {
@@ -4968,7 +4974,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white'
                       }`}
                     >
-                      تاريخ محدد ({selectedDate})
+                      تاريخ محدد ({formatDateDMY(selectedDate)})
                     </button>
                   </div>
                 ) : (
@@ -5403,7 +5409,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </span>
             </div>
             <div className="text-zinc-500 dark:text-zinc-400 font-mono">
-              {entryRequestTarget.entry.date}
+              {formatDateDMY(entryRequestTarget.entry.date)}
               {entryRequestTarget.entry.clientName
                 ? ` · ${entryRequestTarget.entry.clientName}`
                 : ''}
@@ -6080,12 +6086,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 {hassanFloatModalSummary.entries.map((entry) => {
                   const badge = formatEntryTypeBadge(entry.type, entry.adjustmentDirection);
                   const isReturn = entry.type === 'float_return';
-                  const timePart = safeFormatTime(
-                    getAuthoritativeCaisseEntryIso(entry),
-                    [],
-                    { hour: '2-digit', minute: '2-digit' },
-                    ''
-                  );
+                  const timePart = formatTimeHM(getAuthoritativeCaisseEntryIso(entry));
                   const noteLabel =
                     entry.note?.trim() ||
                     (isReturn ? 'إرجاع فلوس الصرف من المجر' : 'إضافة فلوس الصرف للمجر');
@@ -6109,7 +6110,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </div>
                         <div className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 flex items-center gap-2 flex-wrap">
                           <span>
-                            {entry.date}
+                            {formatDateDMY(entry.date)}
                             {timePart ? ` · ${timePart}` : ''}
                           </span>
                           {entry.createdByName && (
@@ -6433,13 +6434,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500">يوم العمل المسجّل:</span>
                 <strong dir="ltr" className="font-mono text-zinc-900 dark:text-white">
-                  {inspectOriginEntry.date}
+                  {formatDateDMY(inspectOriginEntry.date)}
                 </strong>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500">توقيت الخادم المعتمد:</span>
                 <strong dir="ltr" className="font-mono text-zinc-900 dark:text-white">
-                  {formatMoroccoClockTime(
+                  {formatTimeHM(
                     inspectOriginEntry.firestoreServerCreatedAt || inspectOriginEntry.createdAt
                   )}
                 </strong>
@@ -6448,7 +6449,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-zinc-500">ساعة الجهاز لحظتها:</span>
                   <span dir="ltr" className="font-mono text-zinc-600 dark:text-zinc-300">
-                    {inspectOriginEntry.deviceClockISO.slice(0, 19).replace('T', ' ')}
+                    {formatDateTimeDMY(inspectOriginEntry.deviceClockISO)}
                   </span>
                 </div>
               )}
@@ -6539,7 +6540,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <span>
                 <strong>حماية التوقيت التلقائية:</strong> ساعة هذا الجهاز مختلفة بحوالي{' '}
                 <strong>{formatClockOffsetHumanAr(trustedTime.serverOffsetMs)}</strong> — يعتمد
-                التطبيق الآن توقيت الخادم الموثوق ({businessTodayStr}) لجميع العمليات.
+                التطبيق الآن توقيت الخادم الموثوق ({formatDateDMY(businessTodayStr)}) لجميع العمليات.
               </span>
             </div>
             <button
@@ -6596,7 +6597,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 </h3>
                 <p className="text-[10.5px] sm:text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight mt-0.5">
                   اضغط على اسم الحلاق لتسجيل المداخيل، السحوبات، أو خلاص الكريدي ليوم{' '}
-                  <span className="font-mono font-bold">{businessTodayStr}</span>.
+                  <span className="font-mono font-bold">{formatDateDMY(businessTodayStr)}</span>.
                 </p>
               </div>
             </div>
@@ -6889,17 +6890,17 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </div>
               <p className="text-[10px] sm:text-[10.5px] text-zinc-500 dark:text-zinc-400 leading-tight mt-0.5 font-mono tabular-nums">
                 {sessionRole === 'caisse'
-                  ? `تاريخ اليوم: ${businessTodayStr} · التصفية يدوياً فقط`
+                  ? `تاريخ اليوم: ${formatDateDMY(businessTodayStr)} · التصفية يدوياً فقط`
                   : pickLang(lang, {
-                      ar: `تاريخ اليوم: ${businessTodayStr} · النسبة: ${effectivePct}% · التصفية يدوياً فقط`,
-                      fr: `Date du jour : ${businessTodayStr} · Part : ${effectivePct}% · Clôture manuelle`,
-                      amz: `ⴰⵙⵙ ⴰⴷ : ${businessTodayStr} · ${effectivePct}%`,
-                      en: `Today: ${businessTodayStr} · Rate: ${effectivePct}% · Manual settlement only`,
-                      es: `Hoy: ${businessTodayStr} · ${effectivePct}% · Cierre manual`,
-                      zh: `今日：${businessTodayStr} · 比例：${effectivePct}% · 仅支持手动结算`,
-                      pt: `Hoje: ${businessTodayStr} · Taxa: ${effectivePct}% · Acerto manual`,
-                      de: `Heute: ${businessTodayStr} · Satz: ${effectivePct}% · Nur manuelle Abrechnung`,
-                      hi: `आज: ${businessTodayStr} · दर: ${effectivePct}% · केवल मैन्युअल निपटान`,
+                      ar: `تاريخ اليوم: ${formatDateDMY(businessTodayStr)} · النسبة: ${effectivePct}% · التصفية يدوياً فقط`,
+                      fr: `Date du jour : ${formatDateDMY(businessTodayStr)} · Part : ${effectivePct}% · Clôture manuelle`,
+                      amz: `ⴰⵙⵙ ⴰⴷ : ${formatDateDMY(businessTodayStr)} · ${effectivePct}%`,
+                      en: `Today: ${formatDateDMY(businessTodayStr)} · Rate: ${effectivePct}% · Manual settlement only`,
+                      es: `Hoy: ${formatDateDMY(businessTodayStr)} · ${effectivePct}% · Cierre manual`,
+                      zh: `今日：${formatDateDMY(businessTodayStr)} · 比例：${effectivePct}% · 仅支持手动结算`,
+                      pt: `Hoje: ${formatDateDMY(businessTodayStr)} · Taxa: ${effectivePct}% · Acerto manual`,
+                      de: `Heute: ${formatDateDMY(businessTodayStr)} · Satz: ${effectivePct}% · Nur manuelle Abrechnung`,
+                      hi: `आज: ${formatDateDMY(businessTodayStr)} · दर: ${effectivePct}% · केवल मैन्युअल निपटान`,
                     })}
               </p>
             </div>
@@ -7278,7 +7279,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 )}
               </div>
               <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
-                في المجر ({isLiveOpenDailyView ? 'المفتوح' : selectedDate}): {formatMAD(displayedDayIntakeStats.displayedDrawerCashMAD)} · حط: {formatMAD(displayedDayIntakeStats.displayedIncomeMAD)}{displayedDayIntakeStats.displayedOnlineBankMAD > 0 ? ` (داز للبنك: ${formatMAD(displayedDayIntakeStats.displayedOnlineBankMAD)})` : ''} · هز: {formatMAD(displayedDayIntakeStats.displayedExpensesMAD)} | الشهري المفتوح: {formatMAD(cycleBalance.barberNetOwedMAD)}{cycleBalance.onlineBankIncomeMAD > 0 ? ` (بنك: ${formatMAD(cycleBalance.onlineBankIncomeMAD)})` : ''}
+                في المجر ({isLiveOpenDailyView ? 'المفتوح' : formatDateDMY(selectedDate)}): {formatMAD(displayedDayIntakeStats.displayedDrawerCashMAD)} · حط: {formatMAD(displayedDayIntakeStats.displayedIncomeMAD)}{displayedDayIntakeStats.displayedOnlineBankMAD > 0 ? ` (داز للبنك: ${formatMAD(displayedDayIntakeStats.displayedOnlineBankMAD)})` : ''} · هز: {formatMAD(displayedDayIntakeStats.displayedExpensesMAD)} | الشهري المفتوح: {formatMAD(cycleBalance.barberNetOwedMAD)}{cycleBalance.onlineBankIncomeMAD > 0 ? ` (بنك: ${formatMAD(cycleBalance.onlineBankIncomeMAD)})` : ''}
               </div>
             </div>
           </div>
@@ -7851,7 +7852,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-mono font-bold text-[11px] text-zinc-900 dark:text-white">
-                            {row.date.slice(5)}
+                            {formatDateDMY(row.date)}
                           </span>
                           {row.isIntakeClosed ? (
                             <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-black">
@@ -7906,8 +7907,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   ? 'شحال حطيت (الدورة اليومية)'
                   : `شحال حط ${activeBarberMeta.arName} (الدورة اليومية)`
                 : isViewingOwnAccount
-                ? `شحال حطيت (${selectedDate})`
-                : `شحال حط ${activeBarberMeta.arName} (${selectedDate})`}
+                ? `شحال حطيت (${formatDateDMY(selectedDate)})`
+                : `شحال حط ${activeBarberMeta.arName} (${formatDateDMY(selectedDate)})`}
             </span>
             <span className="flex items-center gap-0.5 sm:gap-1 shrink-0">
               {displayedDayIntakeStats.isIntakeClosed && (
@@ -7936,7 +7937,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           </div>
           <span className="text-[9.5px] sm:text-[10px] text-zinc-600 dark:text-zinc-400 block font-mono tabular-nums leading-snug">
             {displayedDayIntakeStats.hasAnyDailyClose
-              ? `بعد آخر تصفية (${displayedDayIntakeStats.lastDailyCloseDate}) · ${displayedDayIntakeStats.postCloseEntryCount} عملية مفتوحة`
+              ? `بعد آخر تصفية (${formatDateDMY(displayedDayIntakeStats.lastDailyCloseDate)}) · ${displayedDayIntakeStats.postCloseEntryCount} عملية مفتوحة`
               : `${displayedDayIntakeStats.postCloseEntryCount} عملية مفتوحة · اضغط للتفاصيل`}
           </span>
         </div>
@@ -7963,10 +7964,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   ? 'شحال هزيت (الدورة اليومية)'
                   : `شحال هز ${activeBarberMeta.arName} (الدورة اليومية)`
                 : sessionRole === 'caisse'
-                ? `شحال هز ${activeBarberMeta.arName} (${selectedDate})`
+                ? `شحال هز ${activeBarberMeta.arName} (${formatDateDMY(selectedDate)})`
                 : isViewingOwnAccount
-                ? `شحال هزيت (${selectedDate})`
-                : `شحال هز ${activeBarberMeta.arName} (${selectedDate})`}
+                ? `شحال هزيت (${formatDateDMY(selectedDate)})`
+                : `شحال هز ${activeBarberMeta.arName} (${formatDateDMY(selectedDate)})`}
             </span>
             <span className="flex items-center gap-0.5 sm:gap-1 shrink-0">
               {displayedDayIntakeStats.isIntakeClosed && (
@@ -7998,7 +7999,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             {sessionRole === 'caisse'
               ? 'سحوبات الدورة اليومية المفتوحة · اضغط للتفاصيل'
               : displayedDayIntakeStats.hasAnyDailyClose
-              ? `تمت التصفية (${displayedDayIntakeStats.lastDailyCloseDate}) · الشهري: ${formatMAD(cycleBalance.expensesMAD, 'kpi_expenses')}`
+              ? `تمت التصفية (${formatDateDMY(displayedDayIntakeStats.lastDailyCloseDate)}) · الشهري: ${formatMAD(cycleBalance.expensesMAD, 'kpi_expenses')}`
               : `التراكمي الشهري المفتوح: ${formatMAD(cycleBalance.expensesMAD, 'kpi_expenses')}`}
           </span>
         </div>
@@ -8472,7 +8473,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   <span className="font-black text-[11px] text-amber-950 dark:text-amber-200 flex items-center gap-1.5 min-w-0">
                     <Coins className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" />
                     <span className="truncate">
-                      {`الصرف — حساب حسن (${isLiveOpenDailyView ? 'المفتوح' : selectedDate})`}
+                      {`الصرف — حساب حسن (${isLiveOpenDailyView ? 'المفتوح' : formatDateDMY(selectedDate)})`}
                     </span>
                   </span>
                   {renderBoxEyeButton('float_cycle_card', true)}
@@ -8600,7 +8601,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             de: 'Offene Schicht',
                             hi: 'खुली शिफ्ट',
                           })
-                        : selectedDate}
+                        : formatDateDMY(selectedDate)}
                     </span>
                     {renderBoxEyeButton(boxKey, true)}
                   </div>
@@ -8936,7 +8937,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-black text-amber-950 dark:text-amber-200">
-                  {`الصرف — حساب حسن الشخصي (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : selectedDate})`}
+                  {`الصرف — حساب حسن الشخصي (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : formatDateDMY(selectedDate)})`}
                 </span>
                 <span dir="ltr" className="font-mono font-black text-sm text-amber-800 dark:text-amber-300 tabular-nums">
                   {formatMAD(displayedDayIntakeStats.displayedFloatMAD, 'float_cycle_card')}
@@ -9017,8 +9018,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       ? 'اللي دخلت (المفتوح)'
                       : `اللي دخل ${activeBarberMeta.arName} (المفتوح)`
                     : isViewingOwnAccount
-                    ? `اللي دخلت (${selectedDate})`
-                    : `اللي دخل ${activeBarberMeta.arName} (${selectedDate})`}
+                    ? `اللي دخلت (${formatDateDMY(selectedDate)})`
+                    : `اللي دخل ${activeBarberMeta.arName} (${formatDateDMY(selectedDate)})`}
                 </span>
                 {renderBoxEyeButton('sum_income_day', true)}
               </div>
@@ -9045,7 +9046,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-emerald-800 dark:text-emerald-300 block text-[11px] font-bold">
-                  الحساب في المجر ({isLiveOpenDailyView ? 'المفتوح' : selectedDate})
+                  الحساب في المجر ({isLiveOpenDailyView ? 'المفتوح' : formatDateDMY(selectedDate)})
                 </span>
                 {renderBoxEyeButton('kpi_net', true)}
               </div>
@@ -9068,7 +9069,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500 dark:text-zinc-400 block text-[11px]">
-                  حصة المحل ({isLiveOpenDailyView ? 'المفتوح' : selectedDate})
+                  حصة المحل ({isLiveOpenDailyView ? 'المفتوح' : formatDateDMY(selectedDate)})
                 </span>
                 {renderBoxEyeButton('sum_shop_day', true)}
               </div>
@@ -9134,7 +9135,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           <div className={`px-3 py-2 rounded-xl border shadow-2xs flex flex-wrap items-center justify-between gap-2 text-xs ${activeTone.cardSurfaceClass} ${activeTone.borderLeftClass}`}>
             <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-300 font-bold">
               <MessageSquare className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-              <span>ملاحظة الإدارة اليومية ({selectedDate}): لا توجد ملاحظة</span>
+              <span>ملاحظة الإدارة اليومية ({formatDateDMY(selectedDate)}): لا توجد ملاحظة</span>
             </div>
             <button
               type="button"
@@ -9151,8 +9152,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <MessageSquare className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
               <span>
                 {sessionRole === 'master'
-                  ? `ملاحظة يومية للحلاق (${activeBarberMeta.arName} · ${selectedDate})`
-                  : `ملاحظة الإدارة اليومية (${selectedDate})`}
+                  ? `ملاحظة يومية للحلاق (${activeBarberMeta.arName} · ${formatDateDMY(selectedDate)})`
+                  : `ملاحظة الإدارة اليومية (${formatDateDMY(selectedDate)})`}
               </span>
               {sessionRole === 'master' && (
                 <span className={`px-2 py-0.5 rounded-md text-[10px] font-black border ${activeTone.badgeClass}`}>
@@ -9163,7 +9164,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             <div className="flex items-center gap-2">
               {currentDailyNote?.masterUpdatedAt && (
                 <span className="text-[10px] font-mono text-zinc-400">
-                  آخر تحديث: {safeFormatTime(currentDailyNote.masterUpdatedAt, [], { hour: '2-digit', minute: '2-digit' }, '')}
+                  آخر تحديث: {formatTimeHM(currentDailyNote.masterUpdatedAt)}
                 </span>
               )}
               {sessionRole === 'barber' && !currentDailyNote?.masterNote && (
@@ -9211,7 +9212,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     <div className="text-[10px] font-mono text-zinc-400">
                       {currentDailyNote.barberRepliedBy || activeBarberMeta.arName} ·{' '}
                       {currentDailyNote.barberRepliedAt
-                        ? new Date(currentDailyNote.barberRepliedAt).toLocaleString()
+                        ? formatDateTimeDMY(currentDailyNote.barberRepliedAt)
                         : ''}
                     </div>
                   </>
@@ -9883,7 +9884,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       .slice(0, 25)
                       .map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.date} {b.timeSlot} · {b.ticketNumber} · {b.clientName} ({b.barberName}) — {Math.round(Number(b.finalTotalMAD) || 0)} MAD
+                          {formatDateDMY(b.date)} {b.timeSlot === 'FLEXIBLE' ? 'مرن' : formatTimeHM(b.timeSlot)} · {b.ticketNumber} · {b.clientName} ({b.barberName}) — {Math.round(Number(b.finalTotalMAD) || 0)} MAD
                         </option>
                       ))}
                   </select>
@@ -10136,11 +10137,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </span>
                       )}
                       <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                        · {ce.date}
+                        · {formatDateDMY(ce.date)}
                       </span>
                       {ce.expectedRepaymentDate && (
                         <span className="text-[10px] px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-orange-200 dark:border-zinc-700 text-orange-700 dark:text-orange-300 font-mono">
-                          موعد الأداء: {ce.expectedRepaymentDate}
+                          موعد الأداء: {formatDateDMY(ce.expectedRepaymentDate)}
                         </span>
                       )}
                       {latestReq && (
@@ -10288,7 +10289,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             ? '...'
                             : repayPaymentMethod === 'online_bank'
                             ? `تأكيد الأداء أونلاين (كونط حسن)`
-                            : `تأكيد الأداء ليوم ${businessTodayStr}`}
+                            : `تأكيد الأداء ليوم ${formatDateDMY(businessTodayStr)}`}
                         </button>
                         <button
                           type="button"
@@ -10436,7 +10437,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </span>
                       ))}
                       <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                        · {dateLabel}
+                        · {formatDateDMY(dateLabel)}
                       </span>
                       {latestManualReq && (
                         <span
@@ -10591,7 +10592,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <span className="font-mono text-zinc-400">{tx.date}</span>
+                              <span className="font-mono text-zinc-400">{formatDateDMY(tx.date)}</span>
                             </div>
                           ))}
                         </div>
@@ -10902,7 +10903,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 />
                 {sessionRole === 'barber' && (
                   <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
-                    الأرشيف الشخصي يعرض آخر شهرين فقط (من {twoMonthsCutoffDate}) — الكريدي المفتوح يبقى ظاهراً دائماً حتى الأداء.
+                    الأرشيف الشخصي يعرض آخر شهرين فقط (من {formatDateDMY(twoMonthsCutoffDate)}) — الكريدي المفتوح يبقى ظاهراً دائماً حتى الأداء.
                   </p>
                 )}
               </div>
@@ -10912,12 +10913,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   (sessionRole === 'caisse'
                     ? [
                         { id: 'open_daily', label: `الدورة اليومية (${activeBarberOpenDailyStats.entryCount})` },
-                        { id: 'day', label: selectedDate === businessTodayStr ? `تاريخ اليوم (${selectedDate})` : selectedDate },
+                        { id: 'day', label: selectedDate === businessTodayStr ? `تاريخ اليوم (${formatDateDMY(selectedDate)})` : formatDateDMY(selectedDate) },
                         { id: 'all', label: 'الأحدث' },
                       ]
                     : [
                         { id: 'open_daily', label: `الدورة اليومية (${activeBarberOpenDailyStats.entryCount})` },
-                        { id: 'day', label: selectedDate === businessTodayStr ? `تاريخ اليوم (${selectedDate})` : selectedDate },
+                        { id: 'day', label: selectedDate === businessTodayStr ? `تاريخ اليوم (${formatDateDMY(selectedDate)})` : formatDateDMY(selectedDate) },
                         { id: 'cycle', label: 'الشهرية المفتوحة' },
                         { id: 'all', label: 'الأحدث' },
                       ]) as ReadonlyArray<{ id: 'open_daily' | 'day' | 'cycle' | 'all'; label: string }>
@@ -10974,12 +10975,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   : entry.clientName && isClientDepositEntryType(entry.type)
                   ? `${entry.clientName}${entry.note ? ` · ${entry.note}` : ''}`
                   : entry.note?.trim() || entry.clientName || badge.label;
-              const timePart = safeFormatTime(
-                getAuthoritativeCaisseEntryIso(entry),
-                [],
-                { hour: '2-digit', minute: '2-digit' },
-                ''
-              );
+              const timePart = formatTimeHM(getAuthoritativeCaisseEntryIso(entry));
               const isNegativeAmount =
                 entry.type === 'expense' ||
                 entry.type === 'float_return' ||
@@ -11028,7 +11024,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </span>
                       )}
                       <span className="text-[10px] font-mono text-zinc-400 shrink-0 hidden sm:inline">
-                        {entry.date} · {timePart}
+                        {formatDateDMY(entry.date)} · {timePart}
                       </span>
                     </div>
 
@@ -11073,7 +11069,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     <div className="mt-1.5 mx-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/90 border border-zinc-200 dark:border-zinc-800 space-y-2 text-[11px]">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-zinc-600 dark:text-zinc-400">
                         <span>
-                          التاريخ: <strong className="font-mono text-zinc-900 dark:text-white">{entry.date}</strong> · {timePart}
+                          التاريخ: <strong className="font-mono text-zinc-900 dark:text-white">{formatDateDMY(entry.date)}</strong> · {timePart}
                         </span>
                         <span>
                           سجله: <strong className="text-zinc-900 dark:text-white">{entry.createdByName}</strong>
@@ -11530,7 +11526,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-black text-emerald-900 dark:text-emerald-200">
-                    حساب كل نهار لي ديال المحل ({selectedDate}):
+                    حساب كل نهار لي ديال المحل ({formatDateDMY(selectedDate)}):
                   </span>
                   <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
                     <span className="text-zinc-600 dark:text-zinc-300">
@@ -11595,7 +11591,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     <div className="font-black text-sm text-zinc-900 dark:text-white flex flex-wrap items-center gap-2">
                       <span>الدورة الشهرية المفتوحة (تصفية يدوية فقط)</span>
                       <span dir="ltr" className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-amber-200 dark:border-amber-500/35 font-mono text-[11px] text-amber-800 dark:text-amber-300">
-                        {openMonthlyPreview.periodStartDate} → الآن ({openMonthlyPreview.entryCount} عملية)
+                        {formatDateDMY(openMonthlyPreview.periodStartDate)} → الآن ({openMonthlyPreview.entryCount} عملية)
                       </span>
                     </div>
                     <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
@@ -11822,7 +11818,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             }`}
                           >
                             <span dir="ltr" className="font-mono">
-                              {rep.periodStartDate} → {rep.periodEndDate}
+                              {formatDateDMY(rep.periodStartDate)} → {formatDateDMY(rep.periodEndDate)}
                             </span>{' '}
                             · <span className="font-mono">{formatMAD(rep.totalShopIncomeMAD)}</span>
                           </button>
@@ -11839,7 +11835,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             </div>
                             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
                               تمت التصفية بواسطة {activeViewedMonthlyReport.confirmedBy} ·{' '}
-                              {activeViewedMonthlyReport.settledThroughDate} ({activeViewedMonthlyReport.entryCount} عملية)
+                              {formatDateDMY(activeViewedMonthlyReport.settledThroughDate)} ({activeViewedMonthlyReport.entryCount} عملية)
                               {activeViewedMonthlyReport.note ? ` · ${activeViewedMonthlyReport.note}` : ''}
                             </div>
                           </div>
@@ -12036,7 +12032,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     <div className="font-black text-sm text-zinc-900 dark:text-white flex flex-wrap items-center gap-2">
                       <span>الدورة السنوية المفتوحة (تصفية يدوية فقط)</span>
                       <span dir="ltr" className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-500/35 font-mono text-[11px] text-indigo-800 dark:text-indigo-300">
-                        {openAnnualPreview.periodStartDate} → الآن ({openAnnualPreview.entryCount} عملية)
+                        {formatDateDMY(openAnnualPreview.periodStartDate)} → الآن ({openAnnualPreview.entryCount} عملية)
                       </span>
                     </div>
                     <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
@@ -12185,7 +12181,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             }`}
                           >
                             <span dir="ltr" className="font-mono">
-                              {rep.periodStartDate} → {rep.periodEndDate}
+                              {formatDateDMY(rep.periodStartDate)} → {formatDateDMY(rep.periodEndDate)}
                             </span>{' '}
                             · <span className="font-mono">{formatMAD(rep.totalShopIncomeMAD)}</span>
                           </button>
@@ -12202,7 +12198,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             </div>
                             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
                               تمت التصفية بواسطة {activeViewedAnnualReport.confirmedBy} ·{' '}
-                              {activeViewedAnnualReport.settledThroughDate} ({activeViewedAnnualReport.entryCount} عملية)
+                              {formatDateDMY(activeViewedAnnualReport.settledThroughDate)} ({activeViewedAnnualReport.entryCount} عملية)
                               {activeViewedAnnualReport.note ? ` · ${activeViewedAnnualReport.note}` : ''}
                             </div>
                           </div>
@@ -12409,10 +12405,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       <span className="font-black text-zinc-900 dark:text-white">
                         {getCaisseBarberMeta(cyc.barberId, roster).arName}
                       </span>{' '}
-                      <span className="text-zinc-500 font-mono">· {cyc.settledThroughDate}</span>
+                      <span className="text-zinc-500 font-mono">· {formatDateDMY(cyc.settledThroughDate)}</span>
                       {cyc.periodStartDate && cyc.periodEndDate && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 font-mono ms-1">
-                          {cyc.periodStartDate} → {cyc.periodEndDate}
+                          {formatDateDMY(cyc.periodStartDate)} → {formatDateDMY(cyc.periodEndDate)}
                         </span>
                       )}
                       {cyc.note && <span className="text-zinc-400"> · {cyc.note}</span>}
@@ -12492,7 +12488,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   >
                     <div>
                       <span className="font-mono font-black text-zinc-900 dark:text-white">
-                        {arc.date}
+                        {formatDateDMY(arc.date)}
                       </span>{' '}
                       · <span className="font-bold">{getCaisseBarberMeta(arc.barberId, roster).arName}</span> ·{' '}
                       <span className="text-zinc-500 font-mono">{arc.entryCount} عمليات</span>
@@ -12582,12 +12578,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   const selectedPendingReq = pendingEntryRequestByEntryId.get(selectedDrillEntry.id);
                   const isRequestModeItem =
                     sessionRole !== 'master' && !isHassanSelectedInCaisse;
-                  const exactTime = safeFormatTime(
-                    getAuthoritativeCaisseEntryIso(selectedDrillEntry),
-                    [],
-                    { hour: '2-digit', minute: '2-digit' },
-                    ''
-                  );
+                  const exactTime = formatTimeHM(getAuthoritativeCaisseEntryIso(selectedDrillEntry));
 
                   return (
                     <div className="space-y-3">
@@ -12644,7 +12635,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800">
                             <span className="text-zinc-400 block">التاريخ والساعة</span>
                             <strong dir="ltr" className="font-mono text-zinc-900 dark:text-white">
-                              {selectedDrillEntry.date} · {exactTime}
+                              {formatDateDMY(selectedDrillEntry.date)} · {exactTime}
                             </strong>
                           </div>
                           <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800">
@@ -12693,7 +12684,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               الباقي المستحق حالياً: {formatMAD(selectedDrillEntry.creditRemainingMAD)}
                             </div>
                             {selectedDrillEntry.expectedRepaymentDate && (
-                              <div>موعد الأداء: {selectedDrillEntry.expectedRepaymentDate}</div>
+                              <div>موعد الأداء: {formatDateDMY(selectedDrillEntry.expectedRepaymentDate)}</div>
                             )}
                           </div>
                         )}
@@ -13133,12 +13124,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     const itemPendingReq = pendingEntryRequestByEntryId.get(item.id);
                     const isRequestModeRow =
                       sessionRole !== 'master' && !isHassanSelectedInCaisse;
-                    const itemTime = safeFormatTime(
-                      getAuthoritativeCaisseEntryIso(item),
-                      [],
-                      { hour: '2-digit', minute: '2-digit' },
-                      ''
-                    );
+                    const itemTime = formatTimeHM(getAuthoritativeCaisseEntryIso(item));
                     const isCarriedOverItem =
                       item.type === 'barber_adjustment' &&
                       item.adjustmentDirection !== 'debit' &&
@@ -13221,7 +13207,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               )}
                             </div>
                             <div className="text-[10px] font-mono text-zinc-500 flex items-center gap-2 flex-wrap">
-                              <span>{item.date} · {itemTime}</span>
+                              <span>{formatDateDMY(item.date)} · {itemTime}</span>
                               {item.clientName && <span>· {item.clientName}</span>}
                               {effCredRem > 0 && (
                                 <span className="text-orange-700 dark:text-orange-300 font-bold">
@@ -13348,7 +13334,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             </span>
                           </div>
                           <div className="text-[10px] font-mono text-zinc-500 flex items-center gap-2 flex-wrap">
-                            <span>{dateLabel}</span>
+                            <span>{formatDateDMY(dateLabel)}</span>
                             {allPhones.map((ph, idx) => (
                               <span key={`${ph}-${idx}`} dir="ltr">
                                 · {ph}
@@ -14173,7 +14159,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       تصفية الحساب السنوي وإصدار التقرير السنوي
                     </h4>
                     <p className="text-[11px] text-zinc-600 dark:text-zinc-300 mt-0.5">
-                      سيتم إغلاق الدورة السنوية الحالية ({openAnnualPreview.periodStartDate} → {businessTodayStr}) وحفظ التقرير السنوي الشامل، ثم بدء دورة سنوية جديدة من الصفر.
+                      سيتم إغلاق الدورة السنوية الحالية ({formatDateDMY(openAnnualPreview.periodStartDate)} → {formatDateDMY(businessTodayStr)}) وحفظ التقرير السنوي الشامل، ثم بدء دورة سنوية جديدة من الصفر.
                     </p>
                   </div>
                 </div>
@@ -14354,7 +14340,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       <Calendar className="w-3.5 h-3.5 shrink-0" />
                     </span>
                     <h4 className="text-sm font-black text-zinc-900 dark:text-white">
-                      تفاصيل يوم <span dir="ltr" className="font-mono">{dayDetailView.date}</span>
+                      تفاصيل يوم <span dir="ltr" className="font-mono">{formatDateDMY(dayDetailView.date)}</span>
                     </h4>
                     <span className={`px-2 py-0.5 rounded-md border text-[11px] font-black inline-flex items-center gap-1 ${getBarberIdentityTokens(dayDetailTarget.barberId, dayDetailView.meta.arName).badgeClass}`}>
                       <span className={`w-2 h-2 rounded-full ${getBarberIdentityTokens(dayDetailTarget.barberId, dayDetailView.meta.arName).dotClass}`} />
@@ -14435,7 +14421,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
                         <PlusCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                        <span>إضافة عملية جديدة ليوم {dayDetailView.date}</span>
+                        <span>إضافة عملية جديدة ليوم {formatDateDMY(dayDetailView.date)}</span>
                       </span>
                       <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
                         المشرف العام فقط
@@ -14523,7 +14509,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         <span>
                           {dayModalAddBusy
                             ? 'جاري الحفظ...'
-                            : `حفظ العملية في ${dayDetailView.date}`}
+                            : `حفظ العملية في ${formatDateDMY(dayDetailView.date)}`}
                         </span>
                       </button>
                     </div>
@@ -14532,7 +14518,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
                 {dayDetailView.dayEntries.length === 0 ? (
                   <div className="py-10 text-center text-zinc-500 dark:text-zinc-400">
-                    لا توجد عمليات مسجلة لهذا الحلاق في يوم {dayDetailView.date}.
+                    لا توجد عمليات مسجلة لهذا الحلاق في يوم {formatDateDMY(dayDetailView.date)}.
                   </div>
                 ) : (() => {
                   const hasDayQ = Boolean(dayDetailSearch.trim());
@@ -14592,12 +14578,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             const itemPendingReq = pendingEntryRequestByEntryId.get(item.id);
                             const isRequestModeRow =
                               sessionRole !== 'master' && !isHassanSelectedInCaisse;
-                            const timePart = safeFormatTime(
-                              getAuthoritativeCaisseEntryIso(item),
-                              [],
-                              { hour: '2-digit', minute: '2-digit' },
-                              ''
-                            );
+                            const timePart = formatTimeHM(getAuthoritativeCaisseEntryIso(item));
                             const label =
                               item.serviceNames && item.serviceNames.length > 0
                                 ? item.serviceNames.join(' + ')
@@ -14723,12 +14704,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                             const itemPendingReq = pendingEntryRequestByEntryId.get(item.id);
                             const isRequestModeRow =
                               sessionRole !== 'master' && !isHassanSelectedInCaisse;
-                            const timePart = safeFormatTime(
-                              getAuthoritativeCaisseEntryIso(item),
-                              [],
-                              { hour: '2-digit', minute: '2-digit' },
-                              ''
-                            );
+                            const timePart = formatTimeHM(getAuthoritativeCaisseEntryIso(item));
                             const label =
                               item.note?.trim() || item.clientName || badge.label;
                             return (
@@ -14859,7 +14835,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       {confirmDeleteEntry.amountPaidMAD} MAD
                     </strong>{' '}
                     · {getCaisseBarberMeta(confirmDeleteEntry.barberId, roster).arName} ·{' '}
-                    <span className="font-mono">{confirmDeleteEntry.date}</span>)؟ سيتم تحديث
+                    <span className="font-mono">{formatDateDMY(confirmDeleteEntry.date)}</span>)؟ سيتم تحديث
                     جميع الحسابات تلقائياً.
                   </p>
                 </div>
@@ -14941,7 +14917,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       <span className={`w-2 h-2 rounded-full ${fromTone.dotClass}`} />
                       <strong className="text-zinc-900 dark:text-white">{fromMeta.arName}</strong>
                     </span>
-                    <span className="font-mono">{transferEntry.date}</span>
+                    <span className="font-mono">{formatDateDMY(transferEntry.date)}</span>
                   </div>
                   {(transferEntry.clientName || transferEntry.note) && (
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
@@ -15060,7 +15036,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
                     هل تريد حذف تصفية حساب{' '}
                     <strong>{getCaisseBarberMeta(confirmDeleteCycle.barberId, roster).arName}</strong>{' '}
-                    بتاريخ <span className="font-mono">{confirmDeleteCycle.settledThroughDate}</span>{' '}
+                    بتاريخ <span className="font-mono">{formatDateDMY(confirmDeleteCycle.settledThroughDate)}</span>{' '}
                     (مدفوع: <span dir="ltr" className="font-mono">{confirmDeleteCycle.barberSharePaidMAD} MAD</span>)؟
                   </p>
                 </div>

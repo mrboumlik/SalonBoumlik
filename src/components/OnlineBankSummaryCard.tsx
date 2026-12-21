@@ -36,9 +36,9 @@ import {
   safeCompareDesc,
 } from '../utils/safeCoerce';
 import {
-  formatMoroccoClockTime,
   getMoroccoCalendarDateFromIso,
 } from '../utils/trustedTime';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 import { ModalPortal } from './ModalPortal';
 
 interface OnlineBankFeedItem {
@@ -87,6 +87,7 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
   onSelectBarber,
 }) => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const [modalOpen, setModalOpen] = useState<boolean>(false);
   const [scopeTab, setScopeTab] = useState<'open_daily' | 'open_cycle' | 'all_time'>(
     'open_daily'
@@ -900,7 +901,7 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                 ) : (
                   filteredModalItems.map((item) => {
                     const bTone = getBarberIdentityTokens(item.barberId, item.barberArName);
-                    const clockTime = formatMoroccoClockTime(item.isoStr, true);
+                    const clockTime = formatTimeHM(item.isoStr);
                     return (
                       <div
                         key={item.id}
@@ -976,7 +977,7 @@ export const OnlineBankSummaryCard: React.FC<OnlineBankSummaryCardProps> = ({
                             >
                               <Clock className="w-3 h-3 text-sky-600 dark:text-sky-400" />
                               <span>
-                                {item.dateStr} · {clockTime}
+                                {formatDateDMY(item.dateStr)}{clockTime ? ` · ${clockTime}` : ''}
                               </span>
                             </span>
 

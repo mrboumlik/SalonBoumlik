@@ -6,6 +6,7 @@ import {
   getUpcomingAppointmentReminders,
 } from '../utils/smartReminders';
 import { pickLang } from '../utils/i18n';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 
 interface SmartRemindersPanelProps {
   bookings: AppointmentBooking[];
@@ -20,6 +21,7 @@ export const SmartRemindersPanel: React.FC<SmartRemindersPanelProps> = ({
   lang,
   barberFilterId = 'all',
 }) => {
+  const [timeFormatMode] = useTimeFormatMode();
   const [subTab, setSubTab] = useState<'upcoming' | 'inactive'>('upcoming');
   const [inactiveDays, setInactiveDays] = useState<21 | 30 | 45>(21);
   const [barberFilter, setBarberFilter] = useState<string>(barberFilterId || 'all');
@@ -254,9 +256,9 @@ export const SmartRemindersPanel: React.FC<SmartRemindersPanelProps> = ({
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-zinc-400 font-mono" dir="ltr">
-                      <span>{booking.date}</span>
+                      <span>{formatDateDMY(booking.date)}</span>
                       <span>•</span>
-                      <span className="font-bold text-slate-800 dark:text-zinc-200">{booking.timeSlot}</span>
+                      <span className="font-bold text-slate-800 dark:text-zinc-200">{formatTimeHM(booking.timeSlot, timeFormatMode)}</span>
                       <span>•</span>
                       <span>{booking.ticketNumber}</span>
                     </div>

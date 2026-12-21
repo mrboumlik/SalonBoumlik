@@ -33,31 +33,17 @@ import { asDateString, asIsoString } from '../utils/safeCoerce';
 import { useLanguage } from '../context/LanguageContext';
 import { ModalPortal } from './ModalPortal';
 import { PaymentMethodToggle } from './PaymentMethodToggle';
+import { formatDateDMY, formatTimeHM, useTimeFormatMode } from '../utils/dateFormat';
 
 function formatCreditTxTimestamp(createdAt?: string, fallbackDate?: string): string {
-  const datePart = asDateString(fallbackDate, '') || asIsoString(createdAt, '').slice(0, 10);
   const rawIso = asIsoString(createdAt, '');
   if (rawIso) {
-    const parsed = new Date(rawIso);
-    if (!Number.isNaN(parsed.getTime())) {
-      try {
-        const hhmm = parsed.toLocaleTimeString('fr-MA', {
-          timeZone: 'Africa/Casablanca',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        });
-        const ymd = parsed.toLocaleDateString('en-CA', { timeZone: 'Africa/Casablanca' });
-        if (ymd && hhmm) return `${ymd} · ${hhmm}`;
-      } catch {
-        const hhmmLocal = `${String(parsed.getHours()).padStart(2, '0')}:${String(
-          parsed.getMinutes()
-        ).padStart(2, '0')}`;
-        if (datePart) return `${datePart} · ${hhmmLocal}`;
-      }
-    }
+    const timeStr = formatTimeHM(rawIso);
+    const dateStr = formatDateDMY(rawIso) || formatDateDMY(asDateString(fallbackDate, ''));
+    if (dateStr && timeStr) return `${dateStr} · ${timeStr}`;
+    if (dateStr) return dateStr;
   }
-  return datePart || '—';
+  return formatDateDMY(asDateString(fallbackDate, '')) || '—';
 }
 
 export interface ClientCreditProfileModalProps {
@@ -89,6 +75,7 @@ export const ClientCreditProfileModal: React.FC<ClientCreditProfileModalProps> =
   isAmountHidden = false,
 }) => {
   const { lang } = useLanguage();
+  useTimeFormatMode();
   const barberOptions = useMemo(() => getCaisseBarbersFromRoster(roster), [roster]);
 
   const resolvedDefaultBarberId = useMemo(() => {
