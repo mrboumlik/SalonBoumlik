@@ -38,6 +38,7 @@ import {
   resolveEffectiveServicePrices,
   useShopPricingConfig,
 } from '../utils/shopPricingStore';
+import { getServiceLoyaltyPoints, useLoyaltyConfig } from '../utils/loyaltyConfigStore';
 import { HairColorConfig, PricingEngineResult } from '../types';
 import { formatDurationMinutes, getCurrencyBadgeLabel, getCurrencyName, pickLang } from '../utils/i18n';
 
@@ -78,6 +79,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
 }) => {
   const { lang } = useLanguage();
   const shopPricingConfig = useShopPricingConfig();
+  const loyaltyConfig = useLoyaltyConfig();
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [onlyStaffFavorites, setOnlyStaffFavorites] = useState<boolean>(false);
   const [isSummaryExpanded, setIsSummaryExpanded] = useState<boolean>(false);
@@ -936,6 +938,17 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                             <Clock className="w-3 h-3 flex-shrink-0 text-amber-600 dark:text-amber-400" />
                             <span>{formatDuration(resolvedDuration)}</span>
                           </span>
+                          {getServiceLoyaltyPoints(service.id, resolvedBasePrice, loyaltyConfig) > 0 && (
+                            <>
+                              <span>·</span>
+                              <span
+                                dir="ltr"
+                                className="inline-flex items-center gap-0.5 font-mono font-bold text-amber-700 dark:text-amber-300"
+                              >
+                                +{getServiceLoyaltyPoints(service.id, resolvedBasePrice, loyaltyConfig)} pts
+                              </span>
+                            </>
+                          )}
                           {service.staffFavorite && (
                             <>
                               <span>·</span>

@@ -3,9 +3,13 @@ import { Gift, Coins, CheckCircle2, Award, BookmarkCheck, Loader2 } from 'lucide
 import { CrmClientProfile, Language } from '../types';
 import {
   ClientLoyaltyPointsSummary,
-  LOYALTY_POINT_TIERS,
   LoyaltyProgressState,
 } from '../utils/loyaltyEngine';
+import {
+  formatMADValue,
+  useLoyaltyConfig,
+  computePointsCashValueMAD,
+} from '../utils/loyaltyConfigStore';
 import { parseClientRewardDecision, recordClientRewardChoice } from '../utils/crmStore';
 import { sendDualAlert } from '../utils/notifications';
 import { pickLang } from '../utils/i18n';
@@ -32,6 +36,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
   lang,
   onRewardChoiceSaved,
 }) => {
+  const loyaltyConfig = useLoyaltyConfig();
   const [ringMode, setRingMode] = useState<RingTargetMode>('free_service');
   const [choiceBusy, setChoiceBusy] = useState<'redeem' | 'keep' | null>(null);
   const [localDecisionOverride, setLocalDecisionOverride] = useState<{
@@ -103,20 +108,25 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
               })}
             </h4>
           </div>
-          <p className="text-[11px] text-stone-600 dark:text-zinc-400 mt-0.5 truncate">
-            {clientName ? `${clientName} · ` : ''}
-            {crmProfile?.isVip ? 'VIP · ' : ''}
-            {pickLang(lang, {
-              ar: `الرصيد الحالي: ${pointsSummary.pointsBalance} نقطة`,
-              fr: `Solde actuel : ${pointsSummary.pointsBalance} pts`,
-              amz: `ⵜⵉⵏⵇⵇⵉⴹⵉⵏ : ${pointsSummary.pointsBalance} pts`,
-              en: `Current Balance: ${pointsSummary.pointsBalance} pts`,
-              es: `Saldo actual: ${pointsSummary.pointsBalance} pts`,
-              zh: `当前积分余额：${pointsSummary.pointsBalance} 分`,
-              pt: `Saldo atual: ${pointsSummary.pointsBalance} pts`,
-              de: `Aktuelles Guthaben: ${pointsSummary.pointsBalance} Pkt.`,
-              hi: `वर्तमान बैलेंस: ${pointsSummary.pointsBalance} अंक`,
-            })}
+          <p className="text-[11px] text-stone-600 dark:text-zinc-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+            <span>
+              {clientName ? `${clientName} · ` : ''}
+              {crmProfile?.isVip ? 'VIP · ' : ''}
+              {pickLang(lang, {
+                ar: `الرصيد الحالي: ${pointsSummary.pointsBalance} نقطة`,
+                fr: `Solde actuel : ${pointsSummary.pointsBalance} pts`,
+                amz: `ⵜⵉⵏⵇⵇⵉⴹⵉⵏ : ${pointsSummary.pointsBalance} pts`,
+                en: `Current Balance: ${pointsSummary.pointsBalance} pts`,
+                es: `Saldo actual: ${pointsSummary.pointsBalance} pts`,
+                zh: `当前积分余额：${pointsSummary.pointsBalance} 分`,
+                pt: `Saldo atual: ${pointsSummary.pointsBalance} pts`,
+                de: `Aktuelles Guthaben: ${pointsSummary.pointsBalance} Pkt.`,
+                hi: `वर्तमान बैलेंस: ${pointsSummary.pointsBalance} अंक`,
+              })}
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono font-bold text-[10px]">
+              = {formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD
+            </span>
           </p>
         </div>
 
@@ -172,6 +182,30 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
             </span>
           </button>
         </div>
+      </div>
+
+      {/* Clear separation & stacking policy notice between Visit Milestones and Points Cash Rewards */}
+      <div className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 text-[11px] text-stone-600 dark:text-zinc-400 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          {pickLang(lang, {
+            ar: `قيمة النقط: ${loyaltyConfig.pointsPerMad} نقط = 1 MAD · كسب: 1 نقطة / ${loyaltyConfig.madPerPoint} MAD`,
+            fr: `Valeur : ${loyaltyConfig.pointsPerMad} pts = 1 MAD · Gain : 1 pt / ${loyaltyConfig.madPerPoint} MAD`,
+            en: `Value: ${loyaltyConfig.pointsPerMad} pts = 1 MAD · Earn: 1 pt / ${loyaltyConfig.madPerPoint} MAD`,
+          })}
+        </span>
+        <span className="font-bold text-amber-700 dark:text-amber-300">
+          {loyaltyConfig.allowStackingMilestoneAndPoints
+            ? pickLang(lang, {
+                ar: 'يمكن الجمع بين هدية الزيارات وخصم النقط',
+                fr: 'Cumul autorisé (visites + points)',
+                en: 'Visit gift + points discount can stack',
+              })
+            : pickLang(lang, {
+                ar: 'مكافأة الزيارات وخصم النقط منفصلان (واحدة لكل حجز)',
+                fr: 'Paliers visites et points séparés (1 par RDV)',
+                en: 'Visit gifts & points discounts separate (1 per booking)',
+              })}
+        </span>
       </div>
 
       {/* Circular Progress Bar + Next Reward Details */}
@@ -312,15 +346,15 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                     })
                   : allDiscountTiersUnlocked
                   ? pickLang(lang, {
-                      ar: 'لديك نقاط كافية لفتح أعلى خصم (\u200E-10 MAD\u200E VIP)! يمكنك الاستبدال الآن.',
-                      fr: 'Tous les paliers débloqués ! Échangez votre remise VIP (-10 MAD) ci-dessous.',
-                      amz: 'ⵜⵉⵙⵎⵖⵓⵔⵉⵏ ⴰⴽⴽⵯ ⵕⵥⵎⵏⵜ (-10 MAD VIP)!',
-                      en: 'All reward tiers unlocked! Redeem your -10 MAD VIP discount below.',
-                      es: '¡Todos los premios desbloqueados! Canjea -10 MAD VIP abajo.',
-                      zh: '已解锁全部积分等级！可在下方兑换 -10 MAD VIP 折扣。',
-                      pt: 'Todos os níveis desbloqueados! Resgate o desconto VIP -10 MAD abaixo.',
-                      de: 'Alle Stufen freigeschaltet! -10 MAD VIP-Rabatt unten einlösen.',
-                      hi: 'सभी रिवॉर्ड स्तर अनलॉक! नीचे -10 MAD VIP छूट रिडीम करें।',
+                      ar: 'لديك نقاط كافية لفتح أعلى خصم متاح! يمكنك الاستبدال الآن.',
+                      fr: 'Tous les paliers débloqués ! Échangez votre récompense ci-dessous.',
+                      amz: 'ⵜⵉⵙⵎⵖⵓⵔⵉⵏ ⴰⴽⴽⵯ ⵕⵥⵎⵏⵜ!',
+                      en: 'All reward tiers unlocked! Redeem your top reward below.',
+                      es: '¡Todos los premios desbloqueados! Canjea abajo.',
+                      zh: '已解锁全部积分等级！可在下方兑换最高奖励。',
+                      pt: 'Todos os níveis desbloqueados! Resgate abaixo.',
+                      de: 'Alle Stufen freigeschaltet! Unten einlösen.',
+                      hi: 'सभी रिवॉर्ड स्तर अनलॉक! नीचे रिडीम करें।',
                     })
                   : pickLang(lang, {
                       ar: 'وصلت للهدف! يمكنك استبدال نقاطك الآن.',
@@ -452,9 +486,11 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
 
         if (!thresholdReached && decision.status === 'none') return null;
 
+        const tierPool = pointsSummary.tiers || [];
         const eligibleTier =
-          [...LOYALTY_POINT_TIERS].reverse().find((t) => pointsSummary.pointsBalance >= t.pointsCost) ||
-          LOYALTY_POINT_TIERS[0];
+          [...tierPool].reverse().find((t) => pointsSummary.pointsBalance >= t.pointsCost) ||
+          tierPool[0];
+        if (!eligibleTier) return null;
 
         const handleChoice = async (choice: 'redeem' | 'keep') => {
           if (!effectivePhone || choiceBusy) return;

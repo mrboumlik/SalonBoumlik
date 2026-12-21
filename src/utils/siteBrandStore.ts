@@ -26,6 +26,11 @@ import {
   SecondarySectionLang,
   isSecondarySectionLang,
 } from './sectionTranslator';
+import {
+  SOCIAL_PLATFORM_PRESETS,
+  SocialPlatformPreset,
+  getSocialPlatformPreset,
+} from './socialIcons';
 
 export type {
   SectionFieldKey,
@@ -273,44 +278,179 @@ export const BANK_QUICK_PRESETS: Array<{
   },
 ];
 
-export const DEFAULT_SOCIAL_LINKS: SocialLinkConfig[] = [
-  {
-    id: 'instagram',
-    platform: 'instagram',
-    label: 'Instagram',
-    handle: SALON_INFO.social.instagramHandle,
-    url: SALON_INFO.social.instagram,
-    enabled: true,
-    includeQr: true,
-  },
-  {
-    id: 'facebook',
-    platform: 'facebook',
-    label: 'Facebook',
-    handle: SALON_INFO.social.facebookHandle,
-    url: SALON_INFO.social.facebook,
-    enabled: true,
-    includeQr: true,
-  },
-  {
-    id: 'whatsapp',
-    platform: 'whatsapp',
-    label: 'WhatsApp',
-    handle: '+212 6 35 39 25 03',
-    url: `https://wa.me/${SALON_INFO.whatsappNumber}`,
-    enabled: true,
-    includeQr: true,
-  },
-  {
-    id: 'tiktok',
-    platform: 'tiktok',
-    label: 'TikTok',
-    handle: '',
-    url: '',
-    enabled: false,
-    includeQr: true,
-  },
-];
+const DEFAULT_ENABLED_SOCIAL_PLATFORMS = new Set<string>([
+  'instagram',
+  'facebook',
+  'whatsapp',
+]);
+
+export interface SocialPresetFillOptions {
+  phoneDisplay?: string;
+  whatsappDigits?: string;
+  instagramHandle?: string;
+  instagramUrl?: string;
+  facebookHandle?: string;
+  facebookUrl?: string;
+  tiktokHandle?: string;
+  tiktokUrl?: string;
+  mapsUrl?: string;
+  googleReviewUrl?: string;
+}
+
+function resolvePresetDefaultHandle(
+  preset: SocialPlatformPreset,
+  options?: SocialPresetFillOptions
+): string {
+  if (preset.platform === 'whatsapp' || preset.platform === 'phone') {
+    return (options?.phoneDisplay || '').trim() || '+212 6 35 39 25 03';
+  }
+  if (preset.platform === 'instagram') {
+    return (options?.instagramHandle || '').trim() || preset.defaultHandle;
+  }
+  if (preset.platform === 'facebook') {
+    return (options?.facebookHandle || '').trim() || preset.defaultHandle;
+  }
+  if (preset.platform === 'tiktok') {
+    return (options?.tiktokHandle || '').trim() || preset.defaultHandle;
+  }
+  return preset.defaultHandle;
+}
+
+function resolvePresetDefaultUrl(
+  preset: SocialPlatformPreset,
+  options?: SocialPresetFillOptions
+): string {
+  const waDigits = (options?.whatsappDigits || SALON_INFO.whatsappNumber).replace(/\D/g, '');
+  if (preset.platform === 'whatsapp') {
+    return waDigits.length >= 8 ? `https://wa.me/${waDigits}` : 'https://wa.me/212635392503';
+  }
+  if (preset.platform === 'phone') {
+    return `tel:+${waDigits.length >= 8 ? waDigits : SALON_INFO.whatsappNumber}`;
+  }
+  if (preset.platform === 'maps') {
+    const m = (options?.mapsUrl || '').trim();
+    return m.startsWith('https://') ? m : SALON_INFO.googleMapsDirectionsUrl;
+  }
+  if (preset.platform === 'review') {
+    const r = (options?.googleReviewUrl || '').trim();
+    return r.startsWith('https://') ? r : SALON_INFO.social.googleReviewUrl;
+  }
+  if (preset.platform === 'instagram') {
+    const u = (options?.instagramUrl || '').trim();
+    return u && isSafeSocialHrefInternal(u) ? u : preset.defaultUrl;
+  }
+  if (preset.platform === 'facebook') {
+    const u = (options?.facebookUrl || '').trim();
+    return u && isSafeSocialHrefInternal(u) ? u : preset.defaultUrl;
+  }
+  if (preset.platform === 'tiktok') {
+    const u = (options?.tiktokUrl || '').trim();
+    return u && isSafeSocialHrefInternal(u) ? u : preset.defaultUrl;
+  }
+  return preset.defaultUrl;
+}
+
+export function buildAllSocialLinksPresets(
+  options?: SocialPresetFillOptions
+): SocialLinkConfig[] {
+  return SOCIAL_PLATFORM_PRESETS.slice(0, 16).map((preset) => {
+    const url = resolvePresetDefaultUrl(preset, options);
+    const handle = resolvePresetDefaultHandle(preset, options);
+    const isDefaultEnabled =
+      preset.platform === 'whatsapp'
+        ? Boolean(url)
+        : preset.platform === 'tiktok'
+        ? Boolean((options?.tiktokUrl || '').trim())
+        : DEFAULT_ENABLED_SOCIAL_PLATFORMS.has(preset.platform);
+
+    return {
+      id: preset.platform,
+      platform: preset.platform,
+      label: preset.platform === 'custom' ? 'Salon Boumlik' : preset.label,
+      handle,
+      url,
+      enabled: isDefaultEnabled,
+      includeQr: true,
+    };
+  });
+}
+
+export function fillAllSocialLinksWithPresets(
+  currentLinks: SocialLinkConfig[],
+  options?: SocialPresetFillOptions
+): SocialLinkConfig[] {
+  const seenIds = new Set<string>();
+  const existingPlatforms = new Set<string>();
+  const filled: SocialLinkConfig[] = [];
+
+  for (const entry of currentLinks.slice(0, 16)) {
+    const platformKey = String(entry.platform || 'custom').trim().toLowerCase() || 'custom';
+    existingPlatforms.add(platformKey);
+    const preset = getSocialPlatformPreset(platformKey);
+    const baseId = sanitizeSocialId(entry.id || platformKey, platformKey);
+    let nextId = baseId;
+    let counter = 2;
+    while (seenIds.has(nextId)) {
+      nextId = `${baseId.slice(0, 34)}_${counter++}`;
+    }
+    seenIds.add(nextId);
+
+    const rawLabel = (entry.label || '').trim();
+    const nextLabel =
+      platformKey === 'custom' &&
+      (!rawLabel ||
+        rawLabel === 'رابط جديد' ||
+        rawLabel === 'Nouveau lien' ||
+        rawLabel === 'Custom Link')
+        ? 'Salon Boumlik'
+        : rawLabel || preset?.label || platformKey;
+
+    const defaultHandle = preset ? resolvePresetDefaultHandle(preset, options) : 'SalonBoumlik';
+    const defaultUrl = preset
+      ? resolvePresetDefaultUrl(preset, options)
+      : 'https://www.salonboumlik.com';
+
+    const clean: SocialLinkConfig = {
+      id: nextId,
+      platform: platformKey,
+      label: nextLabel,
+      handle: (entry.handle || '').trim() || defaultHandle,
+      url: (entry.url || '').trim() || defaultUrl,
+      enabled: typeof entry.enabled === 'boolean' ? entry.enabled : false,
+      includeQr: typeof entry.includeQr === 'boolean' ? entry.includeQr : true,
+    };
+    if (entry.iconUrl) {
+      clean.iconUrl = entry.iconUrl;
+    }
+    filled.push(clean);
+  }
+
+  for (const preset of SOCIAL_PLATFORM_PRESETS) {
+    if (filled.length >= 16) break;
+    if (existingPlatforms.has(preset.platform)) continue;
+    let nextId = sanitizeSocialId(preset.platform, preset.platform);
+    let counter = 2;
+    while (seenIds.has(nextId)) {
+      nextId = `${preset.platform.slice(0, 34)}_${counter++}`;
+    }
+    seenIds.add(nextId);
+    existingPlatforms.add(preset.platform);
+
+    filled.push({
+      id: nextId,
+      platform: preset.platform,
+      label: preset.platform === 'custom' ? 'Salon Boumlik' : preset.label,
+      handle: resolvePresetDefaultHandle(preset, options),
+      url: resolvePresetDefaultUrl(preset, options),
+      enabled: DEFAULT_ENABLED_SOCIAL_PLATFORMS.has(preset.platform) && currentLinks.length === 0,
+      includeQr: true,
+    });
+  }
+
+  return filled;
+}
+
+export const DEFAULT_SOCIAL_LINKS: SocialLinkConfig[] = buildAllSocialLinksPresets();
 
 export const DEFAULT_SITE_BRAND_CONFIG: SiteBrandConfig = {
   id: SITE_BRAND_DOC_ID,
@@ -832,62 +972,12 @@ function isSafeSocialHrefInternal(value: string): boolean {
 
 export function normalizeSocialLinks(
   raw: unknown,
-  legacy: {
-    phoneDisplay: string;
-    whatsappDigits: string;
-    instagramHandle: string;
-    instagramUrl: string;
-    facebookHandle: string;
-    facebookUrl: string;
-    tiktokHandle: string;
-    tiktokUrl: string;
-  }
+  legacy: SocialPresetFillOptions
 ): SocialLinkConfig[] {
-  const seedFromLegacy = (): SocialLinkConfig[] => {
-    const waDigits = (legacy.whatsappDigits || SALON_INFO.whatsappNumber).replace(/\D/g, '');
-    const waUrl = waDigits.length >= 8 ? `https://wa.me/${waDigits}` : '';
-    return [
-      {
-        id: 'instagram',
-        platform: 'instagram',
-        label: 'Instagram',
-        handle: legacy.instagramHandle || SALON_INFO.social.instagramHandle,
-        url: legacy.instagramUrl || SALON_INFO.social.instagram,
-        enabled: true,
-        includeQr: true,
-      },
-      {
-        id: 'facebook',
-        platform: 'facebook',
-        label: 'Facebook',
-        handle: legacy.facebookHandle || SALON_INFO.social.facebookHandle,
-        url: legacy.facebookUrl || SALON_INFO.social.facebook,
-        enabled: true,
-        includeQr: true,
-      },
-      {
-        id: 'whatsapp',
-        platform: 'whatsapp',
-        label: 'WhatsApp',
-        handle: legacy.phoneDisplay || '+212 6 35 39 25 03',
-        url: waUrl,
-        enabled: Boolean(waUrl),
-        includeQr: true,
-      },
-      {
-        id: 'tiktok',
-        platform: 'tiktok',
-        label: 'TikTok',
-        handle: legacy.tiktokHandle || '',
-        url: legacy.tiktokUrl || '',
-        enabled: Boolean((legacy.tiktokUrl || '').trim()),
-        includeQr: true,
-      },
-    ];
-  };
+  const seedAll = (): SocialLinkConfig[] => buildAllSocialLinksPresets(legacy);
 
   if (!Array.isArray(raw) || raw.length === 0) {
-    return seedFromLegacy();
+    return seedAll();
   }
 
   const seenIds = new Set<string>();
@@ -927,7 +1017,20 @@ export function normalizeSocialLinks(
     normalized.push(clean);
   }
 
-  return normalized.length > 0 ? normalized : seedFromLegacy();
+  if (normalized.length === 0) {
+    return seedAll();
+  }
+
+  // Upgrade legacy 4-link saved docs (Instagram/Facebook/WhatsApp/TikTok) to all 16 pre-populated platforms
+  const legacyPlatforms = new Set(['instagram', 'facebook', 'whatsapp', 'tiktok']);
+  if (
+    normalized.length <= 4 &&
+    normalized.every((entry) => legacyPlatforms.has(entry.platform))
+  ) {
+    return fillAllSocialLinksWithPresets(normalized, legacy);
+  }
+
+  return normalized;
 }
 
 export function getEnabledSocialLinks(config: SiteBrandConfig): SocialLinkConfig[] {
@@ -1026,6 +1129,13 @@ export function normalizeSiteBrandConfig(raw: unknown): SiteBrandConfig {
   );
   const legacyFbUrl = isSafeExternalUrl(rawFbUrl) ? rawFbUrl : DEFAULT_SITE_BRAND_CONFIG.facebookUrl;
 
+  const normalizedMapsUrl = rawMaps.startsWith('https://')
+    ? rawMaps
+    : DEFAULT_SITE_BRAND_CONFIG.mapsUrl;
+  const normalizedReviewUrl = rawReview.startsWith('https://')
+    ? rawReview
+    : DEFAULT_SITE_BRAND_CONFIG.googleReviewUrl;
+
   const socialLinks = normalizeSocialLinks(data.socialLinks, {
     phoneDisplay: normalizedPhone,
     whatsappDigits: normalizedWaDigits,
@@ -1035,6 +1145,8 @@ export function normalizeSiteBrandConfig(raw: unknown): SiteBrandConfig {
     facebookUrl: legacyFbUrl,
     tiktokHandle: legacyTtHandle,
     tiktokUrl: legacyTtUrl,
+    mapsUrl: normalizedMapsUrl,
+    googleReviewUrl: normalizedReviewUrl,
   });
 
   const igEntry = socialLinks.find((s) => s.platform === 'instagram');
@@ -1069,7 +1181,7 @@ export function normalizeSiteBrandConfig(raw: unknown): SiteBrandConfig {
     whatsappDigits: normalizedWaDigits,
     instagramHandle: igEntry ? igEntry.handle : legacyIgHandle,
     instagramUrl: (igEntry ? igEntry.url : legacyIgUrl).slice(0, 300),
-    tiktokHandle: ttEntry ? ttEntry.handle : legacyTtHandle,
+    tiktokHandle: ttEntry ? (ttEntry.enabled ? ttEntry.handle : '') : legacyTtHandle,
     tiktokUrl: (ttEntry ? (ttEntry.enabled ? ttEntry.url : '') : legacyTtUrl).slice(0, 300),
     facebookHandle: fbEntry ? fbEntry.handle : legacyFbHandle,
     facebookUrl: (fbEntry ? fbEntry.url : legacyFbUrl).slice(0, 300),
@@ -1155,33 +1267,47 @@ export function getSiteBrandConfigWarnings(config: SiteBrandConfig): SiteBrandWa
   const warnings: SiteBrandWarning[] = [];
   const hasPlaceholder = (val: string) => PLACEHOLDER_PATTERNS.some((re) => re.test(val));
 
-  if (!config.tiktokHandle.trim() || !config.tiktokUrl.trim()) {
+  const ttEntry = config.socialLinks.find((s) => s.platform === 'tiktok');
+  if (ttEntry?.enabled) {
+    if (!ttEntry.handle.trim() || !ttEntry.url.trim()) {
+      warnings.push({
+        id: 'tiktok_missing',
+        field: 'TikTok',
+        messageAr: 'حساب TikTok مفعّل لكنه غير مكتمل (أدخل المعرّف والرابط أو قم بإخفائه).',
+        messageFr: 'Compte TikTok activé mais incomplet (saisissez le lien ou masquez-le).',
+      });
+    } else if (hasPlaceholder(ttEntry.handle) || hasPlaceholder(ttEntry.url)) {
+      warnings.push({
+        id: 'tiktok_placeholder',
+        field: 'TikTok',
+        messageAr: 'يبدو أن رابط أو معرف TikTok يحتوي على قيمة مؤقتة (placeholder).',
+        messageFr: 'Le lien ou pseudo TikTok semble contenir une valeur temporaire.',
+      });
+    }
+  }
+
+  const enabledOtherSocials = config.socialLinks.filter(
+    (s) => s.enabled && s.platform !== 'tiktok'
+  );
+  const hasEmptyEnabledSocial = enabledOtherSocials.some((s) => !s.url.trim());
+  if (hasEmptyEnabledSocial) {
     warnings.push({
-      id: 'tiktok_missing',
-      field: 'TikTok',
-      messageAr: 'حساب TikTok غير مضبوط بعد (اختياري — لن يُعرض إذا كان فارغاً).',
-      messageFr: 'Compte TikTok non configuré (optionnel — masqué si vide).',
-    });
-  } else if (hasPlaceholder(config.tiktokHandle) || hasPlaceholder(config.tiktokUrl)) {
-    warnings.push({
-      id: 'tiktok_placeholder',
-      field: 'TikTok',
-      messageAr: 'يبدو أن رابط أو معرف TikTok يحتوي على قيمة مؤقتة (placeholder).',
-      messageFr: 'Le lien ou pseudo TikTok semble contenir une valeur temporaire.',
+      id: 'enabled_social_url_missing',
+      field: 'Socials',
+      messageAr: 'يوجد رابط تواصل مفعّل بدون عنوان URL — أدخل الرابط أو قم بإخفائه.',
+      messageFr: 'Un réseau activé n’a pas d’URL — renseignez-le ou masquez-le.',
     });
   }
 
-  if (
-    hasPlaceholder(config.instagramHandle) ||
-    hasPlaceholder(config.instagramUrl) ||
-    hasPlaceholder(config.facebookHandle) ||
-    hasPlaceholder(config.facebookUrl)
-  ) {
+  const hasEnabledSocialPlaceholder = enabledOtherSocials.some(
+    (s) => hasPlaceholder(s.handle) || hasPlaceholder(s.url)
+  );
+  if (hasEnabledSocialPlaceholder) {
     warnings.push({
       id: 'social_placeholder',
       field: 'Socials',
-      messageAr: 'توجد قيم مؤقتة (placeholder) في روابط إنستغرام أو فيسبوك.',
-      messageFr: 'Des valeurs temporaires subsistent dans Instagram ou Facebook.',
+      messageAr: 'توجد قيم مؤقتة (placeholder) في أحد روابط التواصل المفعّلة.',
+      messageFr: 'Des valeurs temporaires subsistent dans un réseau activé.',
     });
   }
 

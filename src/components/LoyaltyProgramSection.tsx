@@ -39,11 +39,20 @@ import {
   computeBookingLoyaltyPoints,
   computeClientPointsSummary,
   computeLoyaltyProgress,
+  getEffectiveLoyaltyTiers,
   getMilestoneRewardLabel,
   getVerifiedVisitsCount,
   LOYALTY_POINT_TIERS,
   LoyaltyPointRewardKind,
 } from '../utils/loyaltyEngine';
+import {
+  computePointsCashValueMAD,
+  formatMADValue,
+  getServiceLoyaltyPoints,
+  useLoyaltyConfig,
+} from '../utils/loyaltyConfigStore';
+import { SERVICES } from '../data/barbershopData';
+import { resolveEffectiveServicePrices, useShopPricingConfig } from '../utils/shopPricingStore';
 import {
   getRememberedVerifiedPairs,
   hasVerifiedDevicePairForPhone,
@@ -176,6 +185,25 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
     };
   }, [resolvedClientIdentity?.rawPhone]);
 
+  const loyaltyConfig = useLoyaltyConfig();
+  const shopPricingConfig = useShopPricingConfig();
+  const resolvedServicePrices = useMemo(
+    () =>
+      resolveEffectiveServicePrices({
+        dateStr: new Date().toISOString().slice(0, 10),
+        shopConfig: shopPricingConfig,
+      }),
+    [shopPricingConfig]
+  );
+  const effectiveTiers = useMemo(() => {
+    const t = getEffectiveLoyaltyTiers(loyaltyConfig);
+    return t.length > 0 ? t : LOYALTY_POINT_TIERS;
+  }, [loyaltyConfig]);
+  const pointsCashValueMAD = useMemo(
+    () => computePointsCashValueMAD(0, loyaltyConfig),
+    [loyaltyConfig]
+  );
+
   const isIdentified = Boolean(
     resolvedClientIdentity && (clientBookings.length > 0 || crmProfile)
   );
@@ -183,8 +211,14 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
   const verifiedVisits = isIdentified
     ? getVerifiedVisitsCount(clientBookings, crmProfile)
     : 0;
-  const loyaltyProgress = computeLoyaltyProgress(verifiedVisits, lang);
-  const pointsSummary = computeClientPointsSummary(verifiedVisits, crmProfile, clientBookings);
+  const loyaltyProgress = computeLoyaltyProgress(verifiedVisits, lang, loyaltyConfig);
+  const pointsSummary = computeClientPointsSummary(
+    verifiedVisits,
+    crmProfile,
+    clientBookings,
+    loyaltyConfig
+  );
+  void pointsCashValueMAD;
 
   // Upcoming bookings that have NOT yet completed attendance
   const upcomingActiveBookings = useMemo(() => {
@@ -196,10 +230,10 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
   const expectedUpcomingPoints = useMemo(
     () =>
       upcomingActiveBookings.reduce(
-        (sum, b) => sum + computeBookingLoyaltyPoints(b).points,
+        (sum, b) => sum + computeBookingLoyaltyPoints(b, loyaltyConfig).points,
         0
       ),
-    [upcomingActiveBookings]
+    [upcomingActiveBookings, loyaltyConfig]
   );
 
   const completedBookingsCount = useMemo(() => {
@@ -771,6 +805,10 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                         de: 'Pkt.',
                         hi: 'अंक',
                       })}
+                      {' '}
+                      <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                        (= {formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD)
+                      </span>
                     </span>
                   </div>
                 </div>
@@ -1128,16 +1166,38 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                     })}
                   </h3>
                 </div>
-                <bdi dir="ltr" className="font-mono font-black text-xs text-amber-700 dark:text-amber-300 tabular-nums flex-shrink-0">
-                  {pointsSummary.pointsBalance} pts
-                </bdi>
+                <div className="text-end shrink-0">
+                  <bdi dir="ltr" className="font-mono font-black text-xs text-amber-700 dark:text-amber-300 tabular-nums block">
+                    {pointsSummary.pointsBalance} pts
+                  </bdi>
+                  <bdi dir="ltr" className="font-mono font-bold text-[10px] text-emerald-700 dark:text-emerald-400 tabular-nums block">
+                    = {formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD
+                  </bdi>
+                </div>
+              </div>
+
+              <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-1.5">
+                <span className="font-bold">
+                  {pickLang(lang, {
+                    ar: `الكسب: 1 نقطة / ${loyaltyConfig.madPerPoint} MAD · التحويل: ${loyaltyConfig.pointsPerMad} نقط = 1 MAD`,
+                    fr: `Gain : 1 pt / ${loyaltyConfig.madPerPoint} MAD · Taux : ${loyaltyConfig.pointsPerMad} pts = 1 MAD`,
+                    en: `Earn: 1 pt / ${loyaltyConfig.madPerPoint} MAD · Rate: ${loyaltyConfig.pointsPerMad} pts = 1 MAD`,
+                  })}
+                </span>
+                <span className="font-mono text-[10px]">
+                  {pickLang(lang, {
+                    ar: `الحد: ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/حجز`,
+                    fr: `Max : ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/RDV`,
+                    en: `Max: ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/ticket`,
+                  })}
+                </span>
               </div>
 
               <div className="space-y-3">
-                {LOYALTY_POINT_TIERS.map((tier) => {
+                {effectiveTiers.map((tier) => {
                   const pct = Math.min(
                     100,
-                    Math.round((pointsSummary.pointsBalance / tier.pointsCost) * 100)
+                    Math.round((pointsSummary.pointsBalance / Math.max(1, tier.pointsCost)) * 100)
                   );
                   const remaining = Math.max(0, tier.pointsCost - pointsSummary.pointsBalance);
                   const canRedeem = isIdentified && pointsSummary.pointsBalance >= tier.pointsCost;
@@ -1282,6 +1342,75 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                 })}
               </span>
             </button>
+          </div>
+        </div>
+
+        {/* Transparent Points Earned per Service Table */}
+        <div className="mt-6 p-4 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Coins className="w-4 h-4 text-amber-500" />
+                <span>
+                  {pickLang(lang, {
+                    ar: 'النقط المكتسبة لكل خدمة',
+                    fr: 'Points gagnés par service',
+                    en: 'Points Earned per Service',
+                  })}
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                {pickLang(lang, {
+                  ar: `تحويل شفاف: ${loyaltyConfig.pointsPerMad} نقط = 1 MAD · 50 نقطة = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD · 100 نقطة = ${formatMADValue(computePointsCashValueMAD(100, loyaltyConfig))} MAD`,
+                  fr: `Taux clair : ${loyaltyConfig.pointsPerMad} pts = 1 MAD · 50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD · 100 pts = ${formatMADValue(computePointsCashValueMAD(100, loyaltyConfig))} MAD`,
+                  en: `Transparent rate: ${loyaltyConfig.pointsPerMad} pts = 1 MAD · 50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD · 100 pts = ${formatMADValue(computePointsCashValueMAD(100, loyaltyConfig))} MAD`,
+                })}
+              </p>
+            </div>
+            <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
+              {loyaltyConfig.allowStackingMilestoneAndPoints
+                ? pickLang(lang, {
+                    ar: '✓ يمكن الجمع بين هدية الزيارات وخصم النقط',
+                    fr: '✓ Cumul visites + points autorisé',
+                    en: '✓ Visit gift + points discount can stack',
+                  })
+                : pickLang(lang, {
+                    ar: 'مكافأة الزيارات وخصم النقط منفصلان (لا يُجمعان معاً)',
+                    fr: 'Paliers visites et remise points non cumulables',
+                    en: 'Visit gift & points discount do not stack',
+                  })}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {SERVICES.map((srv) => {
+              const price = resolvedServicePrices.priceMap[srv.id] ?? srv.basePrice;
+              const pts = getServiceLoyaltyPoints(srv.id, price, loyaltyConfig);
+              const valMAD = formatMADValue(computePointsCashValueMAD(pts, loyaltyConfig));
+              return (
+                <div
+                  key={srv.id}
+                  className="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950/70 border border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 dark:text-white truncate">
+                      {srv.name[lang] || srv.name.ar || srv.name.fr}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                      {price} MAD
+                    </div>
+                  </div>
+                  <div className="text-end shrink-0 font-mono">
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-black text-[11px]">
+                      +{pts} pts
+                    </span>
+                    <span className="block text-[9px] text-emerald-700 dark:text-emerald-400 font-bold mt-0.5">
+                      ≈ {valMAD} MAD
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 

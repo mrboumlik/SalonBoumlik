@@ -59,10 +59,12 @@ import {
   computeBookingLoyaltyPoints,
   computeLoyaltyProgress,
   computeClientPointsSummary,
+  getEffectiveLoyaltyTiers,
   getVerifiedVisitsCount,
   LOYALTY_POINT_TIERS,
   LoyaltyPointRewardTier,
 } from '../utils/loyaltyEngine';
+import { useLoyaltyConfig } from '../utils/loyaltyConfigStore';
 import {
   getRememberedVerifiedPairs,
   rememberTrackedTicket,
@@ -1374,11 +1376,15 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
   const verifiedVisitsTotal = primaryMatchedBooking
     ? getVerifiedVisitsCount(fullClientCrmHistory, activeCrmProfile)
     : activeCrmProfile?.verifiedVisits ?? 0;
-  const loyaltyProgress = computeLoyaltyProgress(verifiedVisitsTotal, lang);
+  const loyaltyConfig = useLoyaltyConfig();
+  const effectiveLoyaltyTiers = getEffectiveLoyaltyTiers(loyaltyConfig);
+  const tierPool = effectiveLoyaltyTiers.length > 0 ? effectiveLoyaltyTiers : LOYALTY_POINT_TIERS;
+  const loyaltyProgress = computeLoyaltyProgress(verifiedVisitsTotal, lang, loyaltyConfig);
   const pointsSummary = computeClientPointsSummary(
     verifiedVisitsTotal,
     activeCrmProfile,
-    fullClientCrmHistory
+    fullClientCrmHistory,
+    loyaltyConfig
   );
 
   const profilePhone =
@@ -2203,7 +2209,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {LOYALTY_POINT_TIERS.map((tier) => {
+                  {tierPool.map((tier) => {
                     const canRedeem = pointsSummary.pointsBalance >= tier.pointsCost;
                     const isBusy = redeemingTierId === tier.id;
                     const tierLabelText = pickLang(lang, tier.label);
@@ -2671,7 +2677,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
 
                     {/* Redeemable Point Tiers */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {LOYALTY_POINT_TIERS.map((tier) => {
+                      {tierPool.map((tier) => {
                         const canRedeem = pointsSummary.pointsBalance >= tier.pointsCost;
                         const isBusy = redeemingTierId === tier.id;
                         const tierLabelText = pickLang(lang, tier.label);
@@ -2843,7 +2849,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                                   </div>
 
                                 <bdi dir="ltr" className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums flex-shrink-0">
-                                  +{computeBookingLoyaltyPoints(visit).points} pts · {visit.finalTotalMAD ?? 0} MAD
+                                  +{computeBookingLoyaltyPoints(visit, loyaltyConfig).points} pts · {visit.finalTotalMAD ?? 0} MAD
                                 </bdi>
                               </div>
                             );

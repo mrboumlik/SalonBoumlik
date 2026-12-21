@@ -13,10 +13,16 @@ import {
   ClientLoyaltyPointsSummary,
   computeClientPointsSummary,
   computeLoyaltyProgress,
+  getEffectiveLoyaltyTiers,
   LOYALTY_POINT_TIERS,
   LoyaltyPointRewardKind,
   LoyaltyProgressState,
 } from '../utils/loyaltyEngine';
+import {
+  computePointsCashValueMAD,
+  formatMADValue,
+  useLoyaltyConfig,
+} from '../utils/loyaltyConfigStore';
 import { pickLang } from '../utils/i18n';
 
 interface ReturningLoyaltyStatusCardProps {
@@ -53,17 +59,23 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
   redeemingTierId = null,
   onRedeemTier,
 }) => {
-  const progress = providedProgress ?? computeLoyaltyProgress(verifiedVisits, lang);
-  const points = providedPointsSummary ?? computeClientPointsSummary(verifiedVisits, crmProfile);
+  const loyaltyConfig = useLoyaltyConfig();
+  const effectiveTiers = getEffectiveLoyaltyTiers(loyaltyConfig);
+  const tierPool = effectiveTiers.length > 0 ? effectiveTiers : LOYALTY_POINT_TIERS;
+  const progress = providedProgress ?? computeLoyaltyProgress(verifiedVisits, lang, loyaltyConfig);
+  const points =
+    providedPointsSummary ?? computeClientPointsSummary(verifiedVisits, crmProfile, undefined, loyaltyConfig);
+  const cashValueMAD = computePointsCashValueMAD(points.pointsBalance, loyaltyConfig);
 
   const resolvedVip = Boolean(isVip ?? crmProfile?.isVip);
   const resolvedDiscount = Math.max(
     0,
     customDiscountMAD ?? crmProfile?.customDiscountMAD ?? points.activeDiscountMAD ?? 0
   );
+  const milestoneStep = Math.max(2, Number(loyaltyConfig.visitMilestoneStep) || 5);
   const isFreeWashReady =
     verifiedVisits > 0 &&
-    Math.floor(verifiedVisits / 5) > (crmProfile?.freeWashesRedeemed ?? 0);
+    Math.floor(verifiedVisits / milestoneStep) > (crmProfile?.freeWashesRedeemed ?? 0);
 
   const pointsTierLabel = points.nextTier ? pickLang(lang, points.nextTier.label) : '';
 
@@ -339,6 +351,9 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
                   </span>
                   <span className="font-mono font-bold text-amber-700 dark:text-amber-300 tabular-nums flex-shrink-0">
                     {points.pointsBalance}/{points.nextTier.pointsCost}
+                    <span className="ms-1 text-emerald-700 dark:text-emerald-400">
+                      (= {formatMADValue(cashValueMAD)} MAD)
+                    </span>
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-zinc-800 overflow-hidden">
@@ -361,15 +376,15 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
                         hi: 'अभी रिडीम करने के लिए तैयार!',
                       })
                     : pickLang(lang, {
-                        ar: `متبقي ${points.pointsRemainingForNextTier} نقطة (+3–22 حسب الخدمة)`,
-                        amz: `ⵇⵇⵉⵎⵏ ${points.pointsRemainingForNextTier} pts (+3–22)`,
-                        en: `${points.pointsRemainingForNextTier} pts left (+3–22 per service)`,
-                        es: `Faltan ${points.pointsRemainingForNextTier} pts (+3–22/servicio)`,
-                        fr: `Encore ${points.pointsRemainingForNextTier} pts (+3–22/service)`,
-                        zh: `还差 ${points.pointsRemainingForNextTier} 分（每次服务 +3–22 分）`,
-                        pt: `Faltam ${points.pointsRemainingForNextTier} pts (+3–22/serviço)`,
-                        de: `Noch ${points.pointsRemainingForNextTier} Pkt. (+3–22 pro Service)`,
-                        hi: `${points.pointsRemainingForNextTier} अंक शेष (+3–22 प्रति सेवा)`,
+                        ar: `متبقي ${points.pointsRemainingForNextTier} نقطة (1 نقطة / ${loyaltyConfig.madPerPoint} MAD)`,
+                        amz: `ⵇⵇⵉⵎⵏ ${points.pointsRemainingForNextTier} pts (1 pt / ${loyaltyConfig.madPerPoint} MAD)`,
+                        en: `${points.pointsRemainingForNextTier} pts left (1 pt / ${loyaltyConfig.madPerPoint} MAD)`,
+                        es: `Faltan ${points.pointsRemainingForNextTier} pts (1 pt / ${loyaltyConfig.madPerPoint} MAD)`,
+                        fr: `Encore ${points.pointsRemainingForNextTier} pts (1 pt / ${loyaltyConfig.madPerPoint} MAD)`,
+                        zh: `还差 ${points.pointsRemainingForNextTier} 分（1 分 / ${loyaltyConfig.madPerPoint} MAD）`,
+                        pt: `Faltam ${points.pointsRemainingForNextTier} pts (1 pt / ${loyaltyConfig.madPerPoint} MAD)`,
+                        de: `Noch ${points.pointsRemainingForNextTier} Pkt. (1 Pkt. / ${loyaltyConfig.madPerPoint} MAD)`,
+                        hi: `${points.pointsRemainingForNextTier} अंक शेष (1 अंक / ${loyaltyConfig.madPerPoint} MAD)`,
                       })}
                 </p>
               </div>
@@ -384,7 +399,7 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
           <span className="text-[11px] font-bold text-amber-800 dark:text-amber-200">
             {copy.redeemTitle}
           </span>
-          {LOYALTY_POINT_TIERS.filter((tier) => points.pointsBalance >= tier.pointsCost).map(
+          {tierPool.filter((tier) => points.pointsBalance >= tier.pointsCost).map(
             (tier) => (
               <button
                 key={tier.id}

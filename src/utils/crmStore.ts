@@ -35,6 +35,7 @@ import {
   getMilestoneRewardLabel,
   LoyaltyPointRewardKind,
 } from './loyaltyEngine';
+import { getCachedLoyaltyConfig } from './loyaltyConfigStore';
 import { dispatchClientBackgroundPush } from './webPushClient';
 import { asFiniteNum, asIsoString, asStr, safeCompareDesc } from './safeCoerce';
 
@@ -705,26 +706,29 @@ export async function confirmClientAttendance(
   const priorBookingsForClient = digits
     ? allBookings.filter((b) => normalizeMoroccanPhoneDigits(b.clientPhone) === digits)
     : [];
+  const cfg = getCachedLoyaltyConfig();
+  const milestoneStep = Math.max(2, Math.round(Number(cfg.visitMilestoneStep) || 5));
   const currentPointsSummary = computeClientPointsSummary(
     priorVerified,
     existing,
-    priorBookingsForClient
+    priorBookingsForClient,
+    cfg
   );
-  const bookingPoints = computeBookingLoyaltyPoints(booking).points;
+  const bookingPoints = computeBookingLoyaltyPoints(booking, cfg).points;
   const nextLoyaltyPoints = currentPointsSummary.pointsBalance + bookingPoints;
   const nextEarnedTotal = currentPointsSummary.pointsEarnedTotal + bookingPoints;
 
   const unlockedMilestone =
-    nextVerifiedVisits > 0 && nextVerifiedVisits % 5 === 0 ? nextVerifiedVisits : null;
+    nextVerifiedVisits > 0 && nextVerifiedVisits % milestoneStep === 0 ? nextVerifiedVisits : null;
 
   const rewardLabel = unlockedMilestone
-    ? `🏆 إنجاز الولاء (${unlockedMilestone} زيارات مؤكدة): ${getMilestoneRewardLabel(unlockedMilestone, booking.clientLanguage || 'ar')}`
+    ? `🏆 إنجاز الولاء (${unlockedMilestone} زيارات مؤكدة): ${getMilestoneRewardLabel(Math.round((unlockedMilestone / milestoneStep) * 5), booking.clientLanguage || 'ar')}`
     : undefined;
 
   const noteToClient =
     booking.adminNotes ||
     (unlockedMilestone
-      ? `تم تأكيد حضورك مع ${booking.barberName}! تهانينا على بلوغ الزيارة المؤكدة رقم ${nextVerifiedVisits}: ${getMilestoneRewardLabel(unlockedMilestone, booking.clientLanguage || 'ar')} (+${bookingPoints} نقطة ولاء).`
+      ? `تم تأكيد حضورك مع ${booking.barberName}! تهانينا على بلوغ الزيارة المؤكدة رقم ${nextVerifiedVisits}: ${getMilestoneRewardLabel(Math.round((unlockedMilestone / milestoneStep) * 5), booking.clientLanguage || 'ar')} (+${bookingPoints} نقطة ولاء).`
       : `تم تأكيد حضورك بنجاح مع ${booking.barberName} وإضافة +${bookingPoints} نقطة ولاء (الرصيد: ${nextLoyaltyPoints} نقطة).`);
 
   const updatedBooking = await markBookingAttendanceCompleted(
@@ -748,7 +752,7 @@ export async function confirmClientAttendance(
   const savedProfile = await persistCrmProfile(nextProfile);
 
   const cLang = booking.clientLanguage || 'ar';
-  const nextMilestoneVisits = (Math.floor(nextVerifiedVisits / 5) + 1) * 5;
+  const nextMilestoneVisits = (Math.floor(nextVerifiedVisits / milestoneStep) + 1) * milestoneStep;
   const remainingVisitsToGift = unlockedMilestone ? 0 : Math.max(0, nextMilestoneVisits - nextVerifiedVisits);
   const nextTierAfter = computeClientPointsSummary(nextVerifiedVisits, {
     ...(existing || {
@@ -817,11 +821,12 @@ export async function redeemLoyaltyPointsForDiscount(params: {
   verifiedVisits?: number;
   crmMap?: Record<string, CrmClientProfile>;
 }): Promise<CrmClientProfile> {
+  const cfg = getCachedLoyaltyConfig();
   const crmMap = params.crmMap ?? cachedCrmMap;
   const id = getCrmDocId(params.phone);
   const existing = findCrmProfileByPhone(params.phone, crmMap);
   const visits = Math.max(params.verifiedVisits ?? 0, existing?.verifiedVisits ?? 0);
-  const summary = computeClientPointsSummary(visits, existing);
+  const summary = computeClientPointsSummary(visits, existing, undefined, cfg);
 
   if (summary.pointsBalance < params.pointsCost) {
     throw new Error('Insufficient loyalty points balance.');
@@ -829,7 +834,11 @@ export async function redeemLoyaltyPointsForDiscount(params: {
 
   const nextBalance = Math.max(0, summary.pointsBalance - params.pointsCost);
   const nextRedeemed = summary.pointsRedeemedTotal + params.pointsCost;
-  const appliedDiscount = Math.max(0, Math.round(params.discountMAD));
+  const rawDiscount = Math.max(0, Math.round(params.discountMAD));
+  const appliedDiscount =
+    rawDiscount > 0 && cfg.maxDiscountPerTicketMAD > 0
+      ? Math.min(rawDiscount, cfg.maxDiscountPerTicketMAD)
+      : rawDiscount;
   const nextDiscount = (existing?.customDiscountMAD ?? 0) + appliedDiscount;
 
   const fallbackNote =

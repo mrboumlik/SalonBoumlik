@@ -317,9 +317,18 @@ export function getPriceMenuConfigWarnings(data: ResolvedPriceMenuData): string[
   const isPlaceholder = (val: string) =>
     /your_|example|placeholder|changeme|xxxx/i.test(val);
 
-  if (!data.social.tiktokHandle) {
-    warnings.push('حساب TikTok غير محدد بعد (سيبقى مخفياً في الطباعة حتى إدخاله).');
-  } else if (isPlaceholder(data.social.tiktokHandle)) {
+  const hasSocialItemsList = Array.isArray(data.social.items);
+  const tiktokItem = data.social.items?.find((s) => s.platform === 'tiktok');
+  if (hasSocialItemsList) {
+    if (tiktokItem && !tiktokItem.handle.trim() && !data.social.tiktokHandle) {
+      warnings.push('حساب TikTok مفعّل لكنه غير مكتمل — يرجى إدخال المعرّف.');
+    } else if (
+      (tiktokItem && isPlaceholder(tiktokItem.handle)) ||
+      (data.social.tiktokHandle && isPlaceholder(data.social.tiktokHandle))
+    ) {
+      warnings.push('حساب TikTok يحتوي على قيمة مؤقتة — يرجى تحديثه.');
+    }
+  } else if (data.social.tiktokHandle && isPlaceholder(data.social.tiktokHandle)) {
     warnings.push('حساب TikTok يحتوي على قيمة مؤقتة — يرجى تحديثه.');
   }
 

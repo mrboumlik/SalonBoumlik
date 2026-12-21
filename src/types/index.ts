@@ -277,6 +277,10 @@ export interface CaisseEntry {
   offlinePending?: boolean;
   /** Client-only UI flag indicating Firestore snapshot still has pending serverTimestamp estimation (never stored in Firestore) */
   serverTimestampPending?: boolean;
+  /** Client-only hydrated metadata parsed from note tag (never stored as top-level Firestore field to keep firestore.rules intact) */
+  loyaltyPointsRedeemed?: number;
+  loyaltyDiscountMAD?: number;
+  loyaltyRewardLabel?: string;
 }
 
 export interface CommissionPeriodOverride {

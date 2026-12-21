@@ -1,0 +1,735 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Coins,
+  Download,
+  Gift,
+  Layers,
+  Plus,
+  RotateCcw,
+  Save,
+  Sliders,
+  Trash2,
+} from 'lucide-react';
+import { SERVICES } from '../data/barbershopData';
+import { useLanguage } from '../context/LanguageContext';
+import { pickLang } from '../utils/i18n';
+import { useShopPricingConfig } from '../utils/shopPricingStore';
+import {
+  computePointsCashValueMAD,
+  DEFAULT_LOYALTY_CONFIG,
+  formatMADValue,
+  LoyaltyCashTier,
+  LoyaltyConfig,
+  resetLoyaltyConfigToDefaults,
+  saveLoyaltyConfig,
+  useLoyaltyConfig,
+} from '../utils/loyaltyConfigStore';
+import { formatDateTimeDMY, useTimeFormatMode } from '../utils/dateFormat';
+
+interface LoyaltyConfigAdminPanelProps {
+  updatedByName?: string;
+}
+
+export const LoyaltyConfigAdminPanel: React.FC<LoyaltyConfigAdminPanelProps> = ({
+  updatedByName = 'master',
+}) => {
+  const { lang } = useLanguage();
+  const [timeMode] = useTimeFormatMode();
+  const liveConfig = useLoyaltyConfig();
+  const shopPricing = useShopPricingConfig();
+
+  const [draft, setDraft] = useState<LoyaltyConfig>(() => liveConfig);
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<{
+    kind: 'cloud' | 'local' | 'error';
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!dirty) {
+      setDraft(liveConfig);
+    }
+  }, [liveConfig, dirty]);
+
+  const priceMap = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const s of SERVICES) {
+      const ov = shopPricing?.servicePriceOverrides?.[s.id];
+      map[s.id] = typeof ov === 'number' && Number.isFinite(ov) && ov >= 0 ? ov : (s.basePrice ?? 0);
+    }
+    return map;
+  }, [shopPricing]);
+
+  const updateField = <K extends keyof LoyaltyConfig>(key: K, value: LoyaltyConfig[K]) => {
+    setDirty(true);
+    setSaveFeedback(null);
+    setDraft((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleServiceOverrideChange = (serviceId: string, rawVal: string) => {
+    setDirty(true);
+    setSaveFeedback(null);
+    setDraft((prev) => {
+      const nextOverrides = { ...(prev.servicePointsOverrides || {}) };
+      if (rawVal.trim() === '') {
+        delete nextOverrides[serviceId];
+      } else {
+        const parsed = Math.max(0, Math.min(500, Math.round(Number(rawVal) || 0)));
+        nextOverrides[serviceId] = parsed;
+      }
+      return { ...prev, servicePointsOverrides: nextOverrides };
+    });
+  };
+
+  const handleResetServiceOverrides = () => {
+    setDirty(true);
+    setSaveFeedback(null);
+    setDraft((prev) => ({ ...prev, servicePointsOverrides: {} }));
+  };
+
+  const handleUpdateCashTier = (idx: number, patch: Partial<LoyaltyCashTier>) => {
+    setDirty(true);
+    setSaveFeedback(null);
+    setDraft((prev) => {
+      const next = [...prev.cashTiers];
+      next[idx] = { ...next[idx], ...patch };
+      return { ...prev, cashTiers: next };
+    });
+  };
+
+  const handleAddCashTier = () => {
+    setDirty(true);
+    setSaveFeedback(null);
+    const last = draft.cashTiers[draft.cashTiers.length - 1];
+    const nextPts = last ? last.pointsCost + 50 : 50;
+    const nextDiscount = Math.max(
+      1,
+      Math.round(computePointsCashValueMAD(nextPts, draft)) || (last ? last.discountMAD + 5 : 5)
+    );
+    setDraft((prev) => ({
+      ...prev,
+      cashTiers: [
+        ...prev.cashTiers,
+        {
+          id: `tier-${Date.now().toString(36)}`,
+          pointsCost: nextPts,
+          discountMAD: nextDiscount,
+          enabled: true,
+          labelAr: `تخفيض ${nextDiscount} دراهم`,
+          labelFr: `Remise ${nextDiscount} MAD`,
+          labelEn: `${nextDiscount} MAD Discount`,
+        },
+      ],
+    }));
+  };
+
+  const handleRemoveCashTier = (idx: number) => {
+    if (draft.cashTiers.length <= 1) return;
+    setDirty(true);
+    setSaveFeedback(null);
+    setDraft((prev) => ({
+      ...prev,
+      cashTiers: prev.cashTiers.filter((_, i) => i !== idx),
+    }));
+  };
+
+  const handleUpdateServiceReward = (
+    idx: number,
+    patch: Partial<LoyaltyConfig['serviceRewards'][number]>
+  ) => {
+    setDirty(true);
+    setSaveFeedback(null);
+    setDraft((prev) => {
+      const next = [...prev.serviceRewards];
+      next[idx] = { ...next[idx], ...patch };
+      return { ...prev, serviceRewards: next };
+    });
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveFeedback(null);
+    try {
+      const result = await saveLoyaltyConfig(draft, updatedByName);
+      setDraft(result.config);
+      setDirty(false);
+      if (result.savedToCloud) {
+        setSaveFeedback({
+          kind: 'cloud',
+          message: pickLang(lang, {
+            ar: 'تم حفظ إعدادات الولاء ومزامنتها في السحابة ✓',
+            fr: 'Configuration fidélité enregistrée et synchronisée ✓',
+            en: 'Loyalty configuration saved and synced to cloud ✓',
+          }),
+        });
+      } else if (result.savedLocally) {
+        setSaveFeedback({
+          kind: 'local',
+          message: pickLang(lang, {
+            ar: 'تم الحفظ محلياً على هذا الجهاز بنجاح. ملاحظة: المزامنة السحابية لـ settings/loyaltyConfig بانتظار إضافتها في قواعد Firestore.',
+            fr: 'Enregistré localement avec succès. La synchro cloud settings/loyaltyConfig nécessite son ajout dans les règles Firestore.',
+            en: 'Saved locally on this device. Cloud sync for settings/loyaltyConfig is currently blocked by Firestore rules.',
+          }),
+        });
+      } else {
+        setSaveFeedback({
+          kind: 'error',
+          message: result.errorMessage || 'Save failed',
+        });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResetAll = async () => {
+    setSaving(true);
+    try {
+      const result = await resetLoyaltyConfigToDefaults(updatedByName);
+      setDraft(result.config);
+      setDirty(false);
+      setSaveFeedback({
+        kind: result.savedToCloud ? 'cloud' : 'local',
+        message: pickLang(lang, {
+          ar: `تمت استعادة الإعدادات الافتراضية (1 نقطة / ${DEFAULT_LOYALTY_CONFIG.madPerPoint} MAD · 50 نقطة = 5 MAD).`,
+          fr: `Paramètres par défaut restaurés (1 pt / ${DEFAULT_LOYALTY_CONFIG.madPerPoint} MAD · 50 pts = 5 MAD).`,
+          en: `Default rules restored (1 pt / ${DEFAULT_LOYALTY_CONFIG.madPerPoint} MAD · 50 pts = 5 MAD).`,
+        }),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExportJson = () => {
+    try {
+      const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `salon-boumlik-loyalty-config-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore export errors
+    }
+  };
+
+  const preview50 = formatMADValue(computePointsCashValueMAD(50, draft));
+  const preview100 = formatMADValue(computePointsCashValueMAD(100, draft));
+
+  return (
+    <div className="space-y-4">
+      {/* Header & Save Bar */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-[#111216] border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h4 className="text-sm font-black text-zinc-900 dark:text-white flex items-center gap-2">
+            <Sliders className="w-4 h-4 text-amber-500" />
+            <span>
+              {pickLang(lang, {
+                ar: 'إعدادات برنامج الولاء وقواعد التحويل',
+                fr: 'Configuration du programme fidélité & conversions',
+                en: 'Loyalty Program Rules & Conversion Config',
+              })}
+            </span>
+          </h4>
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+            {pickLang(lang, {
+              ar: 'لا يغيّر السجلات السابقة للحجوزات أو لاكيس — يُطبّق على الحسابات والعروض القادمة فقط.',
+              fr: 'Ne modifie pas l’historique des réservations ni de la Caisse — appliqué aux prochains tickets.',
+              en: 'Does not overwrite past bookings or Caisse history — applies going forward.',
+            })}
+            {liveConfig.updatedAt && (
+              <span className="ms-2 font-mono text-[10px] text-zinc-400">
+                {formatDateTimeDMY(liveConfig.updatedAt, timeMode)}
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleResetAll}
+            disabled={saving}
+            className="px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{pickLang(lang, { ar: 'افتراضي', fr: 'Défaut', en: 'Defaults' })}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-sm"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>
+              {saving
+                ? pickLang(lang, { ar: 'جاري الحفظ...', fr: 'Enregistrement...', en: 'Saving...' })
+                : pickLang(lang, { ar: 'حفظ القواعد', fr: 'Enregistrer', en: 'Save Rules' })}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {saveFeedback && (
+        <div
+          className={`p-3 rounded-xl border text-xs font-bold flex items-start gap-2 ${
+            saveFeedback.kind === 'cloud'
+              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+              : saveFeedback.kind === 'local'
+              ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+              : 'bg-red-50 dark:bg-red-950/30 border-red-300 dark:border-red-500/40 text-red-800 dark:text-red-200'
+          }`}
+        >
+          {saveFeedback.kind === 'cloud' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          )}
+          <span>{saveFeedback.message}</span>
+        </div>
+      )}
+
+      {/* Earning & Conversion Rules */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#111216] border border-zinc-200 dark:border-zinc-800 space-y-3">
+          <div className="flex items-center gap-2 text-xs font-black text-zinc-900 dark:text-white">
+            <Coins className="w-4 h-4 text-amber-500" />
+            <span>
+              {pickLang(lang, {
+                ar: 'قواعد الكسب والتحويل النقدي',
+                fr: 'Règles de gain & conversion cash',
+                en: 'Earning & Cash Conversion Rules',
+              })}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                {pickLang(lang, {
+                  ar: 'MAD لكل نقطة واحدة',
+                  fr: 'MAD par 1 point',
+                  en: 'MAD per 1 point',
+                })}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={draft.madPerPoint}
+                onChange={(e) => updateField('madPerPoint', Math.max(1, Number(e.target.value) || 10))}
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-zinc-900 dark:text-white"
+              />
+              <span className="text-[10px] text-zinc-500">
+                {pickLang(lang, {
+                  ar: `مثال: 1 نقطة لكل ${draft.madPerPoint} MAD`,
+                  fr: `Ex: 1 pt / ${draft.madPerPoint} MAD`,
+                  en: `Ex: 1 pt per ${draft.madPerPoint} MAD`,
+                })}
+              </span>
+            </div>
+
+            <div>
+              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                {pickLang(lang, {
+                  ar: 'عدد النقط لكل 1 MAD',
+                  fr: 'Points par 1 MAD',
+                  en: 'Points per 1 MAD',
+                })}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={draft.pointsPerMad}
+                onChange={(e) => updateField('pointsPerMad', Math.max(1, Number(e.target.value) || 10))}
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-zinc-900 dark:text-white"
+              />
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold font-mono">
+                50 pts = {preview50} MAD · 100 pts = {preview100} MAD
+              </span>
+            </div>
+
+            <div>
+              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                {pickLang(lang, {
+                  ar: 'الحد الأقصى للخصم / تذكرة (MAD)',
+                  fr: 'Remise max / ticket (MAD)',
+                  en: 'Max discount / ticket (MAD)',
+                })}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={500}
+                value={draft.maxDiscountPerTicketMAD}
+                onChange={(e) =>
+                  updateField('maxDiscountPerTicketMAD', Math.max(0, Number(e.target.value) || 0))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-zinc-900 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                {pickLang(lang, {
+                  ar: 'عدد الزيارات لكل عتبة هدية',
+                  fr: 'Visites par palier cadeau',
+                  en: 'Visits per milestone',
+                })}
+              </label>
+              <input
+                type="number"
+                min={2}
+                max={50}
+                value={draft.visitMilestoneStep}
+                onChange={(e) =>
+                  updateField('visitMilestoneStep', Math.max(2, Math.round(Number(e.target.value) || 5)))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-zinc-900 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                {pickLang(lang, {
+                  ar: 'أدنى نقط / زيارة',
+                  fr: 'Min pts / visite',
+                  en: 'Min pts / visit',
+                })}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                value={draft.minPointsPerVisit}
+                onChange={(e) =>
+                  updateField('minPointsPerVisit', Math.max(0, Math.round(Number(e.target.value) || 0)))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-zinc-900 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                {pickLang(lang, {
+                  ar: 'أقصى نقط / زيارة',
+                  fr: 'Max pts / visite',
+                  en: 'Max pts / visit',
+                })}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={500}
+                value={draft.maxPointsPerVisit}
+                onChange={(e) =>
+                  updateField('maxPointsPerVisit', Math.max(1, Math.round(Number(e.target.value) || 50)))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-zinc-900 dark:text-white"
+              />
+            </div>
+          </div>
+
+          {/* Stacking Toggle */}
+          <button
+            type="button"
+            onClick={() =>
+              updateField('allowStackingMilestoneAndPoints', !draft.allowStackingMilestoneAndPoints)
+            }
+            className={`w-full p-3 rounded-xl border flex items-center justify-between gap-3 text-start cursor-pointer transition-colors ${
+              draft.allowStackingMilestoneAndPoints
+                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-400 text-emerald-900 dark:text-emerald-200'
+                : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200'
+            }`}
+          >
+            <div className="flex items-start gap-2">
+              <Layers className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+              <div>
+                <div className="text-xs font-black">
+                  {pickLang(lang, {
+                    ar: 'السماح بدمج هدية الزيارات مع خصم النقط؟',
+                    fr: 'Cumuler cadeau visite + remise points ?',
+                    en: 'Allow stacking visit milestone + points discount?',
+                  })}
+                </div>
+                <div className="text-[11px] opacity-80">
+                  {draft.allowStackingMilestoneAndPoints
+                    ? pickLang(lang, {
+                        ar: 'مفعّل: يمكن للزبون استعمال مكافأة الزيارات وخصم النقط معاً في نفس الحجز.',
+                        fr: 'Activé : cumul autorisé sur la même réservation.',
+                        en: 'Enabled: both rewards can apply on the same booking.',
+                      })
+                    : pickLang(lang, {
+                        ar: 'معطّل (موصى به): مكافأة واحدة فقط لكل حجز لحماية هامش الربح.',
+                        fr: 'Désactivé (recommandé) : une seule récompense par réservation.',
+                        en: 'Disabled (recommended): one reward per booking to protect margins.',
+                      })}
+                </div>
+              </div>
+            </div>
+            <span
+              className={`px-2.5 py-1 rounded-lg text-[10px] font-black shrink-0 ${
+                draft.allowStackingMilestoneAndPoints
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-zinc-300 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
+              }`}
+            >
+              {draft.allowStackingMilestoneAndPoints
+                ? pickLang(lang, { ar: 'مسموح', fr: 'OUI', en: 'ON' })
+                : pickLang(lang, { ar: 'ممنوع', fr: 'NON', en: 'OFF' })}
+            </span>
+          </button>
+        </div>
+
+        {/* Cash Conversion Tiers & Optional Service Rewards */}
+        <div className="space-y-4">
+          {/* Cash Tiers */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111216] border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
+                <Coins className="w-4 h-4 text-emerald-500" />
+                <span>
+                  {pickLang(lang, {
+                    ar: 'شرائح تحويل النقط إلى خصم نقدي',
+                    fr: 'Paliers de conversion points → MAD',
+                    en: 'Cash Discount Tiers',
+                  })}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddCashTier}
+                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>{pickLang(lang, { ar: 'إضافة', fr: 'Ajouter', en: 'Add' })}</span>
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {draft.cashTiers.map((tier, idx) => (
+                <div
+                  key={tier.id}
+                  className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center gap-2 text-xs"
+                >
+                  <input
+                    type="checkbox"
+                    checked={tier.enabled}
+                    onChange={(e) => handleUpdateCashTier(idx, { enabled: e.target.checked })}
+                    className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                  />
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      min={1}
+                      max={5000}
+                      value={tier.pointsCost}
+                      onChange={(e) =>
+                        handleUpdateCashTier(idx, {
+                          pointsCost: Math.max(1, Math.round(Number(e.target.value) || 50)),
+                        })
+                      }
+                      className="w-16 px-2 py-1 rounded-lg bg-white dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-center text-zinc-900 dark:text-white"
+                    />
+                    <span className="text-[11px] text-zinc-500">pts =</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={tier.discountMAD}
+                      onChange={(e) =>
+                        handleUpdateCashTier(idx, {
+                          discountMAD: Math.max(1, Number(e.target.value) || 5),
+                        })
+                      }
+                      className="w-16 px-2 py-1 rounded-lg bg-white dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-center text-emerald-700 dark:text-emerald-300"
+                    />
+                    <span className="text-[11px] text-zinc-500">MAD</span>
+                  </div>
+                  <input
+                    type="text"
+                    value={lang === 'fr' ? tier.labelFr || '' : lang === 'en' ? tier.labelEn || '' : tier.labelAr || ''}
+                    onChange={(e) =>
+                      handleUpdateCashTier(
+                        idx,
+                        lang === 'fr'
+                          ? { labelFr: e.target.value }
+                          : lang === 'en'
+                          ? { labelEn: e.target.value }
+                          : { labelAr: e.target.value }
+                      )
+                    }
+                    placeholder={pickLang(lang, {
+                      ar: 'اسم العرض',
+                      fr: 'Libellé',
+                      en: 'Label',
+                    })}
+                    className="flex-1 min-w-[110px] px-2 py-1 rounded-lg bg-white dark:bg-black border border-zinc-300 dark:border-zinc-700 text-[11px] text-zinc-900 dark:text-white"
+                  />
+                  {draft.cashTiers.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCashTier(idx)}
+                      className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"
+                      aria-label="Remove tier"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Optional Service Rewards */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#111216] border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+            <div className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5">
+              <Gift className="w-4 h-4 text-purple-500" />
+              <span>
+                {pickLang(lang, {
+                  ar: 'مكافآت الخدمات الاختيارية بالنقط',
+                  fr: 'Récompenses services optionnelles (points)',
+                  en: 'Optional Service Rewards (Points)',
+                })}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {draft.serviceRewards.map((sr, idx) => (
+                <div
+                  key={sr.id}
+                  className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center gap-2 text-xs"
+                >
+                  <input
+                    type="checkbox"
+                    checked={sr.enabled}
+                    onChange={(e) => handleUpdateServiceReward(idx, { enabled: e.target.checked })}
+                    className="w-4 h-4 accent-purple-600 cursor-pointer"
+                  />
+                  <span className="font-bold text-zinc-800 dark:text-zinc-200 min-w-[110px]">
+                    {lang === 'fr' ? sr.labelFr : lang === 'en' ? sr.labelEn : sr.labelAr}
+                  </span>
+                  <div className="flex items-center gap-1 ms-auto">
+                    <input
+                      type="number"
+                      min={1}
+                      max={5000}
+                      value={sr.pointsCost}
+                      onChange={(e) =>
+                        handleUpdateServiceReward(idx, {
+                          pointsCost: Math.max(1, Math.round(Number(e.target.value) || 50)),
+                        })
+                      }
+                      className="w-16 px-2 py-1 rounded-lg bg-white dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-center text-zinc-900 dark:text-white"
+                    />
+                    <span className="text-[11px] text-zinc-500">pts</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Points-per-Service Mapping */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-[#111216] border border-zinc-200 dark:border-zinc-800 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h5 className="text-xs font-black text-zinc-900 dark:text-white">
+              {pickLang(lang, {
+                ar: 'توزيع النقط لكل خدمة (اتركه فارغاً للحساب التلقائي)',
+                fr: 'Points par service (laisser vide = formule automatique)',
+                en: 'Points per Service Mapping (blank = auto formula)',
+              })}
+            </h5>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              {pickLang(lang, {
+                ar: `المعادلة التلقائية: سعر الخدمة ÷ ${draft.madPerPoint} MAD = النقط المكتسبة.`,
+                fr: `Formule auto : prix ÷ ${draft.madPerPoint} MAD = points gagnés.`,
+                en: `Auto formula: service price ÷ ${draft.madPerPoint} MAD = points earned.`,
+              })}
+            </p>
+          </div>
+          {Object.keys(draft.servicePointsOverrides || {}).length > 0 && (
+            <button
+              type="button"
+              onClick={handleResetServiceOverrides}
+              className="px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              {pickLang(lang, {
+                ar: 'مسح التخصيصات',
+                fr: 'Réinitialiser tout',
+                en: 'Clear Overrides',
+              })}
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+          {SERVICES.map((srv) => {
+            const price = priceMap[srv.id] ?? srv.basePrice ?? 0;
+            const formulaPts = price > 0 ? Math.max(1, Math.round(price / Math.max(1, draft.madPerPoint))) : 0;
+            const hasOv = Object.prototype.hasOwnProperty.call(
+              draft.servicePointsOverrides || {},
+              srv.id
+            );
+            const ovVal = hasOv ? draft.servicePointsOverrides[srv.id] : '';
+            const effectivePts = hasOv ? Number(ovVal) : formulaPts;
+            const serviceName = srv.name[lang] || srv.name.ar || srv.name.fr;
+
+            return (
+              <div
+                key={srv.id}
+                className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs ${
+                  hasOv
+                    ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-300 dark:border-amber-500/40'
+                    : 'bg-zinc-50 dark:bg-zinc-900/60 border-zinc-200 dark:border-zinc-800'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="font-bold text-zinc-900 dark:text-white truncate">{serviceName}</div>
+                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">
+                    {price} MAD · auto +{formulaPts} pts
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    placeholder={String(formulaPts)}
+                    value={ovVal}
+                    onChange={(e) => handleServiceOverrideChange(srv.id, e.target.value)}
+                    className="w-14 px-2 py-1 rounded-lg bg-white dark:bg-black border border-zinc-300 dark:border-zinc-700 font-mono font-bold text-center text-amber-700 dark:text-amber-300"
+                  />
+                  <span className="text-[10px] font-bold text-zinc-500">
+                    ={effectivePts}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

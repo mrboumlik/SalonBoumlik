@@ -146,6 +146,7 @@ import {
   getVerifiedVisitsCount,
   LOYALTY_POINT_TIERS,
 } from '../utils/loyaltyEngine';
+import { getServiceLoyaltyPoints, useLoyaltyConfig } from '../utils/loyaltyConfigStore';
 import {
   deliverBookingStatusAlertOnce,
   getRememberedClientName,
@@ -543,6 +544,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   }, []);
 
   const shopPricingConfig = useShopPricingConfig();
+  const loyaltyConfig = useLoyaltyConfig();
   const caisseEntries = useCaisseEntries();
   const manualCredits = useManualClientCredits();
   const selectedBarber = mergedTeam.find((b) => b.id === selectedBarberId) || mergedTeam[0];
@@ -1591,7 +1593,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     cleanDigits.length >= 8 ? getVerifiedVisitsCount(clientBookingsForPhone, crmProfile) : 0;
   const pointsSummary =
     cleanDigits.length >= 8
-      ? computeClientPointsSummary(pastVisitsCount, crmProfile, clientBookingsForPhone)
+      ? computeClientPointsSummary(pastVisitsCount, crmProfile, clientBookingsForPhone, loyaltyConfig)
       : null;
   const isClientBanned = Boolean(crmProfile?.isBanned);
   const isPhoneVerifiedForAutofill = React.useMemo(() => {
@@ -4654,7 +4656,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                           crmProfile={crmProfile}
                           loyaltyProgress={computeLoyaltyProgress(
                             Math.max(pastVisitsCount, recognizedClient?.verifiedVisits ?? 0),
-                            lang
+                            lang,
+                            loyaltyConfig
                           )}
                           pointsSummary={
                             pointsSummary ||
@@ -4662,7 +4665,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                               ? computeClientPointsSummary(
                                   recognizedClient.verifiedVisits,
                                   crmProfile,
-                                  recognizedClient.pastBookings
+                                  recognizedClient.pastBookings,
+                                  loyaltyConfig
                                 )
                               : undefined)
                           }
@@ -7013,6 +7017,14 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
                                   {formatDurationMinutes(lang, displayDuration, { approx: true, compact: true })}
                                 </span>
+                                {!isGiftFree && getServiceLoyaltyPoints(srv.id, displayPrice, loyaltyConfig) > 0 && (
+                                  <span
+                                    dir="ltr"
+                                    className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300"
+                                  >
+                                    +{getServiceLoyaltyPoints(srv.id, displayPrice, loyaltyConfig)} pts
+                                  </span>
+                                )}
                                 {isBarberCustom && (
                                   <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
                                     · {pickLang(lang, {

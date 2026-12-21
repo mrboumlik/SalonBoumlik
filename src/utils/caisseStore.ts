@@ -20,6 +20,7 @@ import {
   isQuotaSoftCapReached,
   recordFirestoreRead,
 } from './firestoreQuotaStore';
+import { appendLoyaltyTagToNote, parseLoyaltyNoteMeta } from './loyaltyConfigStore';
 import {
   BarberDailyNote,
   CaisseBarberId,
@@ -481,6 +482,8 @@ export function coerceCaisseEntryDoc(
     asIsoString(raw.updatedAt, '');
   const updatedAt = asIsoString(raw.updatedAt, createdAt);
   const date = asDateString(raw.date, '') || (createdAt ? createdAt.slice(0, 10) : getSalonBusinessDate());
+  const parsedNote = raw.note !== undefined ? asStr(raw.note, '') : undefined;
+  const loyaltyMeta = parseLoyaltyNoteMeta(parsedNote);
   return {
     ...(raw as Partial<CaisseEntry>),
     id,
@@ -508,7 +511,10 @@ export function coerceCaisseEntryDoc(
     repaidAmountMAD: raw.repaidAmountMAD !== undefined ? asFiniteNum(raw.repaidAmountMAD, 0) : undefined,
     parentCreditEntryId: raw.parentCreditEntryId !== undefined ? asStr(raw.parentCreditEntryId, '') : undefined,
     sourceBookingId: raw.sourceBookingId !== undefined ? asStr(raw.sourceBookingId, '') : undefined,
-    note: raw.note !== undefined ? asStr(raw.note, '') : undefined,
+    note: parsedNote,
+    loyaltyPointsRedeemed: loyaltyMeta?.pointsRedeemed,
+    loyaltyDiscountMAD: loyaltyMeta?.discountMAD,
+    loyaltyRewardLabel: loyaltyMeta?.rewardLabel,
     paymentMethod:
       raw.paymentMethod === 'online_bank'
         ? 'online_bank'
@@ -2634,6 +2640,10 @@ export interface CreateCaisseEntryInput {
   sourceTicketNumber?: string;
   note?: string;
   paymentMethod?: PaymentMethod;
+  /** Optional loyalty redemption info encoded safely inside `note` so firestore.rules stay untouched. */
+  loyaltyPointsRedeemed?: number;
+  loyaltyDiscountMAD?: number;
+  loyaltyRewardLabel?: string;
   createdByRole: StaffRole;
   createdByName: string;
   createdAtOverride?: string;
@@ -2750,8 +2760,19 @@ export function queueCaisseEntryInstant(input: CreateCaisseEntryInput): CaisseEn
   if (input.sourceTicketNumber && input.sourceTicketNumber.trim()) {
     payload.sourceTicketNumber = input.sourceTicketNumber.trim().slice(0, 32);
   }
-  if (input.note && input.note.trim()) {
-    payload.note = input.note.trim().slice(0, 400);
+  const hasLoyaltyRedemption =
+    (Number(input.loyaltyPointsRedeemed) || 0) > 0 || (Number(input.loyaltyDiscountMAD) || 0) > 0;
+  const resolvedNote = hasLoyaltyRedemption
+    ? appendLoyaltyTagToNote(input.note, {
+        pointsRedeemed: Math.max(0, Math.round(Number(input.loyaltyPointsRedeemed) || 0)),
+        discountMAD: Math.max(0, Math.round((Number(input.loyaltyDiscountMAD) || 0) * 100) / 100),
+        rewardLabel: input.loyaltyRewardLabel,
+      })
+    : input.note && input.note.trim()
+    ? input.note.trim().slice(0, 400)
+    : '';
+  if (resolvedNote) {
+    payload.note = resolvedNote;
   }
   if (
     input.type === 'income' ||
@@ -2773,6 +2794,13 @@ export function queueCaisseEntryInstant(input: CreateCaisseEntryInput): CaisseEn
     ...payload,
     offlineCreated: !connectionAvailable,
     offlinePending: true,
+    ...(hasLoyaltyRedemption
+      ? {
+          loyaltyPointsRedeemed: Math.max(0, Math.round(Number(input.loyaltyPointsRedeemed) || 0)),
+          loyaltyDiscountMAD: Math.max(0, Math.round((Number(input.loyaltyDiscountMAD) || 0) * 100) / 100),
+          loyaltyRewardLabel: input.loyaltyRewardLabel,
+        }
+      : {}),
   };
 
   const nextQueue: PendingOfflineQueueItem[] = [

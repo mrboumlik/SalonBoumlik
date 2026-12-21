@@ -39,6 +39,8 @@ export interface SocialPlatformPreset {
   labelAr: string;
   handlePlaceholder: string;
   urlPlaceholder: string;
+  defaultHandle: string;
+  defaultUrl: string;
   accentClass: string;
 }
 
@@ -48,7 +50,9 @@ export const SOCIAL_PLATFORM_PRESETS: SocialPlatformPreset[] = [
     label: 'Instagram',
     labelAr: 'إنستغرام',
     handlePlaceholder: '@SalonBoumlik',
-    urlPlaceholder: 'https://instagram.com/salonboumlik',
+    urlPlaceholder: 'https://instagram.com/SalonBoumlik',
+    defaultHandle: '@SalonBoumlik',
+    defaultUrl: 'https://instagram.com/SalonBoumlik',
     accentClass: 'text-pink-600 dark:text-pink-400',
   },
   {
@@ -56,7 +60,9 @@ export const SOCIAL_PLATFORM_PRESETS: SocialPlatformPreset[] = [
     label: 'Facebook',
     labelAr: 'فيسبوك',
     handlePlaceholder: 'SalonBoumlik',
-    urlPlaceholder: 'https://facebook.com/salonboumlik',
+    urlPlaceholder: 'https://facebook.com/SalonBoumlik',
+    defaultHandle: 'SalonBoumlik',
+    defaultUrl: 'https://facebook.com/SalonBoumlik',
     accentClass: 'text-blue-600 dark:text-blue-400',
   },
   {
@@ -65,14 +71,18 @@ export const SOCIAL_PLATFORM_PRESETS: SocialPlatformPreset[] = [
     labelAr: 'واتساب',
     handlePlaceholder: '+212 6 35 39 25 03',
     urlPlaceholder: 'https://wa.me/212635392503',
+    defaultHandle: '+212 6 35 39 25 03',
+    defaultUrl: 'https://wa.me/212635392503',
     accentClass: 'text-emerald-600 dark:text-emerald-400',
   },
   {
     platform: 'tiktok',
     label: 'TikTok',
     labelAr: 'تيك توك',
-    handlePlaceholder: '@salonboumlik',
-    urlPlaceholder: 'https://www.tiktok.com/@salonboumlik',
+    handlePlaceholder: '@SalonBoumlik',
+    urlPlaceholder: 'https://www.tiktok.com/@SalonBoumlik',
+    defaultHandle: '@SalonBoumlik',
+    defaultUrl: 'https://www.tiktok.com/@SalonBoumlik',
     accentClass: 'text-slate-900 dark:text-white',
   },
   {
@@ -80,15 +90,19 @@ export const SOCIAL_PLATFORM_PRESETS: SocialPlatformPreset[] = [
     label: 'YouTube',
     labelAr: 'يوتيوب',
     handlePlaceholder: '@SalonBoumlik',
-    urlPlaceholder: 'https://youtube.com/@salonboumlik',
+    urlPlaceholder: 'https://www.youtube.com/@SalonBoumlik',
+    defaultHandle: '@SalonBoumlik',
+    defaultUrl: 'https://www.youtube.com/@SalonBoumlik',
     accentClass: 'text-red-600 dark:text-red-400',
   },
   {
     platform: 'snapchat',
     label: 'Snapchat',
     labelAr: 'سناب شات',
-    handlePlaceholder: 'salonboumlik',
-    urlPlaceholder: 'https://www.snapchat.com/add/salonboumlik',
+    handlePlaceholder: 'SalonBoumlik',
+    urlPlaceholder: 'https://www.snapchat.com/add/SalonBoumlik',
+    defaultHandle: 'SalonBoumlik',
+    defaultUrl: 'https://www.snapchat.com/add/SalonBoumlik',
     accentClass: 'text-amber-500 dark:text-yellow-300',
   },
   {
@@ -96,55 +110,69 @@ export const SOCIAL_PLATFORM_PRESETS: SocialPlatformPreset[] = [
     label: 'X / Twitter',
     labelAr: 'إكس (تويتر)',
     handlePlaceholder: '@SalonBoumlik',
-    urlPlaceholder: 'https://x.com/salonboumlik',
+    urlPlaceholder: 'https://x.com/SalonBoumlik',
+    defaultHandle: '@SalonBoumlik',
+    defaultUrl: 'https://x.com/SalonBoumlik',
     accentClass: 'text-slate-900 dark:text-white',
   },
   {
     platform: 'telegram',
     label: 'Telegram',
     labelAr: 'تيليغرام',
-    handlePlaceholder: '@salonboumlik',
-    urlPlaceholder: 'https://t.me/salonboumlik',
+    handlePlaceholder: '@SalonBoumlik',
+    urlPlaceholder: 'https://t.me/SalonBoumlik',
+    defaultHandle: '@SalonBoumlik',
+    defaultUrl: 'https://t.me/SalonBoumlik',
     accentClass: 'text-sky-600 dark:text-sky-400',
   },
   {
     platform: 'linkedin',
     label: 'LinkedIn',
     labelAr: 'لينكدإن',
-    handlePlaceholder: 'salon-boumlik',
-    urlPlaceholder: 'https://www.linkedin.com/company/salonboumlik',
+    handlePlaceholder: 'SalonBoumlik',
+    urlPlaceholder: 'https://www.linkedin.com/company/SalonBoumlik',
+    defaultHandle: 'SalonBoumlik',
+    defaultUrl: 'https://www.linkedin.com/company/SalonBoumlik',
     accentClass: 'text-blue-700 dark:text-blue-400',
   },
   {
     platform: 'threads',
     label: 'Threads',
     labelAr: 'ثريدز',
-    handlePlaceholder: '@salonboumlik',
-    urlPlaceholder: 'https://www.threads.net/@salonboumlik',
+    handlePlaceholder: '@SalonBoumlik',
+    urlPlaceholder: 'https://www.threads.net/@SalonBoumlik',
+    defaultHandle: '@SalonBoumlik',
+    defaultUrl: 'https://www.threads.net/@SalonBoumlik',
     accentClass: 'text-slate-900 dark:text-white',
   },
   {
     platform: 'maps',
     label: 'Google Maps',
     labelAr: 'خرائط Google',
-    handlePlaceholder: 'Taroudant',
-    urlPlaceholder: 'https://maps.app.goo.gl/...',
+    handlePlaceholder: 'SalonBoumlik',
+    urlPlaceholder: 'https://maps.app.goo.gl/DEg2rsgzcdifzAPJ9?g_st=ac',
+    defaultHandle: 'SalonBoumlik',
+    defaultUrl: 'https://maps.app.goo.gl/DEg2rsgzcdifzAPJ9?g_st=ac',
     accentClass: 'text-amber-600 dark:text-amber-400',
   },
   {
     platform: 'review',
     label: 'Google Review',
     labelAr: 'تقييم Google',
-    handlePlaceholder: '5.0 ★',
-    urlPlaceholder: 'https://g.page/r/.../review',
+    handlePlaceholder: 'SalonBoumlik',
+    urlPlaceholder: 'https://g.page/r/CZWdoYsTiwy_EAE/review',
+    defaultHandle: 'SalonBoumlik',
+    defaultUrl: 'https://g.page/r/CZWdoYsTiwy_EAE/review',
     accentClass: 'text-amber-500 dark:text-amber-400',
   },
   {
     platform: 'website',
     label: 'Website',
     labelAr: 'الموقع الإلكتروني',
-    handlePlaceholder: 'www.salonboumlik.com',
+    handlePlaceholder: 'SalonBoumlik',
     urlPlaceholder: 'https://www.salonboumlik.com',
+    defaultHandle: 'SalonBoumlik',
+    defaultUrl: 'https://www.salonboumlik.com',
     accentClass: 'text-amber-700 dark:text-amber-400',
   },
   {
@@ -153,25 +181,36 @@ export const SOCIAL_PLATFORM_PRESETS: SocialPlatformPreset[] = [
     labelAr: 'الهاتف',
     handlePlaceholder: '+212 6 35 39 25 03',
     urlPlaceholder: 'tel:+212635392503',
+    defaultHandle: '+212 6 35 39 25 03',
+    defaultUrl: 'tel:+212635392503',
     accentClass: 'text-emerald-600 dark:text-emerald-400',
   },
   {
     platform: 'email',
     label: 'Email',
     labelAr: 'البريد الإلكتروني',
-    handlePlaceholder: 'contact@salonboumlik.com',
-    urlPlaceholder: 'mailto:contact@salonboumlik.com',
+    handlePlaceholder: 'MrBoumlik@gmail.com',
+    urlPlaceholder: 'mailto:MrBoumlik@gmail.com',
+    defaultHandle: 'MrBoumlik@gmail.com',
+    defaultUrl: 'mailto:MrBoumlik@gmail.com',
     accentClass: 'text-slate-700 dark:text-zinc-300',
   },
   {
     platform: 'custom',
     label: 'Custom Link',
     labelAr: 'رابط مخصص',
-    handlePlaceholder: 'Handle / Tag',
-    urlPlaceholder: 'https://...',
+    handlePlaceholder: 'SalonBoumlik',
+    urlPlaceholder: 'https://www.salonboumlik.com',
+    defaultHandle: 'SalonBoumlik',
+    defaultUrl: 'https://www.salonboumlik.com',
     accentClass: 'text-amber-700 dark:text-amber-400',
   },
 ];
+
+export function getSocialPlatformPreset(platform?: string): SocialPlatformPreset | undefined {
+  const key = String(platform || '').trim().toLowerCase();
+  return SOCIAL_PLATFORM_PRESETS.find((p) => p.platform === key);
+}
 
 export function isSafeSocialIconUrl(value?: string): boolean {
   const trimmed = String(value || '').trim();

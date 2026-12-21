@@ -129,12 +129,18 @@ import {
 import {
   useCrmClients,
   getCrmDocId,
+  findCrmProfileByPhone,
   toggleClientVip,
   recordClientNoShow,
   setClientBanStatus,
   confirmClientAttendance,
 } from '../utils/crmStore';
 import { computeLoyaltyProgress, getVerifiedVisitsCount } from '../utils/loyaltyEngine';
+import {
+  computePointsCashValueMAD,
+  formatMADValue,
+  useLoyaltyConfig,
+} from '../utils/loyaltyConfigStore';
 import { useWaitlist, addToWaitlist } from '../utils/waitlistStore';
 import { useShiftRequests } from '../utils/shiftPlannerStore';
 import { useFirestoreReviews } from '../utils/reviewsStore';
@@ -644,7 +650,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [caissePromptClientPhone, setCaissePromptClientPhone] = useState<string>('');
   const [caissePromptRepayDate, setCaissePromptRepayDate] = useState<string>('');
   const [caissePromptNote, setCaissePromptNote] = useState<string>('');
+  const [caissePromptLoyaltyPoints, setCaissePromptLoyaltyPoints] = useState<string>('');
+  const [caissePromptLoyaltyDiscountMAD, setCaissePromptLoyaltyDiscountMAD] = useState<string>('');
+  const [caissePromptLoyaltyLabel, setCaissePromptLoyaltyLabel] = useState<string>('');
   const [caissePromptBusy, setCaissePromptBusy] = useState<boolean>(false);
+  const loyaltyConfig = useLoyaltyConfig();
 
   // Appointment Advance Deposit ("تسبيق") Modal
   const [advancePromptBooking, setAdvancePromptBooking] = useState<AppointmentBooking | null>(null);
@@ -2451,6 +2461,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setCaissePromptClientName(booking.clientName || '');
     setCaissePromptClientPhone(booking.clientPhone || '');
     setCaissePromptRepayDate('');
+    const matchedCrm = booking.clientPhone
+      ? findCrmProfileByPhone(booking.clientPhone, crmClientsMap)
+      : undefined;
+    const prefilledDiscount = Math.max(0, Math.min(prefillAmount, matchedCrm?.customDiscountMAD || 0));
+    setCaissePromptLoyaltyPoints('');
+    setCaissePromptLoyaltyDiscountMAD(prefilledDiscount > 0 ? String(prefilledDiscount) : '');
+    setCaissePromptLoyaltyLabel(booking.loyaltyRewardApplied || '');
     setCaissePromptNote(
       advancePaidMAD > 0
         ? pickLang(lang, {
@@ -2604,6 +2621,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         sourceBookingId: bookingSnapshot.id,
         sourceTicketNumber: bookingSnapshot.ticketNumber,
         note: caissePromptNote.trim() || `${bookingSnapshot.ticketNumber}`,
+        loyaltyPointsRedeemed: Math.max(0, Math.round(Number(caissePromptLoyaltyPoints) || 0)) || undefined,
+        loyaltyDiscountMAD: Math.max(0, Number(caissePromptLoyaltyDiscountMAD) || 0) || undefined,
+        loyaltyRewardLabel: caissePromptLoyaltyLabel.trim() || undefined,
         createdByRole: session.role,
         createdByName: session.name,
       });
@@ -10949,6 +10969,115 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     value={caissePromptPaymentMethod}
                     onChange={setCaissePromptPaymentMethod}
                   />
+
+                  {/* Optional Loyalty Points Redemption Recorder (records cleanly without breaking Caisse math) */}
+                  {(() => {
+                    const matchedCrm = caissePromptBooking.clientPhone
+                      ? findCrmProfileByPhone(caissePromptBooking.clientPhone, crmClientsMap)
+                      : undefined;
+                    const ptsVal = Math.max(0, Math.round(Number(caissePromptLoyaltyPoints) || 0));
+                    const discVal = Math.max(0, Number(caissePromptLoyaltyDiscountMAD) || 0);
+                    const capMAD = Math.max(0, Number(loyaltyConfig.maxDiscountPerTicketMAD) || 0);
+                    const clientPts = matchedCrm?.loyaltyPoints ?? 0;
+                    const clientCashVal = formatMADValue(
+                      computePointsCashValueMAD(clientPts, loyaltyConfig)
+                    );
+                    return (
+                      <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/35 space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span className="font-black text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                            <Coins className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                            <span>
+                              {pickLang(lang, {
+                                ar: 'استبدال نقاط الولاء / خصم التذكرة (اختياري)',
+                                fr: 'Points fidélité utilisés / remise (optionnel)',
+                                en: 'Loyalty Points Redeemed / Discount (optional)',
+                              })}
+                            </span>
+                          </span>
+                          {clientPts > 0 && (
+                            <span className="font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                              {clientPts} pts = {clientCashVal} MAD
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-zinc-600 dark:text-zinc-400 mb-0.5">
+                              {pickLang(lang, {
+                                ar: 'النقط المستبدلة',
+                                fr: 'Points utilisés',
+                                en: 'Points Redeemed',
+                              })}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={5000}
+                              value={caissePromptLoyaltyPoints}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setCaissePromptLoyaltyPoints(raw);
+                                const p = Math.max(0, Math.round(Number(raw) || 0));
+                                if (p > 0) {
+                                  const rawDisc = computePointsCashValueMAD(p, loyaltyConfig);
+                                  const capped = capMAD > 0 ? Math.min(rawDisc, capMAD) : rawDisc;
+                                  const maxOnTicket = Math.min(capped, baseExpectedFallback);
+                                  setCaissePromptLoyaltyDiscountMAD(String(formatMADValue(maxOnTicket)));
+                                }
+                              }}
+                              placeholder="0"
+                              className="w-full bg-white dark:bg-black border border-amber-300 dark:border-amber-500/40 rounded-lg px-2 py-1 font-mono text-zinc-900 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-zinc-600 dark:text-zinc-400 mb-0.5">
+                              {pickLang(lang, {
+                                ar: `الخصم (MAD${capMAD > 0 ? ` · سقف ${capMAD}` : ''})`,
+                                fr: `Remise (MAD${capMAD > 0 ? ` · max ${capMAD}` : ''})`,
+                                en: `Discount (MAD${capMAD > 0 ? ` · max ${capMAD}` : ''})`,
+                              })}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={capMAD > 0 ? capMAD : baseExpectedFallback}
+                              value={caissePromptLoyaltyDiscountMAD}
+                              onChange={(e) => setCaissePromptLoyaltyDiscountMAD(e.target.value)}
+                              placeholder="0"
+                              className="w-full bg-white dark:bg-black border border-amber-300 dark:border-amber-500/40 rounded-lg px-2 py-1 font-mono text-emerald-700 dark:text-emerald-300 font-bold"
+                            />
+                          </div>
+                        </div>
+                        {(ptsVal > 0 || discVal > 0) && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-amber-900 dark:text-amber-200">
+                            <span>
+                              {pickLang(lang, {
+                                ar: `سيُسجّل: -${ptsVal} نقطة / -${discVal} MAD (الصافي المقترح: ${Math.max(0, baseExpectedFallback - discVal)} MAD)`,
+                                fr: `Enregistré : -${ptsVal} pts / -${discVal} MAD (Net : ${Math.max(0, baseExpectedFallback - discVal)} MAD)`,
+                                en: `Logged: -${ptsVal} pts / -${discVal} MAD (Net due: ${Math.max(0, baseExpectedFallback - discVal)} MAD)`,
+                              })}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const net = Math.max(0, Math.round(baseExpectedFallback - discVal));
+                                setCaissePromptPaid(String(net));
+                                setCaissePromptExpected(String(net));
+                              }}
+                              className="px-2 py-0.5 rounded bg-emerald-600 text-white font-bold cursor-pointer"
+                            >
+                              {pickLang(lang, {
+                                ar: 'تطبيق الصافي',
+                                fr: 'Appliquer net',
+                                en: 'Apply Net',
+                              })}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <button
                     type="button"

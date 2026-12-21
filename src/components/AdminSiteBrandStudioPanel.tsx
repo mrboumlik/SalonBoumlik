@@ -59,6 +59,7 @@ import {
   clearSiteBrandDraftBackup,
   exportSiteBrandConfigJson,
   extractFirestoreErrorMeta,
+  fillAllSocialLinksWithPresets,
   getSiteBrandConfigWarnings,
   hasSectionCustomCopy,
   isSafeSectionLinkUrl,
@@ -91,6 +92,7 @@ import {
 import {
   SOCIAL_PLATFORM_PRESETS,
   getSocialMonogram,
+  getSocialPlatformPreset,
   getSocialQrKind,
   isSafeSocialHref,
   resolveSocialIcon,
@@ -600,13 +602,21 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
       instagramUrl: ig?.url ?? '',
       facebookHandle: fb?.handle ?? '',
       facebookUrl: fb?.url ?? '',
-      tiktokHandle: tt?.handle ?? '',
+      tiktokHandle: tt && tt.enabled ? tt.handle : '',
       tiktokUrl: tt && tt.enabled ? tt.url : '',
     };
   };
 
   const addSocialEntry = (platformPreset?: string) => {
+    const preset = getSocialPlatformPreset(platformPreset);
     if (draft.socialLinks.length >= 16) {
+      if (preset) {
+        const existingMatch = draft.socialLinks.find((s) => s.platform === preset.platform);
+        if (existingMatch) {
+          setExpandedSocialId(existingMatch.id);
+          return;
+        }
+      }
       showToast(
         lang === 'fr' ? 'Maximum 16 liens sociaux autorisés.' : 'الحد الأقصى هو 16 رابط تواصل.',
         '',
@@ -614,7 +624,6 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
       );
       return;
     }
-    const preset = SOCIAL_PLATFORM_PRESETS.find((p) => p.platform === platformPreset);
     const baseId = preset
       ? sanitizeSocialId(preset.platform)
       : `social_${Date.now().toString(36).slice(-4)}`;
@@ -624,13 +633,35 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
     while (existingIds.has(nextId)) {
       nextId = `${baseId.slice(0, 34)}_${counter++}`;
     }
+    const waDigits = (draft.whatsappDigits || '212635392503').replace(/\D/g, '') || '212635392503';
+    const resolvedHandle =
+      preset?.platform === 'whatsapp' || preset?.platform === 'phone'
+        ? draft.phoneDisplay || '+212 6 35 39 25 03'
+        : preset?.defaultHandle || 'SalonBoumlik';
+    const resolvedUrl =
+      preset?.platform === 'whatsapp'
+        ? `https://wa.me/${waDigits}`
+        : preset?.platform === 'phone'
+        ? `tel:+${waDigits}`
+        : preset?.platform === 'maps'
+        ? draft.mapsUrl || preset.defaultUrl
+        : preset?.platform === 'review'
+        ? draft.googleReviewUrl || preset.defaultUrl
+        : preset?.defaultUrl || 'https://www.salonboumlik.com';
+
     const newEntry: SocialLinkConfig = {
       id: nextId,
       platform: preset ? preset.platform : 'custom',
-      label: preset ? preset.label : lang === 'fr' ? 'Nouveau lien' : 'رابط جديد',
-      handle: '',
-      url: '',
-      iconUrl: '',
+      label:
+        preset && preset.platform !== 'custom'
+          ? preset.label
+          : preset?.platform === 'custom'
+          ? 'Salon Boumlik'
+          : lang === 'fr'
+          ? 'Nouveau lien'
+          : 'رابط جديد',
+      handle: resolvedHandle,
+      url: resolvedUrl,
       enabled: true,
       includeQr: true,
     };
@@ -645,6 +676,68 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
       };
     });
     setExpandedSocialId(nextId);
+  };
+
+  const allSocialsShown =
+    draft.socialLinks.length > 0 && draft.socialLinks.every((s) => s.enabled);
+
+  const fillAllSocialPresets = () => {
+    const nextSocials = fillAllSocialLinksWithPresets(draft.socialLinks, {
+      phoneDisplay: draft.phoneDisplay,
+      whatsappDigits: draft.whatsappDigits,
+      mapsUrl: draft.mapsUrl,
+      googleReviewUrl: draft.googleReviewUrl,
+    });
+    setIsDirty(true);
+    setConfirmReset(false);
+    setDraft((prev) => {
+      const nextDraft: SiteBrandConfig = {
+        ...prev,
+        socialLinks: nextSocials,
+        ...syncLegacySocialMirror(nextSocials),
+      };
+      saveSiteBrandDraftBackup(nextDraft, { pendingCloudSync: true });
+      return nextDraft;
+    });
+    setPendingBackup(readSiteBrandDraftBackup());
+    showToast(
+      lang === 'fr'
+        ? 'Les 16 plateformes ont été pré-remplies (SalonBoumlik) ✓'
+        : 'تمت تعبئة جميع المنصات الـ 16 بإعدادات SalonBoumlik ✓',
+      lang === 'fr'
+        ? 'Affichez ou masquez chaque réseau avec l’icône œil puis enregistrez ou exportez.'
+        : 'يمكنك إظهار أو إخفاء أي منصة بالعين، وتصدير JSON أو الحفظ في أي وقت.',
+      'success'
+    );
+  };
+
+  const toggleAllSocialVisibility = () => {
+    if (draft.socialLinks.length === 0) return;
+    const nextEnabled = !allSocialsShown;
+    setIsDirty(true);
+    setConfirmReset(false);
+    setDraft((prev) => {
+      const nextSocials = prev.socialLinks.map((s) => ({ ...s, enabled: nextEnabled }));
+      const nextDraft: SiteBrandConfig = {
+        ...prev,
+        socialLinks: nextSocials,
+        ...syncLegacySocialMirror(nextSocials),
+      };
+      saveSiteBrandDraftBackup(nextDraft, { pendingCloudSync: true });
+      return nextDraft;
+    });
+    setPendingBackup(readSiteBrandDraftBackup());
+    showToast(
+      nextEnabled
+        ? lang === 'fr'
+          ? 'Toutes les plateformes sont affichées ✓'
+          : 'تم إظهار جميع المنصات ✓'
+        : lang === 'fr'
+        ? 'Toutes les plateformes sont masquées'
+        : 'تم إخفاء جميع المنصات',
+      '',
+      'info'
+    );
   };
 
   const updateSocialEntry = <K extends keyof SocialLinkConfig>(
@@ -2333,17 +2426,63 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
                         <Link2 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                         <span>
                           {lang === 'fr'
-                            ? `Réseaux sociaux & liens (${draft.socialLinks.length}/16)`
-                            : `إدارة روابط التواصل الاجتماعي (${draft.socialLinks.length}/16)`}
+                            ? `Réseaux sociaux & liens (${draft.socialLinks.length}/16 • ${draft.socialLinks.filter((s) => s.enabled).length} actifs)`
+                            : `إدارة روابط التواصل الاجتماعي (${draft.socialLinks.length}/16 • ${draft.socialLinks.filter((s) => s.enabled).length} ظاهر)`}
                         </span>
                       </h4>
                       <p className="text-[10px] text-stone-500 dark:text-zinc-400">
                         {lang === 'fr'
-                          ? 'Ajoutez, modifiez, réordonnez ou activez le QR pour chaque réseau.'
-                          : 'أضف أو عدّل أو رتّب المنصات واختر ظهورها في QR وقائمة الأسعار A4.'}
+                          ? 'Toutes les plateformes sont prêtes : activez/masquez via l’œil et choisissez le QR.'
+                          : 'جميع المنصات جاهزة — فعّل أو أخفِ بأيقونة العين واختر ظهورها في QR وقائمة الأسعار A4.'}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={fillAllSocialPresets}
+                        className="min-h-[32px] px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-800 dark:text-amber-300 text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        title={
+                          lang === 'fr'
+                            ? 'Pré-remplir les 16 plateformes avec SalonBoumlik'
+                            : 'تعبئة جميع المنصات الـ 16 بروابط SalonBoumlik الافتراضية'
+                        }
+                      >
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {lang === 'fr'
+                            ? 'Tout remplir (SalonBoumlik)'
+                            : 'تعبئة الكل (SalonBoumlik)'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={toggleAllSocialVisibility}
+                        className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[10.5px] font-black inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+                          allSocialsShown
+                            ? 'bg-stone-100 dark:bg-zinc-800 border-stone-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-stone-200 dark:hover:bg-zinc-700'
+                            : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
+                        }`}
+                        title={
+                          lang === 'fr'
+                            ? 'Afficher / Masquer toutes les plateformes'
+                            : 'تبديل إظهار الكل / إخفاء الكل'
+                        }
+                      >
+                        {allSocialsShown ? (
+                          <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>
+                          {allSocialsShown
+                            ? lang === 'fr'
+                              ? 'Tout masquer'
+                              : 'إخفاء الكل'
+                            : lang === 'fr'
+                            ? 'Tout afficher'
+                            : 'إظهار الكل'}
+                        </span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => addSocialEntry('custom')}
@@ -2364,20 +2503,29 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
                     </div>
                   </div>
 
-                  {/* Quick Add Presets */}
+                  {/* Quick Add / Jump Presets */}
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     {(['youtube', 'snapchat', 'x', 'telegram', 'tiktok', 'threads', 'linkedin', 'website'] as const).map(
                       (pk) => {
                         const preset = SOCIAL_PLATFORM_PRESETS.find((p) => p.platform === pk);
                         if (!preset) return null;
+                        const existsInList = draft.socialLinks.some((s) => s.platform === pk);
                         return (
                           <button
                             key={pk}
                             type="button"
                             onClick={() => addSocialEntry(pk)}
-                            className="px-2 py-1 rounded-lg bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 hover:border-amber-500/60 text-[10px] font-bold text-slate-700 dark:text-zinc-300 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            className={`px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                              existsInList
+                                ? 'bg-amber-50/70 dark:bg-amber-500/10 border-amber-300/60 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 hover:border-amber-500'
+                                : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 hover:border-amber-500/60 text-slate-700 dark:text-zinc-300'
+                            }`}
                           >
-                            <Plus className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                            {existsInList ? (
+                              <Check className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                            ) : (
+                              <Plus className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                            )}
                             {resolveSocialIcon(preset.platform, '', '', { className: 'w-3 h-3 shrink-0' })}
                             <span>{preset.label}</span>
                           </button>

@@ -1,5 +1,11 @@
 import { AppointmentBooking, CrmClientProfile, Language } from '../types';
 import { pickLang } from './i18n';
+import {
+  computePointsCashValueMAD,
+  getCachedLoyaltyConfig,
+  getServiceLoyaltyPoints,
+  LoyaltyConfig,
+} from './loyaltyConfigStore';
 
 export interface LoyaltyMilestoneTier {
   targetVisits: number;
@@ -62,10 +68,16 @@ export interface BookingLoyaltyPointsBreakdown {
  * the actual services chosen (and price tier for variable services like color/protein).
  */
 export function computeBookingLoyaltyPoints(
-  booking?: Partial<AppointmentBooking> | null
+  booking?: Partial<AppointmentBooking> | null,
+  config?: LoyaltyConfig
 ): BookingLoyaltyPointsBreakdown {
+  const cfg = config ?? getCachedLoyaltyConfig();
+  const minPts = Math.max(0, Number(cfg.minPointsPerVisit) || 0);
+  const maxPts = Math.max(minPts || 1, Number(cfg.maxPointsPerVisit) || 50);
+  const madPerPoint = Math.max(1, Number(cfg.madPerPoint) || 10);
+
   if (!booking) {
-    return { points: DEFAULT_FALLBACK_POINTS_PER_VISIT, breakdown: [] };
+    return { points: Math.max(minPts, 1), breakdown: [] };
   }
 
   const items = Array.isArray(booking.cartItemsSummary) ? booking.cartItemsSummary : [];
@@ -75,18 +87,8 @@ export function computeBookingLoyaltyPoints(
 
     for (const item of items) {
       const id = String(item.serviceId || '').trim();
-      let pts = SERVICE_LOYALTY_POINTS[id] ?? 0;
-
-      if (id === 'protein') {
-        const price = Number(item.finalPrice || item.originalPrice || 200);
-        pts = price >= 300 ? 22 : price >= 250 ? 20 : 18;
-      } else if (id === 'hair-color') {
-        const price = Number(item.finalPrice || item.originalPrice || 100);
-        pts = price >= 140 ? 14 : price >= 100 ? 11 : 8;
-      } else if (pts === 0) {
-        const price = Number(item.finalPrice || item.originalPrice || 0);
-        pts = price > 0 ? Math.max(2, Math.min(18, Math.round(price / 5))) : 4;
-      }
+      const price = Number(item.finalPrice ?? item.originalPrice ?? 0);
+      const pts = getServiceLoyaltyPoints(id, price, cfg);
 
       sum += pts;
       breakdown.push({
@@ -96,8 +98,10 @@ export function computeBookingLoyaltyPoints(
       });
     }
 
+    const totalMAD = Number(booking.finalTotalMAD || 0);
+    const computed = sum > 0 ? sum : totalMAD > 0 ? Math.round(totalMAD / madPerPoint) : minPts;
     return {
-      points: Math.max(3, Math.min(35, sum)),
+      points: Math.max(minPts, Math.min(maxPts, Math.round(computed))),
       breakdown,
     };
   }
@@ -105,12 +109,12 @@ export function computeBookingLoyaltyPoints(
   const totalMAD = Number(booking.finalTotalMAD || 0);
   if (totalMAD > 0) {
     return {
-      points: Math.max(3, Math.min(25, Math.round(totalMAD / 5))),
+      points: Math.max(minPts, Math.min(maxPts, Math.round(totalMAD / madPerPoint))),
       breakdown: [],
     };
   }
 
-  return { points: DEFAULT_FALLBACK_POINTS_PER_VISIT, breakdown: [] };
+  return { points: Math.max(minPts, DEFAULT_FALLBACK_POINTS_PER_VISIT), breakdown: [] };
 }
 
 /**
@@ -198,10 +202,12 @@ export function getVerifiedVisitsCount(
  */
 export function computeLoyaltyProgress(
   verifiedVisitsInput: number,
-  lang: Language = 'ar'
+  lang: Language = 'ar',
+  config?: LoyaltyConfig
 ): LoyaltyProgressState {
+  const cfg = config ?? getCachedLoyaltyConfig();
   const verifiedVisits = Math.max(0, Math.floor(verifiedVisitsInput || 0));
-  const tierSize = 5;
+  const tierSize = Math.max(2, Math.round(Number(cfg.visitMilestoneStep) || 5));
   const currentTierNumber = Math.floor(verifiedVisits / tierSize) + 1;
   const previousMilestone = (currentTierNumber - 1) * tierSize;
   const nextMilestone = currentTierNumber * tierSize;
@@ -214,7 +220,7 @@ export function computeLoyaltyProgress(
   const displayBracketCount = justUnlockedMilestone ? tierSize : stepsInCurrentBracket;
   const progressPercent = Math.round((stepsInCurrentBracket / tierSize) * 100);
 
-  // Show [5, 10, 15, 20] dynamically as client advances
+  // Show 4 dynamic tiers as client advances
   const maxVisibleTierCount = Math.max(4, currentTierNumber + 1);
   const tiers: LoyaltyMilestoneTier[] = Array.from({ length: maxVisibleTierCount }, (_, idx) => {
     const tierNumber = idx + 1;
@@ -224,7 +230,7 @@ export function computeLoyaltyProgress(
       tierNumber,
       unlocked: verifiedVisits >= targetVisits,
       isCurrentTarget: targetVisits === nextMilestone,
-      rewardTitle: getMilestoneRewardLabel(targetVisits, lang),
+      rewardTitle: getMilestoneRewardLabel(Math.round((targetVisits / tierSize) * 5), lang),
     };
   });
 
@@ -240,9 +246,9 @@ export function computeLoyaltyProgress(
     progressPercent,
     justUnlockedMilestone,
     unlockedCount,
-    nextRewardTitle: getMilestoneRewardLabel(nextMilestone, lang),
+    nextRewardTitle: getMilestoneRewardLabel(Math.round((nextMilestone / tierSize) * 5), lang),
     justUnlockedRewardTitle: justUnlockedMilestone
-      ? getMilestoneRewardLabel(justUnlockedMilestone, lang)
+      ? getMilestoneRewardLabel(Math.round((justUnlockedMilestone / tierSize) * 5), lang)
       : null,
     tiers,
   };
@@ -392,22 +398,84 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
   },
 ];
 
+export function getEffectiveLoyaltyTiers(config?: LoyaltyConfig): LoyaltyPointRewardTier[] {
+  const cfg = config ?? getCachedLoyaltyConfig();
+  const tiers: LoyaltyPointRewardTier[] = [];
+
+  for (const sr of cfg.serviceRewards || []) {
+    if (!sr.enabled) continue;
+    tiers.push({
+      id: sr.id,
+      pointsCost: sr.pointsCost,
+      discountMAD: 0,
+      rewardKind: sr.rewardKind,
+      label: {
+        ar: sr.labelAr || (sr.rewardKind === 'free_mask' ? 'ماسك للوجه مجاني' : 'غسل شعر مجاني'),
+        fr: sr.labelFr || (sr.rewardKind === 'free_mask' ? 'Masque Visage Gratuit' : 'Shampoing Gratuit'),
+        en: sr.labelEn || (sr.rewardKind === 'free_mask' ? 'Free Facial Mask' : 'Free Hair Wash'),
+        es: sr.rewardKind === 'free_mask' ? 'Mascarilla Gratis' : 'Lavado Gratis',
+      },
+      description: {
+        ar: sr.descriptionAr || 'مكافأة خدمة مجانية من نقاط الولاء',
+        fr: sr.descriptionFr || 'Service offert via vos points',
+        en: sr.descriptionEn || 'Complimentary service via loyalty points',
+        es: 'Servicio gratis con tus puntos',
+      },
+    });
+  }
+
+  for (const ct of cfg.cashTiers || []) {
+    if (!ct.enabled) continue;
+    const labelAr = ct.labelAr || `تخفيض ${ct.discountMAD} دراهم`;
+    const labelFr = ct.labelFr || `Remise ${ct.discountMAD} MAD`;
+    const labelEn = ct.labelEn || `${ct.discountMAD} MAD Discount`;
+    tiers.push({
+      id: ct.id,
+      pointsCost: ct.pointsCost,
+      discountMAD: ct.discountMAD,
+      rewardKind: 'discount',
+      label: {
+        ar: labelAr,
+        fr: labelFr,
+        en: labelEn,
+        es: `${ct.discountMAD} MAD dto.`,
+      },
+      description: {
+        ar: `استبدال ${ct.pointsCost} نقطة ← خصم ${ct.discountMAD} MAD`,
+        fr: `Échange ${ct.pointsCost} pts → remise ${ct.discountMAD} MAD`,
+        en: `Convert ${ct.pointsCost} pts → ${ct.discountMAD} MAD off`,
+        es: `Canjea ${ct.pointsCost} pts → ${ct.discountMAD} MAD dto.`,
+      },
+    });
+  }
+
+  return tiers.sort((a, b) => a.pointsCost - b.pointsCost || a.discountMAD - b.discountMAD);
+}
+
 export interface ClientLoyaltyPointsSummary {
   pointsBalance: number;
   pointsEarnedTotal: number;
   pointsRedeemedTotal: number;
+  pointsCashValueMAD: number;
+  pointsPerMad: number;
+  madPerPoint: number;
+  maxDiscountPerTicketMAD: number;
+  allowStackingMilestoneAndPoints: boolean;
   activeDiscountMAD: number;
   nextTier: LoyaltyPointRewardTier | null;
   pointsRemainingForNextTier: number;
   progressToNextTierPct: number;
   canRedeemAny: boolean;
+  tiers: LoyaltyPointRewardTier[];
 }
 
 export function computeClientPointsSummary(
   verifiedVisits: number,
   crmProfile?: CrmClientProfile | null,
-  clientBookings?: AppointmentBooking[]
+  clientBookings?: AppointmentBooking[],
+  config?: LoyaltyConfig
 ): ClientLoyaltyPointsSummary {
+  const cfg = config ?? getCachedLoyaltyConfig();
   const safeVisits = Math.max(0, Math.floor(verifiedVisits || 0));
   const storedRedeemed =
     typeof crmProfile?.pointsRedeemedTotal === 'number'
@@ -436,7 +504,7 @@ export function computeClientPointsSummary(
     const completedList = (clientBookings || []).filter((b) => b.status === 'completed');
     const estimatedFromBookings =
       completedList.length > 0
-        ? completedList.reduce((sum, b) => sum + computeBookingLoyaltyPoints(b).points, 0)
+        ? completedList.reduce((sum, b) => sum + computeBookingLoyaltyPoints(b, cfg).points, 0)
         : 0;
     const unrecordedVisits = Math.max(0, safeVisits - completedList.length);
     const baselineEarned =
@@ -446,25 +514,33 @@ export function computeClientPointsSummary(
     pointsBalance = Math.max(0, pointsEarnedTotal - storedRedeemed);
   }
 
+  const effectiveTiers = getEffectiveLoyaltyTiers(cfg);
+  const tierPool = effectiveTiers.length > 0 ? effectiveTiers : LOYALTY_POINT_TIERS;
   const nextTier =
-    LOYALTY_POINT_TIERS.find((t) => pointsBalance < t.pointsCost) ||
-    LOYALTY_POINT_TIERS[LOYALTY_POINT_TIERS.length - 1];
+    tierPool.find((t) => pointsBalance < t.pointsCost) || tierPool[tierPool.length - 1];
 
   const pointsRemainingForNextTier = Math.max(0, nextTier.pointsCost - pointsBalance);
   const progressToNextTierPct = Math.min(
     100,
-    Math.round((pointsBalance / nextTier.pointsCost) * 100)
+    Math.round((pointsBalance / Math.max(1, nextTier.pointsCost)) * 100)
   );
-  const canRedeemAny = LOYALTY_POINT_TIERS.some((t) => pointsBalance >= t.pointsCost);
+  const canRedeemAny = tierPool.some((t) => pointsBalance >= t.pointsCost);
+  const pointsCashValueMAD = computePointsCashValueMAD(pointsBalance, cfg);
 
   return {
     pointsBalance,
     pointsEarnedTotal,
     pointsRedeemedTotal: storedRedeemed,
+    pointsCashValueMAD,
+    pointsPerMad: cfg.pointsPerMad,
+    madPerPoint: cfg.madPerPoint,
+    maxDiscountPerTicketMAD: cfg.maxDiscountPerTicketMAD,
+    allowStackingMilestoneAndPoints: cfg.allowStackingMilestoneAndPoints,
     activeDiscountMAD: Math.max(0, crmProfile?.customDiscountMAD ?? 0),
     nextTier,
     pointsRemainingForNextTier,
     progressToNextTierPct,
     canRedeemAny,
+    tiers: tierPool,
   };
 }

@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Ticket,
   Crown,
+  Sliders,
 } from 'lucide-react';
 import { AppointmentBooking, CrmClientProfile } from '../types';
 import {
@@ -21,7 +22,17 @@ import {
   recordClientRewardChoice,
   redeemLoyaltyPointsForDiscount,
 } from '../utils/crmStore';
-import { LOYALTY_POINT_TIERS, DEFAULT_FALLBACK_POINTS_PER_VISIT } from '../utils/loyaltyEngine';
+import {
+  getEffectiveLoyaltyTiers,
+  LOYALTY_POINT_TIERS,
+  DEFAULT_FALLBACK_POINTS_PER_VISIT,
+} from '../utils/loyaltyEngine';
+import {
+  computePointsCashValueMAD,
+  formatMADValue,
+  useLoyaltyConfig,
+} from '../utils/loyaltyConfigStore';
+import { LoyaltyConfigAdminPanel } from './LoyaltyConfigAdminPanel';
 import { sendDualAlert } from '../utils/notifications';
 import { useLanguage } from '../context/LanguageContext';
 import { pickLang } from '../utils/i18n';
@@ -42,6 +53,12 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
 }) => {
   const { lang } = useLanguage();
   useTimeFormatMode();
+  const loyaltyConfig = useLoyaltyConfig();
+  const effectiveTiers = useMemo(() => {
+    const tiers = getEffectiveLoyaltyTiers(loyaltyConfig);
+    return tiers.length > 0 ? tiers : LOYALTY_POINT_TIERS;
+  }, [loyaltyConfig]);
+  const [adminSubTab, setAdminSubTab] = useState<'balances' | 'config'>('balances');
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'redeemable' | 'active_discount' | 'vip'>('all');
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -84,8 +101,9 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
   }, [allClients]);
 
   const filteredClients = useMemo(() => {
+    const minTierCost = effectiveTiers[0]?.pointsCost ?? 50;
     return allClients.filter((c) => {
-      if (filterMode === 'redeemable' && c.loyaltyPoints < LOYALTY_POINT_TIERS[0].pointsCost) {
+      if (filterMode === 'redeemable' && c.loyaltyPoints < minTierCost) {
         return false;
       }
       if (filterMode === 'active_discount' && c.customDiscountMAD <= 0) {
@@ -100,7 +118,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
         phones: [c.phoneDisplay, c.normalizedPhone],
       });
     });
-  }, [allClients, filterMode, search]);
+  }, [allClients, effectiveTiers, filterMode, search]);
 
   const handleAwardBonusPoints = async (
     c: (typeof allClients)[number],
@@ -330,6 +348,50 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
 
   return (
     <div className="space-y-4 text-xs">
+      {/* Sub-tab Switcher: Client Balances vs Loyalty Program Config */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setAdminSubTab('balances')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-black border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            adminSubTab === 'balances'
+              ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+              : 'bg-white dark:bg-[#141720] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-amber-400'
+          }`}
+        >
+          <Coins className="w-3.5 h-3.5" />
+          <span>
+            {pickLang(lang, {
+              ar: 'أرصدة الزبناء والمكافآت',
+              fr: 'Soldes clients & récompenses',
+              en: 'Client Balances & Rewards',
+            })}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setAdminSubTab('config')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-black border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            adminSubTab === 'config'
+              ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+              : 'bg-white dark:bg-[#141720] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-amber-400'
+          }`}
+        >
+          <Sliders className="w-3.5 h-3.5" />
+          <span>
+            {pickLang(lang, {
+              ar: 'إعدادات القواعد والتحويل',
+              fr: 'Configuration & taux',
+              en: 'Rules & Config',
+            })}
+          </span>
+        </button>
+      </div>
+
+      {adminSubTab === 'config' ? (
+        <LoyaltyConfigAdminPanel />
+      ) : (
+        <>
       {/* Header & Program Rules */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#141720] border border-amber-300 dark:border-amber-500/35 shadow-xs space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -352,21 +414,15 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
             </h3>
             <p className="text-[11px] text-slate-600 dark:text-zinc-400 mt-0.5">
               {pickLang(lang, {
-                ar: 'يكتسب الزبون نقاط ولاء حسب الخدمة المختارة (+3 إلى +22 نقطة/زيارة) فور تأكيد الحضور، ويمكنه استبدالها بهدايا وخصومات مدروسة.',
-                fr: 'Le client gagne des points selon ses prestations (+3 à +22 pts/visite) à chaque présence confirmée, échangeables contre des cadeaux et remises.',
-                amz: 'ⵉⵜⵜⴰⵎⵥ ⵓⵎⵙⴰⵖ ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵙ ⵜⵡⵓⵔⵉ (+3–22 pts/ⵜⵉⵔⵣⵉ) ⴷⴼⴼⵉⵔ ⵓⵙⵏⵜⵎ.',
-                en: 'Clients earn service-based points (+3 to +22 pts/visit) upon confirmed check-in, redeemable for balanced rewards and discounts.',
-                es: 'El cliente gana puntos según el servicio (+3 a +22 pts/visita) al confirmar asistencia.',
-                zh: '顾客在确认签到后可按服务项目获得积分（每次 +3 至 +22 分），用于兑换礼品与折扣。',
-                pt: 'Os clientes ganham pontos por serviço (+3 a +22 pts/visita) após check-in confirmado, trocáveis por prémios e descontos.',
-                de: 'Kunden sammeln je nach Leistung Punkte (+3 bis +22 Pkt./Besuch) beim bestätigten Check-in für Prämien und Rabatte.',
-                hi: 'ग्राहक पुष्टि के बाद प्रत्येक सेवा के अनुसार (+3 से +22 अंक/विज़िट) कमाते हैं, जिन्हें पुरस्कारों और छूट के लिए रिडीम किया जा सकता है।',
+                ar: `القواعد الحالية: 1 نقطة لكل ${loyaltyConfig.madPerPoint} MAD · ${loyaltyConfig.pointsPerMad} نقط = 1 MAD (50 نقطة = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) · سقف الخصم: ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/تذكرة.`,
+                fr: `Règles actives : 1 pt / ${loyaltyConfig.madPerPoint} MAD · ${loyaltyConfig.pointsPerMad} pts = 1 MAD (50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) · Plafond : ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/ticket.`,
+                en: `Active rules: 1 pt per ${loyaltyConfig.madPerPoint} MAD · ${loyaltyConfig.pointsPerMad} pts = 1 MAD (50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) · Max discount: ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/ticket.`,
               })}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold font-mono tabular-nums">
-            {LOYALTY_POINT_TIERS.map((tier) => (
+            {effectiveTiers.map((tier) => (
               <span
                 key={tier.id}
                 className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-zinc-900 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300"
@@ -386,6 +442,9 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
             </span>
             <span className="text-xl font-black text-amber-700 dark:text-amber-400 font-mono tabular-nums">
               {kpis.totalActivePoints.toLocaleString('en-US')} <span className="text-[11px]">pts</span>
+            </span>
+            <span className="block text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
+              ≈ {formatMADValue(computePointsCashValueMAD(kpis.totalActivePoints, loyaltyConfig))} MAD
             </span>
           </div>
 
@@ -503,13 +562,14 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {filteredClients.map((c) => {
-            const maxTier = LOYALTY_POINT_TIERS[LOYALTY_POINT_TIERS.length - 1];
+            const maxTier = effectiveTiers[effectiveTiers.length - 1];
             const nextTier =
-              LOYALTY_POINT_TIERS.find((t) => c.loyaltyPoints < t.pointsCost) || maxTier;
+              effectiveTiers.find((t) => c.loyaltyPoints < t.pointsCost) || maxTier;
             const progressPct = Math.min(
               100,
-              Math.round((c.loyaltyPoints / nextTier.pointsCost) * 100)
+              Math.round((c.loyaltyPoints / Math.max(1, nextTier.pointsCost)) * 100)
             );
+            const cashValueMAD = computePointsCashValueMAD(c.loyaltyPoints, loyaltyConfig);
             const isBusy = busyKey?.startsWith(c.id);
             const nextTierLabel = pickLang(lang, nextTier.label);
 
@@ -542,7 +602,10 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                     <div className="text-xl font-black text-amber-700 dark:text-amber-400 font-mono tabular-nums leading-none">
                       {c.loyaltyPoints} <span className="text-[11px] text-amber-600 dark:text-amber-300">pts</span>
                     </div>
-                    <div className="text-[10px] text-slate-500 dark:text-zinc-500 font-mono tabular-nums mt-1">
+                    <div className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                      = {formatMADValue(cashValueMAD)} MAD
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-zinc-500 font-mono tabular-nums mt-0.5">
                       <span dir="ltr">+{c.pointsEarnedTotal}</span> {pickLang(lang, { ar: 'مكتسبة', fr: 'gagnés', amz: 'ⵉⵜⵜⵓⵙⴽⵔⵏ', en: 'earned', es: 'ganados', zh: '已获', pt: 'ganhos', de: 'verdient', hi: 'अर्जित' })} · <span dir="ltr">-{c.pointsRedeemedTotal}</span> {pickLang(lang, { ar: 'مستبدلة', fr: 'échangés', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'redeemed', es: 'canjeados', zh: '已兑', pt: 'resgatados', de: 'eingelöst', hi: 'रिडीम' })}
                     </div>
                   </div>
@@ -591,7 +654,8 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                 {/* Reward Choice Status Badge & One-Click Staff Actions */}
                 {(() => {
                   const thresholdReached =
-                    c.loyaltyPoints >= LOYALTY_POINT_TIERS[0].pointsCost || c.verifiedVisits >= 5;
+                    c.loyaltyPoints >= (effectiveTiers[0]?.pointsCost ?? 50) ||
+                    c.verifiedVisits >= loyaltyConfig.visitMilestoneStep;
                   const decision = parseClientRewardDecision(c.rewardNote, {
                     customDiscountMAD: c.customDiscountMAD,
                     thresholdReached,
@@ -599,8 +663,8 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                   if (!thresholdReached && decision.status === 'none') return null;
 
                   const eligibleTier =
-                    [...LOYALTY_POINT_TIERS].reverse().find((t) => c.loyaltyPoints >= t.pointsCost) ||
-                    LOYALTY_POINT_TIERS[0];
+                    [...effectiveTiers].reverse().find((t) => c.loyaltyPoints >= t.pointsCost) ||
+                    effectiveTiers[0];
 
                   const handleStaffChoice = async (choice: 'redeem' | 'keep') => {
                     setBusyKey(`${c.id}-choice-${choice}`);
@@ -734,7 +798,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                    {LOYALTY_POINT_TIERS.map((tier) => {
+                    {effectiveTiers.map((tier) => {
                       const canRedeem = c.loyaltyPoints >= tier.pointsCost;
                       return (
                         <button
@@ -853,6 +917,8 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
           })}
         </span>
       </div>
+        </>
+      )}
     </div>
   );
 };

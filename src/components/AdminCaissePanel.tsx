@@ -40,6 +40,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { stripLoyaltyNoteTag } from '../utils/loyaltyConfigStore';
 import {
   AppointmentBooking,
   CaisseBarberId,
@@ -10973,8 +10974,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   : isCarriedOverCreditEntry
                   ? `رصيد مدوّر من الشهر الفايت — داز ليه وبقى ليه حتى يبغيه`
                   : entry.clientName && isClientDepositEntryType(entry.type)
-                  ? `${entry.clientName}${entry.note ? ` · ${entry.note}` : ''}`
-                  : entry.note?.trim() || entry.clientName || badge.label;
+                  ? `${entry.clientName}${stripLoyaltyNoteTag(entry.note) ? ` · ${stripLoyaltyNoteTag(entry.note)}` : ''}`
+                  : stripLoyaltyNoteTag(entry.note) || entry.clientName || badge.label;
               const timePart = formatTimeHM(getAuthoritativeCaisseEntryIso(entry));
               const isNegativeAmount =
                 entry.type === 'expense' ||
@@ -11115,9 +11116,31 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </div>
                       )}
 
-                      {entry.note && (
+                      {(Number(entry.loyaltyPointsRedeemed) > 0 || Number(entry.loyaltyDiscountMAD) > 0) && (
+                        <div className="inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 font-mono font-bold text-[11px]">
+                          <Coins className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                          <span>
+                            {Number(entry.loyaltyPointsRedeemed) > 0
+                              ? `-${entry.loyaltyPointsRedeemed} pts`
+                              : ''}
+                            {Number(entry.loyaltyPointsRedeemed) > 0 && Number(entry.loyaltyDiscountMAD) > 0
+                              ? ' · '
+                              : ''}
+                            {Number(entry.loyaltyDiscountMAD) > 0
+                              ? `-${formatMAD(entry.loyaltyDiscountMAD || 0)}`
+                              : ''}
+                          </span>
+                          {entry.loyaltyRewardLabel && (
+                            <span className="font-sans text-[10px] opacity-80">
+                              ({entry.loyaltyRewardLabel})
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {stripLoyaltyNoteTag(entry.note) && (
                         <div className="text-zinc-600 dark:text-zinc-300">
-                          ملاحظة: {entry.note}
+                          ملاحظة: {stripLoyaltyNoteTag(entry.note)}
                         </div>
                       )}
 
@@ -14619,7 +14642,24 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                                   <div className="text-[10px] text-zinc-500 flex items-center gap-2 flex-wrap">
                                     {timePart && <span className="font-mono">{timePart}</span>}
                                     {item.clientName && <span>· {item.clientName}</span>}
-                                    {item.note && <span>· {item.note}</span>}
+                                    {(Number(item.loyaltyPointsRedeemed) > 0 ||
+                                      Number(item.loyaltyDiscountMAD) > 0) && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-mono font-bold">
+                                        {Number(item.loyaltyPointsRedeemed) > 0
+                                          ? `-${item.loyaltyPointsRedeemed} pts`
+                                          : ''}
+                                        {Number(item.loyaltyPointsRedeemed) > 0 &&
+                                        Number(item.loyaltyDiscountMAD) > 0
+                                          ? ' / '
+                                          : ''}
+                                        {Number(item.loyaltyDiscountMAD) > 0
+                                          ? `-${maskNum(item.loyaltyDiscountMAD || 0)} MAD`
+                                          : ''}
+                                      </span>
+                                    )}
+                                    {stripLoyaltyNoteTag(item.note) && (
+                                      <span>· {stripLoyaltyNoteTag(item.note)}</span>
+                                    )}
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0">
