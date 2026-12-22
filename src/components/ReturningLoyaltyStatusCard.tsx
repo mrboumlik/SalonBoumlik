@@ -23,7 +23,9 @@ import {
   formatMADValue,
   useLoyaltyConfig,
 } from '../utils/loyaltyConfigStore';
+import { resolveEffectiveServicePrices, useShopPricingConfig } from '../utils/shopPricingStore';
 import { pickLang } from '../utils/i18n';
+import { BidiToken } from './BidiToken';
 
 interface ReturningLoyaltyStatusCardProps {
   clientName: string;
@@ -60,11 +62,21 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
   onRedeemTier,
 }) => {
   const loyaltyConfig = useLoyaltyConfig();
-  const effectiveTiers = getEffectiveLoyaltyTiers(loyaltyConfig);
+  const shopPricingConfig = useShopPricingConfig();
+  const priceMap = React.useMemo(
+    () =>
+      resolveEffectiveServicePrices({
+        dateStr: new Date().toISOString().slice(0, 10),
+        shopConfig: shopPricingConfig,
+      }).priceMap,
+    [shopPricingConfig]
+  );
+  const effectiveTiers = getEffectiveLoyaltyTiers(loyaltyConfig, priceMap);
   const tierPool = effectiveTiers.length > 0 ? effectiveTiers : LOYALTY_POINT_TIERS;
   const progress = providedProgress ?? computeLoyaltyProgress(verifiedVisits, lang, loyaltyConfig);
   const points =
-    providedPointsSummary ?? computeClientPointsSummary(verifiedVisits, crmProfile, undefined, loyaltyConfig);
+    providedPointsSummary ??
+    computeClientPointsSummary(verifiedVisits, crmProfile, undefined, loyaltyConfig, priceMap);
   const cashValueMAD = computePointsCashValueMAD(points.pointsBalance, loyaltyConfig);
 
   const resolvedVip = Boolean(isVip ?? crmProfile?.isVip);
@@ -150,6 +162,8 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
 
   return (
     <div
+      dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      lang={lang}
       className={`rounded-2xl border border-amber-200/80 dark:border-amber-500/30 bg-gradient-to-br from-amber-50/70 via-white to-stone-50 dark:from-amber-950/20 dark:via-[#12141B] dark:to-[#12141B] ${
         compact ? 'p-3 space-y-2' : 'p-3.5 space-y-3'
       } text-xs transition-colors`}
@@ -349,12 +363,14 @@ export const ReturningLoyaltyStatusCard: React.FC<ReturningLoyaltyStatusCardProp
                     <Coins className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
                     <span className="truncate">{pointsTierLabel}</span>
                   </span>
-                  <span className="font-mono font-bold text-amber-700 dark:text-amber-300 tabular-nums flex-shrink-0">
-                    {points.pointsBalance}/{points.nextTier.pointsCost}
-                    <span className="ms-1 text-emerald-700 dark:text-emerald-400">
-                      (= {formatMADValue(cashValueMAD)} MAD)
-                    </span>
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <BidiToken className="font-mono font-bold text-amber-700 dark:text-amber-300">
+                      {`${points.pointsBalance}/${points.nextTier.pointsCost}`}
+                    </BidiToken>
+                    <BidiToken className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                      {`= ${formatMADValue(cashValueMAD)} MAD`}
+                    </BidiToken>
+                  </div>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-stone-200 dark:bg-zinc-800 overflow-hidden">
                   <div

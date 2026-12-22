@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc, getDocFromServer, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { OFFICIAL_SALON_BOUMLIK_BRAND_ASSETS, SALON_INFO } from '../data/barbershopData';
 import { CIH_BANK_DETAILS, CIH_QR_IMAGE_SRC } from './cihReceipt';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  db,
+  extractFirestoreFailure,
+  FIRESTORE_DATABASE_ID,
+  isTransientFirestoreUnavailable,
+} from './firebase';
 import {
   acquireWriteCooldown,
   isQuotaSoftCapReached,
@@ -166,12 +171,29 @@ const SITE_BRAND_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const SITE_BRAND_SAVE_COOLDOWN_MS = 3000; // 3 seconds double-click protection
 
 export const SITE_BRAND_SECURITY_RULE_HINT =
-  "match /settings/{settingId} { allow get: if isValidId(settingId) && request.time != null; allow create, update: if isValidId(settingId) && (settingId == 'siteBrandStudio' && isValidSiteBrandConfig(incoming())); }";
+  "match /settings/{settingId} { allow get: if isValidId(settingId) && request.time != null; allow create: if isValidId(settingId) && settingId == 'siteBrandStudio' && isValidSiteBrandConfig(incoming()); allow update: if isValidId(settingId) && settingId == 'siteBrandStudio' && isValidSiteBrandUpdate(incoming()); }";
+
+export type SiteBrandSyncStatus = 'published' | 'failed' | 'dirty' | 'local_only';
+
+export interface SiteBrandSyncMeta {
+  status: SiteBrandSyncStatus;
+  databaseId: string;
+  lastPublishedAt?: string;
+  lastPublishedBy?: string;
+  lastErrorCode?: string;
+  lastErrorMessage?: string;
+  lastErrorDocPath?: string;
+  lastErrorOperation?: string;
+}
+
+export const SITE_BRAND_SYNC_META_KEY = 'sb_site_brand_sync_meta_v1';
+const SITE_BRAND_SYNC_EVENT = 'sb-site-brand-sync-meta-change';
 
 export interface SiteBrandDraftBackup {
   config: SiteBrandConfig;
   savedAt: string;
   pendingCloudSync: boolean;
+  databaseId?: string;
   lastErrorCode?: string;
   lastErrorMessage?: string;
 }
@@ -179,42 +201,138 @@ export interface SiteBrandDraftBackup {
 export class SiteBrandSaveError extends Error {
   code: string;
   rawMessage: string;
+  docPath: string;
+  operation: string;
+  databaseId: string;
+  payloadKeys?: string[];
+  payloadFieldTypes?: Record<string, string>;
+  rejectedFields?: string[];
 
-  constructor(code: string, rawMessage: string) {
+  constructor(
+    code: string,
+    rawMessage: string,
+    docPath = `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`,
+    operation = 'setDoc',
+    databaseId = FIRESTORE_DATABASE_ID,
+    diagnostics?: {
+      payloadKeys?: string[];
+      payloadFieldTypes?: Record<string, string>;
+      rejectedFields?: string[];
+    }
+  ) {
     super(rawMessage || code);
     this.name = 'SiteBrandSaveError';
     this.code = code || 'unknown';
     this.rawMessage = rawMessage || '';
+    this.docPath = docPath;
+    this.operation = operation;
+    this.databaseId = databaseId || FIRESTORE_DATABASE_ID;
+    this.payloadKeys = diagnostics?.payloadKeys;
+    this.payloadFieldTypes = diagnostics?.payloadFieldTypes;
+    this.rejectedFields = diagnostics?.rejectedFields;
   }
 }
 
 export function extractFirestoreErrorMeta(error: unknown): {
   code: string;
   message: string;
+  docPath?: string;
+  operation?: string;
+  databaseId: string;
+  payloadKeys?: string[];
+  payloadFieldTypes?: Record<string, string>;
+  rejectedFields?: string[];
 } {
   if (error instanceof SiteBrandSaveError) {
-    return { code: error.code, message: error.rawMessage || error.message };
+    return {
+      code: error.code,
+      message: error.rawMessage || error.message,
+      docPath: error.docPath,
+      operation: error.operation,
+      databaseId: error.databaseId || FIRESTORE_DATABASE_ID,
+      payloadKeys: error.payloadKeys,
+      payloadFieldTypes: error.payloadFieldTypes,
+      rejectedFields: error.rejectedFields,
+    };
   }
-  const obj = error as { code?: unknown; message?: unknown } | null;
-  let code = typeof obj?.code === 'string' && obj.code.trim() ? obj.code.trim() : '';
-  const message =
-    error instanceof Error ? error.message : typeof obj?.message === 'string' ? obj.message : String(error || '');
+  const diag = extractFirestoreFailure(
+    error,
+    'setDoc',
+    `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`
+  );
+  return {
+    code: diag.errorCode,
+    message: diag.errorMessage,
+    docPath: diag.docPath,
+    operation: diag.operation,
+    databaseId: diag.databaseId,
+  };
+}
 
-  if (!code && message) {
-    const codeMatch = message.match(/\b(permission-denied|invalid-argument|unavailable|failed-precondition|unauthenticated|resource-exhausted|deadline-exceeded|not-found|aborted|already-exists|cancelled|data-loss|internal|unknown)\b/i);
-    if (codeMatch?.[1]) {
-      code = codeMatch[1].toLowerCase();
-    } else if (/insufficient permissions/i.test(message)) {
-      code = 'permission-denied';
-    } else if (/offline|network/i.test(message)) {
-      code = 'unavailable';
+export function getSiteBrandSyncMeta(): SiteBrandSyncMeta {
+  try {
+    const raw = safeStorageGet(SITE_BRAND_SYNC_META_KEY, 'local');
+    if (!raw) return { status: 'local_only', databaseId: FIRESTORE_DATABASE_ID };
+    const parsed = JSON.parse(raw) as Partial<SiteBrandSyncMeta>;
+    const status: SiteBrandSyncStatus =
+      parsed.status === 'published' || parsed.status === 'failed' || parsed.status === 'dirty'
+        ? parsed.status
+        : 'local_only';
+    return {
+      status,
+      databaseId:
+        typeof parsed.databaseId === 'string' && parsed.databaseId
+          ? parsed.databaseId
+          : FIRESTORE_DATABASE_ID,
+      lastPublishedAt: typeof parsed.lastPublishedAt === 'string' ? parsed.lastPublishedAt : undefined,
+      lastPublishedBy: typeof parsed.lastPublishedBy === 'string' ? parsed.lastPublishedBy : undefined,
+      lastErrorCode: typeof parsed.lastErrorCode === 'string' ? parsed.lastErrorCode : undefined,
+      lastErrorMessage:
+        typeof parsed.lastErrorMessage === 'string' ? parsed.lastErrorMessage : undefined,
+      lastErrorDocPath:
+        typeof parsed.lastErrorDocPath === 'string' ? parsed.lastErrorDocPath : undefined,
+      lastErrorOperation:
+        typeof parsed.lastErrorOperation === 'string' ? parsed.lastErrorOperation : undefined,
+    };
+  } catch {
+    return { status: 'local_only', databaseId: FIRESTORE_DATABASE_ID };
+  }
+}
+
+function saveSiteBrandSyncMeta(meta: SiteBrandSyncMeta): SiteBrandSyncMeta {
+  safeStorageSet(SITE_BRAND_SYNC_META_KEY, JSON.stringify(meta), 'local');
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent<SiteBrandSyncMeta>(SITE_BRAND_SYNC_EVENT, { detail: meta }));
+    } catch {
+      // ignore dispatch failure
     }
   }
+  return meta;
+}
 
-  return {
-    code: code || 'unknown',
-    message: message || 'Firestore write rejected',
-  };
+export function useSiteBrandSyncMeta(): SiteBrandSyncMeta {
+  const [meta, setMeta] = useState<SiteBrandSyncMeta>(() => getSiteBrandSyncMeta());
+
+  useEffect(() => {
+    const onCustom = (e: Event) => {
+      const detail = (e as CustomEvent<SiteBrandSyncMeta>).detail;
+      setMeta(detail || getSiteBrandSyncMeta());
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SITE_BRAND_SYNC_META_KEY) {
+        setMeta(getSiteBrandSyncMeta());
+      }
+    };
+    window.addEventListener(SITE_BRAND_SYNC_EVENT, onCustom);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(SITE_BRAND_SYNC_EVENT, onCustom);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  return meta;
 }
 
 export const DEFAULT_HOME_SECTIONS: HomeSectionConfigItem[] = [
@@ -364,7 +482,7 @@ export function buildAllSocialLinksPresets(
         : DEFAULT_ENABLED_SOCIAL_PLATFORMS.has(preset.platform);
 
     return {
-      id: preset.platform,
+      id: sanitizeSocialId(preset.platform === 'x' ? 'x_twitter' : preset.platform, 'social'),
       platform: preset.platform,
       label: preset.platform === 'custom' ? 'Salon Boumlik' : preset.label,
       handle,
@@ -383,7 +501,7 @@ export function fillAllSocialLinksWithPresets(
   const existingPlatforms = new Set<string>();
   const filled: SocialLinkConfig[] = [];
 
-  for (const entry of currentLinks.slice(0, 16)) {
+  for (const entry of currentLinks.slice(0, 24)) {
     const platformKey = String(entry.platform || 'custom').trim().toLowerCase() || 'custom';
     existingPlatforms.add(platformKey);
     const preset = getSocialPlatformPreset(platformKey);
@@ -428,10 +546,13 @@ export function fillAllSocialLinksWithPresets(
   for (const preset of SOCIAL_PLATFORM_PRESETS) {
     if (filled.length >= 16) break;
     if (existingPlatforms.has(preset.platform)) continue;
-    let nextId = sanitizeSocialId(preset.platform, preset.platform);
+    let nextId = sanitizeSocialId(
+      preset.platform === 'x' ? 'x_twitter' : preset.platform,
+      'social'
+    );
     let counter = 2;
     while (seenIds.has(nextId)) {
-      nextId = `${preset.platform.slice(0, 34)}_${counter++}`;
+      nextId = `${(preset.platform === 'x' ? 'x_twitter' : preset.platform).slice(0, 34)}_${counter++}`;
     }
     seenIds.add(nextId);
     existingPlatforms.add(preset.platform);
@@ -983,7 +1104,7 @@ export function normalizeSocialLinks(
   const seenIds = new Set<string>();
   const normalized: SocialLinkConfig[] = [];
 
-  for (let i = 0; i < Math.min(raw.length, 16); i++) {
+  for (let i = 0; i < Math.min(raw.length, 24); i++) {
     const entry = raw[i];
     if (!entry || typeof entry !== 'object') continue;
     const obj = entry as Partial<SocialLinkConfig>;
@@ -1217,6 +1338,7 @@ export function saveSiteBrandDraftBackup(
       config: cleanConfig,
       savedAt: new Date().toISOString(),
       pendingCloudSync: meta.pendingCloudSync,
+      databaseId: FIRESTORE_DATABASE_ID,
       ...(meta.lastErrorCode ? { lastErrorCode: meta.lastErrorCode } : {}),
       ...(meta.lastErrorMessage ? { lastErrorMessage: meta.lastErrorMessage.slice(0, 240) } : {}),
     };
@@ -1525,15 +1647,11 @@ function ensureSiteBrandListener(): void {
       'settings',
       async () => {
         if (siteBrandListeners.size === 0) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         if (isQuotaSoftCapReached()) return;
         ensureSiteBrandListener();
         try {
-          let snap;
-          try {
-            snap = await getDocFromServer(ref);
-          } catch {
-            snap = await getDoc(ref);
-          }
+          const snap = await getDoc(ref);
           recordFirestoreRead(1, 'site_brand_refresh');
           if (snap.exists()) {
             commitSiteBrandCache(normalizeSiteBrandConfig(snap.data()));
@@ -1555,13 +1673,30 @@ function ensureSiteBrandListener(): void {
         recordFirestoreRead(1, 'site_brand_stream', true);
       }
       if (snap.exists()) {
-        commitSiteBrandCache(normalizeSiteBrandConfig(snap.data()));
+        const normalized = normalizeSiteBrandConfig(snap.data());
+        commitSiteBrandCache(normalized);
+        saveSiteBrandSyncMeta({
+          status: 'published',
+          databaseId: FIRESTORE_DATABASE_ID,
+          lastPublishedAt: normalized.updatedAt || new Date().toISOString(),
+          lastPublishedBy: normalized.updatedBy || 'Firestore',
+        });
       } else {
         // Keep defaults in memory without overwriting local state unnecessarily
         commitSiteBrandCache(DEFAULT_SITE_BRAND_CONFIG);
       }
     },
     (error) => {
+      const diag = extractFirestoreFailure(
+        error,
+        'onSnapshot',
+        `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`
+      );
+      if (isTransientFirestoreUnavailable(diag)) {
+        console.warn('[SiteBrandStudio] Firestore listener temporarily unavailable:', diag);
+      } else {
+        console.error('[SiteBrandStudio] Firestore listener failed:', diag);
+      }
       if (activeSiteBrandUnsub) {
         try {
           activeSiteBrandUnsub();
@@ -1608,26 +1743,452 @@ export function getCachedSiteBrandConfig(): SiteBrandConfig {
   return cachedSiteBrandConfig;
 }
 
+const SITE_BRAND_ALLOWED_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'siteLogoUrl',
+  'printEmblemUrl',
+  'brandNameAr',
+  'brandNameFr',
+  'locationTagAr',
+  'locationTagFr',
+  'sloganAr',
+  'sloganFr',
+  'heroSubcopyAr',
+  'heroSubcopyFr',
+  'footerNoteAr',
+  'footerNoteFr',
+  'defaultTheme',
+  'sections',
+  'phoneDisplay',
+  'whatsappDigits',
+  'instagramHandle',
+  'instagramUrl',
+  'tiktokHandle',
+  'tiktokUrl',
+  'facebookHandle',
+  'facebookUrl',
+  'mapsUrl',
+  'googleReviewUrl',
+  'wifiSsid',
+  'wifiPassword',
+  'wifiSecurity',
+  'cihAccountHolder',
+  'cihAccountNumber',
+  'cihQrImageUrl',
+  'cihQrPayload',
+  'banks',
+  'printMenuBankId',
+  'socialLinks',
+  'updatedBy',
+  'updatedAt',
+]);
+
+const HOME_SECTION_ALLOWED_KEYS: ReadonlySet<string> = new Set([
+  'key',
+  'visible',
+  'order',
+  'titleAr',
+  'titleFr',
+  'subtitleAr',
+  'subtitleFr',
+  'badgeAr',
+  'badgeFr',
+  'ctaLabelAr',
+  'ctaLabelFr',
+  'ctaUrl',
+  'translations',
+  'autoTranslatedAt',
+  'translationSourceHash',
+  'manualLocales',
+]);
+
+const SECTION_LOCALE_FIELDS_ALLOWED_KEYS: ReadonlySet<string> = new Set([
+  'title',
+  'subtitle',
+  'badge',
+  'ctaLabel',
+]);
+
+const BANK_METHOD_ALLOWED_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'name',
+  'shortLabel',
+  'accountHolder',
+  'rib',
+  'qrImageUrl',
+  'note',
+  'enabled',
+]);
+
+const SOCIAL_LINK_ALLOWED_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'platform',
+  'label',
+  'handle',
+  'url',
+  'iconUrl',
+  'enabled',
+  'includeQr',
+]);
+
+function pickAllowedKeys(
+  obj: Record<string, unknown>,
+  allowedKeys: ReadonlySet<string>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (allowedKeys.has(k) && v !== undefined && v !== null) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function pickStrictSiteBrandPayload(config: SiteBrandConfig): SiteBrandConfig {
+  const clean = pickAllowedKeys(
+    config as unknown as Record<string, unknown>,
+    SITE_BRAND_ALLOWED_KEYS
+  );
+
+  if (Array.isArray(clean.sections)) {
+    clean.sections = clean.sections
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .slice(0, 12)
+      .map((sec) => {
+        const cleanSec = pickAllowedKeys(sec, HOME_SECTION_ALLOWED_KEYS);
+        if (cleanSec.translations && typeof cleanSec.translations === 'object') {
+          const cleanTranslations: Record<string, unknown> = {};
+          for (const loc of SECONDARY_SECTION_LANGUAGES) {
+            const bucket = (cleanSec.translations as Record<string, unknown>)[loc];
+            if (!bucket || typeof bucket !== 'object') continue;
+            const cleanBucket = pickAllowedKeys(
+              bucket as Record<string, unknown>,
+              SECTION_LOCALE_FIELDS_ALLOWED_KEYS
+            );
+            if (Object.keys(cleanBucket).length > 0) {
+              cleanTranslations[loc] = cleanBucket;
+            }
+          }
+          if (Object.keys(cleanTranslations).length > 0) {
+            cleanSec.translations = cleanTranslations;
+          } else {
+            delete cleanSec.translations;
+          }
+        }
+        return cleanSec;
+      });
+  }
+
+  if (Array.isArray(clean.banks)) {
+    clean.banks = clean.banks
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .slice(0, 12)
+      .map((bank) => pickAllowedKeys(bank, BANK_METHOD_ALLOWED_KEYS));
+  }
+
+  if (Array.isArray(clean.socialLinks)) {
+    clean.socialLinks = clean.socialLinks
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .slice(0, 24)
+      .map((social) => pickAllowedKeys(social, SOCIAL_LINK_ALLOWED_KEYS));
+  }
+
+  return clean as unknown as SiteBrandConfig;
+}
+
+function describePayloadFieldTypes(payload: Record<string, unknown>): Record<string, string> {
+  const types: Record<string, string> = {};
+  for (const [key, val] of Object.entries(payload)) {
+    if (val === null) {
+      types[key] = 'null';
+    } else if (Array.isArray(val)) {
+      types[key] = `list(${val.length})`;
+    } else if (typeof val === 'string') {
+      types[key] = `string(${val.length})`;
+    } else {
+      types[key] = typeof val;
+    }
+  }
+  return types;
+}
+
+function validateSiteBrandSchemaForRules(payload: SiteBrandConfig): string[] {
+  const issues: string[] = [];
+  const raw = payload as unknown as Record<string, unknown>;
+
+  const requiredTopKeys = [
+    'id',
+    'brandNameAr',
+    'brandNameFr',
+    'defaultTheme',
+    'updatedBy',
+    'updatedAt',
+  ];
+  for (const reqKey of requiredTopKeys) {
+    if (!(reqKey in raw)) {
+      issues.push(`Missing required key "${reqKey}"`);
+    }
+  }
+  for (const key of Object.keys(raw)) {
+    if (!SITE_BRAND_ALLOWED_KEYS.has(key)) {
+      issues.push(`Disallowed field key "${key}"`);
+    }
+    if (raw[key] === undefined || raw[key] === null) {
+      issues.push(`Field "${key}" cannot be undefined/null`);
+    }
+  }
+
+  if (typeof payload.id !== 'string' || payload.id !== SITE_BRAND_DOC_ID) {
+    issues.push(`Invalid document id "${String(payload.id)}" (${typeof payload.id})`);
+  }
+
+  const checkStr = (
+    field: string,
+    val: unknown,
+    minLen: number,
+    maxLen: number,
+    opts?: { noDataUri?: boolean }
+  ) => {
+    if (val === undefined) return;
+    if (typeof val !== 'string') {
+      issues.push(`${field} must be string (got ${typeof val})`);
+      return;
+    }
+    if (val.length < minLen || val.length > maxLen) {
+      issues.push(`${field} length ${val.length} outside ${minLen}..${maxLen}`);
+    }
+    if (opts?.noDataUri && /^data:/i.test(val)) {
+      issues.push(`${field} contains forbidden data: URI`);
+    }
+  };
+
+  checkStr('siteLogoUrl', payload.siteLogoUrl, 0, 500, { noDataUri: true });
+  checkStr('printEmblemUrl', payload.printEmblemUrl, 0, 500, { noDataUri: true });
+  checkStr('brandNameAr', payload.brandNameAr, 1, 80);
+  checkStr('brandNameFr', payload.brandNameFr, 1, 80);
+  checkStr('locationTagAr', payload.locationTagAr, 0, 80);
+  checkStr('locationTagFr', payload.locationTagFr, 0, 80);
+  checkStr('sloganAr', payload.sloganAr, 0, 160);
+  checkStr('sloganFr', payload.sloganFr, 0, 160);
+  checkStr('heroSubcopyAr', payload.heroSubcopyAr, 0, 240);
+  checkStr('heroSubcopyFr', payload.heroSubcopyFr, 0, 240);
+  checkStr('footerNoteAr', payload.footerNoteAr, 0, 240);
+  checkStr('footerNoteFr', payload.footerNoteFr, 0, 240);
+  if (payload.defaultTheme !== 'dark_gold' && payload.defaultTheme !== 'light_luxury') {
+    issues.push(`Invalid defaultTheme "${String(payload.defaultTheme)}"`);
+  }
+  checkStr('phoneDisplay', payload.phoneDisplay, 0, 40);
+  checkStr('whatsappDigits', payload.whatsappDigits, 0, 24);
+  checkStr('instagramHandle', payload.instagramHandle, 0, 80);
+  checkStr('instagramUrl', payload.instagramUrl, 0, 300);
+  checkStr('tiktokHandle', payload.tiktokHandle, 0, 80);
+  checkStr('tiktokUrl', payload.tiktokUrl, 0, 300);
+  checkStr('facebookHandle', payload.facebookHandle, 0, 80);
+  checkStr('facebookUrl', payload.facebookUrl, 0, 300);
+  checkStr('mapsUrl', payload.mapsUrl, 0, 500);
+  checkStr('googleReviewUrl', payload.googleReviewUrl, 0, 500);
+  checkStr('wifiSsid', payload.wifiSsid, 0, 64);
+  checkStr('wifiPassword', payload.wifiPassword, 0, 64);
+  if (
+    payload.wifiSecurity !== undefined &&
+    payload.wifiSecurity !== 'WPA' &&
+    payload.wifiSecurity !== 'WEP' &&
+    payload.wifiSecurity !== 'nopass'
+  ) {
+    issues.push(`Invalid wifiSecurity "${String(payload.wifiSecurity)}"`);
+  }
+  checkStr('cihAccountHolder', payload.cihAccountHolder, 0, 100);
+  checkStr('cihAccountNumber', payload.cihAccountNumber, 0, 48);
+  checkStr('cihQrImageUrl', payload.cihQrImageUrl, 0, 500, { noDataUri: true });
+  checkStr('cihQrPayload', payload.cihQrPayload, 0, 500);
+  checkStr('printMenuBankId', payload.printMenuBankId, 0, 40);
+  checkStr('updatedBy', payload.updatedBy, 1, 100);
+  checkStr('updatedAt', payload.updatedAt, 10, 64);
+
+  if (!Array.isArray(payload.sections) || payload.sections.length > 12) {
+    issues.push('sections must be list of max 12');
+  } else {
+    payload.sections.forEach((sec, i) => {
+      const sObj = sec as unknown as Record<string, unknown>;
+      for (const k of Object.keys(sObj)) {
+        if (!HOME_SECTION_ALLOWED_KEYS.has(k)) {
+          issues.push(`sections[${i}] has disallowed key "${k}"`);
+        }
+      }
+      if (typeof sec.key !== 'string' || sec.key.length > 40) {
+        issues.push(`sections[${i}].key invalid`);
+      }
+      if (typeof sec.visible !== 'boolean') {
+        issues.push(`sections[${i}].visible must be bool`);
+      }
+      if (typeof sec.order !== 'number' || !Number.isFinite(sec.order) || sec.order < 0 || sec.order > 20) {
+        issues.push(`sections[${i}].order invalid (${String(sec.order)})`);
+      }
+      checkStr(`sections[${i}].titleAr`, sec.titleAr, 0, 100);
+      checkStr(`sections[${i}].titleFr`, sec.titleFr, 0, 100);
+      checkStr(`sections[${i}].subtitleAr`, sec.subtitleAr, 0, 240);
+      checkStr(`sections[${i}].subtitleFr`, sec.subtitleFr, 0, 240);
+      checkStr(`sections[${i}].badgeAr`, sec.badgeAr, 0, 60);
+      checkStr(`sections[${i}].badgeFr`, sec.badgeFr, 0, 60);
+      checkStr(`sections[${i}].ctaLabelAr`, sec.ctaLabelAr, 0, 60);
+      checkStr(`sections[${i}].ctaLabelFr`, sec.ctaLabelFr, 0, 60);
+      if (sec.ctaUrl !== undefined) {
+        checkStr(`sections[${i}].ctaUrl`, sec.ctaUrl, 0, 300, { noDataUri: true });
+        if (typeof sec.ctaUrl === 'string' && /^javascript:/i.test(sec.ctaUrl)) {
+          issues.push(`sections[${i}].ctaUrl contains forbidden javascript: URI`);
+        }
+      }
+      if (sec.translations !== undefined) {
+        if (!sec.translations || typeof sec.translations !== 'object') {
+          issues.push(`sections[${i}].translations must be map`);
+        } else {
+          for (const [loc, bucket] of Object.entries(sec.translations)) {
+            if (!isSecondarySectionLang(loc)) {
+              issues.push(`sections[${i}].translations has disallowed locale "${loc}"`);
+              continue;
+            }
+            if (!bucket || typeof bucket !== 'object') {
+              issues.push(`sections[${i}].translations.${loc} must be map`);
+              continue;
+            }
+            for (const [fk, fv] of Object.entries(bucket)) {
+              if (!SECTION_LOCALE_FIELDS_ALLOWED_KEYS.has(fk)) {
+                issues.push(`sections[${i}].translations.${loc} has disallowed key "${fk}"`);
+              } else {
+                const maxLen = SECTION_FIELD_MAX_LENGTH[fk as SectionFieldKey] || 240;
+                checkStr(`sections[${i}].translations.${loc}.${fk}`, fv, 0, maxLen);
+              }
+            }
+          }
+        }
+      }
+      checkStr(`sections[${i}].autoTranslatedAt`, sec.autoTranslatedAt, 0, 64);
+      checkStr(`sections[${i}].translationSourceHash`, sec.translationSourceHash, 0, 64);
+      if (sec.manualLocales !== undefined && (!Array.isArray(sec.manualLocales) || sec.manualLocales.length > 7)) {
+        issues.push(`sections[${i}].manualLocales invalid`);
+      }
+    });
+  }
+
+  if (!Array.isArray(payload.banks) || payload.banks.length > 12) {
+    issues.push('banks must be list of max 12');
+  } else {
+    payload.banks.forEach((b, i) => {
+      const bObj = b as unknown as Record<string, unknown>;
+      for (const k of Object.keys(bObj)) {
+        if (!BANK_METHOD_ALLOWED_KEYS.has(k)) {
+          issues.push(`banks[${i}] has disallowed key "${k}"`);
+        }
+      }
+      if (typeof b.id !== 'string' || !/^[a-zA-Z0-9_-]{2,40}$/.test(b.id)) {
+        issues.push(`banks[${i}].id invalid (${String(b.id)})`);
+      }
+      checkStr(`banks[${i}].name`, b.name, 1, 80);
+      checkStr(`banks[${i}].shortLabel`, b.shortLabel, 0, 32);
+      checkStr(`banks[${i}].accountHolder`, b.accountHolder, 0, 100);
+      checkStr(`banks[${i}].rib`, b.rib, 0, 48);
+      checkStr(`banks[${i}].qrImageUrl`, b.qrImageUrl, 0, 500, { noDataUri: true });
+      checkStr(`banks[${i}].note`, b.note, 0, 180);
+      if (typeof b.enabled !== 'boolean') {
+        issues.push(`banks[${i}].enabled must be bool`);
+      }
+    });
+  }
+
+  if (!Array.isArray(payload.socialLinks) || payload.socialLinks.length > 24) {
+    issues.push('socialLinks must be list of max 24');
+  } else {
+    payload.socialLinks.forEach((s, i) => {
+      const sObj = s as unknown as Record<string, unknown>;
+      for (const k of Object.keys(sObj)) {
+        if (!SOCIAL_LINK_ALLOWED_KEYS.has(k)) {
+          issues.push(`socialLinks[${i}] has disallowed key "${k}"`);
+        }
+      }
+      if (typeof s.id !== 'string' || !/^[a-zA-Z0-9_-]{2,40}$/.test(s.id)) {
+        issues.push(`socialLinks[${i}].id invalid (${String(s.id)})`);
+      }
+      checkStr(`socialLinks[${i}].platform`, s.platform, 1, 32);
+      checkStr(`socialLinks[${i}].label`, s.label, 1, 48);
+      checkStr(`socialLinks[${i}].handle`, s.handle, 0, 80);
+      checkStr(`socialLinks[${i}].url`, s.url, 0, 500, { noDataUri: true });
+      if (typeof s.url === 'string' && /^javascript:/i.test(s.url)) {
+        issues.push(`socialLinks[${i}].url contains forbidden javascript: URI`);
+      }
+      checkStr(`socialLinks[${i}].iconUrl`, s.iconUrl, 0, 500, { noDataUri: true });
+      if (typeof s.enabled !== 'boolean') {
+        issues.push(`socialLinks[${i}].enabled must be bool`);
+      }
+      if (typeof s.includeQr !== 'boolean') {
+        issues.push(`socialLinks[${i}].includeQr must be bool`);
+      }
+    });
+  }
+
+  return issues;
+}
+
 export async function saveSiteBrandConfig(
   draft: Omit<SiteBrandConfig, 'id' | 'updatedAt' | 'updatedBy'>,
   updatedBy: string
 ): Promise<SiteBrandConfig> {
+  const docPath = `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`;
+  const operation = 'setDoc';
   const mediaCheck = validateSiteBrandMediaAssets(draft);
   if (!mediaCheck.ok) {
     throw new SiteBrandSaveError(
       mediaCheck.reason === 'base64' ? 'base64-not-allowed' : 'oversized-url',
-      `${mediaCheck.fieldLabel}: ${mediaCheck.reason}`
+      `${mediaCheck.fieldLabel}: ${mediaCheck.reason}`,
+      docPath,
+      operation,
+      FIRESTORE_DATABASE_ID
     );
   }
 
-  const normalized = stripUndefinedDeep(
-    normalizeSiteBrandConfig({
-      ...draft,
-      id: SITE_BRAND_DOC_ID,
-      updatedBy: String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan',
-      updatedAt: new Date().toISOString(),
-    })
+  const actor = String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan';
+  const nowIso = new Date().toISOString();
+  const normalized = pickStrictSiteBrandPayload(
+    stripUndefinedDeep(
+      normalizeSiteBrandConfig({
+        ...draft,
+        id: SITE_BRAND_DOC_ID,
+        updatedBy: actor,
+        updatedAt: nowIso,
+      })
+    )
   );
+
+  const payloadKeys = Object.keys(normalized);
+  const payloadFieldTypes = describePayloadFieldTypes(
+    normalized as unknown as Record<string, unknown>
+  );
+  const schemaIssues = validateSiteBrandSchemaForRules(normalized);
+
+  if (schemaIssues.length > 0) {
+    const errMsg = schemaIssues.join('; ');
+    console.error('[SiteBrandStudio] Pre-write schema check failed:', {
+      databaseId: FIRESTORE_DATABASE_ID,
+      docPath,
+      operation,
+      errorCode: 'invalid-argument',
+      errorMessage: errMsg,
+      rejectedFields: schemaIssues,
+      payloadKeys,
+      payloadFieldTypes,
+    });
+    throw new SiteBrandSaveError(
+      'invalid-argument',
+      errMsg,
+      docPath,
+      operation,
+      FIRESTORE_DATABASE_ID,
+      {
+        payloadKeys,
+        payloadFieldTypes,
+        rejectedFields: schemaIssues,
+      }
+    );
+  }
 
   // Always preserve a local draft backup on explicit save BEFORE hitting Firestore
   saveSiteBrandDraftBackup(normalized, { pendingCloudSync: true });
@@ -1637,68 +2198,142 @@ export async function saveSiteBrandConfig(
     throw new Error(`WRITE_COOLDOWN:${Math.ceil(cooldown.retryAfterMs / 1000)}`);
   }
 
-  const path = `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`;
   try {
-    await setDoc(doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID), normalized, {
-      merge: true,
-    });
+    // Full-doc setDoc (no merge: true) so legacy/disallowed keys never persist in incoming() against hasOnly()
+    await setDoc(doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID), normalized);
     recordFirestoreWrite(1, 'site_brand_save');
     clearSiteBrandDraftBackup();
     commitSiteBrandCache(normalized, true);
+    saveSiteBrandSyncMeta({
+      status: 'published',
+      databaseId: FIRESTORE_DATABASE_ID,
+      lastPublishedAt: nowIso,
+      lastPublishedBy: actor,
+    });
     return normalized;
   } catch (error) {
-    const rawCode =
-      typeof (error as { code?: unknown })?.code === 'string'
-        ? (error as { code: string }).code
-        : 'unknown';
-    const rawMessage = error instanceof Error ? error.message : String(error || 'Firestore write failed');
+    const diag = extractFirestoreFailure(error, operation, docPath);
 
-    console.error('[SiteBrandStudio] Firestore setDoc failed:', {
-      code: rawCode,
-      message: rawMessage,
-      path,
+    console.error('[SiteBrandStudio] Firestore write failed:', {
+      databaseId: diag.databaseId,
+      docPath: diag.docPath,
+      operation: diag.operation,
+      errorCode: diag.errorCode,
+      errorMessage: diag.errorMessage,
+      rejectedFields: schemaIssues,
+      payloadKeys,
+      payloadFieldTypes,
       error,
     });
 
     saveSiteBrandDraftBackup(normalized, {
       pendingCloudSync: true,
-      lastErrorCode: rawCode,
-      lastErrorMessage: rawMessage,
+      lastErrorCode: diag.errorCode,
+      lastErrorMessage: diag.errorMessage,
     });
 
-    try {
-      handleFirestoreError(error, OperationType.WRITE, path);
-    } catch {
-      // Fall through and throw structured error carrying exact error.code & message
-    }
-    throw new SiteBrandSaveError(rawCode, rawMessage);
+    saveSiteBrandSyncMeta({
+      status: 'failed',
+      databaseId: diag.databaseId,
+      lastPublishedAt: getSiteBrandSyncMeta().lastPublishedAt,
+      lastPublishedBy: getSiteBrandSyncMeta().lastPublishedBy,
+      lastErrorCode: diag.errorCode,
+      lastErrorMessage: diag.errorMessage.slice(0, 240),
+      lastErrorDocPath: diag.docPath,
+      lastErrorOperation: diag.operation,
+    });
+
+    throw new SiteBrandSaveError(
+      diag.errorCode,
+      diag.errorMessage,
+      diag.docPath,
+      diag.operation,
+      diag.databaseId,
+      {
+        payloadKeys,
+        payloadFieldTypes,
+        rejectedFields: schemaIssues,
+      }
+    );
   }
 }
 
 export async function resetSiteBrandConfig(updatedBy: string): Promise<SiteBrandConfig> {
+  const docPath = `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`;
+  const operation = 'setDoc(reset)';
   const cooldown = acquireWriteCooldown('site_brand_save', SITE_BRAND_SAVE_COOLDOWN_MS);
   if (!cooldown.allowed) {
     throw new Error(`WRITE_COOLDOWN:${Math.ceil(cooldown.retryAfterMs / 1000)}`);
   }
 
-  const next: SiteBrandConfig = {
-    ...DEFAULT_SITE_BRAND_CONFIG,
-    sections: DEFAULT_HOME_SECTIONS.map((s) => ({ ...s })),
-    banks: DEFAULT_BANK_PAYMENT_METHODS.map((b) => ({ ...b })),
-    socialLinks: DEFAULT_SOCIAL_LINKS.map((s) => ({ ...s })),
-    updatedBy: String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan',
-    updatedAt: new Date().toISOString(),
-  };
+  const actor = String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan';
+  const nowIso = new Date().toISOString();
+  const next: SiteBrandConfig = pickStrictSiteBrandPayload(
+    stripUndefinedDeep(
+      normalizeSiteBrandConfig({
+        ...DEFAULT_SITE_BRAND_CONFIG,
+        sections: DEFAULT_HOME_SECTIONS.map((s) => ({ ...s })),
+        banks: DEFAULT_BANK_PAYMENT_METHODS.map((b) => ({ ...b })),
+        socialLinks: DEFAULT_SOCIAL_LINKS.map((s) => ({ ...s })),
+        updatedBy: actor,
+        updatedAt: nowIso,
+      })
+    )
+  );
+  const payloadKeys = Object.keys(next);
+  const payloadFieldTypes = describePayloadFieldTypes(
+    next as unknown as Record<string, unknown>
+  );
+  const schemaIssues = validateSiteBrandSchemaForRules(next);
 
-  const path = `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`;
   try {
     await setDoc(doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID), next);
     recordFirestoreWrite(1, 'site_brand_reset');
     safeStorageRemove(SITE_BRAND_LOCAL_CACHE_KEY, 'local');
+    clearSiteBrandDraftBackup();
     commitSiteBrandCache(next, true);
+    saveSiteBrandSyncMeta({
+      status: 'published',
+      databaseId: FIRESTORE_DATABASE_ID,
+      lastPublishedAt: nowIso,
+      lastPublishedBy: actor,
+    });
     return next;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    const diag = extractFirestoreFailure(error, operation, docPath);
+    console.error('[SiteBrandStudio] Firestore reset failed:', {
+      databaseId: diag.databaseId,
+      docPath: diag.docPath,
+      operation: diag.operation,
+      errorCode: diag.errorCode,
+      errorMessage: diag.errorMessage,
+      rejectedFields: schemaIssues,
+      payloadKeys,
+      payloadFieldTypes,
+      error,
+    });
+    saveSiteBrandSyncMeta({
+      status: 'failed',
+      databaseId: diag.databaseId,
+      lastPublishedAt: getSiteBrandSyncMeta().lastPublishedAt,
+      lastPublishedBy: getSiteBrandSyncMeta().lastPublishedBy,
+      lastErrorCode: diag.errorCode,
+      lastErrorMessage: diag.errorMessage.slice(0, 240),
+      lastErrorDocPath: diag.docPath,
+      lastErrorOperation: diag.operation,
+    });
+    throw new SiteBrandSaveError(
+      diag.errorCode,
+      diag.errorMessage,
+      diag.docPath,
+      diag.operation,
+      diag.databaseId,
+      {
+        payloadKeys,
+        payloadFieldTypes,
+        rejectedFields: schemaIssues,
+      }
+    );
   }
 }
 

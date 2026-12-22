@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Cloud,
+  CloudOff,
   Copy,
   Download,
   Eye,
@@ -39,9 +41,11 @@ import {
   X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { FIRESTORE_DATABASE_ID } from '../utils/firebase';
 import { pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
 import { TimeFormatToggle } from './TimeFormatToggle';
+import { SalonRulesAdminControl } from './SalonRulesAdminControl';
 import {
   BANK_QUICK_PRESETS,
   BankPaymentMethodConfig,
@@ -71,6 +75,7 @@ import {
   saveSiteBrandConfig,
   saveSiteBrandDraftBackup,
   useSiteBrandConfig,
+  useSiteBrandSyncMeta,
   validateSiteBrandMediaAssets,
 } from '../utils/siteBrandStore';
 import {
@@ -164,6 +169,8 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
   const { lang } = useLanguage();
   const savedConfig = useSiteBrandConfig();
 
+  const syncMeta = useSiteBrandSyncMeta();
+
   const [draft, setDraft] = useState<SiteBrandConfig>(() => savedConfig);
   const [subTab, setSubTab] = useState<StudioSubTab>('identity');
   const [expandedSectionKey, setExpandedSectionKey] = useState<HomeSectionKey | null>(null);
@@ -185,8 +192,14 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
   const [saveErrorInfo, setSaveErrorInfo] = useState<{
     code: string;
     message: string;
+    docPath: string;
+    operation: string;
+    databaseId: string;
     at: string;
     savedLocally: boolean;
+    payloadKeys?: string[];
+    payloadFieldTypes?: Record<string, string>;
+    rejectedFields?: string[];
   } | null>(null);
   const [ruleHintExpanded, setRuleHintExpanded] = useState(false);
   const [copiedRuleHint, setCopiedRuleHint] = useState(false);
@@ -609,7 +622,7 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
 
   const addSocialEntry = (platformPreset?: string) => {
     const preset = getSocialPlatformPreset(platformPreset);
-    if (draft.socialLinks.length >= 16) {
+    if (draft.socialLinks.length >= 24) {
       if (preset) {
         const existingMatch = draft.socialLinks.find((s) => s.platform === preset.platform);
         if (existingMatch) {
@@ -618,7 +631,7 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
         }
       }
       showToast(
-        lang === 'fr' ? 'Maximum 16 liens sociaux autorisés.' : 'الحد الأقصى هو 16 رابط تواصل.',
+        lang === 'fr' ? 'Maximum 24 liens sociaux autorisés.' : 'الحد الأقصى هو 24 رابط تواصل.',
         '',
         'warning'
       );
@@ -842,6 +855,9 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
       setSaveErrorInfo({
         code,
         message: detailMsg,
+        docPath: 'settings/siteBrandStudio',
+        operation: 'validateMedia',
+        databaseId: FIRESTORE_DATABASE_ID,
         at: new Date().toISOString(),
         savedLocally: true,
       });
@@ -927,10 +943,28 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
           'info'
         );
       } else {
-        const { code, message } = extractFirestoreErrorMeta(err);
-        console.error('[AdminSiteBrandStudioPanel] Save to Firestore failed:', {
+        const {
           code,
           message,
+          docPath,
+          operation,
+          databaseId,
+          payloadKeys,
+          payloadFieldTypes,
+          rejectedFields,
+        } = extractFirestoreErrorMeta(err);
+        const resolvedDocPath = docPath || 'settings/siteBrandStudio';
+        const resolvedOperation = operation || 'setDoc';
+        const resolvedDbId = databaseId || FIRESTORE_DATABASE_ID;
+        console.error('[AdminSiteBrandStudioPanel] Save to Firestore failed:', {
+          databaseId: resolvedDbId,
+          docPath: resolvedDocPath,
+          operation: resolvedOperation,
+          errorCode: code,
+          message,
+          rejectedFields,
+          payloadKeys,
+          payloadFieldTypes,
           err,
         });
         const refreshedBackup = readSiteBrandDraftBackup();
@@ -938,8 +972,14 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
         setSaveErrorInfo({
           code,
           message,
+          docPath: resolvedDocPath,
+          operation: resolvedOperation,
+          databaseId: resolvedDbId,
           at: new Date().toISOString(),
           savedLocally: true,
+          payloadKeys,
+          payloadFieldTypes,
+          rejectedFields,
         });
         if (code === 'permission-denied' || code === 'unauthenticated') {
           setRuleHintExpanded(true);
@@ -1004,20 +1044,59 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
         '',
         'info'
       );
-    } catch {
+    } catch (err) {
+      const {
+        code,
+        message,
+        docPath,
+        operation,
+        databaseId,
+        payloadKeys,
+        payloadFieldTypes,
+        rejectedFields,
+      } = extractFirestoreErrorMeta(err);
+      const resolvedDocPath = docPath || 'settings/siteBrandStudio';
+      const resolvedOperation = operation || 'setDoc(reset)';
+      const resolvedDbId = databaseId || FIRESTORE_DATABASE_ID;
+      console.error('[AdminSiteBrandStudioPanel] Reset in Firestore failed:', {
+        databaseId: resolvedDbId,
+        docPath: resolvedDocPath,
+        operation: resolvedOperation,
+        errorCode: code,
+        message,
+        rejectedFields,
+        payloadKeys,
+        payloadFieldTypes,
+        err,
+      });
+      setSaveErrorInfo({
+        code,
+        message,
+        docPath: resolvedDocPath,
+        operation: resolvedOperation,
+        databaseId: resolvedDbId,
+        at: new Date().toISOString(),
+        savedLocally: false,
+        payloadKeys,
+        payloadFieldTypes,
+        rejectedFields,
+      });
+      if (code === 'permission-denied' || code === 'unauthenticated') {
+        setRuleHintExpanded(true);
+      }
       showToast(
         pickLang(lang, {
-          ar: 'تعذرت استعادة الإعدادات الافتراضية',
-          fr: 'Impossible de restaurer les valeurs par défaut',
-          amz: 'ⵜⴰⵣⴳⵍⵜ',
-          en: 'Could not reset settings',
-          es: 'No se pudo restablecer',
-          zh: '恢复默认失败',
-          pt: 'Erro ao restaurar',
-          de: 'Zurücksetzen fehlgeschlagen',
-          hi: 'रीसेट विफल रहा',
+          ar: `تعذرت استعادة الإعدادات الافتراضية (${code})`,
+          fr: `Impossible de restaurer les valeurs par défaut (${code})`,
+          amz: `ⵜⴰⵣⴳⵍⵜ (${code})`,
+          en: `Could not reset settings (${code})`,
+          es: `No se pudo restablecer (${code})`,
+          zh: `恢复默认失败 (${code})`,
+          pt: `Erro ao restaurar (${code})`,
+          de: `Zurücksetzen fehlgeschlagen (${code})`,
+          hi: `रीसेट विफल रहा (${code})`,
         }),
-        '',
+        resolvedDocPath,
         'warning'
       );
     } finally {
@@ -1073,9 +1152,25 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
                 <ShieldCheck className="w-3 h-3" />
                 <span>{pickLang(lang, { ar: 'الإدارة فقط (حسن)', fr: 'Admin (Hassan)', amz: 'Admin', en: 'Hassan Only', es: 'Solo Admin', zh: '仅限总管理员', pt: 'Apenas Admin', de: 'Nur Admin', hi: 'केवल एडमिन' })}</span>
               </span>
-              {isDirty && (
-                <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 text-[10px] font-black text-amber-900 dark:text-amber-200 shrink-0">
-                  {pickLang(lang, { ar: 'تغييرات غير محفوظة', fr: 'Non enregistré', amz: 'ⵓⵔ ⵉⵜⵜⵓⵃⴹⵉ', en: 'Unsaved', es: 'Sin guardar', zh: '未保存', pt: 'Por guardar', de: 'Ungespeichert', hi: 'असहेजा' })}
+              {isDirty || syncMeta.status === 'dirty' ? (
+                <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 text-[10px] font-black text-amber-900 dark:text-amber-200 inline-flex items-center gap-1 shrink-0">
+                  <CloudOff className="w-3 h-3" />
+                  <span>{lang === 'fr' ? 'Non publié encore' : 'غير منشور بعد'}</span>
+                </span>
+              ) : syncMeta.status === 'failed' || saveErrorInfo ? (
+                <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-500/20 border border-rose-300 dark:border-rose-500/40 text-[10px] font-black text-rose-800 dark:text-rose-200 inline-flex items-center gap-1 shrink-0">
+                  <CloudOff className="w-3 h-3" />
+                  <span>{lang === 'fr' ? 'Échec Firestore ✗' : 'فشل النشر في Firestore ✗'}</span>
+                </span>
+              ) : syncMeta.status === 'published' ? (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 text-[10px] font-black text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1 shrink-0">
+                  <Cloud className="w-3 h-3" />
+                  <span>{lang === 'fr' ? 'Publié dans Firestore ✓' : 'منشور في Firestore ✓'}</span>
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded-md bg-stone-200 dark:bg-zinc-800 border border-stone-300 dark:border-zinc-700 text-[10px] font-black text-stone-700 dark:text-zinc-300 inline-flex items-center gap-1 shrink-0">
+                  <CloudOff className="w-3 h-3" />
+                  <span>{lang === 'fr' ? 'Local uniquement' : 'محلي فقط'}</span>
                 </span>
               )}
             </div>
@@ -1185,7 +1280,7 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-black">
-                    {lang === 'fr' ? 'Échec de publication Firestore' : 'تعذّر الحفظ في Firestore'}
+                    {lang === 'fr' ? 'Échec de publication Firestore ✗' : 'فشل النشر في Firestore ✗'}
                   </span>
                   <span
                     dir="ltr"
@@ -1193,9 +1288,21 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
                   >
                     {saveErrorInfo.code}
                   </span>
+                  <span
+                    dir="ltr"
+                    className="px-2 py-0.5 rounded-md bg-white/80 dark:bg-zinc-900 border border-rose-300 dark:border-rose-500/40 text-rose-900 dark:text-rose-200 text-[10px] font-mono font-bold break-all"
+                  >
+                    {`${saveErrorInfo.operation} → ${saveErrorInfo.docPath}`}
+                  </span>
+                  <span
+                    dir="ltr"
+                    className="px-2 py-0.5 rounded-md bg-white/80 dark:bg-zinc-900 border border-rose-300 dark:border-rose-500/40 text-rose-900 dark:text-rose-200 text-[10px] font-mono break-all"
+                  >
+                    {`DB: ${saveErrorInfo.databaseId}`}
+                  </span>
                   {saveErrorInfo.savedLocally && (
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 text-[10px] font-black text-emerald-900 dark:text-emerald-200">
-                      {lang === 'fr' ? 'Sauvegarde locale ✓' : 'تم حفظ نسخة محلية ✓'}
+                    <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 text-[10px] font-black text-amber-900 dark:text-amber-200">
+                      {lang === 'fr' ? 'Brouillon local de secours' : 'نسخة احتياطية محلية فقط'}
                     </span>
                   )}
                 </div>
@@ -1220,6 +1327,53 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
                   <p dir="ltr" className="text-[10px] font-mono text-rose-800/90 dark:text-rose-200/85 break-all">
                     {saveErrorInfo.message}
                   </p>
+                )}
+
+                {saveErrorInfo.payloadKeys && saveErrorInfo.payloadKeys.length > 0 && (
+                  <div
+                    dir="ltr"
+                    className="mt-2 p-2.5 rounded-xl bg-white/90 dark:bg-zinc-950/80 border border-rose-200 dark:border-rose-500/30 space-y-1.5 text-[10px] font-mono text-slate-800 dark:text-zinc-200"
+                  >
+                    <div className="font-bold text-rose-900 dark:text-rose-200">
+                      {`Object.keys(payload) [${saveErrorInfo.payloadKeys.length}]:`}
+                    </div>
+                    <div className="break-all text-slate-700 dark:text-zinc-300">
+                      {saveErrorInfo.payloadKeys.join(', ')}
+                    </div>
+                    {saveErrorInfo.rejectedFields && saveErrorInfo.rejectedFields.length > 0 ? (
+                      <div className="pt-1 border-t border-rose-200/70 dark:border-rose-500/20">
+                        <div className="font-bold text-rose-700 dark:text-rose-300">
+                          {`Rejected fields (${saveErrorInfo.rejectedFields.length}):`}
+                        </div>
+                        <ul className="list-disc pl-4 space-y-0.5 text-rose-800 dark:text-rose-200">
+                          {saveErrorInfo.rejectedFields.map((issue, idx) => (
+                            <li key={idx} className="break-all">
+                              {issue}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <div className="pt-1 border-t border-rose-200/70 dark:border-rose-500/20 text-emerald-700 dark:text-emerald-300 font-semibold">
+                        ✓ Client schema check passed all rules in isValidSiteBrandConfig / isValidSiteBrandUpdate (if permission-denied persists, firestore.rules on the server is unpublished/outdated).
+                      </div>
+                    )}
+                    {saveErrorInfo.payloadFieldTypes && (
+                      <details className="pt-1">
+                        <summary className="cursor-pointer font-semibold text-slate-700 dark:text-zinc-300">
+                          Field types & sizes
+                        </summary>
+                        <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5 text-[9.5px] text-slate-600 dark:text-zinc-400">
+                          {Object.entries(saveErrorInfo.payloadFieldTypes).map(([k, t]) => (
+                            <div key={k} className="break-all">
+                              <span className="font-bold text-slate-800 dark:text-zinc-200">{k}</span>
+                              {`: ${t}`}
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -1705,6 +1859,9 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
 
               {/* Local Date & Time Format Preference (24h / 12h) */}
               <TimeFormatToggle />
+
+              {/* Salon Rules ("قوانين المحل") Manager, A4/A3 PDF & Image Exporter & Firestore Publisher */}
+              <SalonRulesAdminControl staffName={staffName} />
             </div>
           )}
 
@@ -2426,8 +2583,8 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
                         <Link2 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                         <span>
                           {lang === 'fr'
-                            ? `Réseaux sociaux & liens (${draft.socialLinks.length}/16 • ${draft.socialLinks.filter((s) => s.enabled).length} actifs)`
-                            : `إدارة روابط التواصل الاجتماعي (${draft.socialLinks.length}/16 • ${draft.socialLinks.filter((s) => s.enabled).length} ظاهر)`}
+                            ? `Réseaux sociaux & liens (${draft.socialLinks.length}/24 • ${draft.socialLinks.filter((s) => s.enabled).length} actifs)`
+                            : `إدارة روابط التواصل الاجتماعي (${draft.socialLinks.length}/24 • ${draft.socialLinks.filter((s) => s.enabled).length} ظاهر)`}
                         </span>
                       </h4>
                       <p className="text-[10px] text-stone-500 dark:text-zinc-400">

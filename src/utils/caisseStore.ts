@@ -9,6 +9,7 @@ import {
   getDocsFromServer,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -51,6 +52,9 @@ import { db, handleFirestoreError, OperationType } from './firebase';
 import { showToast } from './notifications';
 import {
   emitRealtimeSyncHint,
+  forceRealtimeRefresh,
+  recordRealtimeCollectionSync,
+  recordRealtimeCollectionSyncError,
   registerRealtimeRefreshHandler,
   resetResilientRetry,
   scheduleResilientRetry,
@@ -1229,8 +1233,15 @@ function buildActiveCaisseEntriesQuery() {
   return query(
     collection(db, CAISSE_ENTRIES_COLLECTION),
     where('date', '>=', getCaisseActiveCutoffDate()),
+    orderBy('date', 'desc'),
     limit(500)
   );
+}
+
+export function forceCaisseResyncNow(options?: { manual?: boolean }): void {
+  const manual = options?.manual ?? false;
+  forceRealtimeRefresh('caisse', { manual });
+  forceRealtimeRefresh('roster', { manual });
 }
 
 function ensureEntriesListener() {
@@ -1244,15 +1255,28 @@ function ensureEntriesListener() {
         ensureEntriesListener();
         try {
           const activeQuery = buildActiveCaisseEntriesQuery();
+          let fromServer = true;
           const snap = await (async () => {
             try {
               return await getDocsFromServer(activeQuery);
             } catch {
-              return await getDocs(activeQuery);
+              const fallbackSnap = await getDocs(activeQuery);
+              fromServer = !fallbackSnap.metadata?.fromCache;
+              return fallbackSnap;
             }
           })();
           recordFirestoreRead(snap.docs.length, 'caisse_entries_refresh');
-          markWebConnectivityOnline();
+          if (fromServer) {
+            markWebConnectivityOnline();
+          }
+          recordRealtimeCollectionSync('caisse_entries', {
+            fromServer,
+            docCount: snap.docs.length,
+          });
+          // Never wipe hydrated entries with a stale empty cache snapshot
+          if (!fromServer && snap.docs.length === 0 && lastFirestoreEntries.length > 0) {
+            return;
+          }
           rebuildEntriesCacheFromBase(
             snap.docs.map((d) =>
               coerceCaisseEntryDoc(d.data({ serverTimestamps: 'estimate' }), d.id, {
@@ -1264,6 +1288,7 @@ function ensureEntriesListener() {
           notifyEntriesListeners();
           void flushOfflineCaisseQueue();
         } catch (err) {
+          recordRealtimeCollectionSyncError('caisse_entries', err);
           console.warn('Caisse entries wake refresh warning:', err);
         }
       }
@@ -1279,6 +1304,14 @@ function ensureEntriesListener() {
       if (isFromServer) {
         markWebConnectivityOnline();
         recordFirestoreRead(snapshot.docs.length, 'caisse_entries_stream', true);
+      }
+      recordRealtimeCollectionSync('caisse_entries', {
+        fromServer: isFromServer,
+        docCount: snapshot.docs.length,
+      });
+      // Guard: never blank out hydrated live entries on an empty cache-only snapshot
+      if (!isFromServer && snapshot.docs.length === 0 && lastFirestoreEntries.length > 0) {
+        return;
       }
       const mapped = snapshot.docs.map((d) => {
         const hasPending = Boolean(d.metadata?.hasPendingWrites);
@@ -1311,6 +1344,7 @@ function ensureEntriesListener() {
       }
     },
     (error) => {
+      recordRealtimeCollectionSyncError('caisse_entries', error);
       if (entriesUnsub) {
         try {
           entriesUnsub();
@@ -1797,8 +1831,11 @@ function bindOfflineCaisseHooks(): void {
       return;
     }
     const ok = await checkWebConnectivityFast(true);
-    if (ok && offlineQueue.length > 0) {
-      await flushOfflineCaisseQueue(false);
+    if (ok) {
+      forceCaisseResyncNow({ manual: false });
+      if (offlineQueue.length > 0) {
+        await flushOfflineCaisseQueue(false);
+      }
     }
   };
 
@@ -2025,6 +2062,14 @@ function ensureSettlementsListener() {
         ensureSettlementsListener();
         try {
           const snap = await getCollectionDocsFast(CAISSE_SETTLEMENTS_COLLECTION);
+          const isFromServer = !snap.metadata?.fromCache;
+          recordRealtimeCollectionSync('caisse_settlements', {
+            fromServer: isFromServer,
+            docCount: snap.docs.length,
+          });
+          if (!isFromServer && snap.docs.length === 0 && Object.keys(settlementsCache).length > 0) {
+            return;
+          }
           const next: Record<string, CaisseDailySettlement> = {};
           snap.docs.forEach((d) => {
             next[d.id] = coerceCaisseSettlementDoc(d.data(), d.id);
@@ -2033,6 +2078,7 @@ function ensureSettlementsListener() {
           hasSettlementsHydrated = true;
           notifySettlementsListeners();
         } catch (err) {
+          recordRealtimeCollectionSyncError('caisse_settlements', err);
           console.warn('Caisse settlements wake refresh warning:', err);
         }
       }
@@ -2044,6 +2090,14 @@ function ensureSettlementsListener() {
     collection(db, CAISSE_SETTLEMENTS_COLLECTION),
     (snapshot) => {
       resetResilientRetry('caisse_settlements');
+      const isFromServer = !snapshot.metadata?.fromCache;
+      recordRealtimeCollectionSync('caisse_settlements', {
+        fromServer: isFromServer,
+        docCount: snapshot.docs.length,
+      });
+      if (!isFromServer && snapshot.docs.length === 0 && Object.keys(settlementsCache).length > 0) {
+        return;
+      }
       const next: Record<string, CaisseDailySettlement> = {};
       snapshot.docs.forEach((d) => {
         next[d.id] = coerceCaisseSettlementDoc(d.data(), d.id);
@@ -2053,6 +2107,7 @@ function ensureSettlementsListener() {
       notifySettlementsListeners();
     },
     (error) => {
+      recordRealtimeCollectionSyncError('caisse_settlements', error);
       if (settlementsUnsub) {
         try {
           settlementsUnsub();
@@ -2128,12 +2183,21 @@ function ensureCyclesListener() {
         ensureCyclesListener();
         try {
           const snap = await getCollectionDocsFast(CAISSE_CYCLES_COLLECTION);
+          const isFromServer = !snap.metadata?.fromCache;
+          recordRealtimeCollectionSync('caisse_cycles', {
+            fromServer: isFromServer,
+            docCount: snap.docs.length,
+          });
+          if (!isFromServer && snap.docs.length === 0 && cyclesCache.length > 0) {
+            return;
+          }
           cyclesCache = sortCaisseCyclesDesc(
             snap.docs.map((d) => coerceCaisseCycleDoc(d.data(), d.id))
           );
           hasCyclesHydrated = true;
           notifyCyclesListeners();
         } catch (err) {
+          recordRealtimeCollectionSyncError('caisse_cycles', err);
           console.warn('Caisse cycles wake refresh warning:', err);
         }
       }
@@ -2145,6 +2209,14 @@ function ensureCyclesListener() {
     collection(db, CAISSE_CYCLES_COLLECTION),
     (snapshot) => {
       resetResilientRetry('caisse_cycles');
+      const isFromServer = !snapshot.metadata?.fromCache;
+      recordRealtimeCollectionSync('caisse_cycles', {
+        fromServer: isFromServer,
+        docCount: snapshot.docs.length,
+      });
+      if (!isFromServer && snapshot.docs.length === 0 && cyclesCache.length > 0) {
+        return;
+      }
       cyclesCache = sortCaisseCyclesDesc(
         snapshot.docs.map((d) => coerceCaisseCycleDoc(d.data(), d.id))
       );
@@ -2152,6 +2224,7 @@ function ensureCyclesListener() {
       notifyCyclesListeners();
     },
     (error) => {
+      recordRealtimeCollectionSyncError('caisse_cycles', error);
       if (cyclesUnsub) {
         try {
           cyclesUnsub();
@@ -2227,12 +2300,21 @@ function ensurePeriodReportsListener() {
         ensurePeriodReportsListener();
         try {
           const snap = await getCollectionDocsFast(CAISSE_PERIOD_REPORTS_COLLECTION);
+          const isFromServer = !snap.metadata?.fromCache;
+          recordRealtimeCollectionSync('caisse_period_reports', {
+            fromServer: isFromServer,
+            docCount: snap.docs.length,
+          });
+          if (!isFromServer && snap.docs.length === 0 && periodReportsCache.length > 0) {
+            return;
+          }
           periodReportsCache = sortCaissePeriodReportsDesc(
             snap.docs.map((d) => coerceCaissePeriodReportDoc(d.data(), d.id))
           );
           hasPeriodReportsHydrated = true;
           notifyPeriodReportsListeners();
         } catch (err) {
+          recordRealtimeCollectionSyncError('caisse_period_reports', err);
           console.warn('Caisse period reports wake refresh warning:', err);
         }
       }
@@ -2244,6 +2326,14 @@ function ensurePeriodReportsListener() {
     collection(db, CAISSE_PERIOD_REPORTS_COLLECTION),
     (snapshot) => {
       resetResilientRetry('caisse_period_reports');
+      const isFromServer = !snapshot.metadata?.fromCache;
+      recordRealtimeCollectionSync('caisse_period_reports', {
+        fromServer: isFromServer,
+        docCount: snapshot.docs.length,
+      });
+      if (!isFromServer && snapshot.docs.length === 0 && periodReportsCache.length > 0) {
+        return;
+      }
       periodReportsCache = sortCaissePeriodReportsDesc(
         snapshot.docs.map((d) => coerceCaissePeriodReportDoc(d.data(), d.id))
       );
@@ -2251,6 +2341,7 @@ function ensurePeriodReportsListener() {
       notifyPeriodReportsListeners();
     },
     (error) => {
+      recordRealtimeCollectionSyncError('caisse_period_reports', error);
       if (periodReportsUnsub) {
         try {
           periodReportsUnsub();
@@ -3491,8 +3582,14 @@ export async function saveDailySettlement(params: {
   note?: string;
   confirmedBy: string;
   confirmedAtOverride?: string;
+  appendOnly?: boolean;
 }): Promise<CaisseDailySettlement> {
-  const id = sanitizeId(`${params.barberId}_${params.date}`, 'cs');
+  const id = params.appendOnly
+    ? sanitizeId(
+        `${params.barberId}_${params.date}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        'cs'
+      )
+    : sanitizeId(`${params.barberId}_${params.date}`, 'cs');
   const nowIso = new Date(getTrustedNowMs()).toISOString().slice(0, 64);
   const confirmedAtIso =
     params.confirmedAtOverride && params.confirmedAtOverride > nowIso
@@ -3555,15 +3652,25 @@ export function findBarberDaySettlement(
   rosterMembers?: RosterMemberAccount[]
 ): CaisseDailySettlement | undefined {
   if (!settlementsMap) return undefined;
-  const direct = settlementsMap[`${barberId}_${date}`];
-  if (direct) return direct;
-  const sanitized = settlementsMap[sanitizeId(`${barberId}_${date}`, 'cs')];
-  if (sanitized) return sanitized;
-  return Object.values(settlementsMap).find(
-    (s) =>
-      s.date === date &&
-      matchesCaisseBarber(s.barberId, s.barberName, barberId, rosterMembers)
-  );
+  let best: CaisseDailySettlement | undefined;
+  let bestIso = '';
+  let bestReset = -1;
+  Object.values(settlementsMap).forEach((s) => {
+    if (!s || s.date !== date) return;
+    if (!matchesCaisseBarber(s.barberId, s.barberName, barberId, rosterMembers)) return;
+    const candidateIso = asIsoString(s.confirmedAt, '') || asIsoString(s.updatedAt, '');
+    const candidateReset = Number(s.resetCount) || 0;
+    if (
+      !best ||
+      candidateIso > bestIso ||
+      (candidateIso === bestIso && candidateReset > bestReset)
+    ) {
+      best = s;
+      bestIso = candidateIso;
+      bestReset = candidateReset;
+    }
+  });
+  return best;
 }
 
 export interface BarberLastDailyCloseInfo {
@@ -3648,6 +3755,7 @@ export async function closeBarberDayIntake(params: {
         : `تصفية الحساب اليومي (${params.dayStats.incomeMAD} MAD)`),
     confirmedBy: params.confirmedBy,
     confirmedAtOverride: params.maxEntryCreatedAt,
+    appendOnly: true,
   });
 }
 
@@ -3729,7 +3837,11 @@ export async function closeAllBarbersDailyIntakeThrough(params: {
       }
     }
 
-    const id = existingSettle?.id || sanitizeId(`${barber.id}_${throughDate}`, 'cs');
+    // Append-only auditable settlement record (never overwrites prior daily settlements)
+    const id = sanitizeId(
+      `${barber.id}_${throughDate}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      'cs'
+    );
 
     payloads.push({
       id,
@@ -5648,8 +5760,9 @@ export function computeBarberOpenDailyStats(params: {
   const openEntries = entries.filter((e) => {
     if (!matchesCaisseFinancialBarber(e, barberId, rosterMembers)) return false;
     if (lastClose.closedIso) {
-      if (e.createdAt) {
-        return e.createdAt > lastClose.closedIso;
+      const entryIso = getAuthoritativeCaisseEntryIso(e);
+      if (entryIso) {
+        return entryIso > lastClose.closedIso;
       }
       return lastClose.closedDate ? e.date > lastClose.closedDate : true;
     }
@@ -5870,7 +5983,8 @@ export function computeShopDrawerTotals(params: {
           if (daySettlement?.intakeClosed) {
             const closedIso =
               daySettlement.confirmedAt || daySettlement.updatedAt || null;
-            if (!closedIso || e.createdAt <= closedIso) return false;
+            const entryIso = getAuthoritativeCaisseEntryIso(e);
+            if (!closedIso || entryIso <= closedIso) return false;
           }
         }
         return true;

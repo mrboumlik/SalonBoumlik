@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc, getDocFromServer, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { SALON_INFO } from '../data/barbershopData';
 import { SalonProfileSettings } from '../types';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  db,
+  extractFirestoreFailure,
+  handleFirestoreError,
+  isTransientFirestoreUnavailable,
+  OperationType,
+} from './firebase';
 import {
   isQuotaSoftCapReached,
   readTtlCache,
@@ -158,21 +164,22 @@ function ensureSalonSettingsListener() {
       'settings',
       async () => {
         if (settingsListeners.size === 0) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         if (isQuotaSoftCapReached()) return;
         ensureSalonSettingsListener();
         try {
-          let snap;
-          try {
-            snap = await getDocFromServer(ref);
-          } catch {
-            snap = await getDoc(ref);
-          }
+          const snap = await getDoc(ref);
           recordFirestoreRead(1, 'salon_settings_refresh');
           commitSettingsCache(
             parseSettingsSnapshotData(snap.exists(), snap.data() as Partial<SalonProfileSettings>)
           );
         } catch (err) {
-          console.warn('Salon profile settings wake refresh warning:', err);
+          const diag = extractFirestoreFailure(err, 'getDoc', `${SETTINGS_COLLECTION}/${SALON_PROFILE_DOC_ID}`);
+          if (isTransientFirestoreUnavailable(diag)) {
+            console.warn('[SalonSettings] Wake refresh deferred (offline/unavailable):', diag);
+          } else {
+            console.error('[SalonSettings] Wake refresh failed:', diag);
+          }
         }
       }
     );
@@ -192,6 +199,12 @@ function ensureSalonSettingsListener() {
       );
     },
     (error) => {
+      const diag = extractFirestoreFailure(error, 'onSnapshot', `${SETTINGS_COLLECTION}/${SALON_PROFILE_DOC_ID}`);
+      if (isTransientFirestoreUnavailable(diag)) {
+        console.warn('[SalonSettings] Firestore listener temporarily unavailable:', diag);
+      } else {
+        console.error('[SalonSettings] Firestore listener failed:', diag);
+      }
       if (activeSettingsUnsub) {
         try {
           activeSettingsUnsub();
@@ -248,8 +261,13 @@ export async function saveSalonProfileSettings(
 ): Promise<SalonProfileSettings> {
   const cleanMapsUrl = googleMapsUrl.trim();
   const cleanReviewUrl = googleReviewUrl.trim();
-  if (!cleanMapsUrl.startsWith('https://') || !cleanReviewUrl.startsWith('https://')) {
-    throw new Error('Both Google Maps and Google Business Review links must start with https://');
+  if (
+    !cleanMapsUrl.startsWith('https://') ||
+    cleanMapsUrl.length < 10 ||
+    !cleanReviewUrl.startsWith('https://') ||
+    cleanReviewUrl.length < 10
+  ) {
+    throw new Error('Both Google Maps and Google Business Review links must be valid https:// URLs');
   }
 
   const nextPhone = (

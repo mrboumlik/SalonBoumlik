@@ -4,7 +4,6 @@ import {
   deleteDoc,
   doc,
   getDocs,
-  getDocsFromServer,
   onSnapshot,
   setDoc,
   writeBatch,
@@ -16,9 +15,17 @@ import {
 } from '../types';
 import { TEAM_MEMBERS } from '../data/barbershopData';
 import { CALM_COLOR_PRESETS, syncBarberIdentityRegistry } from './barberIdentity';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  db,
+  extractFirestoreFailure,
+  handleFirestoreError,
+  isTransientFirestoreUnavailable,
+  OperationType,
+} from './firebase';
 import {
   emitRealtimeSyncHint,
+  recordRealtimeCollectionSync,
+  recordRealtimeCollectionSyncError,
   registerRealtimeRefreshHandler,
   resetResilientRetry,
   scheduleResilientRetry,
@@ -226,17 +233,24 @@ function ensureRosterListener() {
   if (!rosterRefreshUnsub) {
     rosterRefreshUnsub = registerRealtimeRefreshHandler('barber_roster', 'roster', async () => {
       if (rosterListeners.size === 0) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       ensureRosterListener();
       try {
-        let snap;
-        try {
-          snap = await getDocsFromServer(collection(db, BARBER_ROSTER_COLLECTION));
-        } catch {
-          snap = await getDocs(collection(db, BARBER_ROSTER_COLLECTION));
-        }
+        const snap = await getDocs(collection(db, BARBER_ROSTER_COLLECTION));
+        const fromServer = !snap.metadata?.fromCache;
         commitRosterCache(mapSnapshotDocsToRoster(snap.docs));
+        recordRealtimeCollectionSync('barber_roster', {
+          fromServer,
+          docCount: snap.docs.length,
+        });
       } catch (err) {
-        console.warn('Barber roster wake refresh warning:', err);
+        const diag = extractFirestoreFailure(err, 'getDocs', BARBER_ROSTER_COLLECTION);
+        recordRealtimeCollectionSyncError('barber_roster', err);
+        if (isTransientFirestoreUnavailable(diag)) {
+          console.warn('[BarberRoster] Wake refresh deferred (offline/unavailable):', diag);
+        } else {
+          console.error('[BarberRoster] Wake refresh failed:', diag);
+        }
       }
     });
   }
@@ -246,9 +260,21 @@ function ensureRosterListener() {
     collection(db, BARBER_ROSTER_COLLECTION),
     (snapshot) => {
       resetResilientRetry('barber_roster');
+      const isFromServer = !snapshot.metadata?.fromCache;
       commitRosterCache(mapSnapshotDocsToRoster(snapshot.docs));
+      recordRealtimeCollectionSync('barber_roster', {
+        fromServer: isFromServer,
+        docCount: snapshot.docs.length,
+      });
     },
     (error) => {
+      recordRealtimeCollectionSyncError('barber_roster', error);
+      const diag = extractFirestoreFailure(error, 'onSnapshot', BARBER_ROSTER_COLLECTION);
+      if (isTransientFirestoreUnavailable(diag)) {
+        console.warn('[BarberRoster] Firestore listener temporarily unavailable:', diag);
+      } else {
+        console.error('[BarberRoster] Firestore listener failed:', diag);
+      }
       if (rosterUnsubscribe) {
         try {
           rosterUnsubscribe();
@@ -430,17 +456,19 @@ export function authenticateStaffPin(
 }
 
 function buildWritableRosterPayload(member: RosterMemberAccount): Record<string, unknown> {
+  const safeId = String(member.id || '').trim();
+  const safeUpdatedAt = asIsoString(member.updatedAt, new Date().toISOString()).slice(0, 64);
   const payload: Record<string, unknown> = {
-    id: member.id,
-    nameAr: String(member.nameAr).trim().slice(0, 80),
-    nameFr: String(member.nameFr).trim().slice(0, 80),
+    id: safeId,
+    nameAr: String(member.nameAr || '').trim().slice(0, 80) || safeId,
+    nameFr: String(member.nameFr || '').trim().slice(0, 80) || safeId,
     role: member.role,
     status: member.status,
-    pin: String(member.pin).trim().slice(0, 32),
+    pin: String(member.pin || '').trim().slice(0, 32),
     colorKey: member.colorKey,
     sortOrder: Math.max(0, Math.min(1000, Math.round(member.sortOrder))),
-    updatedBy: String(member.updatedBy || 'Master Admin').trim().slice(0, 100),
-    updatedAt: member.updatedAt,
+    updatedBy: String(member.updatedBy || '').trim().slice(0, 100) || 'Master Admin',
+    updatedAt: safeUpdatedAt.length >= 10 ? safeUpdatedAt : new Date().toISOString(),
   };
   if (member.nameEn?.trim()) payload.nameEn = member.nameEn.trim().slice(0, 80);
   if (typeof member.isOwner === 'boolean') payload.isOwner = member.isOwner;
@@ -542,7 +570,7 @@ function generateUniqueBarberSlug(nameFr: string, existingIds: Set<string>): str
     .replace(/^-+|-+$/g, '')
     .slice(0, 32);
 
-  const prefix = base && base.length >= 2 ? base : `barber-${Date.now().toString(36).slice(-4)}`;
+  const prefix = base && base.length >= 3 ? base : `barber-${Date.now().toString(36).slice(-4)}`;
   if (!existingIds.has(prefix)) return prefix;
   let counter = 2;
   while (existingIds.has(`${prefix}-${counter}`)) {

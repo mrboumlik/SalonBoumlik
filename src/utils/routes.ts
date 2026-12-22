@@ -17,6 +17,7 @@ export type AppRouteKey =
   | 'about'
   | 'privacy'
   | 'terms'
+  | 'rules'
   | 'admin';
 
 export const CANONICAL_ORIGIN = 'https://www.salonboumlik.com';
@@ -35,6 +36,7 @@ export const ROUTE_PATHS: Record<AppRouteKey, string> = {
   about: '/about',
   privacy: '/privacy',
   terms: '/terms',
+  rules: '/rules',
   admin: '/admin',
 };
 
@@ -71,6 +73,9 @@ const PATHNAME_TO_ROUTE: Record<string, AppRouteKey> = {
   '/about': 'about',
   '/privacy': 'privacy',
   '/terms': 'terms',
+  '/rules': 'rules',
+  '/salon-rules': 'rules',
+  '/reglement': 'rules',
   '/admin': 'admin',
   '/caisse': 'admin',
   '/staff': 'admin',
@@ -103,6 +108,7 @@ const HASH_TO_ROUTE: Record<string, AppRouteKey> = {
   '#about': 'about',
   '#privacy': 'privacy',
   '#terms': 'terms',
+  '#rules': 'rules',
 };
 
 const MALFORMED_EXTERNAL_PATH_RE = /^\/https?(?::|\/|%3a|%2f)|^\/wa\.me(?:\/|$)/i;
@@ -385,6 +391,18 @@ export function getRouteLabel(route: AppRouteKey, lang: Language): string {
         pt: 'Termos',
         de: 'Bedingungen',
         hi: 'नियम व शर्तें',
+      });
+    case 'rules':
+      return pickLang(lang, {
+        ar: 'قوانين المحل',
+        fr: 'Règlement du Salon',
+        amz: 'ⵉⵍⵓⴳⴰⵏ ⵏ ⵓⵙⴰⵍⵓⵏ',
+        en: 'Salon Rules',
+        es: 'Reglas del Salón',
+        zh: '店内规则',
+        pt: 'Regras do Salão',
+        de: 'Salonregeln',
+        hi: 'सैलून नियम',
       });
     case 'admin':
       return pickLang(lang, {
@@ -724,6 +742,32 @@ export function getRouteSeoMeta(
           pt: 'Regras de reserva justa, pontualidade, cancelamentos e serviços exclusivamente masculinos no Salon Boumlik.',
           de: 'Faire Buchungsregeln, Pünktlichkeit, Stornierungshinweise und Herren-Services im Salon Boumlik.',
           hi: 'सैलून बूमलिक में उचित बुकिंग सीमा, समय की पाबंदी, रद्दीकरण और पुरुष सेवाओं से जुड़े नियम।',
+        }),
+        canonicalUrl,
+      };
+    case 'rules':
+      return {
+        title: pickLang(lang, {
+          ar: 'قوانين المحل | صالون بومليك تارودانت',
+          fr: 'Règlement du Salon | Salon Boumlik Taroudant',
+          amz: 'ⵉⵍⵓⴳⴰⵏ ⵏ ⵓⵙⴰⵍⵓⵏ | صالون بومليك',
+          en: 'Salon Rules | Salon Boumlik Taroudant',
+          es: 'Reglas del Salón | Salon Boumlik Taroudant',
+          zh: '店内规则 | 塔鲁丹特 Salon Boumlik',
+          pt: 'Regras do Salão | Salon Boumlik Taroudant',
+          de: 'Salonregeln | Salon Boumlik Taroudant',
+          hi: 'सैलून नियम | सैलून बूमलिक तारूदांत',
+        }),
+        description: pickLang(lang, {
+          ar: 'قوانين وآداب صالون بومليك بتارودانت للحفاظ على الراحة والنظافة وجودة الخدمة.',
+          fr: 'Règles de courtoisie, hygiène et ponctualité chez Salon Boumlik à Taroudant.',
+          amz: 'ⵉⵍⵓⴳⴰⵏ ⵏ ⵙⴰⵍⵓⵏ ⴱⵓⵎⵍⵉⴽ ⴳ ⵜⴰⵔⵓⴷⴰⵏⵜ.',
+          en: 'Salon etiquette, hygiene, and punctuality rules at Salon Boumlik Taroudant.',
+          es: 'Normas de cortesía, higiene y puntualidad en Salon Boumlik Taroudant.',
+          zh: '塔鲁丹特 Salon Boumlik 舒适、卫生与准时守则。',
+          pt: 'Regras de cortesia, higiene e pontualidade no Salon Boumlik Taroudant.',
+          de: 'Salonregeln zu Hygiene, Pünktlichkeit und Respekt im Salon Boumlik Taroudant.',
+          hi: 'सैलून बूमलिक तारूदांत में स्वच्छता, समय पालन और शिष्टाचार नियम।',
         }),
         canonicalUrl,
       };

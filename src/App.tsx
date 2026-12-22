@@ -22,6 +22,8 @@ import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { SalonSmartAssistant } from './components/SalonSmartAssistant';
 import { QuickScrollControl } from './components/QuickScrollControl';
 import { SalonQuickSummaryStrip } from './components/SalonQuickSummaryStrip';
+import { SalonRulesCard } from './components/SalonRulesCard';
+import { useShowSalonRules } from './utils/salonRulesConfig';
 import { SalonBoumlikCrest } from './components/BrandMark';
 import {
   getRememberedVerifiedPairs,
@@ -155,6 +157,7 @@ function SalonBoumlikApp() {
   });
 
   const shopPricingConfig = useShopPricingConfig();
+  const [showSalonRules] = useShowSalonRules();
   const effectiveStandaloneNoWaitRules = getEffectiveStandaloneNoWaitRules(shopPricingConfig);
   const effectiveUpsellConfig = getEffectiveUpsellConfig(shopPricingConfig);
   const nowLocal = new Date();
@@ -1267,6 +1270,14 @@ function SalonBoumlikApp() {
                   />
                 );
               })()}
+              {showSalonRules && (
+                <div className="mt-4">
+                  <SalonRulesCard
+                    variant="compact"
+                    onOpenRulesPage={() => navigateToRoute('rules')}
+                  />
+                </div>
+              )}
             </section>
           </>
         )}
@@ -1353,6 +1364,15 @@ function SalonBoumlikApp() {
           />
         )}
 
+        {currentRoute === 'booking' && !qrBarberId && showSalonRules && (
+          <div className="mt-3 mb-4 px-4">
+            <SalonRulesCard
+              variant="compact"
+              onOpenRulesPage={() => navigateToRoute('rules')}
+            />
+          </div>
+        )}
+
         {currentRoute === 'track' && (
           <TrackBookingModal
             inlinePage
@@ -1391,6 +1411,13 @@ function SalonBoumlikApp() {
         {currentRoute === 'reviews' && <ReviewsSection />}
 
         {currentRoute === 'faq' && <FAQSection />}
+
+        {currentRoute === 'rules' && (
+          <SalonRulesCard
+            variant="page"
+            onBack={() => navigateToRoute('home')}
+          />
+        )}
 
         {(currentRoute === 'about' ||
           currentRoute === 'contact' ||

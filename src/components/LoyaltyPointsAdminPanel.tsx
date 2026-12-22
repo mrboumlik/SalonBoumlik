@@ -39,6 +39,8 @@ import { pickLang } from '../utils/i18n';
 import { ClearableSearchInput } from './SearchInputBar';
 import { matchesClientSearch } from '../utils/searchMatch';
 import { formatDateDMY, useTimeFormatMode } from '../utils/dateFormat';
+import { resolveEffectiveServicePrices, useShopPricingConfig } from '../utils/shopPricingStore';
+import { BidiToken } from './BidiToken';
 
 interface LoyaltyPointsAdminPanelProps {
   bookings: AppointmentBooking[];
@@ -54,10 +56,19 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
   const { lang } = useLanguage();
   useTimeFormatMode();
   const loyaltyConfig = useLoyaltyConfig();
+  const shopPricingConfig = useShopPricingConfig();
+  const priceMap = useMemo(
+    () =>
+      resolveEffectiveServicePrices({
+        dateStr: new Date().toISOString().slice(0, 10),
+        shopConfig: shopPricingConfig,
+      }).priceMap,
+    [shopPricingConfig]
+  );
   const effectiveTiers = useMemo(() => {
-    const tiers = getEffectiveLoyaltyTiers(loyaltyConfig);
+    const tiers = getEffectiveLoyaltyTiers(loyaltyConfig, priceMap);
     return tiers.length > 0 ? tiers : LOYALTY_POINT_TIERS;
-  }, [loyaltyConfig]);
+  }, [loyaltyConfig, priceMap]);
   const [adminSubTab, setAdminSubTab] = useState<'balances' | 'config'>('balances');
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'redeemable' | 'active_discount' | 'vip'>('all');
@@ -347,7 +358,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
   };
 
   return (
-    <div className="space-y-4 text-xs">
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang} className="space-y-4 text-xs">
       {/* Sub-tab Switcher: Client Balances vs Loyalty Program Config */}
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -412,23 +423,34 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                 })}
               </span>
             </h3>
-            <p className="text-[11px] text-slate-600 dark:text-zinc-400 mt-0.5">
-              {pickLang(lang, {
-                ar: `القواعد الحالية: 1 نقطة لكل ${loyaltyConfig.madPerPoint} MAD · ${loyaltyConfig.pointsPerMad} نقط = 1 MAD (50 نقطة = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) · سقف الخصم: ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/تذكرة.`,
-                fr: `Règles actives : 1 pt / ${loyaltyConfig.madPerPoint} MAD · ${loyaltyConfig.pointsPerMad} pts = 1 MAD (50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) · Plafond : ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/ticket.`,
-                en: `Active rules: 1 pt per ${loyaltyConfig.madPerPoint} MAD · ${loyaltyConfig.pointsPerMad} pts = 1 MAD (50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) · Max discount: ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/ticket.`,
-              })}
+            <p className="text-[11px] text-slate-600 dark:text-zinc-400 mt-1 flex flex-wrap items-center gap-1.5">
+              <span>{pickLang(lang, { ar: 'الكسب:', fr: 'Gain :', en: 'Earn:' })}</span>
+              <BidiToken className="font-mono font-bold">{`1 pt / ${loyaltyConfig.madPerPoint} MAD`}</BidiToken>
+              <span aria-hidden="true">·</span>
+              <BidiToken className="font-mono font-bold">{`${loyaltyConfig.pointsPerMad} pts = 1 MAD`}</BidiToken>
+              <span aria-hidden="true">·</span>
+              <BidiToken className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                {`50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD`}
+              </BidiToken>
+              <span aria-hidden="true">·</span>
+              <span>{pickLang(lang, { ar: 'الحد:', fr: 'Max :', en: 'Max:' })}</span>
+              <BidiToken className="font-mono font-bold">{`${loyaltyConfig.maxDiscountPerTicketMAD} MAD`}</BidiToken>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold font-mono tabular-nums">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
             {effectiveTiers.map((tier) => (
               <span
                 key={tier.id}
-                className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-zinc-900 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300"
+                className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-zinc-900 border border-amber-300 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 inline-flex items-center gap-1"
               >
-                <span dir="ltr">{tier.pointsCost} pts</span> →{' '}
-                {tier.discountMAD > 0 ? <span dir="ltr">-{tier.discountMAD} MAD</span> : pickLang(lang, tier.label)}
+                <BidiToken className="font-mono">{`${tier.pointsCost} pts`}</BidiToken>
+                <span aria-hidden="true">→</span>
+                {tier.discountMAD > 0 ? (
+                  <BidiToken className="font-mono">{`-${tier.discountMAD} MAD`}</BidiToken>
+                ) : (
+                  <span>{pickLang(lang, tier.label)}</span>
+                )}
               </span>
             ))}
           </div>
@@ -440,12 +462,12 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
             <span className="text-[10px] text-slate-500 dark:text-zinc-400 block">
               {pickLang(lang, { ar: 'إجمالي النقاط المتاحة', fr: 'Total points actifs', amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵉⵍⵍⴰⵏ', en: 'Total Active Points', es: 'Puntos activos totales', zh: '当前有效总积分', pt: 'Total de pontos ativos', de: 'Aktive Punkte gesamt', hi: 'कुल सक्रिय अंक' })}
             </span>
-            <span className="text-xl font-black text-amber-700 dark:text-amber-400 font-mono tabular-nums">
-              {kpis.totalActivePoints.toLocaleString('en-US')} <span className="text-[11px]">pts</span>
-            </span>
-            <span className="block text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
-              ≈ {formatMADValue(computePointsCashValueMAD(kpis.totalActivePoints, loyaltyConfig))} MAD
-            </span>
+            <BidiToken className="text-xl font-black text-amber-700 dark:text-amber-400 font-mono block">
+              {`${kpis.totalActivePoints.toLocaleString('en-US')} pts`}
+            </BidiToken>
+            <BidiToken className="block text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
+              {`≈ ${formatMADValue(computePointsCashValueMAD(kpis.totalActivePoints, loyaltyConfig))} MAD`}
+            </BidiToken>
           </div>
 
           <div className="p-3 rounded-xl bg-stone-50 dark:bg-[#191D28] border border-stone-200 dark:border-zinc-800">
@@ -513,7 +535,7 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
         <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
           {[
             { id: 'all', label: pickLang(lang, { ar: `الكل (${allClients.length})`, fr: `Tous (${allClients.length})`, amz: `ⴰⴽⴽʷ (${allClients.length})`, en: `All (${allClients.length})`, es: `Todos (${allClients.length})`, zh: `全部 (${allClients.length})`, pt: `Todos (${allClients.length})`, de: `Alle (${allClients.length})`, hi: `सभी (${allClients.length})` }) },
-            { id: 'redeemable', label: pickLang(lang, { ar: `قابل للاستبدال (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, fr: `Échangeable (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, amz: `ⵉⵜⵜⵓⵙⵏⴼⴰⵍ (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, en: `Redeemable (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, es: `Canjeable (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, zh: `可兑换 (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, pt: `Resgatável (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, de: `Einlösbar (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)`, hi: `रिडीम योग्य (${LOYALTY_POINT_TIERS[0].pointsCost}+ pts)` }) },
+            { id: 'redeemable', label: pickLang(lang, { ar: `قابل للاستبدال (${effectiveTiers[0]?.pointsCost ?? 50}+ pts)`, fr: `Échangeable (${effectiveTiers[0]?.pointsCost ?? 50}+ pts)`, amz: `ⵉⵜⵜⵓⵙⵏⴼⴰⵍ (${effectiveTiers[0]?.pointsCost ?? 50}+ pts)`, en: `Redeemable (${effectiveTiers[0]?.pointsCost ?? 50}+ pts)`, es: `Canjeable (${effectiveTiers[0]?.pointsCost ?? 50}+ pts)`, zh: `可兑换 (${effectiveTiers[0]?.pointsCost ?? 50}+ pts)`, pt: `Resgatável (${effectiveTiers[0]?.pointsCost ?? 50}+ pts)`, de: `Einlösbar (${effectiveTiers[0]?.pointsCost ?? 50}+ pts)`, hi: `रिडीम योग्य (${effectiveTiers[0]?.pointsCost ?? 50}+ pts)` }) },
             { id: 'active_discount', label: pickLang(lang, { ar: 'خصم نشط', fr: 'Remise active', amz: 'ⴰⵙⵏⵇⵙ ⵉⵔⵎⵉⴷⵏ', en: 'Active Discount', es: 'Descuento activo', zh: '有效折扣', pt: 'Desconto ativo', de: 'Aktiver Rabatt', hi: 'सक्रिय छूट' }) },
             { id: 'vip', label: 'VIP' },
           ].map((tab) => (
@@ -598,15 +620,19 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                     </span>
                   </div>
 
-                  <div className="text-right flex-shrink-0">
-                    <div className="text-xl font-black text-amber-700 dark:text-amber-400 font-mono tabular-nums leading-none">
-                      {c.loyaltyPoints} <span className="text-[11px] text-amber-600 dark:text-amber-300">pts</span>
-                    </div>
-                    <div className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
-                      = {formatMADValue(cashValueMAD)} MAD
-                    </div>
-                    <div className="text-[10px] text-slate-500 dark:text-zinc-500 font-mono tabular-nums mt-0.5">
-                      <span dir="ltr">+{c.pointsEarnedTotal}</span> {pickLang(lang, { ar: 'مكتسبة', fr: 'gagnés', amz: 'ⵉⵜⵜⵓⵙⴽⵔⵏ', en: 'earned', es: 'ganados', zh: '已获', pt: 'ganhos', de: 'verdient', hi: 'अर्जित' })} · <span dir="ltr">-{c.pointsRedeemedTotal}</span> {pickLang(lang, { ar: 'مستبدلة', fr: 'échangés', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'redeemed', es: 'canjeados', zh: '已兑', pt: 'resgatados', de: 'eingelöst', hi: 'रिडीम' })}
+                  <div className="text-end flex-shrink-0">
+                    <BidiToken className="text-xl font-black text-amber-700 dark:text-amber-400 font-mono leading-none block">
+                      {`${c.loyaltyPoints} pts`}
+                    </BidiToken>
+                    <BidiToken className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 mt-0.5 block">
+                      {`= ${formatMADValue(cashValueMAD)} MAD`}
+                    </BidiToken>
+                    <div className="text-[10px] text-slate-500 dark:text-zinc-500 flex flex-wrap items-center justify-end gap-1 mt-0.5">
+                      <BidiToken className="font-mono">{`+${c.pointsEarnedTotal}`}</BidiToken>
+                      <span>{pickLang(lang, { ar: 'مكتسبة', fr: 'gagnés', amz: 'ⵉⵜⵜⵓⵙⴽⵔⵏ', en: 'earned', es: 'ganados', zh: '已获', pt: 'ganhos', de: 'verdient', hi: 'अर्जित' })}</span>
+                      <span aria-hidden="true">·</span>
+                      <BidiToken className="font-mono">{`-${c.pointsRedeemedTotal}`}</BidiToken>
+                      <span>{pickLang(lang, { ar: 'مستبدلة', fr: 'échangés', amz: 'ⵉⵜⵜⵓⵙⵏⴼⵍⵏ', en: 'redeemed', es: 'canjeados', zh: '已兑', pt: 'resgatados', de: 'eingelöst', hi: 'रिडीम' })}</span>
                     </div>
                   </div>
                 </div>
@@ -617,15 +643,15 @@ export const LoyaltyPointsAdminPanel: React.FC<LoyaltyPointsAdminPanelProps> = (
                     <span>
                       {c.loyaltyPoints >= maxTier.pointsCost
                         ? pickLang(lang, {
-                            ar: 'مؤهل لأعلى مكافأة VIP (\u200E-10 MAD\u200E)',
-                            fr: 'Éligible à la récompense maximale VIP (-10 MAD)',
-                            amz: 'ⵉⵣⵎⵔ ⵉ ⵜⵏⵎⵎⵉⵔⵜ ⵜⴰⵎⵇⵔⴰⵏⵜ VIP (-10 MAD)',
-                            en: 'Eligible for max VIP reward (-10 MAD)',
-                            es: 'Elegible para recompensa máxima VIP (-10 MAD)',
-                            zh: '已达到最高 VIP 奖励资格（-10 MAD）',
-                            pt: 'Elegível para recompensa máxima VIP (-10 MAD)',
-                            de: 'Berechtigt für höchste VIP-Prämie (-10 MAD)',
-                            hi: 'अधिकतम VIP पुरस्कार के लिए योग्य (-10 MAD)',
+                            ar: `مؤهل لأعلى مكافأة: ${maxTier.discountMAD > 0 ? `\u200E-${maxTier.discountMAD} MAD\u200E` : pickLang(lang, maxTier.label)}`,
+                            fr: `Éligible à la récompense maximale : ${maxTier.discountMAD > 0 ? `-${maxTier.discountMAD} MAD` : pickLang(lang, maxTier.label)}`,
+                            amz: `ⵉⵣⵎⵔ ⵉ ⵜⵏⵎⵎⵉⵔⵜ ⵜⴰⵎⵇⵔⴰⵏⵜ: ${maxTier.discountMAD > 0 ? `-${maxTier.discountMAD} MAD` : pickLang(lang, maxTier.label)}`,
+                            en: `Eligible for max reward: ${maxTier.discountMAD > 0 ? `-${maxTier.discountMAD} MAD` : pickLang(lang, maxTier.label)}`,
+                            es: `Elegible para recompensa máxima: ${maxTier.discountMAD > 0 ? `-${maxTier.discountMAD} MAD` : pickLang(lang, maxTier.label)}`,
+                            zh: `已达到最高奖励资格：${maxTier.discountMAD > 0 ? `-${maxTier.discountMAD} MAD` : pickLang(lang, maxTier.label)}`,
+                            pt: `Elegível para recompensa máxima: ${maxTier.discountMAD > 0 ? `-${maxTier.discountMAD} MAD` : pickLang(lang, maxTier.label)}`,
+                            de: `Berechtigt für höchste Prämie: ${maxTier.discountMAD > 0 ? `-${maxTier.discountMAD} MAD` : pickLang(lang, maxTier.label)}`,
+                            hi: `अधिकतम पुरस्कार के लिए योग्य: ${maxTier.discountMAD > 0 ? `-${maxTier.discountMAD} MAD` : pickLang(lang, maxTier.label)}`,
                           })
                         : pickLang(lang, {
                             ar: `الهدف القادم: ${nextTierLabel} (${nextTier.pointsCost} pts)`,

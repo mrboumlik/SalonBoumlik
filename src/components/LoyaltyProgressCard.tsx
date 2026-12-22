@@ -14,6 +14,7 @@ import { parseClientRewardDecision, recordClientRewardChoice } from '../utils/cr
 import { sendDualAlert } from '../utils/notifications';
 import { pickLang } from '../utils/i18n';
 import { formatDateDMY } from '../utils/dateFormat';
+import { BidiToken } from './BidiToken';
 
 interface LoyaltyProgressCardProps {
   clientName?: string;
@@ -58,7 +59,7 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
 
   // Points Reward Target math from live Firebase points balance
   const nextRewardTier = pointsSummary.nextTier;
-  const rewardCost = nextRewardTier?.pointsCost || 35;
+  const rewardCost = nextRewardTier?.pointsCost || 50;
   const rewardBalance = pointsSummary.pointsBalance;
   const pointsToNextDiscount = pointsSummary.pointsRemainingForNextTier;
   const discountRewardPct = pointsSummary.progressToNextTierPct;
@@ -88,7 +89,11 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
     : '';
 
   return (
-    <div className="p-4 sm:p-5 rounded-2xl bg-stone-50 dark:bg-gradient-to-br dark:from-zinc-900 dark:via-zinc-950 dark:to-black border border-amber-300 dark:border-amber-500/35 space-y-4">
+    <div
+      dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      lang={lang}
+      className="p-4 sm:p-5 rounded-2xl bg-stone-50 dark:bg-gradient-to-br dark:from-zinc-900 dark:via-zinc-950 dark:to-black border border-amber-300 dark:border-amber-500/35 space-y-4"
+    >
       {/* Header + Mode Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-stone-200 dark:border-zinc-800/90 pb-3">
         <div className="min-w-0">
@@ -124,9 +129,9 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                 hi: `वर्तमान बैलेंस: ${pointsSummary.pointsBalance} अंक`,
               })}
             </span>
-            <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono font-bold text-[10px]">
-              = {formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD
-            </span>
+            <BidiToken className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono font-bold text-[10px]">
+              {`= ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD`}
+            </BidiToken>
           </p>
         </div>
 
@@ -186,13 +191,17 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
 
       {/* Clear separation & stacking policy notice between Visit Milestones and Points Cash Rewards */}
       <div className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 text-[11px] text-stone-600 dark:text-zinc-400 flex flex-wrap items-center justify-between gap-2">
-        <span>
-          {pickLang(lang, {
-            ar: `قيمة النقط: ${loyaltyConfig.pointsPerMad} نقط = 1 MAD · كسب: 1 نقطة / ${loyaltyConfig.madPerPoint} MAD`,
-            fr: `Valeur : ${loyaltyConfig.pointsPerMad} pts = 1 MAD · Gain : 1 pt / ${loyaltyConfig.madPerPoint} MAD`,
-            en: `Value: ${loyaltyConfig.pointsPerMad} pts = 1 MAD · Earn: 1 pt / ${loyaltyConfig.madPerPoint} MAD`,
-          })}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span>{pickLang(lang, { ar: 'قيمة النقط:', fr: 'Valeur :', en: 'Value:' })}</span>
+          <BidiToken className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+            {`${loyaltyConfig.pointsPerMad} pts = 1 MAD`}
+          </BidiToken>
+          <span aria-hidden="true">·</span>
+          <span>{pickLang(lang, { ar: 'كسب:', fr: 'Gain :', en: 'Earn:' })}</span>
+          <BidiToken className="font-mono font-bold text-amber-700 dark:text-amber-300">
+            {`1 pt / ${loyaltyConfig.madPerPoint} MAD`}
+          </BidiToken>
+        </div>
         <span className="font-bold text-amber-700 dark:text-amber-300">
           {loyaltyConfig.allowStackingMilestoneAndPoints
             ? pickLang(lang, {
@@ -401,18 +410,21 @@ export const LoyaltyProgressCard: React.FC<LoyaltyProgressCardProps> = ({
                   )}
               </div>
 
-              <div className="text-[11px] text-stone-600 dark:text-zinc-400">
-                {pickLang(lang, {
-                  ar: 'تُحتسب النقاط حسب الخدمة المختارة (+3 إلى +22 نقطة/زيارة) فور تأكيد الحضور.',
-                  fr: 'Points calculés selon vos services (+3 à +22 pts/visite) dès validation de présence.',
-                  amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ ⵙ ⵜⵡⵓⵔⵉ (+3–22 pts/ⵜⵉⵔⵣⵉ) ⴷⴼⴼⵉⵔ ⵓⵙⵏⵜⵎ.',
-                  en: 'Points are earned per chosen service (+3 to +22 pts/visit) upon confirmed check-in.',
-                  es: 'Los puntos se calculan según el servicio (+3 a +22 pts/visita) al confirmar asistencia.',
-                  zh: '确认到店后，将按所选项目发放积分（每次 +3 至 +22 分）。',
-                  pt: 'Os pontos são atribuídos por serviço (+3 a +22 pts/visita) após confirmar presença.',
-                  de: 'Punkte werden je Service (+3 bis +22 Pkt./Besuch) nach bestätigtem Besuch gutgeschrieben.',
-                  hi: 'उपस्थिति की पुष्टि होने पर चुनी गई सेवा के अनुसार (+3 से +22 अंक/विज़िट) अंक मिलते हैं।',
-                })}
+              <div className="text-[11px] text-stone-600 dark:text-zinc-400 flex flex-wrap items-center gap-1.5">
+                <span>
+                  {pickLang(lang, {
+                    ar: 'تكسب فور تأكيد الحضور:',
+                    fr: 'Dès validation :',
+                    en: 'On check-in:',
+                  })}
+                </span>
+                <BidiToken className="font-mono font-bold text-amber-700 dark:text-amber-300">
+                  {`1 pt / ${loyaltyConfig.madPerPoint} MAD`}
+                </BidiToken>
+                <span aria-hidden="true">·</span>
+                <BidiToken className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                  {`${loyaltyConfig.pointsPerMad} pts = 1 MAD`}
+                </BidiToken>
               </div>
             </div>
           )}

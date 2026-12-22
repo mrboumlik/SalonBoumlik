@@ -79,6 +79,7 @@ function initAuth(): Auth {
   }
 }
 
+export const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
 export const db = initDb();
 export const auth = initAuth();
 
@@ -91,8 +92,103 @@ export enum OperationType {
   WRITE = 'write',
 }
 
+export interface FirestoreFailureDiagnostics {
+  databaseId: string;
+  docPath: string;
+  operation: string;
+  errorCode: string;
+  errorMessage: string;
+}
+
+export function extractFirestoreFailure(
+  error: unknown,
+  operation = 'write',
+  docPath = ''
+): FirestoreFailureDiagnostics {
+  const obj = error as {
+    code?: unknown;
+    message?: unknown;
+    rawMessage?: unknown;
+    docPath?: unknown;
+    operation?: unknown;
+    databaseId?: unknown;
+  } | null;
+
+  const rawMessage =
+    typeof obj?.rawMessage === 'string' && obj.rawMessage.trim()
+      ? obj.rawMessage.trim()
+      : error instanceof Error
+      ? error.message
+      : typeof obj?.message === 'string'
+      ? obj.message
+      : String(error || 'Firestore operation failed');
+
+  let code = typeof obj?.code === 'string' && obj.code.trim() ? obj.code.trim() : '';
+  if (!code && rawMessage) {
+    const codeMatch = rawMessage.match(
+      /\b(permission-denied|invalid-argument|unavailable|failed-precondition|unauthenticated|resource-exhausted|deadline-exceeded|not-found|aborted|already-exists|cancelled|data-loss|internal|unknown)\b/i
+    );
+    if (codeMatch?.[1]) {
+      code = codeMatch[1].toLowerCase();
+    } else if (/insufficient permissions/i.test(rawMessage)) {
+      code = 'permission-denied';
+    } else if (/offline|network/i.test(rawMessage)) {
+      code = 'unavailable';
+    }
+  }
+
+  return {
+    databaseId:
+      typeof obj?.databaseId === 'string' && obj.databaseId.trim()
+        ? obj.databaseId.trim()
+        : FIRESTORE_DATABASE_ID,
+    docPath:
+      typeof obj?.docPath === 'string' && obj.docPath.trim()
+        ? obj.docPath.trim()
+        : docPath || 'unknown',
+    operation:
+      typeof obj?.operation === 'string' && obj.operation.trim()
+        ? obj.operation.trim()
+        : operation || 'write',
+    errorCode: code || 'unknown',
+    errorMessage: rawMessage,
+  };
+}
+
+export function isTransientFirestoreUnavailable(errorOrDiag: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return true;
+  }
+  if (errorOrDiag && typeof errorOrDiag === 'object' && 'errorCode' in errorOrDiag) {
+    const diag = errorOrDiag as Partial<FirestoreFailureDiagnostics>;
+    const code = String(diag.errorCode || '').toLowerCase();
+    const msg = String(diag.errorMessage || '').toLowerCase();
+    return (
+      code === 'unavailable' ||
+      code === 'deadline-exceeded' ||
+      code === 'aborted' ||
+      code === 'cancelled' ||
+      msg.includes('client is offline') ||
+      msg.includes('offline')
+    );
+  }
+  const diag = extractFirestoreFailure(errorOrDiag);
+  const code = String(diag.errorCode || '').toLowerCase();
+  const msg = String(diag.errorMessage || '').toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'aborted' ||
+    code === 'cancelled' ||
+    msg.includes('client is offline') ||
+    msg.includes('offline')
+  );
+}
+
 export interface FirestoreErrorInfo {
+  databaseId: string;
   error: string;
+  errorCode: string;
   operationType: OperationType;
   path: string | null;
   authInfo: {
@@ -115,8 +211,13 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  const diag = extractFirestoreFailure(error, operationType, path || 'unknown');
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    databaseId: diag.databaseId,
+    error: diag.errorMessage,
+    errorCode: diag.errorCode,
+    operationType,
+    path,
     authInfo: {
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
@@ -131,11 +232,23 @@ export function handleFirestoreError(
           photoUrl: provider.photoURL,
         })) || [],
     },
-    operationType,
-    path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  console.error('[Firestore] Operation failed:', {
+    databaseId: diag.databaseId,
+    docPath: diag.docPath,
+    operation: diag.operation,
+    errorCode: diag.errorCode,
+    errorMessage: diag.errorMessage,
+    errInfo,
+  });
+  const enriched = Object.assign(new Error(JSON.stringify(errInfo)), {
+    code: diag.errorCode,
+    rawMessage: diag.errorMessage,
+    docPath: diag.docPath,
+    operation: diag.operation,
+    databaseId: diag.databaseId,
+  });
+  throw enriched;
 }
 
 function isOfflineOrUnavailableError(err: unknown): boolean {

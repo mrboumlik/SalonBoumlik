@@ -4,6 +4,8 @@ import {
   computePointsCashValueMAD,
   getCachedLoyaltyConfig,
   getServiceLoyaltyPoints,
+  getServiceRewardLinkedServiceId,
+  getServiceRewardPointsCost,
   LoyaltyConfig,
 } from './loyaltyConfigStore';
 
@@ -81,6 +83,30 @@ export function computeBookingLoyaltyPoints(
   }
 
   const items = Array.isArray(booking.cartItemsSummary) ? booking.cartItemsSummary : [];
+  const totalMAD = Number(booking.finalTotalMAD || 0);
+  const hasAnyOverride = items.some((item) =>
+    Object.prototype.hasOwnProperty.call(cfg.servicePointsOverrides || {}, String(item.serviceId || '').trim())
+  );
+
+  // When a final price after bundle discount is present and no custom service override exists,
+  // apply the single consistent formula (1 pt per madPerPoint paid on final price).
+  if (totalMAD > 0 && !hasAnyOverride) {
+    const computedFromFinal = Math.max(minPts, Math.min(maxPts, Math.round(totalMAD / madPerPoint)));
+    const breakdown = items.map((item) => {
+      const id = String(item.serviceId || '').trim();
+      const price = Number(item.finalPrice ?? item.originalPrice ?? 0);
+      return {
+        serviceId: id,
+        name: item.name || id,
+        points: getServiceLoyaltyPoints(id, price, cfg),
+      };
+    });
+    return {
+      points: computedFromFinal,
+      breakdown,
+    };
+  }
+
   if (items.length > 0) {
     const breakdown: BookingLoyaltyPointsBreakdown['breakdown'] = [];
     let sum = 0;
@@ -98,7 +124,6 @@ export function computeBookingLoyaltyPoints(
       });
     }
 
-    const totalMAD = Number(booking.finalTotalMAD || 0);
     const computed = sum > 0 ? sum : totalMAD > 0 ? Math.round(totalMAD / madPerPoint) : minPts;
     return {
       points: Math.max(minPts, Math.min(maxPts, Math.round(computed))),
@@ -106,7 +131,6 @@ export function computeBookingLoyaltyPoints(
     };
   }
 
-  const totalMAD = Number(booking.finalTotalMAD || 0);
   if (totalMAD > 0) {
     return {
       points: Math.max(minPts, Math.min(maxPts, Math.round(totalMAD / madPerPoint))),
@@ -261,6 +285,7 @@ export interface LoyaltyPointRewardTier {
   pointsCost: number;
   discountMAD: number;
   rewardKind: LoyaltyPointRewardKind;
+  serviceId?: string;
   label: Partial<Record<Language, string>> & {
     ar: string;
     fr: string;
@@ -276,19 +301,19 @@ export interface LoyaltyPointRewardTier {
 }
 
 /**
- * Progressive, profit-safe point redemption tiers calibrated to ~25 MAD haircuts
- * and 3-22 pts earned per confirmed visit:
- * 35 pts -> Free Hair Wash
- * 60 pts -> Free Facial Mask
- * 85 pts -> 5 MAD Discount
- * 130 pts -> 10 MAD VIP Discount
+ * Fallback point redemption tiers strictly aligned to the single formula (10 pts = 1 MAD):
+ * 50 pts -> 5 MAD Discount
+ * 100 pts -> 10 MAD VIP Discount
+ * 100 pts -> Free Hair Wash (wash = 10 MAD × 10)
+ * 150 pts -> Free Facial Mask (face-mask = 15 MAD × 10)
  */
 export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
   {
     id: 'tier-free-wash',
-    pointsCost: 35,
+    pointsCost: 100,
     discountMAD: 0,
     rewardKind: 'free_wash',
+    serviceId: 'wash',
     label: {
       ar: 'غسل شعر مجاني',
       fr: 'Shampoing Gratuit',
@@ -314,9 +339,10 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
   },
   {
     id: 'tier-free-mask',
-    pointsCost: 60,
+    pointsCost: 150,
     discountMAD: 0,
     rewardKind: 'free_mask',
+    serviceId: 'face-mask',
     label: {
       ar: 'ماسك للوجه مجاني',
       fr: 'Masque Visage Gratuit',
@@ -342,7 +368,7 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
   },
   {
     id: 'tier-5mad',
-    pointsCost: 85,
+    pointsCost: 50,
     discountMAD: 5,
     rewardKind: 'discount',
     label: {
@@ -370,7 +396,7 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
   },
   {
     id: 'tier-10mad',
-    pointsCost: 130,
+    pointsCost: 100,
     discountMAD: 10,
     rewardKind: 'discount',
     label: {
@@ -398,17 +424,25 @@ export const LOYALTY_POINT_TIERS: LoyaltyPointRewardTier[] = [
   },
 ];
 
-export function getEffectiveLoyaltyTiers(config?: LoyaltyConfig): LoyaltyPointRewardTier[] {
+export function getEffectiveLoyaltyTiers(
+  config?: LoyaltyConfig,
+  priceMap?: Record<string, number>
+): LoyaltyPointRewardTier[] {
   const cfg = config ?? getCachedLoyaltyConfig();
+  const pointsPerMad = Math.max(1, Number(cfg.pointsPerMad) || 10);
   const tiers: LoyaltyPointRewardTier[] = [];
 
   for (const sr of cfg.serviceRewards || []) {
     if (!sr.enabled) continue;
+    const serviceId = getServiceRewardLinkedServiceId(sr);
+    const computedCost = getServiceRewardPointsCost(sr, priceMap, cfg);
+    if (computedCost === null || computedCost <= 0) continue;
     tiers.push({
       id: sr.id,
-      pointsCost: sr.pointsCost,
+      pointsCost: computedCost,
       discountMAD: 0,
       rewardKind: sr.rewardKind,
+      serviceId,
       label: {
         ar: sr.labelAr || (sr.rewardKind === 'free_mask' ? 'ماسك للوجه مجاني' : 'غسل شعر مجاني'),
         fr: sr.labelFr || (sr.rewardKind === 'free_mask' ? 'Masque Visage Gratuit' : 'Shampoing Gratuit'),
@@ -426,25 +460,28 @@ export function getEffectiveLoyaltyTiers(config?: LoyaltyConfig): LoyaltyPointRe
 
   for (const ct of cfg.cashTiers || []) {
     if (!ct.enabled) continue;
-    const labelAr = ct.labelAr || `تخفيض ${ct.discountMAD} دراهم`;
-    const labelFr = ct.labelFr || `Remise ${ct.discountMAD} MAD`;
-    const labelEn = ct.labelEn || `${ct.discountMAD} MAD Discount`;
+    const safeDiscount = Math.max(0, Number(ct.discountMAD) || 0);
+    if (safeDiscount <= 0) continue;
+    const computedCost = Math.max(1, Math.round(safeDiscount * pointsPerMad));
+    const labelAr = ct.labelAr || `تخفيض ${safeDiscount} دراهم`;
+    const labelFr = ct.labelFr || `Remise ${safeDiscount} MAD`;
+    const labelEn = ct.labelEn || `${safeDiscount} MAD Discount`;
     tiers.push({
       id: ct.id,
-      pointsCost: ct.pointsCost,
-      discountMAD: ct.discountMAD,
+      pointsCost: computedCost,
+      discountMAD: safeDiscount,
       rewardKind: 'discount',
       label: {
         ar: labelAr,
         fr: labelFr,
         en: labelEn,
-        es: `${ct.discountMAD} MAD dto.`,
+        es: `${safeDiscount} MAD dto.`,
       },
       description: {
-        ar: `استبدال ${ct.pointsCost} نقطة ← خصم ${ct.discountMAD} MAD`,
-        fr: `Échange ${ct.pointsCost} pts → remise ${ct.discountMAD} MAD`,
-        en: `Convert ${ct.pointsCost} pts → ${ct.discountMAD} MAD off`,
-        es: `Canjea ${ct.pointsCost} pts → ${ct.discountMAD} MAD dto.`,
+        ar: `${computedCost} pts = ${safeDiscount} MAD`,
+        fr: `${computedCost} pts = ${safeDiscount} MAD`,
+        en: `${computedCost} pts = ${safeDiscount} MAD`,
+        es: `${computedCost} pts = ${safeDiscount} MAD`,
       },
     });
   }
@@ -473,7 +510,8 @@ export function computeClientPointsSummary(
   verifiedVisits: number,
   crmProfile?: CrmClientProfile | null,
   clientBookings?: AppointmentBooking[],
-  config?: LoyaltyConfig
+  config?: LoyaltyConfig,
+  priceMap?: Record<string, number>
 ): ClientLoyaltyPointsSummary {
   const cfg = config ?? getCachedLoyaltyConfig();
   const safeVisits = Math.max(0, Math.floor(verifiedVisits || 0));
@@ -514,7 +552,7 @@ export function computeClientPointsSummary(
     pointsBalance = Math.max(0, pointsEarnedTotal - storedRedeemed);
   }
 
-  const effectiveTiers = getEffectiveLoyaltyTiers(cfg);
+  const effectiveTiers = getEffectiveLoyaltyTiers(cfg, priceMap);
   const tierPool = effectiveTiers.length > 0 ? effectiveTiers : LOYALTY_POINT_TIERS;
   const nextTier =
     tierPool.find((t) => pointsBalance < t.pointsCost) || tierPool[tierPool.length - 1];

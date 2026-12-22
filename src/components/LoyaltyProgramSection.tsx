@@ -48,11 +48,15 @@ import {
 import {
   computePointsCashValueMAD,
   formatMADValue,
+  getRealServicePriceMAD,
   getServiceLoyaltyPoints,
   useLoyaltyConfig,
 } from '../utils/loyaltyConfigStore';
-import { SERVICES } from '../data/barbershopData';
-import { resolveEffectiveServicePrices, useShopPricingConfig } from '../utils/shopPricingStore';
+import {
+  getVisibleBaseServices,
+  resolveEffectiveServicePrices,
+  useShopPricingConfig,
+} from '../utils/shopPricingStore';
 import {
   getRememberedVerifiedPairs,
   hasVerifiedDevicePairForPhone,
@@ -64,6 +68,7 @@ import {
   registerClientPushSubscription,
 } from '../utils/webPushClient';
 import { LoyaltyProgressCard } from './LoyaltyProgressCard';
+import { BidiToken } from './BidiToken';
 
 interface LoyaltyProgramSectionProps {
   activeClientPhone?: string;
@@ -195,14 +200,14 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
       }),
     [shopPricingConfig]
   );
-  const effectiveTiers = useMemo(() => {
-    const t = getEffectiveLoyaltyTiers(loyaltyConfig);
-    return t.length > 0 ? t : LOYALTY_POINT_TIERS;
-  }, [loyaltyConfig]);
-  const pointsCashValueMAD = useMemo(
-    () => computePointsCashValueMAD(0, loyaltyConfig),
-    [loyaltyConfig]
+  const visibleServices = useMemo(
+    () => getVisibleBaseServices(shopPricingConfig),
+    [shopPricingConfig]
   );
+  const effectiveTiers = useMemo(() => {
+    const t = getEffectiveLoyaltyTiers(loyaltyConfig, resolvedServicePrices.priceMap);
+    return t.length > 0 ? t : LOYALTY_POINT_TIERS;
+  }, [loyaltyConfig, resolvedServicePrices.priceMap]);
 
   const isIdentified = Boolean(
     resolvedClientIdentity && (clientBookings.length > 0 || crmProfile)
@@ -216,9 +221,9 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
     verifiedVisits,
     crmProfile,
     clientBookings,
-    loyaltyConfig
+    loyaltyConfig,
+    resolvedServicePrices.priceMap
   );
-  void pointsCashValueMAD;
 
   // Upcoming bookings that have NOT yet completed attendance
   const upcomingActiveBookings = useMemo(() => {
@@ -677,26 +682,30 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
   return (
     <section
       id="loyalty"
+      dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      lang={lang}
       className="py-16 md:py-24 bg-slate-50 dark:bg-[#0B0C10] border-t border-slate-200 dark:border-zinc-800/80 relative transition-colors"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Section Header */}
         <div className="max-w-3xl mx-auto text-center space-y-3 mb-10">
-          <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-400">
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-400">
             <Crown className="w-4 h-4" />
             <span>
               {pickLang(lang, {
-                ar: 'برنامج الولاء والنقاط • Salon Boumlik',
-                fr: 'Programme de Fidélité Boumlik',
-                amz: 'ⵜⴰⵖⵓⵏⵉ ⴷ ⵜⵏⵇⵇⵉⴹⵉⵏ • Salon Boumlik',
-                en: 'Boumlik Loyalty Program',
-                es: 'Programa de Fidelidad Boumlik',
-                zh: 'Salon Boumlik 会员积分计划',
-                pt: 'Programa de Fidelidade Boumlik',
-                de: 'Boumlik Treueprogramm',
-                hi: 'सैलून बौमलिक लॉयल्टी प्रोग्राम',
+                ar: 'برنامج الولاء والنقاط',
+                fr: 'Programme de Fidélité',
+                amz: 'ⵜⴰⵖⵓⵏⵉ ⴷ ⵜⵏⵇⵇⵉⴹⵉⵏ',
+                en: 'Loyalty Program',
+                es: 'Programa de Fidelidad',
+                zh: '会员积分计划',
+                pt: 'Programa de Fidelidade',
+                de: 'Treueprogramm',
+                hi: 'लॉयल्टी प्रोग्राम',
               })}
             </span>
+            <span aria-hidden="true">•</span>
+            <BidiToken>Salon Boumlik</BidiToken>
           </div>
 
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-slate-900 dark:text-white font-display tracking-tight text-balance">
@@ -742,15 +751,15 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
             {showProgramDetails && (
               <p className="mt-3 text-xs sm:text-sm text-slate-600 dark:text-zinc-300 font-body max-w-2xl mx-auto leading-relaxed">
                 {pickLang(lang, {
-                  ar: 'كل زيارة يتم تأكيد حضورها في الصالون تمنحك \u200E+3\u200E إلى \u200E+22\u200E نقطة ولاء حسب الخدمات المختارة، وتفتح لك بعد 5 زيارات مؤكدة مكافآت متدرجة: غسل شعر مجاني، ماسك للوجه، وتخفيضات حتى \u200E-10 MAD\u200E.',
-                  fr: 'Chaque visite confirmée au salon rapporte +3 à +22 points selon vos prestations et débloque dès la 5e visite : shampoing offert, masque visage gratuit et remises jusqu’à -10 MAD.',
-                  amz: 'ⴽⵓ ⵜⵉⵔⵣⵉ ⵜⴰⵎⴰⴷⴷⵓⴷⵜ ⵜⵜⴰⴽⴰ +3 ⴰⵔ +22 pts ⵙ ⵜⵡⵓⵔⵉ, ⵜⵕⵥⵎ ⵜⵉⵙⵎⵖⵓⵔⵉⵏ ⵙⴳ 5 ⵜⵉⵔⵣⵉⵡⵉⵏ.',
-                  en: 'Every verified salon visit earns +3 to +22 points calibrated to your chosen services, unlocking progressive rewards starting after 5 confirmed visits: free hair wash, facial mask, and -5 to -10 MAD VIP discounts.',
-                  es: 'Cada visita verificada suma +3 a +22 puntos según el servicio y desbloquea premios desde la 5.ª visita: lavado gratis, mascarilla y descuentos de hasta -10 MAD.',
-                  zh: '每次在店确认到店均可按所选项目获得 +3 至 +22 积分，满 5 次确认到店即可逐步解锁免费洗发、面部护理面膜以及最高立减 10 MAD VIP 折扣。',
-                  pt: 'Cada visita confirmada atribui +3 a +22 pontos consoante os serviços e desbloqueia prémios progressivos após 5 visitas: lavagem grátis, máscara facial e descontos até -10 MAD.',
-                  de: 'Jeder bestätigte Salonbesuch bringt je nach Service +3 bis +22 Punkte und schaltet ab 5 Besuchen schrittweise Gratis-Haarwäsche, Gesichtsmaske und bis zu -10 MAD VIP-Rabatt frei.',
-                  hi: 'प्रत्येक सत्यापित विज़िट पर चुनी गई सेवाओं के अनुसार +3 से +22 अंक मिलते हैं, जो 5 विज़िट के बाद मुफ़्त हेयर वॉश, फेशियल मास्क और -10 MAD VIP छूट अनलॉक करते हैं।',
+                  ar: `كل زيارة يتم تأكيد حضورها تمنحك 1 نقطة لكل ${loyaltyConfig.madPerPoint} MAD (أو قيمة الخدمة المحددة)، وكل ${loyaltyConfig.pointsPerMad} نقط = 1 MAD (50 نقطة = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD)، كما تُفتح مكافآت الزيارات بعد كل ${loyaltyConfig.visitMilestoneStep} زيارات مؤكدة.`,
+                  fr: `Chaque visite confirmée rapporte 1 pt / ${loyaltyConfig.madPerPoint} MAD (ou valeur configurée par service), avec ${loyaltyConfig.pointsPerMad} pts = 1 MAD (50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD). Des paliers cadeaux se débloquent aussi toutes les ${loyaltyConfig.visitMilestoneStep} visites confirmées.`,
+                  amz: `ⴽⵓ ⵜⵉⵔⵣⵉ ⵜⴰⵎⴰⴷⴷⵓⴷⵜ ⵜⵜⴰⴽⴰ 1 pt / ${loyaltyConfig.madPerPoint} MAD · ${loyaltyConfig.pointsPerMad} pts = 1 MAD (50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) · ⵜⵉⵙⵎⵖⵓⵔⵉⵏ ⴽⵓ ${loyaltyConfig.visitMilestoneStep} ⵜⵉⵔⵣⵉⵡⵉⵏ.`,
+                  en: `Every verified visit earns 1 pt per ${loyaltyConfig.madPerPoint} MAD (or configured per-service points), converting at ${loyaltyConfig.pointsPerMad} pts = 1 MAD (50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD). Visit milestone gifts unlock every ${loyaltyConfig.visitMilestoneStep} verified visits.`,
+                  es: `Cada visita verificada suma 1 pt / ${loyaltyConfig.madPerPoint} MAD (${loyaltyConfig.pointsPerMad} pts = 1 MAD; 50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) y desbloquea premios cada ${loyaltyConfig.visitMilestoneStep} visitas confirmadas.`,
+                  zh: `每次确认到店每消费 ${loyaltyConfig.madPerPoint} MAD 可获 1 分（或按服务设定），${loyaltyConfig.pointsPerMad} 分 = 1 MAD（50 分 = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD），每满 ${loyaltyConfig.visitMilestoneStep} 次确认到店可解锁里程碑礼遇。`,
+                  pt: `Cada visita confirmada atribui 1 pt / ${loyaltyConfig.madPerPoint} MAD (${loyaltyConfig.pointsPerMad} pts = 1 MAD; 50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) e desbloqueia prémios a cada ${loyaltyConfig.visitMilestoneStep} visitas.`,
+                  de: `Jeder bestätigte Besuch bringt 1 Pkt. / ${loyaltyConfig.madPerPoint} MAD (${loyaltyConfig.pointsPerMad} Pkt. = 1 MAD; 50 Pkt. = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) sowie Meilenstein-Prämien alle ${loyaltyConfig.visitMilestoneStep} Besuche.`,
+                  hi: `प्रत्येक सत्यापित विज़िट पर ${loyaltyConfig.madPerPoint} MAD पर 1 अंक मिलता है (${loyaltyConfig.pointsPerMad} अंक = 1 MAD; 50 अंक = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD) और हर ${loyaltyConfig.visitMilestoneStep} विज़िट पर माइलस्टोन इनाम अनलॉक होता है।`,
                 })}
               </p>
             )}
@@ -792,23 +801,13 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                       })}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className="text-amber-600 dark:text-amber-400 font-bold">
-                      {pointsSummary.pointsBalance}{' '}
-                      {pickLang(lang, {
-                        ar: 'نقطة',
-                        fr: 'pts',
-                        amz: 'ⵜⵉⵏⵇⵇⵉⴹⵉⵏ',
-                        en: 'pts',
-                        es: 'pts',
-                        zh: '分',
-                        pt: 'pts',
-                        de: 'Pkt.',
-                        hi: 'अंक',
-                      })}
-                      {' '}
-                      <span className="font-mono text-emerald-700 dark:text-emerald-400">
-                        (= {formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD)
-                      </span>
+                    <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-bold">
+                      <BidiToken className="font-mono">
+                        {pointsSummary.pointsBalance} pts
+                      </BidiToken>
+                      <BidiToken className="font-mono text-emerald-700 dark:text-emerald-400">
+                        = {formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD
+                      </BidiToken>
                     </span>
                   </div>
                 </div>
@@ -1166,31 +1165,30 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                     })}
                   </h3>
                 </div>
-                <div className="text-end shrink-0">
-                  <bdi dir="ltr" className="font-mono font-black text-xs text-amber-700 dark:text-amber-300 tabular-nums block">
+                <div className="text-end shrink-0 space-y-0.5">
+                  <BidiToken className="font-mono font-black text-xs text-amber-700 dark:text-amber-300 block">
                     {pointsSummary.pointsBalance} pts
-                  </bdi>
-                  <bdi dir="ltr" className="font-mono font-bold text-[10px] text-emerald-700 dark:text-emerald-400 tabular-nums block">
+                  </BidiToken>
+                  <BidiToken className="font-mono font-bold text-[10px] text-emerald-700 dark:text-emerald-400 block">
                     = {formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD
-                  </bdi>
+                  </BidiToken>
                 </div>
               </div>
 
-              <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-1.5">
-                <span className="font-bold">
-                  {pickLang(lang, {
-                    ar: `الكسب: 1 نقطة / ${loyaltyConfig.madPerPoint} MAD · التحويل: ${loyaltyConfig.pointsPerMad} نقط = 1 MAD`,
-                    fr: `Gain : 1 pt / ${loyaltyConfig.madPerPoint} MAD · Taux : ${loyaltyConfig.pointsPerMad} pts = 1 MAD`,
-                    en: `Earn: 1 pt / ${loyaltyConfig.madPerPoint} MAD · Rate: ${loyaltyConfig.pointsPerMad} pts = 1 MAD`,
-                  })}
-                </span>
-                <span className="font-mono text-[10px]">
-                  {pickLang(lang, {
-                    ar: `الحد: ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/حجز`,
-                    fr: `Max : ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/RDV`,
-                    en: `Max: ${loyaltyConfig.maxDiscountPerTicketMAD} MAD/ticket`,
-                  })}
-                </span>
+              <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 font-bold">
+                  <span>{pickLang(lang, { ar: 'الكسب:', fr: 'Gain :', en: 'Earn:' })}</span>
+                  <BidiToken className="font-mono">{`1 pt / ${loyaltyConfig.madPerPoint} MAD`}</BidiToken>
+                  <span aria-hidden="true">·</span>
+                  <span>{pickLang(lang, { ar: 'التحويل:', fr: 'Taux :', en: 'Rate:' })}</span>
+                  <BidiToken className="font-mono">{`${loyaltyConfig.pointsPerMad} pts = 1 MAD`}</BidiToken>
+                </div>
+                <div className="flex items-center gap-1 text-[10px]">
+                  <span>{pickLang(lang, { ar: 'الحد:', fr: 'Max :', en: 'Max:' })}</span>
+                  <BidiToken className="font-mono font-bold">
+                    {`${loyaltyConfig.maxDiscountPerTicketMAD} MAD`}
+                  </BidiToken>
+                </div>
               </div>
 
               <div className="space-y-3">
@@ -1265,9 +1263,9 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                                 })}
                           </button>
                         ) : (
-                          <span className="font-mono font-black text-xs text-amber-700 dark:text-amber-300 whitespace-nowrap tabular-nums">
+                          <BidiToken className="font-mono font-black text-xs text-amber-700 dark:text-amber-300 whitespace-nowrap">
                             {tier.pointsCost} pts
-                          </span>
+                          </BidiToken>
                         )}
                       </div>
 
@@ -1359,12 +1357,25 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
                   })}
                 </span>
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                {pickLang(lang, {
-                  ar: `تحويل شفاف: ${loyaltyConfig.pointsPerMad} نقط = 1 MAD · 50 نقطة = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD · 100 نقطة = ${formatMADValue(computePointsCashValueMAD(100, loyaltyConfig))} MAD`,
-                  fr: `Taux clair : ${loyaltyConfig.pointsPerMad} pts = 1 MAD · 50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD · 100 pts = ${formatMADValue(computePointsCashValueMAD(100, loyaltyConfig))} MAD`,
-                  en: `Transparent rate: ${loyaltyConfig.pointsPerMad} pts = 1 MAD · 50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD · 100 pts = ${formatMADValue(computePointsCashValueMAD(100, loyaltyConfig))} MAD`,
-                })}
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                <span>
+                  {pickLang(lang, {
+                    ar: 'تحويل شفاف:',
+                    fr: 'Taux clair :',
+                    en: 'Transparent rate:',
+                  })}
+                </span>
+                <BidiToken className="font-mono font-bold text-slate-700 dark:text-zinc-200">
+                  {`${loyaltyConfig.pointsPerMad} pts = 1 MAD`}
+                </BidiToken>
+                <span aria-hidden="true">·</span>
+                <BidiToken className="font-mono text-emerald-700 dark:text-emerald-400 font-bold">
+                  {`50 pts = ${formatMADValue(computePointsCashValueMAD(50, loyaltyConfig))} MAD`}
+                </BidiToken>
+                <span aria-hidden="true">·</span>
+                <BidiToken className="font-mono text-emerald-700 dark:text-emerald-400 font-bold">
+                  {`100 pts = ${formatMADValue(computePointsCashValueMAD(100, loyaltyConfig))} MAD`}
+                </BidiToken>
               </p>
             </div>
             <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-stone-100 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
@@ -1382,31 +1393,48 @@ export const LoyaltyProgramSection: React.FC<LoyaltyProgramSectionProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {SERVICES.map((srv) => {
-              const price = resolvedServicePrices.priceMap[srv.id] ?? srv.basePrice;
-              const pts = getServiceLoyaltyPoints(srv.id, price, loyaltyConfig);
-              const valMAD = formatMADValue(computePointsCashValueMAD(pts, loyaltyConfig));
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {visibleServices.map((srv) => {
+              const realPrice = getRealServicePriceMAD(srv.id, resolvedServicePrices.priceMap);
+              const pts =
+                realPrice !== null
+                  ? getServiceLoyaltyPoints(srv.id, realPrice, loyaltyConfig)
+                  : null;
+              const valMAD =
+                pts !== null
+                  ? formatMADValue(computePointsCashValueMAD(pts, loyaltyConfig))
+                  : null;
+              const redeemCostPts =
+                realPrice !== null
+                  ? Math.round(realPrice * Math.max(1, Number(loyaltyConfig.pointsPerMad) || 10))
+                  : null;
               return (
                 <div
                   key={srv.id}
-                  className="px-3 py-2 rounded-xl bg-stone-50 dark:bg-zinc-950/70 border border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs"
+                  className="px-3 py-2.5 rounded-xl bg-stone-50 dark:bg-zinc-950/70 border border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 space-y-1">
                     <div className="font-bold text-slate-900 dark:text-white truncate">
                       {srv.name[lang] || srv.name.ar || srv.name.fr}
                     </div>
-                    <div className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
-                      {price} MAD
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <BidiToken className="font-mono font-bold text-slate-700 dark:text-zinc-200 px-1.5 py-0.5 rounded bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800">
+                        {realPrice !== null ? `${realPrice} MAD` : '—'}
+                      </BidiToken>
+                      {redeemCostPts !== null && (
+                        <BidiToken className="font-mono text-purple-700 dark:text-purple-300 px-1.5 py-0.5 rounded bg-purple-500/10 border border-purple-500/20">
+                          {`${redeemCostPts} pts`}
+                        </BidiToken>
+                      )}
                     </div>
                   </div>
-                  <div className="text-end shrink-0 font-mono">
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-black text-[11px]">
-                      +{pts} pts
-                    </span>
-                    <span className="block text-[9px] text-emerald-700 dark:text-emerald-400 font-bold mt-0.5">
-                      ≈ {valMAD} MAD
-                    </span>
+                  <div className="flex flex-col items-end shrink-0 gap-1">
+                    <BidiToken className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-mono font-black text-[11px]">
+                      {pts !== null && pts > 0 ? `+${pts} pts` : '—'}
+                    </BidiToken>
+                    <BidiToken className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 font-bold">
+                      {valMAD !== null && pts !== null && pts > 0 ? `≈ ${valMAD} MAD` : '—'}
+                    </BidiToken>
                   </div>
                 </div>
               );

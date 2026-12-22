@@ -20,6 +20,25 @@ export class AppErrorBoundary extends React.Component<
 
   componentDidCatch(error: unknown) {
     console.warn('Salon Boumlik UI boundary recovered from error:', error);
+    if (typeof window === 'undefined') return;
+    const msg = error instanceof Error ? error.message : String(error || '');
+    const isStaleModuleError =
+      msg.includes('does not provide an export named') ||
+      msg.includes('Failed to fetch dynamically imported module') ||
+      msg.includes('Importing a module script failed') ||
+      msg.includes('Loading chunk');
+    if (isStaleModuleError) {
+      try {
+        const key = 'sb_stale_module_reloaded_v1';
+        const lastReload = Number(window.sessionStorage.getItem(key) || '0');
+        if (Date.now() - lastReload > 15000) {
+          window.sessionStorage.setItem(key, String(Date.now()));
+          window.location.reload();
+        }
+      } catch {
+        // Ignore sessionStorage errors in restricted frames
+      }
+    }
   }
 
   render() {

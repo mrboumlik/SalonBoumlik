@@ -409,3 +409,93 @@ html.dark.theme-charcoal body {
   }
 }
 
+/* Named A4 & A3 portrait pages for Salon Boumlik "قوانين المحل" poster */
+@page salon-rules-a4 {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@page salon-rules-a3 {
+  size: A3 portrait;
+  margin: 0;
+}
+
+@media print {
+  body.printing-salon-rules,
+  html:has(body.printing-salon-rules) {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    overflow: hidden !important;
+    background: #09090B !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body.printing-salon-rules.printing-salon-rules-a3,
+  html:has(body.printing-salon-rules.printing-salon-rules-a3) {
+    width: 297mm !important;
+    height: 420mm !important;
+  }
+  body.printing-salon-rules.printing-salon-rules-light,
+  html:has(body.printing-salon-rules.printing-salon-rules-light) {
+    background: #FFFFFF !important;
+  }
+  body.printing-salon-rules * {
+    visibility: hidden !important;
+  }
+  body.printing-salon-rules .salon-rules-print-root {
+    display: block !important;
+    visibility: visible !important;
+    position: fixed !important;
+    inset: 0 !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    z-index: 99999 !important;
+    background: #09090B !important;
+  }
+  body.printing-salon-rules.printing-salon-rules-a3 .salon-rules-print-root {
+    width: 297mm !important;
+    height: 420mm !important;
+  }
+  body.printing-salon-rules.printing-salon-rules-light .salon-rules-print-root {
+    background: #FFFFFF !important;
+  }
+  body.printing-salon-rules #printable-salon-rules,
+  body.printing-salon-rules #printable-salon-rules * {
+    visibility: visible !important;
+  }
+  body.printing-salon-rules #printable-salon-rules {
+    page: salon-rules-a4;
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    max-width: 210mm !important;
+    max-height: 297mm !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+    z-index: 100000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body.printing-salon-rules.printing-salon-rules-a3 #printable-salon-rules {
+    page: salon-rules-a3;
+    width: 297mm !important;
+    height: 420mm !important;
+    max-width: 297mm !important;
+    max-height: 420mm !important;
+  }
+}

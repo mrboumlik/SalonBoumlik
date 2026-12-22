@@ -1,6 +1,7 @@
 // Resilient Real-Time Firestore Synchronization & Cross-Tab Recovery Helper
 // Compatible with modern Chrome/Safari PWAs as well as legacy Chromium (Win7 / Supermium).
 
+import { useEffect, useState } from 'react';
 import { isQuotaSoftCapReached } from './firestoreQuotaStore';
 
 export type RealtimeSyncScope =
@@ -20,20 +21,143 @@ export type RealtimeSyncScope =
 
 const SYNC_CHANNEL_NAME = 'salon_boumlik_rt_sync_v1';
 const SYNC_STORAGE_PING_KEY = 'salon_boumlik_rt_ping_v1';
-const AUTO_WAKE_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes between automatic focus/visibility refreshes
-const ONLINE_RECOVERY_COOLDOWN_MS = 30 * 1000; // 30s cooldown on reconnect
+const AUTO_WAKE_COOLDOWN_MS = 5 * 1000; // 5 seconds between automatic focus/visibility refreshes
+const ONLINE_RECOVERY_COOLDOWN_MS = 2 * 1000; // 2s cooldown on reconnect
 
 type RefreshHandler = () => void | Promise<void>;
 type SyncHintListener = (scope: RealtimeSyncScope) => void;
+
+export interface RealtimeCollectionSyncEntry {
+  key: string;
+  fromServer: boolean;
+  lastSyncedAtMs: number;
+  docCount: number;
+  error: string | null;
+}
+
+export interface RealtimeSyncSummary {
+  allSyncedFromServer: boolean;
+  anyFromServer: boolean;
+  anyError: boolean;
+  isOffline: boolean;
+  lastSyncedAtMs: number;
+  byKey: Record<string, RealtimeCollectionSyncEntry>;
+}
 
 const refreshHandlers = new Map<string, { scope: RealtimeSyncScope; handler: RefreshHandler }>();
 const retryTimers = new Map<string, number>();
 const retryAttempts = new Map<string, number>();
 const syncHintListeners = new Set<SyncHintListener>();
+const collectionSyncMap = new Map<string, RealtimeCollectionSyncEntry>();
+const syncStatusListeners = new Set<() => void>();
 
 let bcInstance: BroadcastChannel | null = null;
 let globalHooksBound = false;
 let lastGlobalRefreshAt = 0;
+
+function notifySyncStatusListeners(): void {
+  syncStatusListeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // Ignore
+    }
+  });
+}
+
+export function recordRealtimeCollectionSync(
+  key: string,
+  info: { fromServer: boolean; docCount: number }
+): void {
+  const prev = collectionSyncMap.get(key);
+  const now = Date.now();
+  collectionSyncMap.set(key, {
+    key,
+    fromServer: info.fromServer || Boolean(prev?.fromServer && !info.fromServer && prev.docCount > 0 && info.docCount === 0),
+    lastSyncedAtMs: info.fromServer ? now : prev?.lastSyncedAtMs || 0,
+    docCount: info.docCount,
+    error: null,
+  });
+  notifySyncStatusListeners();
+}
+
+export function recordRealtimeCollectionSyncError(key: string, error: unknown): void {
+  const prev = collectionSyncMap.get(key);
+  const msg =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || 'sync_error')
+      : String(error || 'sync_error');
+  collectionSyncMap.set(key, {
+    key,
+    fromServer: prev?.fromServer ?? false,
+    lastSyncedAtMs: prev?.lastSyncedAtMs ?? 0,
+    docCount: prev?.docCount ?? 0,
+    error: msg,
+  });
+  notifySyncStatusListeners();
+}
+
+export function getRealtimeSyncSummary(keys: readonly string[]): RealtimeSyncSummary {
+  const byKey: Record<string, RealtimeCollectionSyncEntry> = {};
+  let allSyncedFromServer = keys.length > 0;
+  let anyFromServer = false;
+  let anyError = false;
+  let lastSyncedAtMs = 0;
+
+  for (const k of keys) {
+    const entry = collectionSyncMap.get(k);
+    if (entry) {
+      byKey[k] = entry;
+      if (entry.fromServer) {
+        anyFromServer = true;
+      } else {
+        allSyncedFromServer = false;
+      }
+      if (entry.error) anyError = true;
+      if (entry.lastSyncedAtMs > lastSyncedAtMs) {
+        lastSyncedAtMs = entry.lastSyncedAtMs;
+      }
+    } else {
+      allSyncedFromServer = false;
+    }
+  }
+
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  return {
+    allSyncedFromServer,
+    anyFromServer,
+    anyError,
+    isOffline,
+    lastSyncedAtMs,
+    byKey,
+  };
+}
+
+export function useRealtimeSyncSummary(keys: readonly string[]): RealtimeSyncSummary {
+  const keysSignature = keys.join('|');
+  const [summary, setSummary] = useState<RealtimeSyncSummary>(() =>
+    getRealtimeSyncSummary(keys)
+  );
+
+  useEffect(() => {
+    const list = keysSignature ? keysSignature.split('|') : [];
+    const sync = () => setSummary(getRealtimeSyncSummary(list));
+    sync();
+    syncStatusListeners.add(sync);
+    const onNet = () => sync();
+    window.addEventListener('online', onNet);
+    window.addEventListener('offline', onNet);
+    return () => {
+      syncStatusListeners.delete(sync);
+      window.removeEventListener('online', onNet);
+      window.removeEventListener('offline', onNet);
+    };
+  }, [keysSignature]);
+
+  return summary;
+}
 
 function getBroadcastChannel(): BroadcastChannel | null {
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
@@ -84,7 +208,11 @@ export function forceRealtimeRefresh(
     return;
   }
   const now = Date.now();
-  if (!manual && scope === 'all' && now - lastGlobalRefreshAt < 10000) {
+  if (!manual && scope === 'all' && now - lastGlobalRefreshAt < 2000) {
+    return;
+  }
+  if (!manual && scope === 'caisse' && now - lastGlobalRefreshAt < 1200) {
+    // Allow immediate explicit/manual refresh and still debounce rapid bursts
     return;
   }
   if (scope === 'all') {

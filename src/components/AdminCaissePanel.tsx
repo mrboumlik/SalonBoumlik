@@ -165,6 +165,20 @@ import { ClientCreditProfileModal } from './ClientCreditProfileModal';
 import { CihBankTransferDetails } from './CihBankTransferDetails';
 import { CaissePendingRequestsModal } from './CaissePendingRequestsModal';
 import { AdminExcelExportModal } from './AdminExcelExportModal';
+import { forceRealtimeRefresh, useRealtimeSyncSummary } from '../utils/realtimeSync';
+
+const triggerCaisseResync = (manual = false) => {
+  forceRealtimeRefresh('caisse', { manual });
+  forceRealtimeRefresh('roster', { manual });
+};
+
+const CAISSE_SYNC_KEYS = [
+  'caisse_entries',
+  'caisse_settlements',
+  'caisse_cycles',
+  'caisse_period_reports',
+  'barber_roster',
+] as const;
 
 interface AdminCaissePanelProps {
   sessionRole: StaffRole;
@@ -208,6 +222,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     sessionRole === 'master' || sessionRole === 'caisse' || sessionRole === 'barber'
   );
   const caisseOffline = useCaisseOfflineStatus();
+  const caisseSyncSummary = useRealtimeSyncSummary(CAISSE_SYNC_KEYS);
   const trustedTime = useTrustedTimeStatus();
 
   const pendingEntryRequests = useMemo(
@@ -266,6 +281,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
 
   const activeBarberId: CaisseBarberId =
     sessionRole === 'barber' && ownBarberId !== 'all' ? ownBarberId : selectedBarberId;
+
+  // Immediately re-sync Caisse & Roster whenever the user opens the panel or switches account/barber
+  useEffect(() => {
+    triggerCaisseResync(false);
+  }, [sessionRole, activeBarberId]);
 
   const fallbackMeta = getCaisseBarberMeta(
     activeBarberId || activeCaisseBarbers[0]?.id || 'hassan',
@@ -914,6 +934,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [dailyIntakeCloseBusy, setDailyIntakeCloseBusy] = useState<boolean>(false);
   const [dailySettlePickerOpen, setDailySettlePickerOpen] = useState<boolean>(false);
   const [dailySettleSelectedIds, setDailySettleSelectedIds] = useState<string[]>(['hassan']);
+  const [dailySettleConfirmMode, setDailySettleConfirmMode] = useState<'single' | 'all' | null>(null);
   const [payoutConfirmOpen, setPayoutConfirmOpen] = useState<boolean>(false);
   const [payoutTargetMode, setPayoutTargetMode] = useState<'single' | 'all_barbers'>('all_barbers');
   const [payoutScope, setPayoutScope] = useState<'full_open' | 'month' | 'custom_range'>('full_open');
@@ -1218,7 +1239,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       (e) =>
         matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
         e.date === selectedDate &&
-        (!closedIso || e.createdAt > closedIso)
+        (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
     );
     let postIncome = 0;
     let postOnlineBank = 0;
@@ -1329,7 +1350,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         matchesCaisseFinancialBarber(e, 'hassan', roster) &&
         e.date === selectedDate &&
         isFloatEntryType(e.type) &&
-        (!closedIso || e.createdAt > closedIso)
+        (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
     );
     let floatInMAD = 0;
     let floatOutMAD = 0;
@@ -1951,7 +1972,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
               e.date === selectedDate &&
               (e.type === 'income' || e.type === 'credit_repayment') &&
-              (!closedIso || e.createdAt > closedIso)
+              (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
           );
       return {
         title: isViewingOwnAccount
@@ -1978,7 +1999,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
               e.date === selectedDate &&
               (e.type === 'expense' || e.type === 'barber_balance_return') &&
-              (!closedIso || e.createdAt > closedIso)
+              (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
           );
       const totalAmt = displayedDayIntakeStats.displayedExpensesMAD;
       return {
@@ -2015,7 +2036,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               (e) =>
                 matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
                 e.date === selectedDate &&
-                (!closedIso || e.createdAt > closedIso)
+                (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
             );
         const drawerVal = displayedDayIntakeStats.displayedDrawerCashMAD;
         return {
@@ -2113,7 +2134,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
               e.date === selectedDate &&
               (e.type === 'income' || e.type === 'credit_repayment') &&
-              (!closedIso || e.createdAt > closedIso)
+              (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
           );
       return {
         title: `تفاصيل حصة المحل من ${activeBarberMeta.arName} (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : formatDateDMY(selectedDate)})`,
@@ -2153,7 +2174,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
               e.date === selectedDate &&
               (e.type === 'float_adjustment' || e.type === 'float_return') &&
-              (!closedIso || e.createdAt > closedIso)
+              (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
           );
       return {
         title: `تفاصيل الصرف (${isLiveOpenDailyView ? 'الدورة اليومية المفتوحة' : formatDateDMY(selectedDate)}) — حساب حسن الشخصي`,
@@ -3167,13 +3188,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       }
       const sourceList = isLiveOpenDailyView ? activeBarberOpenDailyStats.openEntries : entries;
       for (const e of sourceList) {
+        const entryIso = getAuthoritativeCaisseEntryIso(e);
         if (
           (isLiveOpenDailyView || e.date === targetCloseDate) &&
           matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
-          e.createdAt &&
-          e.createdAt > maxEntryCreatedAt
+          entryIso &&
+          entryIso > maxEntryCreatedAt
         ) {
-          maxEntryCreatedAt = e.createdAt.slice(0, 64);
+          maxEntryCreatedAt = entryIso.slice(0, 64);
         }
       }
       await closeBarberDayIntake({
@@ -6282,7 +6304,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             </div>
 
             <div className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-500/35 text-[11px] font-bold text-amber-900 dark:text-amber-200 leading-relaxed">
-              تصفير يدوي للحساب اليومي للحلاقين المختارين إلى 0 MAD مع حفظ جميع الأرصدة الشهرية والتراكمية والسجل التاريخي دون تغيير.
+              سيتم تسجيل سجل تصفية يومي جديد قابل للتدقيق (Append-only) وتصفير المجر اليومي للحلاقين المختارين إلى 0 MAD فقط — لن يُحذف أو يُعدّل أي سجل في المداخيل أو الكريدي أو الحجوزات أو الأرصدة الشهرية.
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-1">
@@ -6312,6 +6334,130 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </div>
       </ModalPortal>
     ) : null;
+
+  const dailySettleConfirmModalNode = dailySettleConfirmMode ? (
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[130] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+        onClick={() => {
+          if (!dailyIntakeCloseBusy) setDailySettleConfirmMode(null);
+        }}
+      >
+        <div
+          dir="rtl"
+          lang="ar"
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-md rounded-2xl bg-white dark:bg-zinc-900 border border-emerald-300 dark:border-emerald-500/40 p-5 shadow-2xl space-y-4"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" />
+              </span>
+              <div>
+                <h3 className="text-sm font-black text-zinc-900 dark:text-white">
+                  {dailySettleConfirmMode === 'all'
+                    ? 'تأكيد تصفية الحساب اليومي للجميع'
+                    : `تأكيد تصفية الحساب اليومي — ${activeBarberMeta.arName}`}
+                </h3>
+                <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                  {isLiveOpenDailyView
+                    ? `الدورة المفتوحة • ${formatDateDMY(businessTodayStr)}`
+                    : formatDateDMY(selectedDate)}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={dailyIntakeCloseBusy}
+              onClick={() => setDailySettleConfirmMode(null)}
+              className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3 space-y-1.5 text-xs">
+            {dailySettleConfirmMode === 'all' ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-600 dark:text-zinc-400">مجموع الحساب في المجر:</span>
+                  <span dir="ltr" className="font-mono font-black text-emerald-700 dark:text-emerald-300">
+                    {formatMAD(liveOpenDailyDrawerSummary.netTotalMAD)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-600 dark:text-zinc-400">إجمالي المداخيل المفتوحة:</span>
+                  <span dir="ltr" className="font-mono font-bold text-zinc-900 dark:text-white">
+                    {formatMAD(liveOpenDailyDrawerSummary.totalIncomeMAD)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-600 dark:text-zinc-400">عدد العمليات المفتوحة:</span>
+                  <span className="font-mono font-bold text-zinc-900 dark:text-white">
+                    {liveOpenDailyDrawerSummary.entryCount}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-600 dark:text-zinc-400">الحساب في المجر المفتوح:</span>
+                  <span dir="ltr" className="font-mono font-black text-emerald-700 dark:text-emerald-300">
+                    {formatMAD(displayedDayIntakeStats.displayedDrawerCashMAD)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-600 dark:text-zinc-400">المداخيل / حصة المحل:</span>
+                  <span dir="ltr" className="font-mono font-bold text-zinc-900 dark:text-white">
+                    {formatMAD(displayedDayIntakeStats.displayedIncomeMAD)} / {formatMAD(displayedDayIntakeStats.displayedShopShareMAD)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-600 dark:text-zinc-400">السحوبات المفتوحة:</span>
+                  <span dir="ltr" className="font-mono font-bold text-rose-700 dark:text-rose-400">
+                    {formatMAD(displayedDayIntakeStats.displayedExpensesMAD)}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="px-3 py-2 rounded-xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-500/35 text-[11px] font-bold text-amber-900 dark:text-amber-200 leading-relaxed">
+            سيتم تسجيل سجل تصفية جديد قابل للتدقيق (Append-only) وتصفير المجر اليومي إلى 0 MAD فقط — لن يُحذف أو يُعدّل أي سجل في المداخيل أو الكريدي أو الحجوزات أو الحساب الشهري.
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={dailyIntakeCloseBusy}
+              onClick={() => setDailySettleConfirmMode(null)}
+              className="px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold text-xs cursor-pointer"
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              disabled={dailyIntakeCloseBusy}
+              onClick={async () => {
+                const mode = dailySettleConfirmMode;
+                setDailySettleConfirmMode(null);
+                if (mode === 'all') {
+                  await handleCloseAllBarbersDayIntake();
+                } else if (mode === 'single') {
+                  await handleCloseDayIntake();
+                }
+              }}
+              className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{dailyIntakeCloseBusy ? 'جاري التصفية...' : 'تأكيد التصفية اليومية'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalPortal>
+  ) : null;
 
   const inspectOriginModalNode = inspectOriginEntry ? (
     <ModalPortal>
@@ -6889,21 +7035,59 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                   </button>
                 )}
               </div>
-              <p className="text-[10px] sm:text-[10.5px] text-zinc-500 dark:text-zinc-400 leading-tight mt-0.5 font-mono tabular-nums">
-                {sessionRole === 'caisse'
-                  ? `تاريخ اليوم: ${formatDateDMY(businessTodayStr)} · التصفية يدوياً فقط`
-                  : pickLang(lang, {
-                      ar: `تاريخ اليوم: ${formatDateDMY(businessTodayStr)} · النسبة: ${effectivePct}% · التصفية يدوياً فقط`,
-                      fr: `Date du jour : ${formatDateDMY(businessTodayStr)} · Part : ${effectivePct}% · Clôture manuelle`,
-                      amz: `ⴰⵙⵙ ⴰⴷ : ${formatDateDMY(businessTodayStr)} · ${effectivePct}%`,
-                      en: `Today: ${formatDateDMY(businessTodayStr)} · Rate: ${effectivePct}% · Manual settlement only`,
-                      es: `Hoy: ${formatDateDMY(businessTodayStr)} · ${effectivePct}% · Cierre manual`,
-                      zh: `今日：${formatDateDMY(businessTodayStr)} · 比例：${effectivePct}% · 仅支持手动结算`,
-                      pt: `Hoje: ${formatDateDMY(businessTodayStr)} · Taxa: ${effectivePct}% · Acerto manual`,
-                      de: `Heute: ${formatDateDMY(businessTodayStr)} · Satz: ${effectivePct}% · Nur manuelle Abrechnung`,
-                      hi: `आज: ${formatDateDMY(businessTodayStr)} · दर: ${effectivePct}% · केवल मैन्युअल निपटान`,
-                    })}
-              </p>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
+                <p className="text-[10px] sm:text-[10.5px] text-zinc-500 dark:text-zinc-400 leading-tight font-mono tabular-nums">
+                  {sessionRole === 'caisse'
+                    ? `تاريخ اليوم: ${formatDateDMY(businessTodayStr)} · التصفية يدوياً فقط`
+                    : pickLang(lang, {
+                        ar: `تاريخ اليوم: ${formatDateDMY(businessTodayStr)} · النسبة: ${effectivePct}% · التصفية يدوياً فقط`,
+                        fr: `Date du jour : ${formatDateDMY(businessTodayStr)} · Part : ${effectivePct}% · Clôture manuelle`,
+                        amz: `ⴰⵙⵙ ⴰⴷ : ${formatDateDMY(businessTodayStr)} · ${effectivePct}%`,
+                        en: `Today: ${formatDateDMY(businessTodayStr)} · Rate: ${effectivePct}% · Manual settlement only`,
+                        es: `Hoy: ${formatDateDMY(businessTodayStr)} · ${effectivePct}% · Cierre manual`,
+                        zh: `今日：${formatDateDMY(businessTodayStr)} · 比例：${effectivePct}% · 仅支持手动结算`,
+                        pt: `Hoje: ${formatDateDMY(businessTodayStr)} · Taxa: ${effectivePct}% · Acerto manual`,
+                        de: `Heute: ${formatDateDMY(businessTodayStr)} · Satz: ${effectivePct}% · Nur manuelle Abrechnung`,
+                        hi: `आज: ${formatDateDMY(businessTodayStr)} · दर: ${effectivePct}% · केवल मैन्युअल निपटान`,
+                      })}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => triggerCaisseResync(true)}
+                  title="إعادة مزامنة الحسابات مباشرة من الخادم الآن"
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9.5px] font-bold cursor-pointer transition-colors ${
+                    caisseSyncSummary.isOffline || !caisseOffline.isOnline
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300'
+                      : caisseSyncSummary.allSyncedFromServer && !caisseSyncSummary.anyError
+                      ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-amber-50 dark:bg-amber-950/35 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      caisseSyncSummary.isOffline || !caisseOffline.isOnline
+                        ? 'bg-rose-500'
+                        : caisseSyncSummary.allSyncedFromServer && !caisseSyncSummary.anyError
+                        ? 'bg-emerald-500 animate-pulse'
+                        : 'bg-amber-500'
+                    }`}
+                  />
+                  <span>
+                    {caisseSyncSummary.isOffline || !caisseOffline.isOnline
+                      ? 'غير متصل'
+                      : caisseSyncSummary.allSyncedFromServer && !caisseSyncSummary.anyError
+                      ? 'Live synced'
+                      : 'جاري المزامنة'}
+                  </span>
+                  {caisseSyncSummary.lastSyncedAtMs > 0 && (
+                    <span dir="ltr" className="font-mono opacity-85">
+                      · {formatTimeHM(caisseSyncSummary.lastSyncedAtMs, '24h')}
+                    </span>
+                  )}
+                  <RefreshCw className="w-2.5 h-2.5 opacity-80 shrink-0" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -7289,7 +7473,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             <button
               type="button"
               disabled={dailyIntakeCloseBusy}
-              onClick={handleCloseDayIntake}
+              onClick={() => setDailySettleConfirmMode('single')}
               className={`min-h-[36px] px-3 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border transition-colors ${
                 displayedDayIntakeStats.isIntakeClosed
                   ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-600 text-white'
@@ -7309,7 +7493,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             <button
               type="button"
               disabled={dailyIntakeCloseBusy}
-              onClick={handleCloseAllBarbersDayIntake}
+              onClick={() => setDailySettleConfirmMode('all')}
               title="تصفية وتصفير الحساب اليومي لجميع الحلاقين معاً"
               className="min-h-[36px] px-2.5 py-1.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/35 dark:hover:bg-emerald-900/50 text-emerald-900 dark:text-emerald-200 transition-colors"
             >
@@ -15157,6 +15341,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         </ModalPortal>
       )}
       {caisseCalculatorModalNode}
+      {dailySettleConfirmModalNode}
       {inspectOriginModalNode}
       {cihBankModalNode}
       {entryRequestModalNode}

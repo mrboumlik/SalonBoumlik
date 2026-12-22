@@ -6,6 +6,7 @@ import {
   subscribeToBarberDailyNotes,
   subscribeToCaisseCycles,
   subscribeToCaisseEntries,
+  subscribeToCaissePeriodReports,
   subscribeToCaisseSettings,
   subscribeToCaisseSettlements,
 } from './caisseStore';
@@ -14,7 +15,10 @@ import {
   subscribeToCreditSettlementRequests,
   subscribeToManualClientCredits,
 } from './creditRegistryStore';
+import { subscribeToBookingAndTrackingConfig } from './bookingTrackingStore';
 import { subscribeToCrmClients } from './crmStore';
+import { subscribeToLoyaltyConfig } from './loyaltyConfigStore';
+import { subscribeToSalonRulesConfig } from './salonRulesConfig';
 import { subscribeToSalonProfileSettings } from './salonSettingsStore';
 import { subscribeToShiftRequests } from './shiftPlannerStore';
 import { subscribeToShopPricingConfig } from './shopPricingStore';
@@ -25,7 +29,8 @@ const noop = () => {};
 
 /**
  * Keeps only public storefront configuration streams warm at the app root
- * (salon profile, pricing, barber roster, barber profiles, and schedules),
+ * (salon profile, pricing, barber roster, barber profiles, schedules, brand studio,
+ * salon rules, loyalty config, and booking/tracking config),
  * avoiding eager client/financial ledger subscriptions on public page loads.
  */
 export function bootstrapPublicRealtimeSync(): () => void {
@@ -36,6 +41,9 @@ export function bootstrapPublicRealtimeSync(): () => void {
     subscribeToBarberProfiles(noop),
     subscribeToBarberSchedules(noop),
     subscribeToSiteBrandConfig(noop),
+    subscribeToSalonRulesConfig(noop),
+    subscribeToLoyaltyConfig(noop),
+    subscribeToBookingAndTrackingConfig(noop),
   ];
 
   return () => {
@@ -61,6 +69,7 @@ export function bootstrapStaffRealtimeSync(): () => void {
     subscribeToCaisseSettings(noop),
     subscribeToCaisseSettlements(noop),
     subscribeToCaisseCycles(noop),
+    subscribeToCaissePeriodReports(noop),
     subscribeToBarberDailyNotes(noop),
     subscribeToManualClientCredits(noop),
     subscribeToCreditDisputes(noop),

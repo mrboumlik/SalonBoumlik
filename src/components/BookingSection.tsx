@@ -54,6 +54,7 @@ import QRCode from 'qrcode';
 import { useLanguage } from '../context/LanguageContext';
 import { SALON_INFO } from '../data/barbershopData';
 import { BrandMark } from './BrandMark';
+import { BidiToken } from './BidiToken';
 import { createNewBooking, subscribeToBookings, getAllBookings, fetchAllBookingsOnce, normalizeMoroccanPhoneDigits } from '../utils/bookingStore';
 import { BookingSessionTimer } from './BookingSessionTimer';
 import { PrivacyNoticeBanner } from './PrivacyNoticeBanner';
@@ -186,6 +187,7 @@ import {
 } from '../utils/antiSpam';
 import { getLiveQueueBookings } from './AdminEnterprisePanels';
 import type { AssistantBookingState } from '../utils/assistantLocalGuide';
+import { SalonRulesCard } from './SalonRulesCard';
 
 interface BookingSectionProps {
   pricingResult: PricingEngineResult;
@@ -400,6 +402,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
   const [showStep2PriceBreakdown, setShowStep2PriceBreakdown] = useState(false);
   const [showStep2Privacy, setShowStep2Privacy] = useState(false);
   const [showStep3Extras, setShowStep3Extras] = useState(false);
+  const [acceptedSalonRules, setAcceptedSalonRules] = useState<boolean>(false);
+  const [rulesModalOpen, setRulesModalOpen] = useState<boolean>(false);
 
   // Client Credit Dispute / Inquiry & Settlement Choice ("يخلص ولا يفك من الكريدي") form state (non-blocking inside credit alert)
   const [creditDisputeOpen, setCreditDisputeOpen] = useState(false);
@@ -1593,7 +1597,13 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     cleanDigits.length >= 8 ? getVerifiedVisitsCount(clientBookingsForPhone, crmProfile) : 0;
   const pointsSummary =
     cleanDigits.length >= 8
-      ? computeClientPointsSummary(pastVisitsCount, crmProfile, clientBookingsForPhone, loyaltyConfig)
+      ? computeClientPointsSummary(
+          pastVisitsCount,
+          crmProfile,
+          clientBookingsForPhone,
+          loyaltyConfig,
+          resolvedEffectivePricing.priceMap
+        )
       : null;
   const isClientBanned = Boolean(crmProfile?.isBanned);
   const isPhoneVerifiedForAutofill = React.useMemo(() => {
@@ -3705,7 +3715,7 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
     isSubmitting ||
     (allowAdminBypass
       ? !timeSlot.trim()
-      : hasReachedBookingCap || isClientBanned || hasInvalidStep5Slot);
+      : hasReachedBookingCap || isClientBanned || hasInvalidStep5Slot || !acceptedSalonRules);
 
   const wizardEnterHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   wizardEnterHandlerRef.current = (e: KeyboardEvent) => {
@@ -4666,7 +4676,8 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                   recognizedClient.verifiedVisits,
                                   crmProfile,
                                   recognizedClient.pastBookings,
-                                  loyaltyConfig
+                                  loyaltyConfig,
+                                  resolvedEffectivePricing.priceMap
                                 )
                               : undefined)
                           }
@@ -7017,14 +7028,13 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                                 <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
                                   {formatDurationMinutes(lang, displayDuration, { approx: true, compact: true })}
                                 </span>
-                                {!isGiftFree && getServiceLoyaltyPoints(srv.id, displayPrice, loyaltyConfig) > 0 && (
-                                  <span
-                                    dir="ltr"
-                                    className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300"
-                                  >
-                                    +{getServiceLoyaltyPoints(srv.id, displayPrice, loyaltyConfig)} pts
-                                  </span>
-                                )}
+                                {!isGiftFree &&
+                                  displayPrice > 0 &&
+                                  getServiceLoyaltyPoints(srv.id, displayPrice, loyaltyConfig) > 0 && (
+                                    <BidiToken className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300">
+                                      {`+${getServiceLoyaltyPoints(srv.id, displayPrice, loyaltyConfig)} pts`}
+                                    </BidiToken>
+                                  )}
                                 {isBarberCustom && (
                                   <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
                                     · {pickLang(lang, {
@@ -8483,6 +8493,47 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                     );
                   })()}
 
+                  {!allowAdminBypass && (
+                    <div
+                      dir="rtl"
+                      lang="ar"
+                      className={`p-3 rounded-xl border transition-colors text-xs ${
+                        acceptedSalonRules
+                          ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-500/40'
+                          : 'bg-amber-50/70 dark:bg-zinc-900 border-amber-300/80 dark:border-[#D4AF37]/45'
+                      }`}
+                    >
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={acceptedSalonRules}
+                          onChange={(e) => setAcceptedSalonRules(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 rounded border-stone-300 text-amber-600 focus:ring-amber-500 shrink-0 cursor-pointer"
+                        />
+                        <span className="leading-relaxed font-bold text-slate-800 dark:text-zinc-200">
+                          أوافق على قوانين وشروط صالون بومليك (الالتزام بالموعد، الهدوء، عدم إدخال الدراجات/التروتيت، واحترام أدوات الحلاقة)
+                          {' '}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setRulesModalOpen(true);
+                            }}
+                            className="inline font-black text-amber-700 dark:text-[#F5D77A] underline hover:opacity-80 cursor-pointer"
+                          >
+                            عرض قوانين المحل
+                          </button>
+                        </span>
+                      </label>
+                      <SalonRulesCard
+                        variant="modal"
+                        isOpen={rulesModalOpen}
+                        onClose={() => setRulesModalOpen(false)}
+                      />
+                    </div>
+                  )}
+
                   <div className={stickyNavClass}>
                     <button
                       type="button"
@@ -9044,6 +9095,27 @@ export const BookingSection: React.FC<BookingSectionProps> = ({
                           {createdBooking.finalTotalMAD} MAD
                         </bdi>
                       </div>
+                    </div>
+
+                    <div
+                      dir="rtl"
+                      lang="ar"
+                      className="px-3 py-2 border-t border-zinc-800 bg-zinc-950/60 text-center text-[10.5px] text-zinc-400"
+                    >
+                      يُرجى الالتزام بـ{' '}
+                      <button
+                        type="button"
+                        onClick={() => setRulesModalOpen(true)}
+                        className="font-bold text-[#F5D77A] underline hover:opacity-85 cursor-pointer"
+                      >
+                        قوانين المحل
+                      </button>
+                      {' '}(الالتزام بالموعد، الهدوء، النظافة، وعدم إدخال الدراجات/التروتيت).
+                      <SalonRulesCard
+                        variant="modal"
+                        isOpen={rulesModalOpen}
+                        onClose={() => setRulesModalOpen(false)}
+                      />
                     </div>
                   </div>
 

@@ -38,6 +38,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import QRCode from 'qrcode';
 import { useLanguage } from '../context/LanguageContext';
 import { BrandMark } from './BrandMark';
+import { SalonRulesCard } from './SalonRulesCard';
 import { safeCopyToClipboard } from '../utils/safeBrowser';
 import { safeCompareAsc, safeCompareDesc } from '../utils/safeCoerce';
 import { buildBookingCheckInQrPayload, parseScannedQrResult } from '../utils/clientQr';
@@ -64,7 +65,11 @@ import {
   LOYALTY_POINT_TIERS,
   LoyaltyPointRewardTier,
 } from '../utils/loyaltyEngine';
-import { useLoyaltyConfig } from '../utils/loyaltyConfigStore';
+import {
+  computePointsCashValueMAD,
+  formatMADValue,
+  useLoyaltyConfig,
+} from '../utils/loyaltyConfigStore';
 import {
   getRememberedVerifiedPairs,
   rememberTrackedTicket,
@@ -107,7 +112,9 @@ import {
   useTimeFormatMode,
 } from '../utils/dateFormat';
 import { submitBarberReview, useFirestoreReviews } from '../utils/reviewsStore';
+import { resolveEffectiveServicePrices, useShopPricingConfig } from '../utils/shopPricingStore';
 import { ModalPortal } from './ModalPortal';
+import { BidiToken } from './BidiToken';
 
 interface TrackBookingModalProps {
   isOpen: boolean;
@@ -303,6 +310,7 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
   const [showFullHistoryArchive, setShowFullHistoryArchive] = useState<boolean>(false);
   const [showLoyaltyDetails, setShowLoyaltyDetails] = useState<boolean>(false);
   const [expandedBookingDetailsMap, setExpandedBookingDetailsMap] = useState<Record<string, boolean>>({});
+  const [rulesModalOpen, setRulesModalOpen] = useState<boolean>(false);
   const [redeemingTierId, setRedeemingTierId] = useState<string | null>(null);
   const [redeemFeedback, setRedeemFeedback] = useState<{
     type: 'success' | 'error';
@@ -1377,14 +1385,24 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
     ? getVerifiedVisitsCount(fullClientCrmHistory, activeCrmProfile)
     : activeCrmProfile?.verifiedVisits ?? 0;
   const loyaltyConfig = useLoyaltyConfig();
-  const effectiveLoyaltyTiers = getEffectiveLoyaltyTiers(loyaltyConfig);
+  const shopPricingConfig = useShopPricingConfig();
+  const liveServicePriceMap = React.useMemo(
+    () =>
+      resolveEffectiveServicePrices({
+        dateStr: new Date().toISOString().slice(0, 10),
+        shopConfig: shopPricingConfig,
+      }).priceMap,
+    [shopPricingConfig]
+  );
+  const effectiveLoyaltyTiers = getEffectiveLoyaltyTiers(loyaltyConfig, liveServicePriceMap);
   const tierPool = effectiveLoyaltyTiers.length > 0 ? effectiveLoyaltyTiers : LOYALTY_POINT_TIERS;
   const loyaltyProgress = computeLoyaltyProgress(verifiedVisitsTotal, lang, loyaltyConfig);
   const pointsSummary = computeClientPointsSummary(
     verifiedVisitsTotal,
     activeCrmProfile,
     fullClientCrmHistory,
-    loyaltyConfig
+    loyaltyConfig,
+    liveServicePriceMap
   );
 
   const profilePhone =
@@ -2159,21 +2177,11 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                       })}
                     </span>
                   </div>
-                  <div className="font-mono font-black text-amber-700 dark:text-amber-400 text-sm tabular-nums">
-                    {pointsSummary.pointsBalance} pts
-                    <span className="text-[10px] text-stone-500 dark:text-zinc-400 font-normal ms-1.5">
-                      ({pickLang(lang, {
-                        ar: '+3–22 حسب الخدمة',
-                        fr: '+3–22 / service',
-                        amz: '+3–22 / ⵜⴰⵡⵓⵔⵉ',
-                        en: '+3–22 per service',
-                        es: '+3–22 / servicio',
-                        zh: '每项服务 +3–22 积分',
-                        pt: '+3–22 por serviço',
-                        de: '+3–22 je Leistung',
-                        hi: '+3–22 प्रति सेवा',
-                      })})
-                    </span>
+                  <div className="flex items-center gap-1.5 font-mono font-black text-amber-700 dark:text-amber-400 text-sm">
+                    <BidiToken>{`${pointsSummary.pointsBalance} pts`}</BidiToken>
+                    <BidiToken className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold">
+                      {`= ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD`}
+                    </BidiToken>
                   </div>
                 </div>
 
@@ -2226,12 +2234,18 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono font-black text-amber-800 dark:text-amber-300 text-[11px] tabular-nums">
-                            {tier.pointsCost} pts
-                          </span>
-                          <span dir="ltr" className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums truncate">
-                            {tier.discountMAD > 0 ? `-${tier.discountMAD} MAD` : tierLabelText}
-                          </span>
+                          <BidiToken className="font-mono font-black text-amber-800 dark:text-amber-300 text-[11px]">
+                            {`${tier.pointsCost} pts`}
+                          </BidiToken>
+                          {tier.discountMAD > 0 ? (
+                            <BidiToken className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-[11px] truncate">
+                              {`-${tier.discountMAD} MAD`}
+                            </BidiToken>
+                          ) : (
+                            <span className="font-bold text-emerald-700 dark:text-emerald-400 text-[11px] truncate">
+                              {tierLabelText}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[10px] font-bold">
                           {isBusy
@@ -2584,24 +2598,24 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                           </div>
                           <div className="text-[10px] text-stone-500 dark:text-zinc-400">
                             {pickLang(lang, {
-                              ar: `تكسب +3–22 نقطة حسب الخدمة عند تأكيد الحضور · المكتسب: ${pointsSummary.pointsEarnedTotal} | المستبدل: ${pointsSummary.pointsRedeemedTotal}`,
-                              fr: `+3–22 pts selon le service · Gagnés : ${pointsSummary.pointsEarnedTotal} | Utilisés : ${pointsSummary.pointsRedeemedTotal}`,
-                              amz: `+3–22 pts / ⵜⴰⵡⵓⵔⵉ · ⵉⵜⵜⵓⵙⵎⵓⵏⵏ: ${pointsSummary.pointsEarnedTotal} | ⵉⵜⵜⵓⵙⵏⴼⵍⵏ: ${pointsSummary.pointsRedeemedTotal}`,
-                              en: `Earn +3–22 pts per service · Earned: ${pointsSummary.pointsEarnedTotal} | Redeemed: ${pointsSummary.pointsRedeemedTotal}`,
-                              es: `+3–22 pts según servicio · Ganados: ${pointsSummary.pointsEarnedTotal} | Canjeados: ${pointsSummary.pointsRedeemedTotal}`,
-                              zh: `每项服务可获 +3–22 积分 · 累计获得：${pointsSummary.pointsEarnedTotal} | 已兑换：${pointsSummary.pointsRedeemedTotal}`,
-                              pt: `+3–22 pts por serviço · Ganhos: ${pointsSummary.pointsEarnedTotal} | Resgatados: ${pointsSummary.pointsRedeemedTotal}`,
-                              de: `+3–22 Pkt. je Leistung · Gesammelt: ${pointsSummary.pointsEarnedTotal} | Eingelöst: ${pointsSummary.pointsRedeemedTotal}`,
-                              hi: `प्रति सेवा +3–22 पॉइंट्स · अर्जित: ${pointsSummary.pointsEarnedTotal} | रिडीम: ${pointsSummary.pointsRedeemedTotal}`,
+                              ar: `1 نقطة / ${loyaltyConfig.madPerPoint} MAD · القيمة: ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD · المكتسب: ${pointsSummary.pointsEarnedTotal} | المستبدل: ${pointsSummary.pointsRedeemedTotal}`,
+                              fr: `1 pt / ${loyaltyConfig.madPerPoint} MAD · Valeur : ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD · Gagnés : ${pointsSummary.pointsEarnedTotal} | Utilisés : ${pointsSummary.pointsRedeemedTotal}`,
+                              amz: `1 pt / ${loyaltyConfig.madPerPoint} MAD · ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD · ⵉⵜⵜⵓⵙⵎⵓⵏⵏ: ${pointsSummary.pointsEarnedTotal} | ⵉⵜⵜⵓⵙⵏⴼⵍⵏ: ${pointsSummary.pointsRedeemedTotal}`,
+                              en: `1 pt / ${loyaltyConfig.madPerPoint} MAD · Value: ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD · Earned: ${pointsSummary.pointsEarnedTotal} | Redeemed: ${pointsSummary.pointsRedeemedTotal}`,
+                              es: `1 pt / ${loyaltyConfig.madPerPoint} MAD · Valor: ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD · Ganados: ${pointsSummary.pointsEarnedTotal} | Canjeados: ${pointsSummary.pointsRedeemedTotal}`,
+                              zh: `每 ${loyaltyConfig.madPerPoint} MAD 获 1 分 · 价值：${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD · 获得：${pointsSummary.pointsEarnedTotal} | 兑换：${pointsSummary.pointsRedeemedTotal}`,
+                              pt: `1 pt / ${loyaltyConfig.madPerPoint} MAD · Valor: ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD · Ganhos: ${pointsSummary.pointsEarnedTotal} | Resgatados: ${pointsSummary.pointsRedeemedTotal}`,
+                              de: `1 Pkt. / ${loyaltyConfig.madPerPoint} MAD · Wert: ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD · Gesammelt: ${pointsSummary.pointsEarnedTotal} | Eingelöst: ${pointsSummary.pointsRedeemedTotal}`,
+                              hi: `${loyaltyConfig.madPerPoint} MAD पर 1 अंक · मूल्य: ${formatMADValue(computePointsCashValueMAD(pointsSummary.pointsBalance, loyaltyConfig))} MAD · अर्जित: ${pointsSummary.pointsEarnedTotal} | रिडीम: ${pointsSummary.pointsRedeemedTotal}`,
                             })}
                           </div>
                         </div>
                       </div>
 
                       <div className="text-end flex-shrink-0">
-                        <bdi dir="ltr" className="font-mono font-black text-base text-amber-700 dark:text-amber-400 tabular-nums">
-                          {pointsSummary.pointsBalance} <span className="text-[11px] font-bold">pts</span>
-                        </bdi>
+                        <BidiToken className="font-mono font-black text-base text-amber-700 dark:text-amber-400">
+                          {`${pointsSummary.pointsBalance} pts`}
+                        </BidiToken>
                       </div>
                     </div>
 
@@ -2694,9 +2708,9 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                             }`}
                           >
                             <div className="flex items-center justify-between gap-1">
-                              <span className="font-mono font-black text-amber-800 dark:text-amber-300 text-[11px] tabular-nums">
-                                {tier.pointsCost} pts
-                              </span>
+                              <BidiToken className="font-mono font-black text-amber-800 dark:text-amber-300 text-[11px]">
+                                {`${tier.pointsCost} pts`}
+                              </BidiToken>
                               <span dir={tier.discountMAD > 0 ? 'ltr' : undefined} className="font-mono font-black text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums truncate">
                                 {tier.discountMAD > 0
                                   ? `-${tier.discountMAD} MAD`
@@ -2848,9 +2862,15 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                                     </div>
                                   </div>
 
-                                <bdi dir="ltr" className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-[11px] tabular-nums flex-shrink-0">
-                                  +{computeBookingLoyaltyPoints(visit, loyaltyConfig).points} pts · {visit.finalTotalMAD ?? 0} MAD
-                                </bdi>
+                                <div className="flex items-center gap-1.5 flex-shrink-0">
+                                  <BidiToken className="font-mono font-bold text-emerald-700 dark:text-emerald-400 text-[11px]">
+                                    {`+${computeBookingLoyaltyPoints(visit, loyaltyConfig).points} pts`}
+                                  </BidiToken>
+                                  <span aria-hidden="true" className="text-stone-400">·</span>
+                                  <BidiToken className="font-mono font-bold text-slate-700 dark:text-zinc-300 text-[11px]">
+                                    {visit.finalTotalMAD && visit.finalTotalMAD > 0 ? `${visit.finalTotalMAD} MAD` : '—'}
+                                  </BidiToken>
+                                </div>
                               </div>
                             );
                           })}
@@ -3789,8 +3809,29 @@ export const TrackBookingModal: React.FC<TrackBookingModalProps> = ({
                   )}
                 </div>
                 )}
+
+                <div
+                  dir="rtl"
+                  lang="ar"
+                  className="pt-2 border-t border-stone-200/80 dark:border-zinc-800/80 text-center text-[10.5px] text-stone-500 dark:text-zinc-400"
+                >
+                  تذكير: يُرجى احترام{' '}
+                  <button
+                    type="button"
+                    onClick={() => setRulesModalOpen(true)}
+                    className="font-bold text-amber-700 dark:text-[#F5D77A] underline hover:opacity-80 cursor-pointer"
+                  >
+                    قوانين المحل
+                  </button>
+                  {' '}(الالتزام بالموعد، الهدوء، عدم إدخال الدراجات/التروتيت، واحترام أدوات الحلاقة).
+                </div>
               </div>
             ))}
+            <SalonRulesCard
+              variant="modal"
+              isOpen={rulesModalOpen}
+              onClose={() => setRulesModalOpen(false)}
+            />
             </>
           )}
 
