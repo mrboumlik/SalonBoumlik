@@ -4,6 +4,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getDoc,
   getDocFromServer,
   getDocs,
   getDocsFromServer,
@@ -193,10 +194,11 @@ export function getCaisseBarberMeta(
   }
   const fromDefault = CAISSE_BARBERS.find((b) => b.id === barberId);
   if (fromDefault) {
+    const tokens = getBarberIdentityTokens(barberId, fromDefault.arName);
     if (lang && lang !== 'ar') {
-      return { ...fromDefault, arName: fromDefault.name };
+      return { ...fromDefault, arName: fromDefault.name, color: tokens.accentHex };
     }
-    return fromDefault;
+    return { ...fromDefault, color: tokens.accentHex };
   }
   const tokens = getBarberIdentityTokens(barberId);
   return {
@@ -465,6 +467,121 @@ export function getAuthoritativeCaisseEntryDate(
   return asDateString(entry.date, fallbackDate) || fallbackDate;
 }
 
+/**
+ * Authoritative fallback calendar date derived from server timestamp first, then client createdAt.
+ * Never mutates stored Firestore documents.
+ */
+export function getEntryAuthoritativeFallbackDate(
+  entry:
+    | Pick<CaisseEntry, 'date' | 'createdAt' | 'updatedAt' | 'firestoreServerCreatedAt'>
+    | null
+    | undefined,
+  fallbackDate = ''
+): string {
+  if (!entry) return fallbackDate;
+  const serverIso = asIsoString(entry.firestoreServerCreatedAt, '');
+  if (serverIso) {
+    const parsed = new Date(serverIso);
+    if (Number.isFinite(parsed.getTime())) {
+      const formatted = formatMoroccoCalendarDate(parsed);
+      if (formatted) return formatted;
+    }
+  }
+  const createdIso = asIsoString(entry.createdAt, '');
+  if (createdIso) {
+    const parsed = new Date(createdIso);
+    if (Number.isFinite(parsed.getTime())) {
+      const formatted = formatMoroccoCalendarDate(parsed);
+      if (formatted) return formatted;
+    }
+  }
+  return asDateString(entry.date, fallbackDate) || fallbackDate;
+}
+
+/**
+ * Computes authoritative Africa/Casablanca effectiveDate and clockSkewed flag for NEW writes.
+ * Preserves raw client date untouched for auditability while preventing broken PC clocks
+ * (year < 2025 or > 24h drift vs server/reference time) from corrupting date-based queries.
+ */
+export function computeEffectiveDateForWrite(
+  rawDateInput: string | undefined | null,
+  serverRefMs: number = getTrustedNowMs()
+): { rawDate: string; effectiveDate: string; clockSkewed: boolean } {
+  const safeRefDate = formatMoroccoCalendarDate(new Date(serverRefMs)) || getSalonBusinessDate(new Date(serverRefMs));
+  const rawDate = asDateString(rawDateInput, '') || safeRefDate;
+  const rawYear = Number(rawDate.slice(0, 4)) || 0;
+  const rawMs = Date.parse(`${rawDate}T12:00:00Z`);
+  const refMs = Date.parse(`${safeRefDate}T12:00:00Z`);
+  const driftDays =
+    Number.isFinite(rawMs) && Number.isFinite(refMs) ? Math.abs(refMs - rawMs) / 86_400_000 : 0;
+  const clockSkewed = !rawDate || rawYear < 2025 || driftDays > 1;
+  return {
+    rawDate,
+    effectiveDate: clockSkewed ? safeRefDate : rawDate,
+    clockSkewed,
+  };
+}
+
+/**
+ * Detects device-clock corruption (e.g., 2009-* entry.date, year < 2025,
+ * or > 1 day drift vs authoritative server/createdAt timestamp).
+ */
+export function isEntryDateClockMismatch(
+  entry:
+    | Pick<CaisseEntry, 'date' | 'createdAt' | 'updatedAt' | 'firestoreServerCreatedAt' | 'clockSkewed' | 'effectiveDate'>
+    | null
+    | undefined
+): boolean {
+  if (!entry) return false;
+  if (entry.clockSkewed === true) return true;
+  const rawDate = asDateString(entry.date, '');
+  if (!rawDate) return true;
+  const rawYear = Number(rawDate.slice(0, 4)) || 0;
+  if (rawYear > 0 && rawYear < 2025) return true;
+  const authDate = getEntryAuthoritativeFallbackDate(entry, '');
+  if (!authDate || rawDate === authDate) return false;
+  const rawMs = Date.parse(`${rawDate}T12:00:00Z`);
+  const authMs = Date.parse(`${authDate}T12:00:00Z`);
+  if (!Number.isFinite(rawMs) || !Number.isFinite(authMs)) return false;
+  const diffDays = Math.abs(authMs - rawMs) / 86_400_000;
+  return diffDays > 1;
+}
+
+/**
+ * Canonical shared effective business date (Africa/Casablanca) for ALL reads,
+ * cards, cycles, daily/monthly/annual rollups, diagnostics, and Excel exports.
+ * Always prefers firestoreServerCreatedAt calendar date whenever e.date is missing
+ * or skewed (year < 2025 or > 1 day drift vs server timestamp).
+ */
+export function getEffectiveEntryDate(
+  entry:
+    | Pick<CaisseEntry, 'date' | 'createdAt' | 'updatedAt' | 'firestoreServerCreatedAt' | 'effectiveDate' | 'clockSkewed'>
+    | null
+    | undefined,
+  fallbackDate = ''
+): string {
+  if (!entry) return fallbackDate;
+  const rawDate = asDateString(entry.date, '');
+  const storedEffective = asDateString(entry.effectiveDate, '');
+  const authDate = getEntryAuthoritativeFallbackDate(entry, '');
+  const authYear = Number(authDate.slice(0, 4)) || 0;
+
+  // Prefer server-derived date if valid (>= 2025) whenever raw date is missing or skewed
+  if (isEntryDateClockMismatch(entry)) {
+    if (authDate && authYear >= 2025) return authDate;
+    if (storedEffective && (Number(storedEffective.slice(0, 4)) || 0) >= 2025) return storedEffective;
+    return rawDate || fallbackDate;
+  }
+
+  if (storedEffective && (Number(storedEffective.slice(0, 4)) || 0) >= 2025) {
+    return storedEffective;
+  }
+  return rawDate || (authDate || fallbackDate);
+}
+
+/** Backwards-compatible alias pointing to the single canonical getEffectiveEntryDate helper. */
+export const getSafeEffectiveEntryDate = getEffectiveEntryDate;
+
 export function coerceCaisseEntryDoc(
   rawInput: unknown,
   docId: string,
@@ -664,10 +781,14 @@ function coerceDailyNoteDoc(rawInput: unknown, docId: string): BarberDailyNote {
 
 function sortCaisseEntriesDesc(list: CaisseEntry[]): CaisseEntry[] {
   return [...list].sort((a, b) => {
-    const ka = asStr(a.createdAt, '') || asStr(a.date, '');
-    const kb = asStr(b.createdAt, '') || asStr(b.date, '');
-    const cmp = safeCompareDesc(ka, kb);
-    if (cmp !== 0) return cmp;
+    const da = getEffectiveEntryDate(a, asStr(a.date, ''));
+    const db = getEffectiveEntryDate(b, asStr(b.date, ''));
+    const dateCmp = safeCompareDesc(da, db);
+    if (dateCmp !== 0) return dateCmp;
+    const ka = getAuthoritativeCaisseEntryIso(a) || asStr(a.createdAt, '');
+    const kb = getAuthoritativeCaisseEntryIso(b) || asStr(b.createdAt, '');
+    const isoCmp = safeCompareDesc(ka, kb);
+    if (isoCmp !== 0) return isoCmp;
     return safeCompareDesc(a.id, b.id);
   });
 }
@@ -903,7 +1024,7 @@ function loadCachedEntriesSnapshot(): CaisseEntry[] {
 function saveCachedEntriesSnapshot(entries: CaisseEntry[]): void {
   if (typeof window === 'undefined') return;
   try {
-    const compact = entries.slice(0, 600).map((e) => stripClientOnlyEntryFields(e));
+    const compact = entries.slice(0, 1200).map((e) => stripClientOnlyEntryFields(e));
     const ok = safeStorageSet(CAISSE_ENTRIES_SNAPSHOT_CACHE_KEY, JSON.stringify(compact), 'local');
     if (!ok && compact.length > 150) {
       safeStorageSet(
@@ -1114,6 +1235,15 @@ function stripClientOnlyEntryFields(entry: CaisseEntry): Record<string, unknown>
 
 function buildFirestoreCreateDocPayload(entry: CaisseEntry): Record<string, unknown> {
   const clean = stripClientOnlyEntryFields(entry);
+  const { rawDate, effectiveDate, clockSkewed } = computeEffectiveDateForWrite(
+    entry.date,
+    getTrustedNowMs()
+  );
+  clean.date = rawDate;
+  clean.effectiveDate = effectiveDate;
+  if (clockSkewed) {
+    clean.clockSkewed = true;
+  }
   clean.firestoreServerCreatedAt = serverTimestamp();
   return clean;
 }
@@ -1221,21 +1351,11 @@ function notifyEntriesListeners() {
   });
 }
 
-function getCaisseActiveCutoffDate(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 90);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-    d.getDate()
-  ).padStart(2, '0')}`;
-}
-
 function buildActiveCaisseEntriesQuery() {
-  return query(
-    collection(db, CAISSE_ENTRIES_COLLECTION),
-    where('date', '>=', getCaisseActiveCutoffDate()),
-    orderBy('date', 'desc'),
-    limit(500)
-  );
+  // Fetch all entries without raw client `date` filter or `orderBy('date')` so skewed
+  // device-clock entries (e.g. 2009-*) AND legacy entries lacking firestoreServerCreatedAt
+  // are never dropped before effective-date aggregation.
+  return query(collection(db, CAISSE_ENTRIES_COLLECTION), limit(1500));
 }
 
 export function forceCaisseResyncNow(options?: { manual?: boolean }): void {
@@ -2629,33 +2749,44 @@ export async function saveMasterDailyBarberNote(params: {
   const id = `${params.barberId}_${cleanDate}`;
   const nowIso = getTrustedNowIso().slice(0, 64);
 
-  const payload: BarberDailyNote = {
-    id,
-    barberId: params.barberId,
-    barberName: (params.existingNote?.barberName || params.barberName || params.barberId)
-      .trim()
-      .slice(0, 100),
-    date: cleanDate,
-    masterNote: params.masterNote.trim().slice(0, 600),
-    masterUpdatedBy: String(params.masterUpdatedBy || 'Hassan ait boumlik').trim().slice(0, 100),
-    masterUpdatedAt: nowIso,
-    createdAt: params.existingNote?.createdAt || nowIso,
-    updatedAt: nowIso,
-  };
-
-  if (params.existingNote?.barberReply !== undefined) {
-    payload.barberReply = params.existingNote.barberReply;
-  }
-  if (params.existingNote?.barberRepliedBy) {
-    payload.barberRepliedBy = params.existingNote.barberRepliedBy;
-  }
-  if (params.existingNote?.barberRepliedAt) {
-    payload.barberRepliedAt = params.existingNote.barberRepliedAt;
-  }
-
   const path = `${BARBER_DAILY_NOTES_COLLECTION}/${id}`;
   try {
-    await setDoc(doc(db, BARBER_DAILY_NOTES_COLLECTION, id), payload);
+    let remoteNote: Partial<BarberDailyNote> | undefined;
+    try {
+      const snap = await getDoc(doc(db, BARBER_DAILY_NOTES_COLLECTION, id));
+      if (snap.exists()) {
+        remoteNote = snap.data() as Partial<BarberDailyNote>;
+      }
+    } catch {
+      // Offline/transient fallback to caller snapshot or local cache
+    }
+    const baseNote = { ...(dailyNotesCache[id] || {}), ...(params.existingNote || {}), ...(remoteNote || {}) };
+
+    const payload: BarberDailyNote = {
+      id,
+      barberId: params.barberId,
+      barberName: (baseNote.barberName || params.barberName || params.barberId)
+        .trim()
+        .slice(0, 100),
+      date: cleanDate,
+      masterNote: params.masterNote.trim().slice(0, 600),
+      masterUpdatedBy: String(params.masterUpdatedBy || 'Hassan ait boumlik').trim().slice(0, 100),
+      masterUpdatedAt: nowIso,
+      createdAt: asIsoString(baseNote.createdAt, nowIso) || nowIso,
+      updatedAt: nowIso,
+    };
+
+    if (baseNote.barberReply !== undefined) {
+      payload.barberReply = baseNote.barberReply;
+    }
+    if (baseNote.barberRepliedBy) {
+      payload.barberRepliedBy = baseNote.barberRepliedBy;
+    }
+    if (baseNote.barberRepliedAt) {
+      payload.barberRepliedAt = baseNote.barberRepliedAt;
+    }
+
+    await setDoc(doc(db, BARBER_DAILY_NOTES_COLLECTION, id), payload, { merge: true });
     dailyNotesCache = { ...dailyNotesCache, [id]: payload };
     notifyDailyNotesListeners();
     emitRealtimeSyncHint('caisse');
@@ -2677,26 +2808,37 @@ export async function saveBarberDailyNoteReply(params: {
   const id = `${params.barberId}_${cleanDate}`;
   const nowIso = getTrustedNowIso().slice(0, 64);
 
-  const payload: BarberDailyNote = {
-    id,
-    barberId: params.barberId,
-    barberName: (params.existingNote?.barberName || params.barberName || params.barberId)
-      .trim()
-      .slice(0, 100),
-    date: cleanDate,
-    masterNote: params.existingNote?.masterNote ?? '',
-    masterUpdatedBy: params.existingNote?.masterUpdatedBy || 'Hassan ait boumlik',
-    masterUpdatedAt: params.existingNote?.masterUpdatedAt || nowIso,
-    barberReply: params.barberReply.trim().slice(0, 600),
-    barberRepliedBy: String(params.barberRepliedBy || params.barberName).trim().slice(0, 100),
-    barberRepliedAt: nowIso,
-    createdAt: params.existingNote?.createdAt || nowIso,
-    updatedAt: nowIso,
-  };
-
   const path = `${BARBER_DAILY_NOTES_COLLECTION}/${id}`;
   try {
-    await setDoc(doc(db, BARBER_DAILY_NOTES_COLLECTION, id), payload);
+    let remoteNote: Partial<BarberDailyNote> | undefined;
+    try {
+      const snap = await getDoc(doc(db, BARBER_DAILY_NOTES_COLLECTION, id));
+      if (snap.exists()) {
+        remoteNote = snap.data() as Partial<BarberDailyNote>;
+      }
+    } catch {
+      // Offline/transient fallback to caller snapshot or local cache
+    }
+    const baseNote = { ...(dailyNotesCache[id] || {}), ...(params.existingNote || {}), ...(remoteNote || {}) };
+
+    const payload: BarberDailyNote = {
+      id,
+      barberId: params.barberId,
+      barberName: (baseNote.barberName || params.barberName || params.barberId)
+        .trim()
+        .slice(0, 100),
+      date: cleanDate,
+      masterNote: baseNote.masterNote ?? '',
+      masterUpdatedBy: baseNote.masterUpdatedBy || 'Hassan ait boumlik',
+      masterUpdatedAt: asIsoString(baseNote.masterUpdatedAt, nowIso) || nowIso,
+      barberReply: params.barberReply.trim().slice(0, 600),
+      barberRepliedBy: String(params.barberRepliedBy || params.barberName).trim().slice(0, 100),
+      barberRepliedAt: nowIso,
+      createdAt: asIsoString(baseNote.createdAt, nowIso) || nowIso,
+      updatedAt: nowIso,
+    };
+
+    await setDoc(doc(db, BARBER_DAILY_NOTES_COLLECTION, id), payload, { merge: true });
     dailyNotesCache = { ...dailyNotesCache, [id]: payload };
     notifyDailyNotesListeners();
     emitRealtimeSyncHint('caisse');
@@ -2964,7 +3106,17 @@ export async function updateCaisseEntry(
       firestoreServerUpdatedAt: serverTimestamp(),
     };
 
-    const existingEntry = entriesCache.find((e) => e.id === entryId);
+    let existingEntry = entriesCache.find((e) => e.id === entryId);
+    if (!existingEntry) {
+      try {
+        const snap = await getDoc(doc(db, CAISSE_ENTRIES_COLLECTION, entryId));
+        if (snap.exists()) {
+          existingEntry = coerceCaisseEntryDoc(snap.data(), snap.id);
+        }
+      } catch {
+        // If offline and not in cache, leave resolvedPatchType undefined so we never wipe paymentMethod
+      }
+    }
     const resolvedPatchType = patch.type ?? existingEntry?.type;
     const isFloatType = isFloatEntryType(resolvedPatchType);
     const forcedBarberId = isFloatType ? 'hassan' : patch.barberId;
@@ -3046,7 +3198,7 @@ export async function updateCaisseEntry(
       ) {
         updatePayload.paymentMethod =
           patch.paymentMethod === 'online_bank' ? 'online_bank' : 'cash';
-      } else {
+      } else if (resolvedPatchType !== undefined) {
         updatePayload.paymentMethod = deleteField();
       }
     }
@@ -3520,9 +3672,14 @@ function sanitizePeriodOverrides(
       if (o.label && o.label.trim()) clean.label = o.label.trim().slice(0, 80);
       if (clean.scope === 'month' && o.month) clean.month = String(o.month).slice(0, 7);
       if (clean.scope === 'date_range') {
-        if (o.startDate) clean.startDate = String(o.startDate).slice(0, 10);
-        if (o.endDate || o.startDate) {
-          clean.endDate = String(o.endDate || o.startDate).slice(0, 10);
+        const rawStart = o.startDate ? String(o.startDate).slice(0, 10) : '';
+        const rawEnd = o.endDate ? String(o.endDate).slice(0, 10) : rawStart;
+        if (rawStart && rawEnd && rawEnd < rawStart) {
+          clean.startDate = rawEnd;
+          clean.endDate = rawStart;
+        } else {
+          if (rawStart) clean.startDate = rawStart;
+          if (rawEnd) clean.endDate = rawEnd;
         }
       }
       return clean;
@@ -3537,22 +3694,38 @@ export async function updateBarberCommissionPercent(
   periodOverrides?: CommissionPeriodOverride[]
 ): Promise<CaisseBarberSetting> {
   const pct = Math.max(0, Math.min(100, Math.round(commissionPercent)));
-  const cleanOverrides = sanitizePeriodOverrides(
-    periodOverrides !== undefined ? periodOverrides : settingsCache[barberId]?.periodOverrides
-  );
-  const setting: CaisseBarberSetting = {
-    id: barberId,
-    barberId,
-    commissionPercent: pct,
-    updatedBy: String(updatedBy || 'Hassan ait boumlik').trim().slice(0, 100),
-    updatedAt: new Date(getTrustedNowMs()).toISOString().slice(0, 64),
-  };
-  if (cleanOverrides.length > 0) {
-    setting.periodOverrides = cleanOverrides;
-  }
   const path = `${CAISSE_SETTINGS_COLLECTION}/${barberId}`;
   try {
-    await setDoc(doc(db, CAISSE_SETTINGS_COLLECTION, barberId), setting);
+    let existingRemote: Partial<CaisseBarberSetting> | undefined;
+    try {
+      const snap = await getDoc(doc(db, CAISSE_SETTINGS_COLLECTION, barberId));
+      if (snap.exists()) {
+        existingRemote = snap.data() as Partial<CaisseBarberSetting>;
+      }
+    } catch {
+      // Offline fallback to in-memory cache
+    }
+    const existingOverrides = Array.isArray(existingRemote?.periodOverrides)
+      ? existingRemote!.periodOverrides
+      : settingsCache[barberId]?.periodOverrides;
+    const cleanOverrides = sanitizePeriodOverrides(
+      periodOverrides !== undefined ? periodOverrides : existingOverrides
+    );
+    const setting: CaisseBarberSetting = {
+      id: barberId,
+      barberId,
+      commissionPercent: pct,
+      updatedBy: String(updatedBy || 'Hassan ait boumlik').trim().slice(0, 100),
+      updatedAt: new Date(getTrustedNowMs()).toISOString().slice(0, 64),
+    };
+    const writePayload: Record<string, unknown> = { ...setting };
+    if (cleanOverrides.length > 0) {
+      setting.periodOverrides = cleanOverrides;
+      writePayload.periodOverrides = cleanOverrides;
+    } else if (periodOverrides !== undefined) {
+      writePayload.periodOverrides = deleteField();
+    }
+    await setDoc(doc(db, CAISSE_SETTINGS_COLLECTION, barberId), writePayload, { merge: true });
     settingsCache = { ...settingsCache, [barberId]: setting };
     notifySettingsListeners();
     emitRealtimeSyncHint('caisse');
@@ -3595,47 +3768,89 @@ export async function saveDailySettlement(params: {
     params.confirmedAtOverride && params.confirmedAtOverride > nowIso
       ? params.confirmedAtOverride.slice(0, 64)
       : nowIso;
-  const payload: CaisseDailySettlement = {
-    id,
-    barberId: params.barberId,
-    barberName: String(params.barberName).trim().slice(0, 100),
-    date: String(params.date).slice(0, 20),
-    collected: Boolean(params.collected),
-    collectedAmountMAD: clampAmount(params.collectedAmountMAD),
-    barberShareMAD: clampAmount(params.barberShareMAD),
-    shopShareMAD: clampAmount(params.shopShareMAD),
-    floatMAD: clampAmount(params.floatMAD),
-    expensesMAD: clampAmount(params.expensesMAD),
-    carryOverOwedMAD: clampAmount(params.carryOverOwedMAD),
-    resetCount: Math.max(0, Math.min(1000, Math.round(params.resetCount))),
-    confirmedBy: String(params.confirmedBy || 'Hassan ait boumlik').trim().slice(0, 100),
-    confirmedAt: confirmedAtIso,
-    updatedAt: confirmedAtIso,
-  };
-  if (params.intakeClosed !== undefined) {
-    payload.intakeClosed = Boolean(params.intakeClosed);
-  }
-  if (params.grossIntakeClosedMAD !== undefined) {
-    payload.grossIntakeClosedMAD = clampAmount(params.grossIntakeClosedMAD);
-  }
-  if (params.onlineBankIncomeMAD !== undefined) {
-    payload.onlineBankIncomeMAD = clampAmount(params.onlineBankIncomeMAD);
-  }
-  if (params.cashIncomeMAD !== undefined) {
-    payload.cashIncomeMAD = clampAmount(params.cashIncomeMAD);
-  }
-  if (params.settlementMode) {
-    payload.settlementMode = params.settlementMode;
-  }
-  if (params.note && params.note.trim()) {
-    payload.note = params.note.trim().slice(0, 400);
-  }
   const path = `${CAISSE_SETTLEMENTS_COLLECTION}/${id}`;
   try {
-    await setDoc(doc(db, CAISSE_SETTLEMENTS_COLLECTION, id), {
-      ...payload,
-      firestoreServerCreatedAt: serverTimestamp(),
-    });
+    let existingRemote: Partial<CaisseDailySettlement> | undefined;
+    if (!params.appendOnly) {
+      try {
+        const snap = await getDoc(doc(db, CAISSE_SETTLEMENTS_COLLECTION, id));
+        if (snap.exists()) {
+          existingRemote = snap.data() as Partial<CaisseDailySettlement>;
+        }
+      } catch {
+        existingRemote = settlementsCache[id];
+      }
+    }
+
+    const payload: CaisseDailySettlement = {
+      id,
+      barberId: params.barberId,
+      barberName: String(params.barberName).trim().slice(0, 100),
+      date: String(params.date).slice(0, 20),
+      collected: Boolean(params.collected),
+      collectedAmountMAD: clampAmount(params.collectedAmountMAD),
+      barberShareMAD: clampAmount(params.barberShareMAD),
+      shopShareMAD: clampAmount(params.shopShareMAD),
+      floatMAD: clampAmount(params.floatMAD),
+      expensesMAD: clampAmount(params.expensesMAD),
+      carryOverOwedMAD: clampAmount(params.carryOverOwedMAD),
+      resetCount: Math.max(0, Math.min(1000, Math.round(params.resetCount))),
+      confirmedBy: String(params.confirmedBy || 'Hassan ait boumlik').trim().slice(0, 100),
+      confirmedAt: confirmedAtIso,
+      updatedAt: confirmedAtIso,
+    };
+    const resolvedIntakeClosed =
+      params.intakeClosed !== undefined ? Boolean(params.intakeClosed) : existingRemote?.intakeClosed;
+    if (resolvedIntakeClosed !== undefined) {
+      payload.intakeClosed = resolvedIntakeClosed;
+    }
+    const resolvedGrossIntake =
+      params.grossIntakeClosedMAD !== undefined
+        ? clampAmount(params.grossIntakeClosedMAD)
+        : existingRemote?.grossIntakeClosedMAD;
+    if (typeof resolvedGrossIntake === 'number' && Number.isFinite(resolvedGrossIntake)) {
+      payload.grossIntakeClosedMAD = clampAmount(resolvedGrossIntake);
+    }
+    const resolvedOnlineBank =
+      params.onlineBankIncomeMAD !== undefined
+        ? clampAmount(params.onlineBankIncomeMAD)
+        : existingRemote?.onlineBankIncomeMAD;
+    if (typeof resolvedOnlineBank === 'number' && Number.isFinite(resolvedOnlineBank)) {
+      payload.onlineBankIncomeMAD = clampAmount(resolvedOnlineBank);
+    }
+    const resolvedCashIncome =
+      params.cashIncomeMAD !== undefined
+        ? clampAmount(params.cashIncomeMAD)
+        : existingRemote?.cashIncomeMAD;
+    if (typeof resolvedCashIncome === 'number' && Number.isFinite(resolvedCashIncome)) {
+      payload.cashIncomeMAD = clampAmount(resolvedCashIncome);
+    }
+    const resolvedMode = params.settlementMode || existingRemote?.settlementMode;
+    if (resolvedMode) {
+      payload.settlementMode = resolvedMode;
+    }
+    const resolvedNote =
+      params.note && params.note.trim() ? params.note.trim().slice(0, 400) : existingRemote?.note;
+    if (resolvedNote && resolvedNote.trim()) {
+      payload.note = resolvedNote.trim().slice(0, 400);
+    }
+
+    const writeDateMeta = computeEffectiveDateForWrite(payload.date, getTrustedNowMs());
+    payload.effectiveDate = writeDateMeta.effectiveDate;
+    if (writeDateMeta.clockSkewed) {
+      payload.clockSkewed = true;
+    }
+
+    await setDoc(
+      doc(db, CAISSE_SETTLEMENTS_COLLECTION, id),
+      {
+        ...payload,
+        ...(existingRemote?.firestoreServerCreatedAt
+          ? {}
+          : { firestoreServerCreatedAt: serverTimestamp() }),
+      },
+      { merge: true }
+    );
     settlementsCache = { ...settlementsCache, [id]: payload };
     notifySettlementsListeners();
     emitRealtimeSyncHint('caisse');
@@ -3922,8 +4137,14 @@ export function getEffectiveCommissionPercentForDate(
     for (let i = overrides.length - 1; i >= 0; i -= 1) {
       const ov = overrides[i];
       if (ov.scope === 'date_range' && ov.startDate) {
-        const end = ov.endDate || ov.startDate;
-        if (dateStr >= ov.startDate && dateStr <= end) {
+        let start = ov.startDate;
+        let end = ov.endDate || ov.startDate;
+        if (end < start) {
+          const tmp = start;
+          start = end;
+          end = tmp;
+        }
+        if (dateStr >= start && dateStr <= end) {
           return Math.max(0, Math.min(100, ov.commissionPercent));
         }
       }
@@ -3975,7 +4196,7 @@ export function computeBarberDayStats(
 ): BarberDayStats {
   const dayEntries = entries.filter(
     (e) =>
-      e.date === date &&
+      getSafeEffectiveEntryDate(e) === date &&
       matchesCaisseFinancialBarber(e, barberId, rosterMembers)
   );
 
@@ -4113,7 +4334,7 @@ export function computeBarberCarryOverOwed(
 
   const dateSet = new Set<string>();
   entries.forEach((e) => {
-    const ed = asDateString(e.date, '');
+    const ed = getSafeEffectiveEntryDate(e, '');
     if (
       matchesCaisseFinancialBarber(e, barberId, rosterMembers) &&
       ed.startsWith(month) &&
@@ -4215,6 +4436,7 @@ export interface MonthlyCaisseRollup {
   grandTotalExpensesMAD: number;
   grandTotalShopShareMAD: number;
   grandTotalBarberSharesMAD: number;
+  monthOnlyOpenCreditsMAD: number;
   grandTotalOpenCreditsMAD: number;
 }
 
@@ -4266,6 +4488,9 @@ export function computeMonthlyCaisseRollup(
     },
   ];
 
+  const periodGrossExpenses = [0, 0, 0];
+  const periodBalanceReturns = [0, 0, 0];
+
   const barberList = getCaisseBarbersFromRoster(rosterMembers, entries);
   const byBarber: MonthlyBarberRollup[] = barberList.map((barber) => {
     const pct = getEffectiveCommissionPercentForDate(
@@ -4275,12 +4500,12 @@ export function computeMonthlyCaisseRollup(
     );
     const barberMonthEntries = entries.filter(
       (e) =>
-        asDateString(e.date, '').startsWith(monthYYYYMM) &&
+        getSafeEffectiveEntryDate(e, '').startsWith(monthYYYYMM) &&
         matchesCaisseFinancialBarber(e, barber.id, rosterMembers)
     );
 
     const uniqueDates = Array.from(
-      new Set(barberMonthEntries.map((e) => asDateString(e.date, '')).filter(Boolean))
+      new Set(barberMonthEntries.map((e) => getSafeEffectiveEntryDate(e, '')).filter(Boolean))
     ).sort();
 
     let incomeMAD = 0;
@@ -4325,7 +4550,8 @@ export function computeMonthlyCaisseRollup(
       periods[pIdx].incomeMAD += ds.incomeMAD;
       periods[pIdx].onlineBankIncomeMAD += ds.onlineBankIncomeMAD;
       periods[pIdx].cashIncomeMAD += ds.cashIncomeMAD;
-      periods[pIdx].expensesMAD += ds.expensesMAD;
+      periodGrossExpenses[pIdx] += ds.grossExpensesMAD;
+      periodBalanceReturns[pIdx] += ds.balanceReturnMAD;
       periods[pIdx].creditsIssuedMAD += ds.creditsIssuedMAD;
       periods[pIdx].shopShareMAD += ds.shopShareMAD;
       periods[pIdx].barberSharesMAD += ds.barberNetShareMAD;
@@ -4371,6 +4597,13 @@ export function computeMonthlyCaisseRollup(
     };
   });
 
+  for (let i = 0; i < 3; i += 1) {
+    periods[i].expensesMAD = Math.max(
+      0,
+      Math.round(periodGrossExpenses[i] - periodBalanceReturns[i])
+    );
+  }
+
   const caisseAllTimeOpenCreditsMAD = entries.reduce(
     (acc, e) => acc + getEffectiveCaisseCreditRemaining(e),
     0
@@ -4390,6 +4623,7 @@ export function computeMonthlyCaisseRollup(
     grandTotalExpensesMAD: byBarber.reduce((s, b) => s + b.expensesMAD, 0),
     grandTotalShopShareMAD: byBarber.reduce((s, b) => s + b.shopShareMAD, 0),
     grandTotalBarberSharesMAD: byBarber.reduce((s, b) => s + b.barberNetShareMAD, 0),
+    monthOnlyOpenCreditsMAD: byBarber.reduce((s, b) => s + b.openCreditsMAD, 0),
     grandTotalOpenCreditsMAD: Math.round(grandTotalOpenCreditsMAD),
   };
 }
@@ -4400,8 +4634,8 @@ export function isEntrySettledByCycles(
   entry: CaisseEntry,
   barberCycles: CaisseCycleSettlement[]
 ): boolean {
-  const entryCreatedIso = asIsoString(entry.createdAt, '');
-  const entryDate = asDateString(entry.date, '');
+  const entryCreatedIso = getAuthoritativeCaisseEntryIso(entry);
+  const entryDate = getSafeEffectiveEntryDate(entry, '');
   for (const cyc of barberCycles) {
     const cycSettledIso = asIsoString(cyc.settledThroughIso, '');
     if (!cycSettledIso || entryCreatedIso > cycSettledIso) continue;
@@ -4477,7 +4711,9 @@ export function summarizeBarberEntriesWithSettings(
   shopShareMAD: number;
   commissionPercent: number;
 } {
-  const uniqueDates = Array.from(new Set(targetEntries.map((e) => e.date))).sort();
+  const uniqueDates = Array.from(
+    new Set(targetEntries.map((e) => getSafeEffectiveEntryDate(e, fallbackDate)).filter(Boolean))
+  ).sort();
   let incomeMAD = 0;
   let onlineBankIncomeMAD = 0;
   let clientDepositMAD = 0;
@@ -4676,9 +4912,10 @@ export function computeBarberPeriodSettlementPreview(params: {
     }
   }
 
-  const scopedEntries = fullCycle.openCycleEntries.filter(
-    (e) => e.date >= rangeStart && e.date <= rangeEnd
-  );
+  const scopedEntries = fullCycle.openCycleEntries.filter((e) => {
+    const ed = getSafeEffectiveEntryDate(e, '');
+    return ed >= rangeStart && ed <= rangeEnd;
+  });
   const summary = summarizeBarberEntriesWithSettings(
     barberId,
     scopedEntries,
@@ -4700,6 +4937,9 @@ export function computeBarberPeriodSettlementPreview(params: {
       incomeMAD: summary.incomeMAD,
       onlineBankIncomeMAD: summary.onlineBankIncomeMAD,
       cashIncomeMAD: summary.cashIncomeMAD,
+      clientDepositMAD: summary.clientDepositMAD,
+      cashClientDepositMAD: summary.cashClientDepositMAD,
+      onlineBankClientDepositMAD: summary.onlineBankClientDepositMAD,
       grossExpensesMAD: summary.grossExpensesMAD,
       balanceReturnMAD: summary.balanceReturnMAD,
       expensesMAD: summary.expensesMAD,
@@ -4870,6 +5110,12 @@ export async function confirmBarberCyclePayout(params: {
     payload.note = note.trim().slice(0, 400);
   }
 
+  const cycleDateMeta = computeEffectiveDateForWrite(payload.settledThroughDate, getTrustedNowMs());
+  payload.effectiveDate = cycleDateMeta.effectiveDate;
+  if (cycleDateMeta.clockSkewed) {
+    payload.clockSkewed = true;
+  }
+
   const path = `${CAISSE_CYCLES_COLLECTION}/${id}`;
   try {
     await setDoc(doc(db, CAISSE_CYCLES_COLLECTION, id), {
@@ -4921,9 +5167,11 @@ export function computeBarberDailyInOutHistory(
   const byDate = new Map<string, CaisseEntry[]>();
   entries.forEach((e) => {
     if (!matchesCaisseFinancialBarber(e, barberId, rosterMembers)) return;
-    const list = byDate.get(e.date) || [];
+    const effDate = getEffectiveEntryDate(e, e.date);
+    if (!effDate) return;
+    const list = byDate.get(effDate) || [];
     list.push(e);
-    byDate.set(e.date, list);
+    byDate.set(effDate, list);
   });
 
   Object.values(settlementsMap).forEach((s) => {
@@ -4978,8 +5226,9 @@ export async function ensureDailyArchivesForPriorDays(
 
   const grouped = new Map<string, CaisseEntry[]>();
   for (const entry of entries) {
-    if (!entry.date || entry.date >= currentBusinessDate) continue;
-    const key = `${entry.barberId}_${entry.date}`;
+    const effDate = getEffectiveEntryDate(entry, '');
+    if (!effDate || effDate >= currentBusinessDate) continue;
+    const key = `${entry.barberId}_${effDate}`;
     if (existingArchivesMap[key]) continue;
     const list = grouped.get(key) || [];
     list.push(entry);
@@ -5153,7 +5402,9 @@ export async function resyncBarberDayArchiveAndSettlement(params: {
 
   const meta = getCaisseBarberMeta(barberId, rosterMembers);
   const dayEntries = entries.filter(
-    (e) => matchesCaisseFinancialBarber(e, barberId, rosterMembers) && e.date === cleanDate
+    (e) =>
+      matchesCaisseFinancialBarber(e, barberId, rosterMembers) &&
+      getEffectiveEntryDate(e, '') === cleanDate
   );
 
   // 1. Re-sync or clear matching daily archive doc when historical or already archived
@@ -5308,9 +5559,11 @@ export function computeAnnualCaisseRollup(
     const yearEntries = entries.filter(
       (e) =>
         matchesCaisseFinancialBarber(e, barber.id, rosterMembers) &&
-        asDateString(e.date, '').startsWith(yearYYYY)
+        getSafeEffectiveEntryDate(e, '').startsWith(yearYYYY)
     );
-    const uniqueDates = Array.from(new Set(yearEntries.map((e) => asDateString(e.date, '')).filter(Boolean)));
+    const uniqueDates = Array.from(
+      new Set(yearEntries.map((e) => getSafeEffectiveEntryDate(e, '')).filter(Boolean))
+    );
 
     let incomeMAD = 0;
     let onlineBankIncomeMAD = 0;
@@ -5432,12 +5685,12 @@ export function computeOpenPeriodReportPreview(params: {
 
   const isAfterLastReport = (e: CaisseEntry): boolean => {
     if (!lastReport) return true;
-    const eIso = asIsoString(e.createdAt, '');
+    const eIso = getAuthoritativeCaisseEntryIso(e);
     if (eIso && lastReport.settledThroughIso) {
       return eIso > lastReport.settledThroughIso;
     }
     return lastReport.settledThroughDate
-      ? asDateString(e.date, '') > lastReport.settledThroughDate
+      ? getSafeEffectiveEntryDate(e, '') > lastReport.settledThroughDate
       : true;
   };
 
@@ -5535,11 +5788,11 @@ export function computeOpenPeriodReportPreview(params: {
   });
 
   const sortedEntryDates = openEntries
-    .map((e) => asDateString(e.date, ''))
+    .map((e) => getSafeEffectiveEntryDate(e, ''))
     .filter(Boolean)
     .sort();
   const sortedEntryIsos = openEntries
-    .map((e) => asIsoString(e.createdAt, ''))
+    .map((e) => getAuthoritativeCaisseEntryIso(e))
     .filter(Boolean)
     .sort();
 
@@ -5716,6 +5969,491 @@ export async function deleteCaissePeriodReport(reportId: string): Promise<void> 
   }
 }
 
+// ---------- Read-Only Caisse Accounting Diagnostics (Zero Writes) ----------
+
+export interface CaisseBarberAccountingDiagnostic {
+  barberId: CaisseBarberId;
+  barberName: string;
+  arName: string;
+  commissionPercent: number;
+  lastSettledDate: string | null;
+  lastSettledIso: string | null;
+  openEntryCount: number;
+  totalEntryCount: number;
+  incomeMAD: number;
+  creditRepaymentMAD: number;
+  cashIncomeMAD: number;
+  onlineBankIncomeMAD: number;
+  clientDepositMAD: number;
+  grossExpensesMAD: number;
+  balanceReturnMAD: number;
+  netExpensesMAD: number;
+  displayedIncomeMAD: number;
+  displayedNetExpensesMAD: number;
+  floatInMAD: number;
+  floatOutMAD: number;
+  floatNetMAD: number;
+  barberAdjustmentMAD: number;
+  carryForwardMAD: number;
+  creditsIssuedMAD: number;
+  caisseOpenCreditsMAD: number;
+  manualOpenCreditsMAD: number;
+  unassignedManualCreditsMAD: number;
+  rawGrossShareMAD: number;
+  dayRoundedGrossShareMAD: number;
+  roundingDriftMAD: number;
+  shopShareMAD: number;
+  rawNetOwedMAD: number;
+  displayedNetOwedMAD: number;
+  diffMAD: number;
+  monthSafeEntryCount: number;
+  monthSafeIncomeMAD: number;
+  monthSafeExpensesMAD: number;
+  monthRawEntryCount: number;
+  monthRawIncomeMAD: number;
+  monthRawExpensesMAD: number;
+  allTimeEntryCount: number;
+  allTimeIncomeMAD: number;
+  allTimeExpensesMAD: number;
+  clockMismatchCount: number;
+  reversedOverrideCount: number;
+  hasNegativeFloat: boolean;
+  ledgerMatch: boolean;
+  auditNotices: string[];
+  status: 'ok' | 'warn' | 'diff';
+}
+
+export interface CaisseAccountingDiagnosticsReport {
+  generatedAt: string;
+  referenceDate: string;
+  currentMonth: string;
+  totalEntries: number;
+  totalClockMismatchCount: number;
+  totalReversedOverrideCount: number;
+  totalUnassignedManualCreditsMAD: number;
+  totalOpenCreditsMAD: number;
+  totalOpenCycleIncomeMAD: number;
+  totalOpenCycleExpensesMAD: number;
+  totalMonthSafeIncomeMAD: number;
+  totalMonthSafeExpensesMAD: number;
+  totalMonthRawIncomeMAD: number;
+  totalMonthRawExpensesMAD: number;
+  totalAllTimeIncomeMAD: number;
+  totalAllTimeExpensesMAD: number;
+  totalRawNetOwedMAD: number;
+  totalDisplayedNetOwedMAD: number;
+  totalRoundingDriftMAD: number;
+  monthlyPeriodExpensesMatch: boolean;
+  monthlyPeriodExpensesSumMAD: number;
+  monthlyGrandTotalExpensesMAD: number;
+  ledgerMatch: boolean;
+  hasAuditNotices: boolean;
+  status: 'ok' | 'warn' | 'diff';
+  barbers: CaisseBarberAccountingDiagnostic[];
+}
+
+export function computeCaisseAccountingDiagnostics(params: {
+  entries: CaisseEntry[];
+  settingsMap: Record<string, CaisseBarberSetting>;
+  settlementsMap: Record<string, CaisseDailySettlement>;
+  cycles: CaisseCycleSettlement[];
+  rosterMembers?: RosterMemberAccount[];
+  manualCredits?: ClientCreditRecord[];
+  referenceDate?: string;
+}): CaisseAccountingDiagnosticsReport {
+  const {
+    entries,
+    settingsMap,
+    settlementsMap,
+    cycles,
+    rosterMembers,
+    manualCredits = [],
+    referenceDate = getSalonBusinessDate(),
+  } = params;
+
+  const currentMonth = referenceDate.slice(0, 7);
+  const barberList = getCaisseBarbersFromRoster(rosterMembers, entries);
+
+  const sumBucket = (bucket: CaisseEntry[]) => {
+    let inc = 0;
+    let gExp = 0;
+    let bRet = 0;
+    for (const e of bucket) {
+      const amt = Number(e.amountPaidMAD) || 0;
+      if (e.type === 'income' || e.type === 'credit_repayment') inc += amt;
+      else if (e.type === 'expense') gExp += amt;
+      else if (e.type === 'barber_balance_return') bRet += amt;
+    }
+    return {
+      count: bucket.length,
+      incomeMAD: Math.round(inc * 100) / 100,
+      netExpensesMAD: Math.max(0, Math.round((gExp - bRet) * 100) / 100),
+    };
+  };
+
+  const unassignedManualCreditsMAD = Math.round(
+    manualCredits.reduce((acc, r) => {
+      if (!r || r.status === 'paid') return acc;
+      const rem = Math.max(0, Number(r.amountOwedMAD) || 0);
+      if (rem <= 0) return acc;
+      const hasExplicitBarber = Boolean(r.barberId && String(r.barberId).trim());
+      const hasBalances = Boolean(r.barberBalances && Object.keys(r.barberBalances).length > 0);
+      return !hasExplicitBarber && !hasBalances ? acc + rem : acc;
+    }, 0)
+  );
+
+  const barbers: CaisseBarberAccountingDiagnostic[] = barberList.map((barber) => {
+    const allBarberEntries = entries.filter((e) =>
+      matchesCaisseFinancialBarber(e, barber.id, rosterMembers)
+    );
+    const monthSafeEntries = allBarberEntries.filter((e) =>
+      getSafeEffectiveEntryDate(e, '').startsWith(currentMonth)
+    );
+    const monthRawEntries = allBarberEntries.filter((e) =>
+      String(e.date || '').startsWith(currentMonth)
+    );
+    const monthSafeSum = sumBucket(monthSafeEntries);
+    const monthRawSum = sumBucket(monthRawEntries);
+    const allTimeSum = sumBucket(allBarberEntries);
+
+    const cycleBalance = computeBarberCycleBalance(
+      barber.id,
+      entries,
+      settingsMap,
+      cycles,
+      referenceDate,
+      manualCredits,
+      rosterMembers
+    );
+    const openEntries = cycleBalance.openCycleEntries;
+
+    let rawDirectIncome = 0;
+    let rawRepayment = 0;
+    let rawOnlineBank = 0;
+    let rawClientDeposit = 0;
+    let rawGrossExpenses = 0;
+    let rawBalanceReturn = 0;
+    let rawFloatIn = 0;
+    let rawFloatOut = 0;
+    let rawAdj = 0;
+    let rawCreditsIssued = 0;
+    let rawGrossShare = 0;
+
+    for (const e of openEntries) {
+      const amt = Number(e.amountPaidMAD) || 0;
+      const effDate = getSafeEffectiveEntryDate(e, referenceDate);
+      const dayPct = getEffectiveCommissionPercentForDate(barber.id, effDate, settingsMap);
+      if (e.type === 'income') {
+        rawDirectIncome += amt;
+        if (e.paymentMethod === 'online_bank') rawOnlineBank += amt;
+        rawCreditsIssued += Number(e.creditAmountMAD) || 0;
+        rawGrossShare += amt * (dayPct / 100);
+      } else if (e.type === 'credit_repayment') {
+        rawRepayment += amt;
+        if (e.paymentMethod === 'online_bank') rawOnlineBank += amt;
+        rawGrossShare += amt * (dayPct / 100);
+      } else if (e.type === 'client_deposit') {
+        rawClientDeposit += amt;
+      } else if (e.type === 'expense') {
+        rawGrossExpenses += amt;
+      } else if (e.type === 'barber_balance_return') {
+        rawBalanceReturn += amt;
+      } else if (e.type === 'float_adjustment') {
+        rawFloatIn += amt;
+      } else if (e.type === 'float_return') {
+        rawFloatOut += amt;
+      } else if (e.type === 'barber_adjustment') {
+        rawAdj += e.adjustmentDirection === 'debit' ? -amt : amt;
+      }
+    }
+
+    const rawIncome = rawDirectIncome + rawRepayment;
+    const rawCashIncome = Math.max(0, rawIncome - rawOnlineBank);
+    const rawFloatNet = rawFloatIn - rawFloatOut;
+    const rawNetExpenses = Math.max(0, rawGrossExpenses - rawBalanceReturn);
+    const rawNetOwed =
+      barber.id === 'hassan'
+        ? rawGrossShare + rawFloatNet - rawGrossExpenses + rawBalanceReturn + rawAdj + cycleBalance.carryForwardMAD
+        : rawGrossShare - rawGrossExpenses + rawBalanceReturn + rawAdj + cycleBalance.carryForwardMAD;
+
+    const displayedNetOwedMAD = cycleBalance.barberNetOwedMAD;
+    const roundingDriftMAD = Math.round((cycleBalance.barberGrossShareMAD - rawGrossShare) * 100) / 100;
+    const diffMAD = Math.round((displayedNetOwedMAD - rawNetOwed) * 100) / 100;
+    const nonRoundingDiff = Math.abs(diffMAD - roundingDriftMAD);
+
+    const caisseOpenCreditsMAD = Math.round(
+      entries
+        .filter((e) => matchesCaisseBarber(e.barberId, e.barberName, barber.id, rosterMembers))
+        .reduce((acc, e) => acc + getEffectiveCaisseCreditRemaining(e), 0)
+    );
+    const manualOpenCreditsMAD = Math.round(
+      manualCredits.reduce(
+        (acc, r) => acc + getManualCreditRemainingForBarber(r, barber.id, rosterMembers),
+        0
+      )
+    );
+
+    const clockMismatchCount = allBarberEntries.filter((e) => isEntryDateClockMismatch(e)).length;
+    const overrides = settingsMap[barber.id]?.periodOverrides || [];
+    const reversedOverrideCount = overrides.filter(
+      (ov) => ov.scope === 'date_range' && ov.startDate && ov.endDate && ov.endDate < ov.startDate
+    ).length;
+    const hasNegativeFloat = rawFloatNet < 0;
+
+    const ledgerMatch =
+      Math.abs(cycleBalance.incomeMAD - Math.round(rawIncome)) === 0 &&
+      Math.abs(cycleBalance.expensesMAD - Math.round(rawNetExpenses)) === 0 &&
+      Math.abs(cycleBalance.onlineBankIncomeMAD - Math.round(rawOnlineBank)) === 0 &&
+      Math.abs(cycleBalance.floatMAD - Math.round(rawFloatNet)) === 0 &&
+      nonRoundingDiff <= 1;
+
+    const auditNotices: string[] = [];
+    if (clockMismatchCount > 0) {
+      auditNotices.push(
+        `${clockMismatchCount} عملية بتاريخ جهاز خاطئ (مُسترجَعة في الشهر حسب تاريخ الخادم: ${Math.round(monthSafeSum.incomeMAD)} مقابل ${Math.round(monthRawSum.incomeMAD)} MAD خام)`
+      );
+    }
+    if (Math.abs(roundingDriftMAD) > 0) {
+      auditNotices.push(
+        `فرق تقريب يومي للحصة: ${roundingDriftMAD > 0 ? '+' : ''}${roundingDriftMAD} MAD`
+      );
+    }
+    if (reversedOverrideCount > 0) {
+      auditNotices.push(`${reversedOverrideCount} نسبة مخصصة بنطاق معكوس (مُصحّحة بالقراءة فقط)`);
+    }
+    if (hasNegativeFloat) {
+      auditNotices.push(`صافي الصرف سالب: ${Math.round(rawFloatNet)} MAD`);
+    }
+    if (barber.id === 'hassan' && unassignedManualCreditsMAD > 0) {
+      auditNotices.push(`كريدي يدوي بلا حلاق محدد: ${unassignedManualCreditsMAD} MAD`);
+    }
+
+    let status: 'ok' | 'warn' | 'diff' = 'ok';
+    if (!ledgerMatch) {
+      status = 'diff';
+    } else if (nonRoundingDiff > 0.5) {
+      status = 'warn';
+    }
+
+    return {
+      barberId: barber.id,
+      barberName: barber.name,
+      arName: barber.arName,
+      commissionPercent: cycleBalance.commissionPercent,
+      lastSettledDate: cycleBalance.lastSettledDate,
+      lastSettledIso: cycleBalance.lastSettledIso,
+      openEntryCount: openEntries.length,
+      totalEntryCount: allBarberEntries.length,
+      incomeMAD: Math.round(rawIncome * 100) / 100,
+      creditRepaymentMAD: Math.round(rawRepayment * 100) / 100,
+      cashIncomeMAD: Math.round(rawCashIncome * 100) / 100,
+      onlineBankIncomeMAD: Math.round(rawOnlineBank * 100) / 100,
+      clientDepositMAD: Math.round(rawClientDeposit * 100) / 100,
+      grossExpensesMAD: Math.round(rawGrossExpenses * 100) / 100,
+      balanceReturnMAD: Math.round(rawBalanceReturn * 100) / 100,
+      netExpensesMAD: Math.round(rawNetExpenses * 100) / 100,
+      displayedIncomeMAD: cycleBalance.incomeMAD,
+      displayedNetExpensesMAD: cycleBalance.expensesMAD,
+      floatInMAD: Math.round(rawFloatIn * 100) / 100,
+      floatOutMAD: Math.round(rawFloatOut * 100) / 100,
+      floatNetMAD: Math.round(rawFloatNet * 100) / 100,
+      barberAdjustmentMAD: Math.round(rawAdj * 100) / 100,
+      carryForwardMAD: cycleBalance.carryForwardMAD,
+      creditsIssuedMAD: Math.round(rawCreditsIssued * 100) / 100,
+      caisseOpenCreditsMAD,
+      manualOpenCreditsMAD,
+      unassignedManualCreditsMAD: barber.id === 'hassan' ? unassignedManualCreditsMAD : 0,
+      rawGrossShareMAD: Math.round(rawGrossShare * 100) / 100,
+      dayRoundedGrossShareMAD: cycleBalance.barberGrossShareMAD,
+      roundingDriftMAD,
+      shopShareMAD: cycleBalance.shopShareMAD,
+      rawNetOwedMAD: Math.round(rawNetOwed * 100) / 100,
+      displayedNetOwedMAD,
+      diffMAD,
+      monthSafeEntryCount: monthSafeSum.count,
+      monthSafeIncomeMAD: monthSafeSum.incomeMAD,
+      monthSafeExpensesMAD: monthSafeSum.netExpensesMAD,
+      monthRawEntryCount: monthRawSum.count,
+      monthRawIncomeMAD: monthRawSum.incomeMAD,
+      monthRawExpensesMAD: monthRawSum.netExpensesMAD,
+      allTimeEntryCount: allTimeSum.count,
+      allTimeIncomeMAD: allTimeSum.incomeMAD,
+      allTimeExpensesMAD: allTimeSum.netExpensesMAD,
+      clockMismatchCount,
+      reversedOverrideCount,
+      hasNegativeFloat,
+      ledgerMatch,
+      auditNotices,
+      status,
+    };
+  });
+
+  const monthlyCheck = computeMonthlyCaisseRollup(
+    currentMonth,
+    entries,
+    settingsMap,
+    settlementsMap,
+    rosterMembers,
+    manualCredits
+  );
+  const monthlyPeriodExpensesSumMAD = monthlyCheck.periods.reduce((s, p) => s + p.expensesMAD, 0);
+  const monthlyGrandTotalExpensesMAD = monthlyCheck.grandTotalExpensesMAD;
+  const monthlyPeriodExpensesMatch = monthlyPeriodExpensesSumMAD === monthlyGrandTotalExpensesMAD;
+
+  const hasDiff = barbers.some((b) => b.status === 'diff') || !monthlyPeriodExpensesMatch;
+  const hasWarn = barbers.some((b) => b.status === 'warn');
+  const hasAuditNotices = barbers.some((b) => b.auditNotices.length > 0);
+  const ledgerMatch = barbers.every((b) => b.ledgerMatch) && monthlyPeriodExpensesMatch;
+
+  return {
+    generatedAt: new Date(getTrustedNowMs()).toISOString(),
+    referenceDate,
+    currentMonth,
+    totalEntries: entries.length,
+    totalClockMismatchCount: entries.filter((e) => isEntryDateClockMismatch(e)).length,
+    totalReversedOverrideCount: barbers.reduce((s, b) => s + b.reversedOverrideCount, 0),
+    totalUnassignedManualCreditsMAD: unassignedManualCreditsMAD,
+    totalOpenCreditsMAD: Math.round(
+      barbers.reduce((s, b) => s + b.caisseOpenCreditsMAD + b.manualOpenCreditsMAD, 0)
+    ),
+    totalOpenCycleIncomeMAD: Math.round(barbers.reduce((s, b) => s + b.incomeMAD, 0)),
+    totalOpenCycleExpensesMAD: Math.round(barbers.reduce((s, b) => s + b.netExpensesMAD, 0)),
+    totalMonthSafeIncomeMAD: Math.round(barbers.reduce((s, b) => s + b.monthSafeIncomeMAD, 0)),
+    totalMonthSafeExpensesMAD: Math.round(barbers.reduce((s, b) => s + b.monthSafeExpensesMAD, 0)),
+    totalMonthRawIncomeMAD: Math.round(barbers.reduce((s, b) => s + b.monthRawIncomeMAD, 0)),
+    totalMonthRawExpensesMAD: Math.round(barbers.reduce((s, b) => s + b.monthRawExpensesMAD, 0)),
+    totalAllTimeIncomeMAD: Math.round(barbers.reduce((s, b) => s + b.allTimeIncomeMAD, 0)),
+    totalAllTimeExpensesMAD: Math.round(barbers.reduce((s, b) => s + b.allTimeExpensesMAD, 0)),
+    totalRawNetOwedMAD: Math.round(barbers.reduce((s, b) => s + b.rawNetOwedMAD, 0) * 100) / 100,
+    totalDisplayedNetOwedMAD: barbers.reduce((s, b) => s + b.displayedNetOwedMAD, 0),
+    totalRoundingDriftMAD: Math.round(barbers.reduce((s, b) => s + b.roundingDriftMAD, 0) * 100) / 100,
+    monthlyPeriodExpensesMatch,
+    monthlyPeriodExpensesSumMAD,
+    monthlyGrandTotalExpensesMAD,
+    ledgerMatch,
+    hasAuditNotices,
+    status: hasDiff ? 'diff' : hasWarn ? 'warn' : 'ok',
+    barbers,
+  };
+}
+
+export interface ConsolidatedDailySettlementGroup {
+  key: string;
+  barberId: CaisseBarberId;
+  barberName: string;
+  executedAtIso: string;
+  periodStartDate: string;
+  periodEndDate: string;
+  dates: string[];
+  hasClockMismatchDates: boolean;
+  isMultiDay: boolean;
+  grossIntakeMAD: number;
+  cashIncomeMAD: number;
+  onlineBankIncomeMAD: number;
+  expensesMAD: number;
+  floatMAD: number;
+  barberShareMAD: number;
+  shopShareMAD: number;
+  confirmedBy: string;
+  note?: string;
+  items: CaisseDailySettlement[];
+}
+
+/**
+ * Groups daily settlement records executed within the same minute for the same barber
+ * into ONE consolidated traceable card while keeping every individual Firestore record intact.
+ */
+export function groupDailySettlementsByExecutionBatch(
+  settlementsMap: Record<string, CaisseDailySettlement>,
+  rosterMembers?: RosterMemberAccount[]
+): ConsolidatedDailySettlementGroup[] {
+  const buckets = new Map<string, CaisseDailySettlement[]>();
+  Object.values(settlementsMap).forEach((s) => {
+    if (!s || !s.barberId) return;
+    const canonId = resolveCaisseBarberId(s.barberId, s.barberName, rosterMembers);
+    const execIso = asIsoString(s.confirmedAt, '') || asIsoString(s.updatedAt, '');
+    const execMinuteKey = execIso ? execIso.slice(0, 16) : s.date || s.id;
+    const bucketKey = `${canonId}|${execMinuteKey}`;
+    const existing = buckets.get(bucketKey);
+    if (existing) existing.push(s);
+    else buckets.set(bucketKey, [s]);
+  });
+
+  const groups: ConsolidatedDailySettlementGroup[] = [];
+  buckets.forEach((items, key) => {
+    const sortedItems = [...items].sort((a, b) => {
+      const dCmp = String(a.date || '').localeCompare(String(b.date || ''));
+      if (dCmp !== 0) return dCmp;
+      return String(a.confirmedAt || a.updatedAt || '').localeCompare(
+        String(b.confirmedAt || b.updatedAt || '')
+      );
+    });
+    const first = sortedItems[0];
+    const last = sortedItems[sortedItems.length - 1];
+    const canonId = resolveCaisseBarberId(first.barberId, first.barberName, rosterMembers);
+    const uniqueDates = Array.from(new Set(sortedItems.map((i) => asDateString(i.date, '')).filter(Boolean))).sort();
+    const executedAtIso =
+      asIsoString(last.confirmedAt, '') ||
+      asIsoString(last.updatedAt, '') ||
+      asIsoString(first.confirmedAt, '') ||
+      '';
+    const hasClockMismatchDates = Boolean(
+      executedAtIso &&
+        uniqueDates.some((d) => {
+          const diffDays =
+            Math.abs(Date.parse(executedAtIso) - Date.parse(`${d}T12:00:00Z`)) / 86_400_000;
+          return Number.isFinite(diffDays) && diffDays > 30;
+        })
+    );
+
+    const grossIntakeMAD = sortedItems.reduce(
+      (sum, i) => sum + Math.max(0, Number(i.grossIntakeClosedMAD) || 0),
+      0
+    );
+    const onlineBankIncomeMAD = sortedItems.reduce(
+      (sum, i) => sum + Math.max(0, Number(i.onlineBankIncomeMAD) || 0),
+      0
+    );
+    const explicitCashSum = sortedItems.reduce(
+      (sum, i) =>
+        sum +
+        (typeof i.cashIncomeMAD === 'number' && Number.isFinite(i.cashIncomeMAD)
+          ? Math.max(0, i.cashIncomeMAD)
+          : Math.max(0, (Number(i.grossIntakeClosedMAD) || 0) - (Number(i.onlineBankIncomeMAD) || 0))),
+      0
+    );
+    const expensesMAD = sortedItems.reduce((sum, i) => sum + Math.max(0, Number(i.expensesMAD) || 0), 0);
+    const floatMAD = sortedItems.reduce((sum, i) => sum + (Number(i.floatMAD) || 0), 0);
+    const barberShareMAD = sortedItems.reduce((sum, i) => sum + (Number(i.barberShareMAD) || 0), 0);
+    const shopShareMAD = sortedItems.reduce((sum, i) => sum + (Number(i.shopShareMAD) || 0), 0);
+    const firstNote = sortedItems.find((i) => i.note && i.note.trim())?.note;
+
+    groups.push({
+      key,
+      barberId: canonId,
+      barberName: first.barberName || canonId,
+      executedAtIso,
+      periodStartDate: uniqueDates[0] || asDateString(first.date, ''),
+      periodEndDate: uniqueDates[uniqueDates.length - 1] || asDateString(last.date, ''),
+      dates: uniqueDates,
+      hasClockMismatchDates,
+      isMultiDay: sortedItems.length > 1 || uniqueDates.length > 1,
+      grossIntakeMAD: Math.round(grossIntakeMAD),
+      cashIncomeMAD: Math.round(explicitCashSum),
+      onlineBankIncomeMAD: Math.round(onlineBankIncomeMAD),
+      expensesMAD: Math.round(expensesMAD),
+      floatMAD: Math.round(floatMAD),
+      barberShareMAD: Math.round(barberShareMAD),
+      shopShareMAD: Math.round(shopShareMAD),
+      confirmedBy: last.confirmedBy || first.confirmedBy || 'Hassan ait boumlik',
+      note: sortedItems.length === 1 ? firstNote : undefined,
+      items: sortedItems,
+    });
+  });
+
+  return groups.sort((a, b) => safeCompareDesc(a.executedAtIso, b.executedAtIso));
+}
+
 // ---------- Single Authoritative Open Daily Cycle & Shop Drawer Engine ----------
 
 export interface BarberOpenDailyStats extends BarberDayStats {
@@ -5764,12 +6502,14 @@ export function computeBarberOpenDailyStats(params: {
       if (entryIso) {
         return entryIso > lastClose.closedIso;
       }
-      return lastClose.closedDate ? e.date > lastClose.closedDate : true;
+      return lastClose.closedDate ? getSafeEffectiveEntryDate(e, '') > lastClose.closedDate : true;
     }
     return !isEntrySettledByCycles(e, barberCycles);
   });
 
-  const uniqueDates = Array.from(new Set(openEntries.map((e) => e.date))).sort();
+  const uniqueDates = Array.from(
+    new Set(openEntries.map((e) => getSafeEffectiveEntryDate(e, referenceDate)).filter(Boolean))
+  ).sort();
   let directIncomeMAD = 0;
   let repaymentIncomeMAD = 0;
   let onlineBankIncomeMAD = 0;
@@ -5972,7 +6712,7 @@ export function computeShopDrawerTotals(params: {
         return false;
       }
       if (scope === 'day') {
-        if (e.date !== date) return false;
+        if (getSafeEffectiveEntryDate(e, '') !== date) return false;
         if (respectDailyIntakeClose && settlementsMap) {
           const daySettlement = findBarberDaySettlement(
             barber.id,
@@ -5992,7 +6732,9 @@ export function computeShopDrawerTotals(params: {
       return !isEntrySettledByCycles(e, barberCycles);
     });
 
-    const uniqueDates = Array.from(new Set(scopedEntries.map((e) => e.date))).sort();
+    const uniqueDates = Array.from(
+      new Set(scopedEntries.map((e) => getSafeEffectiveEntryDate(e, date)).filter(Boolean))
+    ).sort();
     let floatInMAD = 0;
     let floatOutMAD = 0;
     let floatMAD = 0;

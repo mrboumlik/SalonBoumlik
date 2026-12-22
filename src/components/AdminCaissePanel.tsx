@@ -44,6 +44,7 @@ import { stripLoyaltyNoteTag } from '../utils/loyaltyConfigStore';
 import {
   AppointmentBooking,
   CaisseBarberId,
+  CaisseCycleSettlement,
   CaisseEntry,
   CaisseEntryChangeRequest,
   CaisseEntryRequestKind,
@@ -77,6 +78,7 @@ import {
   deleteCaisseEntry,
   deleteCaissePeriodReport,
   ensureDailyArchivesForPriorDays,
+  type ConsolidatedDailySettlementGroup,
   findBarberDaySettlement,
   getAuthoritativeCaisseEntryIso,
   getCaisseBarberMeta,
@@ -84,8 +86,12 @@ import {
   getEffectiveCaisseCreditRemaining,
   getEffectiveCommissionPercent,
   getEffectiveCommissionPercentForDate,
+  getEffectiveEntryDate,
+  getSafeEffectiveEntryDate,
   getSalonBusinessDate,
+  groupDailySettlementsByExecutionBatch,
   isClientDepositEntryType,
+  isEntryDateClockMismatch,
   isFloatEntryType,
   matchesCaisseBarber,
   matchesCaisseFinancialBarber,
@@ -98,6 +104,7 @@ import {
   saveBarberDailyNoteReply,
   saveCaissePeriodReportSnapshot,
   saveMasterDailyBarberNote,
+  summarizeBarberEntriesWithSettings,
   submitCaisseEntryChangeRequest,
   updateBarberCommissionPercent,
   updateCaisseEntry,
@@ -111,6 +118,7 @@ import {
   useCaisseSettlements,
   useCaisseSettings,
 } from '../utils/caisseStore';
+import { CaisseAccountingDiagnosticCard } from './CaisseAccountingDiagnosticCard';
 import {
   formatClockOffsetHumanAr,
   getTrustedNowMs,
@@ -356,18 +364,33 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     | 'shop_cycle'
     | 'float_day'
     | 'float_cycle'
-    | 'shop_barber_day';
+    | 'shop_barber_day'
+    | 'cycle_income'
+    | 'cycle_online_bank'
+    | 'cycle_expenses'
+    | 'cycle_adjustments'
+    | 'settlement_cycle'
+    | 'settlement_daily_group';
   const [drillModal, setDrillModal] = useState<{
     kind: CaisseDrillKind;
     barberId?: CaisseBarberId;
+    cycleRecord?: CaisseCycleSettlement;
+    settlementGroup?: ConsolidatedDailySettlementGroup;
   } | null>(null);
   const [selectedDrillEntry, setSelectedDrillEntry] = useState<CaisseEntry | null>(null);
   const [drillSearch, setDrillSearch] = useState<string>('');
 
-  const openDrillModal = (kind: CaisseDrillKind, barberId?: CaisseBarberId) => {
+  const openDrillModal = (
+    kind: CaisseDrillKind,
+    barberId?: CaisseBarberId,
+    extra?: {
+      cycleRecord?: CaisseCycleSettlement;
+      settlementGroup?: ConsolidatedDailySettlementGroup;
+    }
+  ) => {
     setSelectedDrillEntry(null);
     setDrillSearch('');
-    setDrillModal({ kind, barberId });
+    setDrillModal({ kind, barberId, ...(extra || {}) });
   };
 
   // Drawer Breakdown Modal Scope ('open_daily' = live open shift since last تصفية الحساب اليومي)
@@ -1043,12 +1066,27 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
   const [accountantTab, setAccountantTab] = useState<
     'periods' | 'annual' | 'archives' | 'cycles'
   >('periods');
+  const [expandedSettlementBatchKey, setExpandedSettlementBatchKey] = useState<string | null>(null);
+  const groupedDailySettlements = useMemo(
+    () => groupDailySettlementsByExecutionBatch(settlementsMap, roster),
+    [settlementsMap, roster]
+  );
 
-  // Populate read-only historical daily summaries on demand when Master opens the archives tab
-  useEffect(() => {
-    if (sessionRole !== 'master' || accountantTab !== 'archives' || entries.length === 0) return;
-    void ensureDailyArchivesForPriorDays(entries, archivesMap, businessTodayStr);
-  }, [sessionRole, accountantTab, entries, archivesMap, businessTodayStr]);
+  // Manual-only daily archive generation (never auto-writes on tab switch or load)
+  const [manualArchiveBusy, setManualArchiveBusy] = useState<boolean>(false);
+  const handleRunManualDailyArchive = async () => {
+    if (sessionRole !== 'master' || entries.length === 0 || manualArchiveBusy) return;
+    setManualArchiveBusy(true);
+    try {
+      await ensureDailyArchivesForPriorDays(entries, archivesMap, businessTodayStr);
+      showToast('تم تحديث الأرشيف اليومي يدوياً بنجاح.', '', 'success');
+    } catch (err) {
+      console.error('[AdminCaissePanel] Manual daily archive failed:', err);
+      showToast('تعذّر تحديث الأرشيف اليومي.', 'يرجى المحاولة مرة أخرى.', 'warning');
+    } finally {
+      setManualArchiveBusy(false);
+    }
+  };
 
   // Services available for the active barber (filters out hidden services, price-hidden inside Caisse)
   const barberServices = useMemo(
@@ -1238,7 +1276,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const postCloseEntries = entries.filter(
       (e) =>
         matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
-        e.date === selectedDate &&
+        getEffectiveEntryDate(e, e.date) === selectedDate &&
         (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
     );
     let postIncome = 0;
@@ -1348,7 +1386,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const floatEntries = entries.filter(
       (e) =>
         matchesCaisseFinancialBarber(e, 'hassan', roster) &&
-        e.date === selectedDate &&
+        getEffectiveEntryDate(e, e.date) === selectedDate &&
         isFloatEntryType(e.type) &&
         (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
     );
@@ -1439,6 +1477,62 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           },
     [activeBarberId, entries, settingsMap, cycles, selectedDate, manualCredits, roster]
   );
+
+  // Dynamic open-cycle breakdown separating normal-clock vs skewed (e.g. 2009-*) entries
+  // so balance cards ALWAYS match the diagnostic table's effectiveDate / All-Time Net math.
+  const cycleSkewBreakdown = useMemo(() => {
+    const empty = {
+      hasSkewed: false,
+      skewedCount: 0,
+      skewedLabel: '2009-*',
+      rawOpenNetMAD: Math.round(cycleBalance.barberNetOwedMAD),
+      rawOpenIncomeMAD: Math.round(cycleBalance.incomeMAD),
+      rawOpenExpensesMAD: Math.round(cycleBalance.expensesMAD),
+      skewedImpactMAD: 0,
+      trueNetMAD: Math.round(cycleBalance.barberNetOwedMAD),
+    };
+    if (!activeBarberId) return empty;
+    const skewedEntries = cycleBalance.openCycleEntries.filter((e) => isEntryDateClockMismatch(e));
+    if (skewedEntries.length === 0) return empty;
+    const nonSkewedEntries = cycleBalance.openCycleEntries.filter((e) => !isEntryDateClockMismatch(e));
+    const rawSummary = summarizeBarberEntriesWithSettings(
+      activeBarberId,
+      nonSkewedEntries,
+      settingsMap,
+      selectedDate,
+      roster
+    );
+    const rawOpenNetMAD = Math.round(rawSummary.barberNetOwedMAD + cycleBalance.carryForwardMAD);
+    const trueNetMAD = Math.round(cycleBalance.barberNetOwedMAD);
+    const skewedImpactMAD = trueNetMAD - rawOpenNetMAD;
+    const years = Array.from(
+      new Set(
+        skewedEntries
+          .map((e) => String(e.date || '').slice(0, 4))
+          .filter((y) => /^\d{4}$/.test(y) && Number(y) < 2025)
+      )
+    ).sort();
+    const skewedLabel = years.length === 1 ? `${years[0]}-*` : years.length > 1 ? `${years.join('/')}-*` : 'clock-skew';
+    return {
+      hasSkewed: true,
+      skewedCount: skewedEntries.length,
+      skewedLabel,
+      rawOpenNetMAD,
+      rawOpenIncomeMAD: Math.round(rawSummary.incomeMAD),
+      rawOpenExpensesMAD: Math.round(rawSummary.expensesMAD),
+      skewedImpactMAD,
+      trueNetMAD,
+    };
+  }, [activeBarberId, cycleBalance, settingsMap, selectedDate, roster]);
+
+  const formatCycleSkewBreakdownLine = (boxKey: string = 'kpi_net'): string | null => {
+    if (!cycleSkewBreakdown.hasSkewed) return null;
+    if (!isBoxVisible(boxKey)) {
+      return `Skewed ${cycleSkewBreakdown.skewedLabel}: ••• MAD · True net: ••• MAD`;
+    }
+    const impactSign = cycleSkewBreakdown.skewedImpactMAD > 0 ? '+' : '';
+    return `Raw open cycle: ${cycleSkewBreakdown.rawOpenNetMAD} MAD (${cycleSkewBreakdown.rawOpenIncomeMAD} - ${cycleSkewBreakdown.rawOpenExpensesMAD}) · Skewed ${cycleSkewBreakdown.skewedLabel} impact: ${impactSign}${cycleSkewBreakdown.skewedImpactMAD} MAD · True net: ${cycleSkewBreakdown.trueNetMAD} MAD`;
+  };
 
   const currentAvailBalanceForWarning = activeBarberId
     ? isHassanSelectedInCaisse
@@ -1783,7 +1877,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const passesBarberArchiveCap = (e: CaisseEntry) => {
       if (sessionRole !== 'barber') return true;
       const isOpenCredit = getEffectiveCaisseCreditRemaining(e) > 0;
-      return isOpenCredit || e.date >= twoMonthsCutoffDate;
+      const effDate = getEffectiveEntryDate(e, e.date);
+      return isOpenCredit || isEntryDateClockMismatch(e) || effDate >= twoMonthsCutoffDate;
     };
 
     const effectiveFilter =
@@ -1796,7 +1891,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       return entries.filter(
         (e) =>
           matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
-          e.date === selectedDate &&
+          getEffectiveEntryDate(e, e.date) === selectedDate &&
           passesBarberArchiveCap(e)
       );
     }
@@ -1942,7 +2037,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         ? 'kpi_income'
         : drillModal.kind === 'expenses'
         ? 'kpi_expenses'
-        : drillModal.kind === 'net_balance'
+        : drillModal.kind === 'net_balance' ||
+          drillModal.kind === 'cycle_income' ||
+          drillModal.kind === 'cycle_online_bank' ||
+          drillModal.kind === 'cycle_expenses' ||
+          drillModal.kind === 'cycle_adjustments'
         ? 'kpi_net'
         : drillModal.kind === 'credits_all'
         ? 'kpi_credits'
@@ -1952,6 +2051,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         ? 'sum_shop_cycle'
         : drillModal.kind === 'float_day' || drillModal.kind === 'float_cycle'
         ? 'float_cycle_card'
+        : drillModal.kind === 'settlement_cycle' || drillModal.kind === 'settlement_daily_group'
+        ? 'kpi_net'
         : `shop_barber_day_${drillModal.barberId || activeBarberId}`;
     const fmt = (val: number | string | undefined | null) =>
       isBoxVisible(boxKeyForDrill)
@@ -1970,7 +2071,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         : entries.filter(
             (e) =>
               matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
-              e.date === selectedDate &&
+              getEffectiveEntryDate(e, e.date) === selectedDate &&
               (e.type === 'income' || e.type === 'credit_repayment') &&
               (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
           );
@@ -1997,7 +2098,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         : entries.filter(
             (e) =>
               matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
-              e.date === selectedDate &&
+              getEffectiveEntryDate(e, e.date) === selectedDate &&
               (e.type === 'expense' || e.type === 'barber_balance_return') &&
               (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
           );
@@ -2035,7 +2136,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           : entries.filter(
               (e) =>
                 matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
-                e.date === selectedDate &&
+                getEffectiveEntryDate(e, e.date) === selectedDate &&
                 (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
             );
         const drawerVal = displayedDayIntakeStats.displayedDrawerCashMAD;
@@ -2132,7 +2233,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         : entries.filter(
             (e) =>
               matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
-              e.date === selectedDate &&
+              getEffectiveEntryDate(e, e.date) === selectedDate &&
               (e.type === 'income' || e.type === 'credit_repayment') &&
               (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
           );
@@ -2172,7 +2273,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
         : entries.filter(
             (e) =>
               matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
-              e.date === selectedDate &&
+              getEffectiveEntryDate(e, e.date) === selectedDate &&
               (e.type === 'float_adjustment' || e.type === 'float_return') &&
               (!closedIso || getAuthoritativeCaisseEntryIso(e) > closedIso)
           );
@@ -2202,13 +2303,222 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       };
     }
 
+    if (drillModal.kind === 'cycle_income') {
+      const targetId = drillModal.barberId || activeBarberId;
+      const targetMeta = getCaisseBarberMeta(targetId, roster);
+      const targetCycle =
+        targetId === activeBarberId
+          ? cycleBalance
+          : computeBarberCycleBalance(
+              targetId,
+              entries,
+              settingsMap,
+              cycles,
+              selectedDate,
+              manualCredits,
+              roster
+            );
+      const list = targetCycle.openCycleEntries.filter(
+        (e) => e.type === 'income' || e.type === 'credit_repayment'
+      );
+      return {
+        title: `تفاصيل المداخيل المفتوحة — ${targetMeta.arName}`,
+        totalLabel: fmt(targetCycle.incomeMAD),
+        subtitle: `${list.length} عملية مداخيل/سداد في الدورة المفتوحة · كاش: ${fmt(
+          targetCycle.cashIncomeMAD
+        )} · بنك (خارج المجر): ${fmt(targetCycle.onlineBankIncomeMAD)}`,
+        accentCls: 'text-emerald-700 dark:text-emerald-400',
+        list,
+        closedIso: null,
+        canShowAmounts: isBoxVisible(boxKeyForDrill),
+      };
+    }
+
+    if (drillModal.kind === 'cycle_online_bank') {
+      const targetId = drillModal.barberId || activeBarberId;
+      const targetMeta = getCaisseBarberMeta(targetId, roster);
+      const targetCycle =
+        targetId === activeBarberId
+          ? cycleBalance
+          : computeBarberCycleBalance(
+              targetId,
+              entries,
+              settingsMap,
+              cycles,
+              selectedDate,
+              manualCredits,
+              roster
+            );
+      const list = targetCycle.openCycleEntries.filter(
+        (e) =>
+          (e.type === 'income' || e.type === 'credit_repayment') &&
+          e.paymentMethod === 'online_bank'
+      );
+      return {
+        title: `تفاصيل داز للبنك (خارج المجر) — ${targetMeta.arName}`,
+        totalLabel: fmt(targetCycle.onlineBankIncomeMAD),
+        subtitle: `${list.length} تحويل بنكي في الدورة المفتوحة · لا يُحتسب داخل الكاش بالمجر`,
+        accentCls: 'text-sky-700 dark:text-sky-300',
+        list,
+        closedIso: null,
+        canShowAmounts: isBoxVisible(boxKeyForDrill),
+      };
+    }
+
+    if (drillModal.kind === 'cycle_expenses') {
+      const targetId = drillModal.barberId || activeBarberId;
+      const targetMeta = getCaisseBarberMeta(targetId, roster);
+      const targetCycle =
+        targetId === activeBarberId
+          ? cycleBalance
+          : computeBarberCycleBalance(
+              targetId,
+              entries,
+              settingsMap,
+              cycles,
+              selectedDate,
+              manualCredits,
+              roster
+            );
+      const list = targetCycle.openCycleEntries.filter(
+        (e) => e.type === 'expense' || e.type === 'barber_balance_return'
+      );
+      return {
+        title: `تفاصيل السحوبات والمصاريف (الدورة المفتوحة) — ${targetMeta.arName}`,
+        totalLabel: fmt(targetCycle.expensesMAD),
+        subtitle: `${list.length} عملية · خام: ${fmt(targetCycle.grossExpensesMAD)}${
+          targetCycle.balanceReturnMAD > 0
+            ? ` − إرجاع للرصيد: ${fmt(targetCycle.balanceReturnMAD)}`
+            : ''
+        }`,
+        accentCls: 'text-rose-700 dark:text-rose-400',
+        list,
+        closedIso: null,
+        canShowAmounts: isBoxVisible(boxKeyForDrill),
+      };
+    }
+
+    if (drillModal.kind === 'cycle_adjustments') {
+      const targetId = drillModal.barberId || activeBarberId;
+      const targetMeta = getCaisseBarberMeta(targetId, roster);
+      const targetCycle =
+        targetId === activeBarberId
+          ? cycleBalance
+          : computeBarberCycleBalance(
+              targetId,
+              entries,
+              settingsMap,
+              cycles,
+              selectedDate,
+              manualCredits,
+              roster
+            );
+      const list = targetCycle.openCycleEntries.filter((e) => e.type === 'barber_adjustment');
+      const totalAdjAndCarry = targetCycle.carryForwardMAD + targetCycle.barberAdjustmentMAD;
+      return {
+        title: `تفاصيل المرحّل والتسويات المعزولة — ${targetMeta.arName}`,
+        totalLabel: fmt(totalAdjAndCarry),
+        subtitle: `مرحّل من آخر تصفية: ${fmt(targetCycle.carryForwardMAD)} · تعديلات معزولة: ${fmt(
+          targetCycle.barberAdjustmentMAD
+        )} (${list.length} عملية)`,
+        accentCls:
+          totalAdjAndCarry < 0
+            ? 'text-rose-700 dark:text-rose-400'
+            : 'text-amber-700 dark:text-amber-300',
+        list,
+        closedIso: null,
+        canShowAmounts: isBoxVisible(boxKeyForDrill),
+      };
+    }
+
+    if (drillModal.kind === 'settlement_cycle' && drillModal.cycleRecord) {
+      const cyc = drillModal.cycleRecord;
+      const bMeta = getCaisseBarberMeta(cyc.barberId, roster);
+      const execIso = cyc.confirmedAt || cyc.settledThroughIso || '';
+      const startIso = cyc.periodStartDate ? `${cyc.periodStartDate}T00:00:00` : '';
+      const endIso = cyc.settledThroughIso || execIso;
+      const matchingEntries = entries
+        .filter((e) => {
+          if (!matchesCaisseFinancialBarber(e, cyc.barberId, roster)) return false;
+          const eDate = getSafeEffectiveEntryDate(e, '');
+          const eIso = getAuthoritativeCaisseEntryIso(e);
+          if (cyc.periodStartDate && cyc.periodEndDate) {
+            return eDate >= cyc.periodStartDate && eDate <= cyc.periodEndDate;
+          }
+          if (endIso && eIso && eIso <= endIso) {
+            return !startIso || eDate >= cyc.periodStartDate!;
+          }
+          return cyc.settledThroughDate ? eDate <= cyc.settledThroughDate : false;
+        })
+        .sort((a, b) =>
+          getAuthoritativeCaisseEntryIso(b).localeCompare(getAuthoritativeCaisseEntryIso(a))
+        );
+      const rangeLabel =
+        cyc.periodStartDate && cyc.periodEndDate && cyc.periodStartDate !== cyc.periodEndDate
+          ? `${formatDateDMY(cyc.periodStartDate)} → ${formatDateDMY(cyc.periodEndDate)}`
+          : formatDateDMY(cyc.settledThroughDate);
+      return {
+        title: `تفاصيل تصفية الدورة — ${bMeta.arName} (${rangeLabel})`,
+        totalLabel: fmt(cyc.barberSharePaidMAD),
+        subtitle: `نُفّذت: ${
+          execIso ? `${formatDateDMY(execIso.slice(0, 10))} ${formatTimeHM(execIso)}` : '—'
+        } · المحل: ${fmt(cyc.shopShareMAD)}${
+          (cyc.expensesMAD ?? 0) > 0 ? ` · سحب: ${fmt(cyc.expensesMAD)}` : ''
+        }${
+          (cyc.onlineBankIncomeMAD ?? 0) > 0 ? ` · بنك: ${fmt(cyc.onlineBankIncomeMAD)}` : ''
+        } · ${matchingEntries.length} عملية مطابقة`,
+        accentCls: 'text-amber-700 dark:text-amber-300',
+        list: matchingEntries,
+        closedIso: null,
+        canShowAmounts: true,
+      };
+    }
+
+    if (drillModal.kind === 'settlement_daily_group' && drillModal.settlementGroup) {
+      const grp = drillModal.settlementGroup;
+      const bMeta = getCaisseBarberMeta(grp.barberId, roster);
+      const dateSet = new Set(grp.dates);
+      const matchingEntries = entries
+        .filter((e) => {
+          if (!matchesCaisseFinancialBarber(e, grp.barberId, roster)) return false;
+          const rawD = String(e.date || '');
+          const effD = getSafeEffectiveEntryDate(e, '');
+          return dateSet.has(rawD) || dateSet.has(effD);
+        })
+        .sort((a, b) =>
+          getAuthoritativeCaisseEntryIso(b).localeCompare(getAuthoritativeCaisseEntryIso(a))
+        );
+      const rangeText = grp.isMultiDay
+        ? `${formatDateDMY(grp.periodStartDate)} → ${formatDateDMY(grp.periodEndDate)}`
+        : formatDateDMY(grp.periodStartDate);
+      return {
+        title: `تفاصيل التصفية اليومية — ${bMeta.arName} (${rangeText})`,
+        totalLabel: fmt(grp.grossIntakeMAD),
+        subtitle: `وقت التنفيذ: ${
+          grp.executedAtIso
+            ? `${formatDateDMY(grp.executedAtIso.slice(0, 10))} ${formatTimeHM(grp.executedAtIso)}`
+            : '—'
+        } · ${grp.items.length} ${grp.items.length > 1 ? 'أيام في تصفية واحدة' : 'يوم'} · المحل: ${fmt(
+          grp.shopShareMAD
+        )}${grp.expensesMAD > 0 ? ` · سحب: ${fmt(grp.expensesMAD)}` : ''}${
+          grp.onlineBankIncomeMAD > 0 ? ` · بنك: ${fmt(grp.onlineBankIncomeMAD)}` : ''
+        }`,
+        accentCls: 'text-emerald-700 dark:text-emerald-400',
+        list: matchingEntries,
+        closedIso: null,
+        canShowAmounts: true,
+      };
+    }
+
     // 'shop_barber_day'
     const targetId = drillModal.barberId || activeBarberId;
     const targetMeta = getCaisseBarberMeta(targetId, roster);
     const pct = getEffectiveCommissionPercentForDate(targetId, selectedDate, settingsMap);
     const targetDayStats = computeBarberDayStats(targetId, selectedDate, entries, pct, roster);
     const list = entries.filter(
-      (e) => matchesCaisseFinancialBarber(e, targetId, roster) && e.date === selectedDate
+      (e) =>
+        matchesCaisseFinancialBarber(e, targetId, roster) &&
+        getEffectiveEntryDate(e, e.date) === selectedDate
     );
     return {
       title: `حساب المحل والعمليات — ${targetMeta.arName} (${formatDateDMY(selectedDate)})`,
@@ -2241,6 +2551,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     combinedOpenCreditsCount,
     roster,
     settingsMap,
+    cycles,
+    manualCredits,
   ]);
 
   const toggleServiceSelection = (srvId: string) => {
@@ -2289,7 +2601,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const isClosed = Boolean(daySettlement?.intakeClosed);
 
     const dayEntries = entries
-      .filter((e) => matchesCaisseFinancialBarber(e, barberId, roster) && e.date === date)
+      .filter(
+        (e) =>
+          matchesCaisseFinancialBarber(e, barberId, roster) &&
+          getEffectiveEntryDate(e, e.date) === date
+      )
       .slice()
       .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
 
@@ -2531,7 +2847,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
     const tenMinutesMs = 10 * 60 * 1000;
     return entries.find((entry) => {
       if (!matchesCaisseBarber(entry.barberId, entry.barberName, activeBarberId, roster)) return false;
-      if (entry.date !== selectedDate) return false;
+      if (getEffectiveEntryDate(entry, entry.date) !== selectedDate) return false;
       if (entry.type !== kind) return false;
       if (Math.round(Number(entry.amountPaidMAD) || 0) !== roundedAmt) return false;
       const createdMs = Date.parse(entry.createdAt || '');
@@ -2916,7 +3232,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           : entries.filter(
               (entry) =>
                 matchesCaisseFinancialBarber(entry, activeBarberId, roster) &&
-                entry.date === selectedDate &&
+                getEffectiveEntryDate(entry, entry.date) === selectedDate &&
                 entry.type === 'expense' &&
                 (Number(entry.amountPaidMAD) || 0) > 0 &&
                 (!closedIso || entry.createdAt > closedIso)
@@ -3190,7 +3506,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
       for (const e of sourceList) {
         const entryIso = getAuthoritativeCaisseEntryIso(e);
         if (
-          (isLiveOpenDailyView || e.date === targetCloseDate) &&
+          (isLiveOpenDailyView || getEffectiveEntryDate(e, e.date) === targetCloseDate) &&
           matchesCaisseFinancialBarber(e, activeBarberId, roster) &&
           entryIso &&
           entryIso > maxEntryCreatedAt
@@ -6133,9 +6449,17 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </div>
                         <div className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 flex items-center gap-2 flex-wrap">
                           <span>
-                            {formatDateDMY(entry.date)}
+                            {formatDateDMY(getEffectiveEntryDate(entry, entry.date))}
                             {timePart ? ` · ${timePart}` : ''}
                           </span>
+                          {isEntryDateClockMismatch(entry) && (
+                            <span
+                              className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 text-sky-700 dark:text-sky-300 text-[9.5px] font-sans font-bold"
+                              title={`تاريخ جهاز غير متزامن: خام ${formatDateDMY(entry.date)}`}
+                            >
+                              تاريخ جهاز مُصحّح (خام: {formatDateDMY(entry.date)})
+                            </span>
+                          )}
                           {entry.createdByName && (
                             <span className="font-sans">· {entry.createdByName}</span>
                           )}
@@ -7466,6 +7790,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
                 في المجر ({isLiveOpenDailyView ? 'المفتوح' : formatDateDMY(selectedDate)}): {formatMAD(displayedDayIntakeStats.displayedDrawerCashMAD)} · حط: {formatMAD(displayedDayIntakeStats.displayedIncomeMAD)}{displayedDayIntakeStats.displayedOnlineBankMAD > 0 ? ` (داز للبنك: ${formatMAD(displayedDayIntakeStats.displayedOnlineBankMAD)})` : ''} · هز: {formatMAD(displayedDayIntakeStats.displayedExpensesMAD)} | الشهري المفتوح: {formatMAD(cycleBalance.barberNetOwedMAD)}{cycleBalance.onlineBankIncomeMAD > 0 ? ` (بنك: ${formatMAD(cycleBalance.onlineBankIncomeMAD)})` : ''}
               </div>
+              {cycleSkewBreakdown.hasSkewed && (
+                <div dir="ltr" className="text-[10px] font-mono text-sky-700 dark:text-sky-300 font-bold tabular-nums mt-0.5 text-start">
+                  {formatCycleSkewBreakdownLine('kpi_net')}
+                </div>
+              )}
             </div>
           </div>
 
@@ -7531,7 +7860,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             >
               <BarChart3 className="w-3.5 h-3.5 shrink-0" />
               <span>
-                تصفية الحساب السنوي (
+                تصفية سنوية تراكمية (
                 <span dir="ltr" className="font-mono inline-block">
                   {formatMAD(openAnnualPreview.totalShopIncomeMAD)}
                 </span>
@@ -7540,6 +7869,19 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Read-Only Accounting Diagnostic Check (Zero Writes) */}
+      {sessionRole === 'master' && (
+        <CaisseAccountingDiagnosticCard
+          entries={entries}
+          settingsMap={settingsMap}
+          settlementsMap={settlementsMap}
+          cycles={cycles}
+          rosterMembers={roster}
+          manualCredits={manualCredits}
+          referenceDate={selectedDate}
+        />
       )}
 
       {/* Master Payout Settlement Confirmation Drawer (Opens Directly Below Top Bar) */}
@@ -7941,7 +8283,10 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               </button>
               {cycleBalance.lastSettledDate && (
                 <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
-                  آخر تصفية شهرية: {cycleBalance.lastSettledDate}
+                  آخر تصفية شهرية: {formatDateDMY(cycleBalance.lastSettledDate)}
+                  {cycleBalance.lastSettledIso
+                    ? ` · ${formatTimeHM(cycleBalance.lastSettledIso)}`
+                    : ''}
                 </span>
               )}
               {sessionRole === 'barber' && (
@@ -7968,47 +8313,152 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               )}
             </div>
           </div>
+          {cycleSkewBreakdown.hasSkewed && (
+            <div dir="ltr" className="px-2.5 py-1.5 rounded-xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-500/35 text-[10.5px] font-mono font-bold text-sky-800 dark:text-sky-200 tabular-nums text-start">
+              {formatCycleSkewBreakdownLine('kpi_net')}
+            </div>
+          )}
 
           {/* Open Monthly/Cycle Breakdown Strip (Remains intact across daily closes; resets only on "تصفية الحساب الشهري") */}
           {showFullMonthlyDetails && (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
-                <div className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
-                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">مداخيل الدورة المفتوحة</span>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openDrillModal('cycle_income')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openDrillModal('cycle_income');
+                    }
+                  }}
+                  title="اضغط لعرض كل مداخيل الدورة المفتوحة فقط"
+                  className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-400 dark:hover:border-emerald-500/50 transition-colors cursor-pointer text-start"
+                >
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">
+                    مداخيل الدورة (خام) ↗
+                  </span>
                   <span dir="ltr" className="font-mono font-black text-emerald-700 dark:text-emerald-400 tabular-nums block">
                     {formatMAD(cycleBalance.incomeMAD, 'kpi_net')}
                   </span>
                   {cycleBalance.onlineBankIncomeMAD > 0 && (
-                    <span className="text-[9.5px] font-mono text-sky-700 dark:text-sky-300 font-bold block mt-0.5">
-                      كاش: {formatMAD(cycleBalance.cashIncomeMAD, 'kpi_net')} · داز للبنك: {formatMAD(cycleBalance.onlineBankIncomeMAD, 'kpi_net')}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openDrillModal('cycle_online_bank');
+                      }}
+                      className="text-[9.5px] font-mono text-sky-700 dark:text-sky-300 font-bold block mt-0.5 underline decoration-dotted hover:text-sky-600 cursor-pointer text-start"
+                    >
+                      كاش: {formatMAD(cycleBalance.cashIncomeMAD, 'kpi_net')} · بنك (خارج المجر): {formatMAD(cycleBalance.onlineBankIncomeMAD, 'kpi_net')}
+                    </button>
                   )}
                 </div>
-                <div className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
-                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">سحوبات الدورة المفتوحة</span>
-                  <span dir="ltr" className="font-mono font-black text-rose-600 dark:text-rose-400 tabular-nums">
+                <button
+                  type="button"
+                  onClick={() => openDrillModal('cycle_expenses')}
+                  title="اضغط لعرض السحوبات والمصاريف فقط"
+                  className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 hover:border-rose-400 dark:hover:border-rose-500/50 transition-colors cursor-pointer text-start"
+                >
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">
+                    السحوبات والمصاريف ↗
+                  </span>
+                  <span dir="ltr" className="font-mono font-black text-rose-600 dark:text-rose-400 tabular-nums block">
                     {formatMAD(cycleBalance.expensesMAD, 'kpi_net')}
                   </span>
-                </div>
-                <div className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
+                  {cycleBalance.balanceReturnMAD > 0 && (
+                    <span className="text-[9.5px] font-mono text-zinc-500 dark:text-zinc-400 block mt-0.5">
+                      {formatMAD(cycleBalance.grossExpensesMAD, 'kpi_net')} − إرجاع {formatMAD(cycleBalance.balanceReturnMAD, 'kpi_net')}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openDrillModal('cycle_adjustments')}
+                  title="اضغط لعرض المرحّل والتسويات المعزولة فقط"
+                  className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 hover:border-amber-400 dark:hover:border-amber-500/50 transition-colors cursor-pointer text-start"
+                >
                   <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">
-                    حصة الحلاق ({cycleBalance.commissionPercent}%)
+                    المرحّل / تسوية معزولة ↗
                   </span>
-                  <span dir="ltr" className="font-mono font-black text-amber-700 dark:text-amber-300 tabular-nums">
+                  <span
+                    dir="ltr"
+                    className={`font-mono font-black tabular-nums block ${
+                      cycleBalance.carryForwardMAD + cycleBalance.barberAdjustmentMAD < 0
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-zinc-800 dark:text-zinc-100'
+                    }`}
+                  >
+                    {formatMAD(cycleBalance.carryForwardMAD + cycleBalance.barberAdjustmentMAD, 'kpi_net')}
+                  </span>
+                  {(cycleBalance.carryForwardMAD !== 0 || cycleBalance.barberAdjustmentMAD !== 0) && (
+                    <span className="text-[9.5px] font-mono text-zinc-500 dark:text-zinc-400 block mt-0.5">
+                      مرحّل: {formatMAD(cycleBalance.carryForwardMAD, 'kpi_net')} · تعديل: {formatMAD(cycleBalance.barberAdjustmentMAD, 'kpi_net')}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openDrillModal('credits_all')}
+                  title="اضغط لعرض الكريدي المفتوح فقط"
+                  className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 hover:border-orange-400 dark:hover:border-orange-500/50 transition-colors cursor-pointer text-start"
+                >
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">
+                    الكريدي المفتوح (الكل) ↗
+                  </span>
+                  <span dir="ltr" className="font-mono font-black text-orange-700 dark:text-orange-400 tabular-nums block">
+                    {formatMAD(cycleBalance.openCreditsAllTimeMAD, 'kpi_credits')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openDrillModal(sessionRole === 'master' ? 'shop_cycle' : 'cycle_income')}
+                  title="اضغط لعرض تفاصيل الحصص والمداخيل"
+                  className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 hover:border-amber-400 dark:hover:border-amber-500/50 transition-colors cursor-pointer text-start"
+                >
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">
+                    حصة الحلاق ({cycleBalance.commissionPercent}%) / المحل ↗
+                  </span>
+                  <span dir="ltr" className="font-mono font-black text-amber-700 dark:text-amber-300 tabular-nums block">
                     {formatMAD(cycleBalance.barberGrossShareMAD, 'kpi_net')}
                   </span>
-                </div>
-                <div className="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800">
-                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 block">
-                    {sessionRole === 'master' ? 'حصة المحل بالدورة' : 'صافي الرصيد التراكمي'}
+                  {sessionRole === 'master' && (
+                    <span className="text-[9.5px] font-mono text-emerald-700 dark:text-emerald-400 font-bold block mt-0.5">
+                      المحل: {formatMAD(cycleBalance.shopShareMAD, 'kpi_net')}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openDrillModal('net_balance')}
+                  title="اضغط لعرض تفاصيل صافي المستحق المفتوح"
+                  className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl border hover:border-amber-500 transition-colors cursor-pointer text-start ${activeTone.softSurfaceClass}`}
+                >
+                  <span className="text-[10px] text-zinc-600 dark:text-zinc-300 font-bold block">
+                    صافي المستحق المفتوح ↗
                   </span>
-                  <span dir="ltr" className="font-mono font-black text-zinc-900 dark:text-white tabular-nums">
-                    {formatMAD(
-                      sessionRole === 'master' ? cycleBalance.shopShareMAD : cycleBalance.barberNetOwedMAD,
-                      'kpi_net'
-                    )}
+                  <span
+                    dir="ltr"
+                    className={`font-mono font-black tabular-nums block ${
+                      cycleBalance.barberNetOwedMAD < 0
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-zinc-900 dark:text-white'
+                    }`}
+                  >
+                    {formatMAD(cycleBalance.barberNetOwedMAD, 'kpi_net')}
                   </span>
-                </div>
+                  {activeBarberId === 'hassan' && cycleBalance.floatMAD !== 0 && (
+                    <span className="text-[9.5px] font-mono text-amber-800 dark:text-amber-300 block mt-0.5">
+                      يشمل الصرف: {formatMAD(cycleBalance.floatMAD, 'kpi_net')}
+                    </span>
+                  )}
+                  {cycleSkewBreakdown.hasSkewed && (
+                    <span dir="ltr" className="text-[9px] font-mono text-sky-700 dark:text-sky-300 font-bold block mt-0.5 leading-snug">
+                      {formatCycleSkewBreakdownLine('kpi_net')}
+                    </span>
+                  )}
+                </button>
               </div>
 
               {dailyInOutHistory.length > 0 && (
@@ -8342,6 +8792,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         : ''
                     } · اضغط للتفاصيل`}
               </span>
+              {cycleSkewBreakdown.hasSkewed && (
+                <span dir="ltr" className="text-[9.5px] font-mono font-bold text-sky-700 dark:text-sky-300 block leading-snug text-start">
+                  {formatCycleSkewBreakdownLine('kpi_net')}
+                </span>
+              )}
             </div>
           )
         ) : (
@@ -8447,6 +8902,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       : ''
                   }${cycleBalance.lastSettledDate ? ` · من بعد ${cycleBalance.lastSettledDate}` : ''}`}
             </span>
+            {cycleSkewBreakdown.hasSkewed && (
+              <span dir="ltr" className="text-[9.5px] font-mono font-bold text-sky-700 dark:text-sky-300 block leading-snug text-start">
+                {formatCycleSkewBreakdownLine('kpi_net')}
+              </span>
+            )}
           </div>
         )}
 
@@ -8505,8 +8965,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
               const floatVal = Math.round(displayedDayIntakeStats.displayedFloatMAD);
               const expenseVal = Math.round(displayedDayIntakeStats.displayedExpensesMAD);
               const balanceReturnVal = Math.round(displayedDayIntakeStats.displayedBalanceReturnMAD ?? 0);
-              const totalVal = incomeVal + clientDepCashVal + balanceReturnVal - onlineBankVal + floatVal - expenseVal;
-              const halfIncomeVal = incomeVal / 2;
+              const totalVal = Math.round(displayedDayIntakeStats.displayedDrawerCashMAD);
+              const sharePct = Math.max(0, Math.min(100, effectivePct));
+              const halfIncomeVal = incomeVal * (sharePct / 100);
               const fmtNum = (n: number) =>
                 formulaVisible ? n.toLocaleString('en-US') : '•••';
               const fmtHalf = (n: number) => {
@@ -8528,16 +8989,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         <span className="text-teal-700 dark:text-teal-300">فلوس الزبون</span>
                       </>
                     )}
-                    {balanceReturnVal > 0 && (
-                      <>
-                        <span className="text-zinc-400">+</span>
-                        <span className="text-teal-700 dark:text-teal-300">لي زاد لحسابو</span>
-                      </>
-                    )}
                     <span className="text-zinc-400">+</span>
                     <span className="text-amber-700 dark:text-amber-300">الصرف</span>
                     <span className="text-zinc-400">−</span>
-                    <span className="text-rose-700 dark:text-rose-400">هز</span>
+                    <span className="text-rose-700 dark:text-rose-400">
+                      هز{balanceReturnVal > 0 ? ' (صافي)' : ''}
+                    </span>
                     {onlineBankVal > 0 && (
                       <>
                         <span className="text-zinc-400">−</span>
@@ -8548,8 +9005,8 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     <span className="text-sky-700 dark:text-sky-300">المجموع</span>
                     <span className="text-zinc-300 dark:text-zinc-700 mx-0.5">|</span>
                     <span className="text-emerald-700 dark:text-emerald-400">المداخيل</span>
-                    <span className="text-zinc-400">÷ 2 =</span>
-                    <span className="text-violet-700 dark:text-violet-300">النصف</span>
+                    <span className="text-zinc-400">× {sharePct}% =</span>
+                    <span className="text-violet-700 dark:text-violet-300">الحصة</span>
                   </div>
 
                   <div
@@ -8573,17 +9030,6 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </span>
                       </>
                     )}
-                    {balanceReturnVal > 0 && (
-                      <>
-                        <span className="text-zinc-500 dark:text-zinc-400">+</span>
-                        <span
-                          title="لي زاد لحسابو (فلوسو في المجر)"
-                          className="px-1.5 py-0.5 rounded-md bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-500/35"
-                        >
-                          {fmtNum(balanceReturnVal)}
-                        </span>
-                      </>
-                    )}
                     <span className="text-zinc-500 dark:text-zinc-400">+</span>
                     <span
                       title="الصرف"
@@ -8593,7 +9039,11 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     </span>
                     <span className="text-zinc-500 dark:text-zinc-400">−</span>
                     <span
-                      title="هز"
+                      title={
+                        balanceReturnVal > 0
+                          ? `هز (صافي بعد إرجاع ${fmtNum(balanceReturnVal)} MAD)`
+                          : 'هز'
+                      }
                       className="px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-500/35"
                     >
                       {fmtNum(expenseVal)}
@@ -8628,9 +9078,9 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     >
                       {fmtNum(incomeVal)}
                     </span>
-                    <span className="text-zinc-500 dark:text-zinc-400">÷ 2 =</span>
+                    <span className="text-zinc-500 dark:text-zinc-400">× {sharePct}% =</span>
                     <span
-                      title="النصف من المداخيل فقط (÷ 2)"
+                      title={`حصة الحلاق (${sharePct}% من المداخيل فقط)`}
                       className="px-2 py-0.5 rounded-md bg-violet-100 dark:bg-violet-500/20 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-500/35"
                     >
                       {fmtHalf(halfIncomeVal)} MAD
@@ -11209,8 +11659,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                         </span>
                       )}
                       <span className="text-[10px] font-mono text-zinc-400 shrink-0 hidden sm:inline">
-                        {formatDateDMY(entry.date)} · {timePart}
+                        {formatDateDMY(getEffectiveEntryDate(entry, entry.date))} · {timePart}
                       </span>
+                      {isEntryDateClockMismatch(entry) && (
+                        <span
+                          className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 text-sky-700 dark:text-sky-300 text-[9.5px] font-bold shrink-0"
+                          title={`تاريخ الجهاز الخام: ${formatDateDMY(entry.date)}`}
+                        >
+                          تاريخ مُصحّح
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -11254,7 +11712,12 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                     <div className="mt-1.5 mx-2 p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/90 border border-zinc-200 dark:border-zinc-800 space-y-2 text-[11px]">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-zinc-600 dark:text-zinc-400">
                         <span>
-                          التاريخ: <strong className="font-mono text-zinc-900 dark:text-white">{formatDateDMY(entry.date)}</strong> · {timePart}
+                          التاريخ: <strong className="font-mono text-zinc-900 dark:text-white">{formatDateDMY(getEffectiveEntryDate(entry, entry.date))}</strong> · {timePart}
+                          {isEntryDateClockMismatch(entry) && (
+                            <span className="ms-2 px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                              تاريخ جهاز مُصحّح (خام: {formatDateDMY(entry.date)})
+                            </span>
+                          )}
                         </span>
                         <span>
                           سجله: <strong className="text-zinc-900 dark:text-white">{entry.createdByName}</strong>
@@ -11856,11 +12319,16 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       {formatMAD(openMonthlyPreview.totalExpensesMAD)}
                     </strong>
                   </div>
-                  <div className="col-span-2 sm:col-span-1 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between">
-                    <span className="text-[10px] text-zinc-500 block">الكريدي المفتوح للناس</span>
+                  <div className="col-span-2 sm:col-span-1 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between gap-0.5">
+                    <span className="text-[10px] text-zinc-500 block">
+                      كريدي مسجل بهذه الدورة
+                    </span>
                     <strong className="text-sm font-mono font-black text-orange-600 dark:text-orange-400 tabular-nums">
-                      {formatMAD(openMonthlyPreview.totalOpenCreditsSnapshotMAD)}
+                      {formatMAD(openMonthlyPreview.totalCreditsIssuedMAD)}
                     </strong>
+                    <span className="text-[9.5px] font-mono text-zinc-400">
+                      مفتوح كل التواريخ: {maskNum(openMonthlyPreview.totalOpenCreditsSnapshotMAD)} MAD
+                    </span>
                   </div>
                 </div>
 
@@ -11917,10 +12385,14 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           <span>الكريدي: {maskNum(row.openCreditsMAD, boxKey)}</span>
                         </div>
                         {row.onlineBankIncomeMAD > 0 && (
-                          <div className="flex justify-between text-[10px] font-mono tabular-nums text-sky-700 dark:text-sky-300 font-bold">
-                            <span>داز للبنك:</span>
+                          <button
+                            type="button"
+                            onClick={() => openDrillModal('cycle_online_bank', row.barberId)}
+                            className="w-full flex justify-between text-[10px] font-mono tabular-nums text-sky-700 dark:text-sky-300 font-bold hover:underline cursor-pointer"
+                          >
+                            <span>داز للبنك ↗:</span>
                             <span>{formatMAD(row.onlineBankIncomeMAD, boxKey)}</span>
-                          </div>
+                          </button>
                         )}
                       </div>
                     );
@@ -12237,7 +12709,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-black text-sm text-zinc-900 dark:text-white flex flex-wrap items-center gap-2">
-                      <span>الدورة السنوية المفتوحة (تصفية يدوية فقط)</span>
+                      <span>الدورة السنوية المفتوحة (تراكمي — منفصل عن الشهري)</span>
                       <span dir="ltr" className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-500/35 font-mono text-[11px] text-indigo-800 dark:text-indigo-300">
                         {formatDateDMY(openAnnualPreview.periodStartDate)} → الآن ({openAnnualPreview.entryCount} عملية)
                       </span>
@@ -12567,91 +13039,326 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
           )}
 
           {accountantTab === 'cycles' && (
-            <div className="space-y-2 text-xs">
+            <div className="space-y-4 text-xs">
               <ClearableSearchInput
                 value={cycleSearch}
                 onChange={setCycleSearch}
                 placeholder="بحث باسم الحلاق أو التاريخ أو الملاحظة..."
                 className="w-full sm:w-80"
               />
-              {(() => {
-                const filteredCycles = cycles.slice(0, 30).filter((cyc) => {
-                  if (!cycleSearch.trim()) return true;
-                  const bMeta = getCaisseBarberMeta(cyc.barberId, roster);
-                  return matchesClientSearch(cycleSearch, {
-                    names: [bMeta.arName, bMeta.name, cyc.barberName],
-                    extraTexts: [cyc.settledThroughDate, cyc.periodStartDate, cyc.periodEndDate, cyc.note],
-                  });
-                });
-                if (filteredCycles.length === 0) {
-                  return (
-                    <div className="py-6 text-center text-zinc-500 space-y-2">
-                      <p>
-                        {cycleSearch.trim()
-                          ? `لا توجد سجلات تصفية مطابقة لـ "${cycleSearch.trim()}".`
-                          : 'لا توجد عمليات تصفية حساب مسجلة بعد.'}
-                      </p>
-                      {cycleSearch.trim() && (
-                        <button
-                          type="button"
-                          onClick={() => setCycleSearch('')}
-                          className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
-                        >
-                          عرض الكل
-                        </button>
-                      )}
-                    </div>
-                  );
-                }
-                return filteredCycles.map((cyc) => (
-                  <div
-                    key={cyc.id}
-                    className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <div>
-                      <span className="font-black text-zinc-900 dark:text-white">
-                        {getCaisseBarberMeta(cyc.barberId, roster).arName}
-                      </span>{' '}
-                      <span className="text-zinc-500 font-mono">· {formatDateDMY(cyc.settledThroughDate)}</span>
-                      {cyc.periodStartDate && cyc.periodEndDate && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 font-mono ms-1">
-                          {formatDateDMY(cyc.periodStartDate)} → {formatDateDMY(cyc.periodEndDate)}
-                        </span>
-                      )}
-                      {cyc.note && <span className="text-zinc-400"> · {cyc.note}</span>}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2.5 font-mono tabular-nums">
-                      {(cyc.onlineBankIncomeMAD ?? 0) > 0 && (
-                        <span className="text-sky-700 dark:text-sky-300 font-bold">
-                          داز للبنك: <strong>{formatMAD(cyc.onlineBankIncomeMAD ?? 0)}</strong>
-                        </span>
-                      )}
-                      <span>مدفوع للحلاق: <strong>{formatMAD(cyc.barberSharePaidMAD)}</strong></span>
-                      <span className="text-emerald-700 dark:text-emerald-400">
-                        المحل: <strong>{formatMAD(cyc.shopShareMAD)}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteCycle(cyc)}
-                        className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
-                        title="حذف سجل تصفية الحساب"
+
+              {/* 1. Cycle / Monthly Payout Settlements (Chronological, Full Traceability) */}
+              <div className="space-y-2">
+                <div className="font-black text-zinc-900 dark:text-white flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span>تصفيات الدورات الشهرية ({cycles.length})</span>
+                </div>
+                {(() => {
+                  const filteredCycles = [...cycles]
+                    .sort((a, b) =>
+                      String(b.confirmedAt || b.settledThroughIso || '').localeCompare(
+                        String(a.confirmedAt || a.settledThroughIso || '')
+                      )
+                    )
+                    .filter((cyc) => {
+                      if (!cycleSearch.trim()) return true;
+                      const bMeta = getCaisseBarberMeta(cyc.barberId, roster);
+                      return matchesClientSearch(cycleSearch, {
+                        names: [bMeta.arName, bMeta.name, cyc.barberName],
+                        extraTexts: [
+                          cyc.settledThroughDate,
+                          cyc.periodStartDate,
+                          cyc.periodEndDate,
+                          cyc.confirmedAt,
+                          cyc.note,
+                        ],
+                      });
+                    });
+                  if (filteredCycles.length === 0) {
+                    return (
+                      <div className="py-5 text-center text-zinc-500 space-y-2">
+                        <p>
+                          {cycleSearch.trim()
+                            ? `لا توجد سجلات تصفية مطابقة لـ "${cycleSearch.trim()}".`
+                            : 'لا توجد عمليات تصفية حساب مسجلة بعد.'}
+                        </p>
+                        {cycleSearch.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => setCycleSearch('')}
+                            className="px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-bold text-[11px] cursor-pointer"
+                          >
+                            عرض الكل
+                          </button>
+                        )}
+                      </div>
+                    );
+                  }
+                  return filteredCycles.map((cyc) => {
+                    const bMeta = getCaisseBarberMeta(cyc.barberId, roster);
+                    const bTone = getBarberIdentityTokens(cyc.barberId, bMeta.arName);
+                    const execIso = cyc.confirmedAt || cyc.settledThroughIso || '';
+                    const rangeLabel =
+                      cyc.periodStartDate && cyc.periodEndDate && cyc.periodStartDate !== cyc.periodEndDate
+                        ? `${formatDateDMY(cyc.periodStartDate)} → ${formatDateDMY(cyc.periodEndDate)}`
+                        : formatDateDMY(cyc.settledThroughDate);
+                    return (
+                      <div
+                        key={cyc.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => openDrillModal('settlement_cycle', cyc.barberId, { cycleRecord: cyc })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openDrillModal('settlement_cycle', cyc.barberId, { cycleRecord: cyc });
+                          }
+                        }}
+                        className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 hover:border-amber-400 transition-colors cursor-pointer ${bTone.cardSurfaceClass} ${bTone.borderLeftClass}`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ));
-              })()}
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`px-2 py-0.5 rounded-md border text-[10px] font-black inline-flex items-center gap-1 ${bTone.badgeClass}`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${bTone.dotClass}`} />
+                              <span>{bMeta.arName}</span>
+                            </span>
+                            <span dir="ltr" className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 font-mono text-[10.5px] font-bold text-zinc-800 dark:text-zinc-200">
+                              {rangeLabel}
+                            </span>
+                            {execIso && (
+                              <span dir="ltr" className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                                نُفّذت: {formatDateDMY(execIso.slice(0, 10))} {formatTimeHM(execIso)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10.5px] text-zinc-500 dark:text-zinc-400 flex flex-wrap items-center gap-2">
+                            <span>بواسطة: {cyc.confirmedBy}</span>
+                            {typeof cyc.carryForwardBalanceMAD === 'number' && cyc.carryForwardBalanceMAD !== 0 && (
+                              <span className="font-mono font-bold text-rose-700 dark:text-rose-300">
+                                مرحّل: {formatMAD(cyc.carryForwardBalanceMAD)}
+                              </span>
+                            )}
+                            {cyc.note && <span>· {cyc.note}</span>}
+                            <span className="text-amber-700 dark:text-amber-300 font-bold">· عرض التفاصيل ↗</span>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2.5 font-mono tabular-nums text-[11px]">
+                          {(cyc.expensesMAD ?? 0) > 0 && (
+                            <span className="text-rose-600 dark:text-rose-400">
+                              سحب: <strong>{formatMAD(cyc.expensesMAD)}</strong>
+                            </span>
+                          )}
+                          {(cyc.onlineBankIncomeMAD ?? 0) > 0 && (
+                            <span className="text-sky-700 dark:text-sky-300 font-bold">
+                              بنك: <strong>{formatMAD(cyc.onlineBankIncomeMAD ?? 0)}</strong>
+                            </span>
+                          )}
+                          <span>مدفوع: <strong>{formatMAD(cyc.barberSharePaidMAD)}</strong></span>
+                          <span className="text-emerald-700 dark:text-emerald-400">
+                            المحل: <strong>{formatMAD(cyc.shopShareMAD)}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteCycle(cyc);
+                            }}
+                            className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                            title="حذف سجل تصفية الحساب"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
+
+              {/* 2. Consolidated Daily Settlements Log (Groups Multi-Day Same-Run Batches Into ONE Card) */}
+              <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                <div className="font-black text-zinc-900 dark:text-white flex items-center gap-2">
+                  <History className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
+                  <span>سجل التصفيات اليومية المجمّع ({groupedDailySettlements.length} عملية تصفية)</span>
+                </div>
+                {(() => {
+                  const filteredGroups = groupedDailySettlements.filter((grp) => {
+                    if (!cycleSearch.trim()) return true;
+                    const bMeta = getCaisseBarberMeta(grp.barberId, roster);
+                    return matchesClientSearch(cycleSearch, {
+                      names: [bMeta.arName, bMeta.name, grp.barberName],
+                      extraTexts: [
+                        grp.periodStartDate,
+                        grp.periodEndDate,
+                        grp.executedAtIso,
+                        grp.note,
+                        ...grp.dates,
+                      ],
+                    });
+                  });
+                  if (filteredGroups.length === 0) {
+                    return (
+                      <div className="py-4 text-center text-zinc-500">
+                        لا توجد تصفيات يومية مطابقة.
+                      </div>
+                    );
+                  }
+                  return filteredGroups.map((grp) => {
+                    const bMeta = getCaisseBarberMeta(grp.barberId, roster);
+                    const bTone = getBarberIdentityTokens(grp.barberId, bMeta.arName);
+                    const isExpanded = expandedSettlementBatchKey === grp.key;
+                    const rangeText = grp.isMultiDay
+                      ? `${formatDateDMY(grp.periodStartDate)} → ${formatDateDMY(grp.periodEndDate)}`
+                      : formatDateDMY(grp.periodStartDate);
+                    return (
+                      <div
+                        key={grp.key}
+                        className={`rounded-xl border overflow-hidden ${bTone.cardSurfaceClass} ${bTone.borderLeftClass}`}
+                      >
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() =>
+                            openDrillModal('settlement_daily_group', grp.barberId, {
+                              settlementGroup: grp,
+                            })
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openDrillModal('settlement_daily_group', grp.barberId, {
+                                settlementGroup: grp,
+                              });
+                            }
+                          }}
+                          className="p-3 flex flex-wrap items-center justify-between gap-2 hover:bg-white/50 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer"
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-black inline-flex items-center gap-1 ${bTone.badgeClass}`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${bTone.dotClass}`} />
+                                <span>{bMeta.arName}</span>
+                              </span>
+                              <span dir="ltr" className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 font-mono text-[10.5px] font-bold text-zinc-800 dark:text-zinc-200">
+                                {rangeText}
+                              </span>
+                              {grp.isMultiDay && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-200 font-bold text-[10px]">
+                                  {grp.items.length} أيام في تصفية واحدة
+                                </span>
+                              )}
+                              {grp.executedAtIso && (
+                                <span dir="ltr" className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                                  وقت التنفيذ: {formatDateDMY(grp.executedAtIso.slice(0, 10))} {formatTimeHM(grp.executedAtIso)}
+                                </span>
+                              )}
+                              <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                عرض العمليات ↗
+                              </span>
+                            </div>
+                            {grp.hasClockMismatchDates && (
+                              <div className="text-[10px] text-amber-700 dark:text-amber-300 font-bold">
+                                ملاحظة: تتضمن هذه التصفية تواريخ جهاز قديم (مثل 2009) — التوقيت الفعلي للتنفيذ موضح أعلاه.
+                              </div>
+                            )}
+                            {grp.note && (
+                              <div className="text-[10px] text-zinc-500 dark:text-zinc-400">{grp.note}</div>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums text-[11px]">
+                            <span>دخل: <strong>{formatMAD(grp.grossIntakeMAD)}</strong></span>
+                            {grp.onlineBankIncomeMAD > 0 && (
+                              <span className="text-sky-700 dark:text-sky-300">
+                                بنك: <strong>{formatMAD(grp.onlineBankIncomeMAD)}</strong>
+                              </span>
+                            )}
+                            {grp.expensesMAD > 0 && (
+                              <span className="text-rose-600 dark:text-rose-400">
+                                سحب: <strong>{formatMAD(grp.expensesMAD)}</strong>
+                              </span>
+                            )}
+                            <span className="text-emerald-700 dark:text-emerald-400">
+                              المحل: <strong>{formatMAD(grp.shopShareMAD)}</strong>
+                            </span>
+                            {grp.isMultiDay && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedSettlementBatchKey((prev) =>
+                                    prev === grp.key ? null : grp.key
+                                  );
+                                }}
+                                className="px-2 py-1 rounded-lg bg-white/80 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 font-sans font-bold text-[10px] cursor-pointer flex items-center gap-1"
+                              >
+                                {isExpanded ? (
+                                  <>
+                                    <span>إخفاء الأيام</span>
+                                    <ChevronUp className="w-3 h-3" />
+                                  </>
+                                ) : (
+                                  <>
+                                    <span>تفاصيل {grp.items.length} أيام</span>
+                                    <ChevronDown className="w-3 h-3" />
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {grp.isMultiDay && isExpanded && (
+                          <div className="border-t border-zinc-200/70 dark:border-zinc-800 bg-white/60 dark:bg-zinc-950/50 px-3 py-2 space-y-1">
+                            {grp.items.map((item) => (
+                              <div
+                                key={item.id}
+                                className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums text-zinc-700 dark:text-zinc-300 py-0.5"
+                              >
+                                <span dir="ltr">
+                                  {formatDateDMY(item.date)}
+                                  {item.confirmedAt ? ` · ${formatTimeHM(item.confirmedAt)}` : ''}
+                                </span>
+                                <div className="flex items-center gap-2.5">
+                                  <span>دخل: {formatMAD(item.grossIntakeClosedMAD ?? 0)}</span>
+                                  <span className="text-rose-600 dark:text-rose-400">
+                                    سحب: {formatMAD(item.expensesMAD ?? 0)}
+                                  </span>
+                                  <span>حلاق: {formatMAD(item.barberShareMAD ?? 0)}</span>
+                                  <span className="text-emerald-700 dark:text-emerald-400">
+                                    محل: {formatMAD(item.shopShareMAD ?? 0)}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  });
+                })()}
+              </div>
             </div>
           )}
 
           {accountantTab === 'archives' && (
             <div className="space-y-2 text-xs">
-              <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span>
-                  يتم حفظ سجل الأيام للمراجعة فقط دون أي تصفير تلقائي في أي ساعة — التصفير يتم حصراً عند الضغط على تصفية الحساب اليومي أو الشهري.
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span>
+                    لا يوجد أي حفظ أو تصفير تلقائي عند الفتح أو التبديل — التحديث والأرشفة يتمان يدوياً فقط.
+                  </span>
+                </div>
+                {sessionRole === 'master' && (
+                  <button
+                    type="button"
+                    disabled={manualArchiveBusy || entries.length === 0}
+                    onClick={() => void handleRunManualDailyArchive()}
+                    className="px-3 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>{manualArchiveBusy ? 'جاري الأرشفة...' : 'أرشفة الأيام السابقة يدوياً'}</span>
+                  </button>
+                )}
               </div>
               <ClearableSearchInput
                 value={archiveSearch}
@@ -12842,8 +13549,13 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                           <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800">
                             <span className="text-zinc-400 block">التاريخ والساعة</span>
                             <strong dir="ltr" className="font-mono text-zinc-900 dark:text-white">
-                              {formatDateDMY(selectedDrillEntry.date)} · {exactTime}
+                              {formatDateDMY(getEffectiveEntryDate(selectedDrillEntry, selectedDrillEntry.date))} · {exactTime}
                             </strong>
+                            {isEntryDateClockMismatch(selectedDrillEntry) && (
+                              <span className="block mt-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                                تاريخ جهاز مُصحّح (خام: {formatDateDMY(selectedDrillEntry.date)})
+                              </span>
+                            )}
                           </div>
                           <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800">
                             <span className="text-zinc-400 block">سجله</span>
@@ -13250,7 +13962,7 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                       : drillViewData.manualList || [];
                     return (
                       <>
-                        {drillModal.kind === 'net_balance' &&
+                        {(drillModal.kind === 'net_balance' || drillModal.kind === 'cycle_adjustments') &&
                           cycleBalance.carryForwardMAD !== 0 &&
                           (!hasQ ||
                             'رصيد مدوّر من الشهر الفايت داز ليه وبقى ليه حتى يبغيه'.includes(
@@ -13414,8 +14126,20 @@ export const AdminCaissePanel: React.FC<AdminCaissePanelProps> = ({
                               )}
                             </div>
                             <div className="text-[10px] font-mono text-zinc-500 flex items-center gap-2 flex-wrap">
-                              <span>{formatDateDMY(item.date)} · {itemTime}</span>
+                              <span>
+                                {formatDateDMY(getSafeEffectiveEntryDate(item, item.date))} · {itemTime}
+                              </span>
+                              {isEntryDateClockMismatch(item) && (
+                                <span className="text-sky-700 dark:text-sky-300 font-bold">
+                                  (خام: {formatDateDMY(item.date)})
+                                </span>
+                              )}
                               {item.clientName && <span>· {item.clientName}</span>}
+                              {item.note && item.note.trim() && item.note.trim() !== label && (
+                                <span className="font-sans text-zinc-600 dark:text-zinc-300">
+                                  · {item.note.trim()}
+                                </span>
+                              )}
                               {effCredRem > 0 && (
                                 <span className="text-orange-700 dark:text-orange-300 font-bold">
                                   كريدي:{' '}

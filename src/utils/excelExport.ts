@@ -17,7 +17,9 @@ import {
   getCaisseBarberMeta,
   getCaisseBarbersFromRoster,
   getEffectiveCommissionPercentForDate,
+  getEffectiveEntryDate,
   getSalonBusinessDate,
+  isEntryDateClockMismatch,
   matchesCaisseBarber,
   matchesCaisseFinancialBarber,
   summarizeBarberEntriesWithSettings,
@@ -259,7 +261,7 @@ export function computeExcelFilterPreviewCounts(
   const pendingCancelledBookings = filteredBookings.length - completedBookings;
 
   const filteredCaisseCount = caisseEntries.filter((e) =>
-    matchesExcelDateFilter(e.date || e.createdAt, filter)
+    matchesExcelDateFilter(getEffectiveEntryDate(e, e.date || e.createdAt), filter)
   ).length;
 
   const unifiedCredits = buildUnifiedClientCreditAccounts(
@@ -326,8 +328,12 @@ export async function exportSalonExcelWorkbook(
   const barbers = getCaisseBarbersFromRoster(barberRoster, caisseEntries);
   const scopeLabel = formatScopeLabel(filter);
   const filteredEntries = caisseEntries
-    .filter((e) => matchesExcelDateFilter(e.date || e.createdAt, filter))
-    .sort((a, b) => (a.date === b.date ? a.createdAt.localeCompare(b.createdAt) : a.date.localeCompare(b.date)));
+    .filter((e) => matchesExcelDateFilter(getEffectiveEntryDate(e, e.date || e.createdAt), filter))
+    .sort((a, b) => {
+      const da = getEffectiveEntryDate(a, a.date || a.createdAt);
+      const db = getEffectiveEntryDate(b, b.date || b.createdAt);
+      return da === db ? a.createdAt.localeCompare(b.createdAt) : da.localeCompare(db);
+    });
 
   // Precompute unified credit balances once
   const unifiedCredits = buildUnifiedClientCreditAccounts(
@@ -358,7 +364,9 @@ export async function exportSalonExcelWorkbook(
     'عدد العمليات (Entries)',
   ];
 
-  const uniqueEntryDates = Array.from(new Set(filteredEntries.map((e) => extractYmd(e.date || e.createdAt)).filter(Boolean))).sort();
+  const uniqueEntryDates = Array.from(
+    new Set(filteredEntries.map((e) => extractYmd(getEffectiveEntryDate(e, e.date || e.createdAt))).filter(Boolean))
+  ).sort();
   const financialRows: CellValue[][] = [];
 
   let sumGrossIncome = 0;
@@ -374,7 +382,9 @@ export async function exportSalonExcelWorkbook(
   let sumEntryCount = 0;
 
   for (const dayStr of uniqueEntryDates) {
-    const dayEntries = filteredEntries.filter((e) => extractYmd(e.date || e.createdAt) === dayStr);
+    const dayEntries = filteredEntries.filter(
+      (e) => extractYmd(getEffectiveEntryDate(e, e.date || e.createdAt)) === dayStr
+    );
     let dayGross = 0;
     let dayBank = 0;
     let dayCash = 0;
@@ -500,7 +510,7 @@ export async function exportSalonExcelWorkbook(
   const monthKeysSet = new Set<string>();
   const yearKeysSet = new Set<string>();
   for (const e of filteredEntries) {
-    const ymd = extractYmd(e.date || e.createdAt);
+    const ymd = extractYmd(getEffectiveEntryDate(e, e.date || e.createdAt));
     if (ymd.length >= 7) {
       monthKeysSet.add(ymd.slice(0, 7));
       yearKeysSet.add(ymd.slice(0, 4));
@@ -525,7 +535,7 @@ export async function exportSalonExcelWorkbook(
   ): CellValue[] | null => {
     const periodEntries = filteredEntries.filter(
       (e) =>
-        extractYmd(e.date || e.createdAt).startsWith(periodKey) &&
+        extractYmd(getEffectiveEntryDate(e, e.date || e.createdAt)).startsWith(periodKey) &&
         matchesCaisseFinancialBarber(e, barberId, barberRoster)
     );
     const periodBookings = filteredCompletedBookings.filter(
@@ -953,9 +963,11 @@ export async function exportSalonExcelWorkbook(
   // 6D) Caisse Entries
   filteredEntries.forEach((entry) => {
     const meta = getCaisseBarberMeta(entry.barberId, barberRoster);
+    const effectiveEntryDate = getEffectiveEntryDate(entry, extractYmd(entry.createdAt));
+    const isSkewed = isEntryDateClockMismatch(entry);
     archiveRequestRows.push([
       'عملية لاكيس (Caisse Entry)',
-      entry.date || extractYmd(entry.createdAt),
+      effectiveEntryDate,
       entry.barberName || meta.arName,
       translateCaisseEntryType(entry.type),
       entry.creditStatus && entry.creditStatus !== 'none' ? `كريدي (${entry.creditStatus})` : 'مقيدة',
@@ -968,6 +980,7 @@ export async function exportSalonExcelWorkbook(
         entry.serviceNames && entry.serviceNames.length > 0 ? entry.serviceNames.join(' + ') : '',
         entry.note || '',
         entry.sourceTicketNumber ? `تذكرة: ${entry.sourceTicketNumber}` : '',
+        isSkewed ? `[تاريخ جهاز مصحّح: خام ${entry.date || '-'}]` : '',
       ]
         .filter(Boolean)
         .join(' | '),

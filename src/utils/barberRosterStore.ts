@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   setDoc,
@@ -523,13 +524,31 @@ export async function adminSetMemberPin(params: {
   };
 
   try {
+    let remoteData: Partial<RosterMemberAccount> | undefined;
+    try {
+      const snap = await getDoc(doc(db, BARBER_ROSTER_COLLECTION, target.id));
+      if (snap.exists()) {
+        remoteData = snap.data() as Partial<RosterMemberAccount>;
+      }
+    } catch {
+      // Offline/transient fallback to local target snapshot
+    }
+    const baseMember: RosterMemberAccount = {
+      ...target,
+      ...(remoteData || {}),
+      id: target.id,
+      pin: newPin.trim(),
+      updatedBy: updatedBy || 'Hassan ait boumlik',
+      updatedAt: nowIso,
+    };
     await setDoc(
       doc(db, BARBER_ROSTER_COLLECTION, target.id),
-      buildWritableRosterPayload(nextMember)
+      buildWritableRosterPayload(baseMember),
+      { merge: true }
     );
     commitRosterCache(
       mergeWithDefaults(
-        cachedRoster.map((m) => (m.id === target.id ? nextMember : m))
+        cachedRoster.map((m) => (m.id === target.id ? baseMember : m))
       ),
       true
     );
@@ -769,17 +788,53 @@ export async function updateRosterMember(params: {
   };
 
   try {
+    let remoteData: Partial<RosterMemberAccount> | undefined;
+    try {
+      const snap = await getDoc(doc(db, BARBER_ROSTER_COLLECTION, target.id));
+      if (snap.exists()) {
+        remoteData = snap.data() as Partial<RosterMemberAccount>;
+      }
+    } catch {
+      // Offline/transient fallback to local target snapshot
+    }
+    const base: RosterMemberAccount = {
+      ...target,
+      ...(remoteData || {}),
+      id: target.id,
+    };
+    const mergedAr = nameAr !== undefined ? nameAr.trim() || base.nameAr : base.nameAr;
+    const mergedFr = nameFr !== undefined ? nameFr.trim() || base.nameFr : base.nameFr;
+    const mergedEn = nameEn !== undefined ? nameEn.trim() || mergedFr : base.nameEn || mergedFr;
+    const mergedPhone = phone !== undefined ? phone.trim() || undefined : base.defaultPhone;
+    const mergedStatus: 'active' | 'archived' =
+      base.role === 'master' || base.role === 'caisse' || base.id === 'hassan' || base.id === 'caisse_register'
+        ? 'active'
+        : status ?? base.status;
+    const mergedMember: RosterMemberAccount = {
+      ...base,
+      nameAr: mergedAr,
+      nameFr: mergedFr,
+      nameEn: mergedEn,
+      pin: pin !== undefined ? pin.trim() : base.pin,
+      colorKey: colorKey !== undefined ? sanitizeColorKey(colorKey) : base.colorKey,
+      status: mergedStatus,
+      defaultPhone: mergedPhone,
+      defaultWhatsapp: mergedPhone ? mergedPhone.replace(/\D/g, '') : base.defaultWhatsapp,
+      updatedBy: updatedBy || 'Hassan ait boumlik',
+      updatedAt: new Date().toISOString().slice(0, 64),
+    };
     await setDoc(
       doc(db, BARBER_ROSTER_COLLECTION, target.id),
-      buildWritableRosterPayload(updatedMember)
+      buildWritableRosterPayload(mergedMember),
+      { merge: true }
     );
     commitRosterCache(
       mergeWithDefaults(
-        cachedRoster.map((m) => (m.id === target.id ? updatedMember : m))
+        cachedRoster.map((m) => (m.id === target.id ? mergedMember : m))
       ),
       true
     );
-    return updatedMember;
+    return mergedMember;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${BARBER_ROSTER_COLLECTION}/${target.id}`);
   }

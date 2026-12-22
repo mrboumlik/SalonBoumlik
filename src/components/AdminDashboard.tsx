@@ -1344,19 +1344,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         );
       } catch (err: any) {
         console.error('Html5Qrcode scanner failed to start:', err);
+        const errStr = String(err?.message || err?.name || '').toLowerCase();
+        const isPermissionDenied =
+          err?.name === 'NotAllowedError' ||
+          err?.name === 'PermissionDeniedError' ||
+          errStr.includes('notallowed') ||
+          errStr.includes('permission denied') ||
+          errStr.includes('denied');
+
         setScannerCameraError(
-          err?.message ||
-            pickLang(lang, {
-              ar: 'تعذر الوصول إلى الكاميرا. يرجى التحقق من أذونات المتصفح.',
-              fr: 'Impossible d’accéder à la caméra. Vérifiez les autorisations du navigateur.',
-              amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵍⴽⵎ ⵜⴰⴽⴰⵎⵉⵕⴰ. ⵙⵙⵏⵇⴷ ⵜⵉⵙⵓⵔⵉⴼⵉⵏ.',
-              en: 'Unable to access camera. Please check your browser permissions.',
-              es: 'No se puede acceder a la cámara. Verifica los permisos del navegador.',
-              zh: '无法访问相机，请检查浏览器权限。',
-              pt: 'Não foi possível aceder à câmara. Verifique as permissões do navegador.',
-              de: 'Kamerazugriff fehlgeschlagen. Bitte Browser-Berechtigungen prüfen.',
-              hi: 'कैमरे तक पहुंच नहीं हो सकी। कृपया ब्राउज़र अनुमतियां जांचें।',
-            })
+          isPermissionDenied
+            ? pickLang(lang, {
+                ar: 'تم رفض إذن الكاميرا من المتصفح (NotAllowedError). يرجى الضغط على أيقونة القفل أو الكاميرا في شريط العنوان (URL bar) بالسماح للوصف بالوصول للكاميرا، أو استخدام خيار "رفع صورة QR من الجهاز" أدناه.',
+                fr: 'Permission de caméra refusée (NotAllowedError). Veuillez autoriser l’accès à la caméra dans la barre d’adresse ou utiliser l’option d’importation d’image ci-dessous.',
+                amz: 'ⵜⵓⴷⵔⴰ ⵜⵎⴰⵣⵉⵔⵜ ⵏ ⵜⴽⴰⵎⵉⵕⴰ. ⵙⵙⵔⵅ ⴰⴽⵛⵛⵓⵎ ⵖⵔ ⵜⴽⴰⵎⵉⵕⴰ ⴳ ⵓⴼⵓⵍⵍⵓⵙ ⵏ ⵜⵓⵙⵏⴰ.',
+                en: 'Camera permission denied (NotAllowedError). Please allow camera access in your browser address bar icon or use the "Upload QR Image" option below.',
+                es: 'Permiso de cámara denegado. Por favor permite el acceso en la barra de direcciones o usa "Subir imagen QR".',
+                zh: '相机权限被拒绝。请在浏览器地址栏中允许相机访问或使用下方的“上传二维码图片”功能。',
+                pt: 'Permissão de câmara negada. Permita o acesso na barra de endereços do navegador.',
+                de: 'Kameraberechtigung verweigert. Bitte erlauben Sie den Kamerazugriff in der Adressleiste.',
+                hi: 'कैमरा अनुमति अस्वीकार कर दी गई। कृपया ब्राउज़र पता बार में कैमरा एक्सेस की अनुमति दें।',
+              })
+            : err?.message ||
+              pickLang(lang, {
+                ar: 'تعذر الوصول إلى الكاميرا. يرجى التحقق من أذونات المتصفح أو رفع صورة QR بدلاً من ذلك.',
+                fr: 'Impossible d’accéder à la caméra. Vérifiez les autorisations du navigateur.',
+                amz: 'ⵓⵔ ⵉⵣⵎⵉⵔ ⴰⴷ ⵉⵍⴽⵎ ⵜⴰⴽⴰⵎⵉⵕⴰ.',
+                en: 'Unable to access camera. Please check your browser permissions or upload a QR image.',
+                es: 'No se puede acceder a la cámara. Verifica los permisos del navegador.',
+                zh: '无法访问相机，请检查浏览器权限。',
+                pt: 'Não foi possível aceder à câmara.',
+                de: 'Kamerazugriff fehlgeschlagen.',
+                hi: 'कैमरे तक पहुंच नहीं हो सकी।',
+              })
         );
       }
     }, 250);

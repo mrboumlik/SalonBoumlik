@@ -558,6 +558,7 @@ service cloud.firestore {
         'createdByRole', 'createdByName', 'createdAt', 'updatedAt',
         'deviceKind', 'deviceId', 'deviceLabel', 'devicePlatform', 'deviceBrowser',
         'timeSource', 'serverClockOffsetMs', 'deviceClockISO', 'offlineCreated',
+        'effectiveDate', 'clockSkewed',
         'firestoreServerCreatedAt', 'firestoreServerUpdatedAt'
       ])
       && isValidId(data.id)
@@ -596,6 +597,8 @@ service cloud.firestore {
       && (!('serverClockOffsetMs' in data) || (data.serverClockOffsetMs is number && data.serverClockOffsetMs >= -3153600000000 && data.serverClockOffsetMs <= 3153600000000))
       && (!('deviceClockISO' in data) || (data.deviceClockISO is string && data.deviceClockISO.size() <= 64))
       && (!('offlineCreated' in data) || data.offlineCreated is bool)
+      && (!('effectiveDate' in data) || (data.effectiveDate is string && data.effectiveDate.size() <= 20))
+      && (!('clockSkewed' in data) || data.clockSkewed is bool)
       && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64))
       && (!('firestoreServerUpdatedAt' in data) || data.firestoreServerUpdatedAt is timestamp || (data.firestoreServerUpdatedAt is string && data.firestoreServerUpdatedAt.size() <= 64));
     }
@@ -627,7 +630,7 @@ service cloud.firestore {
         'collectedAmountMAD', 'barberShareMAD', 'shopShareMAD',
         'floatMAD', 'expensesMAD', 'carryOverOwedMAD', 'resetCount',
         'intakeClosed', 'grossIntakeClosedMAD', 'onlineBankIncomeMAD', 'cashIncomeMAD',
-        'settlementMode', 'note', 'confirmedBy', 'confirmedAt', 'updatedAt', 'firestoreServerCreatedAt'
+        'settlementMode', 'note', 'confirmedBy', 'confirmedAt', 'updatedAt', 'effectiveDate', 'clockSkewed', 'firestoreServerCreatedAt'
       ])
       && isValidId(data.id)
       && isValidBarberSlug(data.barberId)
@@ -650,6 +653,8 @@ service cloud.firestore {
       && data.confirmedBy is string && data.confirmedBy.size() >= 1 && data.confirmedBy.size() <= 100
       && data.confirmedAt is string && data.confirmedAt.size() >= 10 && data.confirmedAt.size() <= 64
       && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64
+      && (!('effectiveDate' in data) || (data.effectiveDate is string && data.effectiveDate.size() <= 20))
+      && (!('clockSkewed' in data) || data.clockSkewed is bool)
       && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64));
     }
 
@@ -699,7 +704,7 @@ service cloud.firestore {
         'barberSharePaidMAD', 'shopShareMAD',
         'expensesMAD', 'floatMAD', 'creditsIssuedMAD', 'entryCount',
         'carryForwardBalanceMAD', 'negativeResolution',
-        'note', 'confirmedBy', 'confirmedAt', 'firestoreServerCreatedAt'
+        'note', 'confirmedBy', 'confirmedAt', 'effectiveDate', 'clockSkewed', 'firestoreServerCreatedAt'
       ])
       && isValidId(data.id)
       && isValidBarberSlug(data.barberId)
@@ -723,6 +728,8 @@ service cloud.firestore {
       && (!('note' in data) || (data.note is string && data.note.size() <= 400))
       && data.confirmedBy is string && data.confirmedBy.size() >= 1 && data.confirmedBy.size() <= 100
       && data.confirmedAt is string && data.confirmedAt.size() >= 10 && data.confirmedAt.size() <= 64
+      && (!('effectiveDate' in data) || (data.effectiveDate is string && data.effectiveDate.size() <= 20))
+      && (!('clockSkewed' in data) || data.clockSkewed is bool)
       && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64));
     }
 
@@ -862,7 +869,7 @@ service cloud.firestore {
         'barberId', 'barberName', 'barberBalances', 'transactions',
         'amountOwedMAD', 'originalAmountMAD', 'status',
         'creditDate', 'lastPaymentMethod', 'onlineBankPaidMAD', 'lastPaidAt', 'lastPaidBy',
-        'note', 'createdBy', 'createdAt', 'updatedAt', 'firestoreServerCreatedAt', 'firestoreServerPaidAt'
+        'note', 'createdBy', 'createdAt', 'updatedAt', 'effectiveDate', 'clockSkewed', 'firestoreServerCreatedAt', 'firestoreServerPaidAt'
       ])
       && isValidId(data.id)
       && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120
@@ -903,6 +910,8 @@ service cloud.firestore {
       && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 100
       && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
       && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64
+      && (!('effectiveDate' in data) || (data.effectiveDate is string && data.effectiveDate.size() <= 20))
+      && (!('clockSkewed' in data) || data.clockSkewed is bool)
       && (!('firestoreServerCreatedAt' in data) || data.firestoreServerCreatedAt is timestamp || (data.firestoreServerCreatedAt is string && data.firestoreServerCreatedAt.size() <= 64))
       && (!('firestoreServerPaidAt' in data) || data.firestoreServerPaidAt is timestamp || (data.firestoreServerPaidAt is string && data.firestoreServerPaidAt.size() <= 64));
     }
@@ -1150,7 +1159,7 @@ service cloud.firestore {
           'serviceIds', 'serviceNames',
           'expectedAmountMAD', 'amountPaidMAD', 'creditAmountMAD', 'creditRemainingMAD',
           'creditStatus', 'clientName', 'clientPhone', 'expectedRepaymentDate',
-          'repaidDate', 'repaidAmountMAD', 'note', 'updatedAt', 'firestoreServerUpdatedAt'
+          'repaidDate', 'repaidAmountMAD', 'note', 'updatedAt', 'effectiveDate', 'clockSkewed', 'firestoreServerUpdatedAt'
         ]);
       allow delete: if isValidId(entryId) && request.time != null;
     }
