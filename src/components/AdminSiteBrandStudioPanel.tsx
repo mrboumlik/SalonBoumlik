@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -63,6 +63,7 @@ import {
   clearSiteBrandDraftBackup,
   exportSiteBrandConfigJson,
   extractFirestoreErrorMeta,
+  fetchLatestSiteBrandConfig,
   fillAllSocialLinksWithPresets,
   getSiteBrandConfigWarnings,
   hasSectionCustomCopy,
@@ -77,6 +78,7 @@ import {
   useSiteBrandConfig,
   useSiteBrandSyncMeta,
   validateSiteBrandMediaAssets,
+  validateSiteBrandUrls,
 } from '../utils/siteBrandStore';
 import {
   SECONDARY_LOCALE_META,
@@ -172,6 +174,7 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
   const syncMeta = useSiteBrandSyncMeta();
 
   const [draft, setDraft] = useState<SiteBrandConfig>(() => savedConfig);
+  const [loadingLiveDoc, setLoadingLiveDoc] = useState(true);
   const [subTab, setSubTab] = useState<StudioSubTab>('identity');
   const [expandedSectionKey, setExpandedSectionKey] = useState<HomeSectionKey | null>(null);
   const [localeOverrideOpenBySection, setLocaleOverrideOpenBySection] = useState<
@@ -219,6 +222,33 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
     const t = window.setTimeout(() => setCopiedRuleHint(false), 2000);
     return () => window.clearTimeout(t);
   }, [copiedRuleHint]);
+
+  const isDirtyRef = useRef(false);
+  useEffect(() => {
+    isDirtyRef.current = isDirty;
+  }, [isDirty]);
+
+  // Explicitly load the full current Firestore document before editing
+  useEffect(() => {
+    let active = true;
+    setLoadingLiveDoc(true);
+    fetchLatestSiteBrandConfig()
+      .then((res) => {
+        if (!active) return;
+        if (res.exists && !isDirtyRef.current) {
+          setDraft(res.config);
+        }
+      })
+      .catch((err) => {
+        console.warn('[AdminSiteBrandStudioPanel] Initial live Firestore fetch failed:', err);
+      })
+      .finally(() => {
+        if (active) setLoadingLiveDoc(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Sync incoming Firestore updates only when user is not editing unsaved draft
   useEffect(() => {
@@ -832,46 +862,70 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
   };
 
   const mediaValidation = useMemo(() => validateSiteBrandMediaAssets(draft), [draft]);
+  const urlValidationIssues = useMemo(
+    () => validateSiteBrandUrls(draft, { requirePrimaryBankQr: true }),
+    [draft]
+  );
 
   const handleSave = async () => {
-    if (saving || cooldownSec > 0) return;
+    if (saving || loadingLiveDoc || cooldownSec > 0) return;
 
     // Always back up the explicit draft locally first so edits are never lost
     saveSiteBrandDraftBackup(draft, { pendingCloudSync: true });
     setPendingBackup(readSiteBrandDraftBackup());
 
-    if (!mediaValidation.ok) {
-      const code = mediaValidation.reason === 'base64' ? 'base64-not-allowed' : 'oversized-url';
-      const detailMsg = `${mediaValidation.fieldLabel}: ${
-        mediaValidation.reason === 'base64'
-          ? 'data:image/base64 blocked (use https:// or /... URL)'
-          : 'URL exceeds 500 chars'
-      }`;
+    if (!mediaValidation.ok || urlValidationIssues.length > 0) {
+      const code = !mediaValidation.ok
+        ? mediaValidation.reason === 'base64'
+          ? 'base64-not-allowed'
+          : mediaValidation.reason === 'oversized_url'
+          ? 'oversized-url'
+          : 'invalid-argument'
+        : 'invalid-argument';
+      const primaryDetail = !mediaValidation.ok
+        ? `${mediaValidation.fieldLabel}: ${
+            mediaValidation.reason === 'base64'
+              ? 'data:image/base64 blocked (use https:// or /... URL)'
+              : mediaValidation.reason === 'oversized_url'
+              ? 'URL exceeds 500 chars'
+              : mediaValidation.reason === 'missing_bank_qr'
+              ? 'Primary bank QR URL is required (https:// or /...)'
+              : 'Invalid or unsafe URL (use https:// or /...)'
+          }`
+        : urlValidationIssues.join('; ');
+      const rejected = Array.from(
+        new Set([...(!mediaValidation.ok ? [primaryDetail] : []), ...urlValidationIssues])
+      );
       saveSiteBrandDraftBackup(draft, {
         pendingCloudSync: true,
         lastErrorCode: code,
-        lastErrorMessage: detailMsg,
+        lastErrorMessage: primaryDetail,
       });
       setSaveErrorInfo({
         code,
-        message: detailMsg,
+        message: primaryDetail,
         docPath: 'settings/siteBrandStudio',
         operation: 'validateMedia',
         databaseId: FIRESTORE_DATABASE_ID,
         at: new Date().toISOString(),
         savedLocally: true,
+        rejectedFields: rejected,
       });
       showToast(
         lang === 'fr'
-          ? mediaValidation.reason === 'base64'
+          ? !mediaValidation.ok && mediaValidation.reason === 'base64'
             ? 'Image base64 bloquée'
-            : 'URL trop longue (> 500)'
-          : mediaValidation.reason === 'base64'
+            : !mediaValidation.ok && mediaValidation.reason === 'oversized_url'
+            ? 'URL trop longue (> 500)'
+            : 'URL ou QR bancaire invalide'
+          : !mediaValidation.ok && mediaValidation.reason === 'base64'
           ? 'صورة base64 مرفوضة'
-          : 'الرابط طويل جداً (> 500)',
+          : !mediaValidation.ok && mediaValidation.reason === 'oversized_url'
+          ? 'الرابط طويل جداً (> 500)'
+          : 'رابط أو صورة QR للبنك غير صالحة',
         lang === 'fr'
-          ? `${mediaValidation.fieldLabel} — Utilisez une URL https:// ou /... (max 500 caractères). Brouillon conservé localement.`
-          : `${mediaValidation.fieldLabel} — أدخل رابط https:// أو مسار /... (أقل من 500 حرف). تم حفظ المسودة محلياً.`,
+          ? `${primaryDetail} — Brouillon conservé localement.`
+          : `${primaryDetail} — تم حفظ المسودة محلياً.`,
         'warning'
       );
       return;
@@ -1255,13 +1309,15 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
 
           <button
             type="button"
-            disabled={saving || cooldownSec > 0}
+            disabled={saving || loadingLiveDoc || cooldownSec > 0}
             onClick={() => void handleSave()}
             className="min-h-[38px] min-w-0 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white font-black text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
           >
             <Save className="w-4 h-4 shrink-0" />
             <span className="truncate">
-              {saving
+              {loadingLiveDoc
+                ? (lang === 'fr' ? 'Chargement...' : 'جاري التحميل...')
+                : saving
                 ? pickLang(lang, { ar: 'جاري الحفظ...', fr: 'Sauvegarde...', amz: 'ⴰⵃⴹⵓ...', en: 'Saving...', es: 'Guardando...', zh: '保存中...', pt: 'Guardando...', de: 'Speichern...', hi: 'सहेज रहा है...' })
                 : cooldownSec > 0
                 ? (lang === 'fr' ? `Patientez (${cooldownSec}s)` : `انتظر (${cooldownSec}ث)`)
@@ -1391,7 +1447,7 @@ export const AdminSiteBrandStudioPanel: React.FC<AdminSiteBrandStudioPanelProps>
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <button
               type="button"
-              disabled={saving || cooldownSec > 0}
+              disabled={saving || loadingLiveDoc || cooldownSec > 0}
               onClick={() => void handleSave()}
               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer"
             >

@@ -657,22 +657,27 @@ function clampNonEmptyString(value: unknown, maxLen: number, fallback: string): 
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
+function hasForbiddenUrlScheme(value: string): boolean {
+  return /^(?:data:|javascript:|vbscript:)/i.test(value) || /;base64,/i.test(value);
+}
+
 export function validateSiteBrandMediaAssets(
   draft: Pick<
     SiteBrandConfig,
     'siteLogoUrl' | 'printEmblemUrl' | 'cihQrImageUrl' | 'banks' | 'socialLinks'
   >
-): { ok: true } | { ok: false; reason: 'base64' | 'oversized_url'; fieldLabel: string } {
-  const mediaFields: Array<{ label: string; value: string }> = [
+): { ok: true } | { ok: false; reason: 'base64' | 'oversized_url' | 'invalid_url' | 'missing_bank_qr'; fieldLabel: string } {
+  const mediaFields: Array<{ label: string; value: string; required?: boolean }> = [
     { label: 'Site Logo URL', value: draft.siteLogoUrl || '' },
     { label: 'Print Emblem URL', value: draft.printEmblemUrl || '' },
     { label: 'CIH QR URL', value: draft.cihQrImageUrl || '' },
-    ...(Array.isArray(draft.banks)
-      ? draft.banks.map((b) => ({
-          label: `Bank QR (${b?.name || b?.id || 'bank'})`,
+    ...(Array.isArray(draft.banks) && draft.banks.length > 0
+      ? draft.banks.map((b, idx) => ({
+          label: idx === 0 ? 'banks[0].qrImageUrl' : `Bank QR (${b?.name || b?.id || `bank_${idx}`})`,
           value: b?.qrImageUrl || '',
+          required: idx === 0,
         }))
-      : []),
+      : [{ label: 'banks[0].qrImageUrl', value: '', required: true }]),
     ...(Array.isArray(draft.socialLinks)
       ? draft.socialLinks.map((s) => ({
           label: `Social Icon (${s?.label || s?.platform || 'social'})`,
@@ -683,16 +688,144 @@ export function validateSiteBrandMediaAssets(
 
   for (const item of mediaFields) {
     const trimmed = item.value.trim();
-    if (!trimmed) continue;
+    if (!trimmed) {
+      if (item.required) {
+        return { ok: false, reason: 'missing_bank_qr', fieldLabel: item.label };
+      }
+      continue;
+    }
     if (/^data:/i.test(trimmed) || /;base64,/i.test(trimmed)) {
       return { ok: false, reason: 'base64', fieldLabel: item.label };
     }
     if (trimmed.length > 500) {
       return { ok: false, reason: 'oversized_url', fieldLabel: item.label };
     }
+    if (/[\r\n]/.test(trimmed) || hasForbiddenUrlScheme(trimmed)) {
+      return { ok: false, reason: 'invalid_url', fieldLabel: item.label };
+    }
+    if (!trimmed.startsWith('https://') && !trimmed.startsWith('/')) {
+      return { ok: false, reason: 'invalid_url', fieldLabel: item.label };
+    }
   }
 
   return { ok: true };
+}
+
+export function validateSiteBrandUrls(
+  draft: Pick<
+    SiteBrandConfig,
+    | 'siteLogoUrl'
+    | 'printEmblemUrl'
+    | 'cihQrImageUrl'
+    | 'mapsUrl'
+    | 'googleReviewUrl'
+    | 'instagramUrl'
+    | 'tiktokUrl'
+    | 'facebookUrl'
+    | 'banks'
+    | 'socialLinks'
+    | 'sections'
+  >,
+  opts?: { requirePrimaryBankQr?: boolean }
+): string[] {
+  const issues: string[] = [];
+  const requirePrimaryBankQr = opts?.requirePrimaryBankQr ?? true;
+
+  const checkMedia = (label: string, val: unknown, required = false) => {
+    const trimmed = typeof val === 'string' ? val.trim() : '';
+    if (!trimmed) {
+      if (required) issues.push(`${label} is required (https:// or /...)`);
+      return;
+    }
+    if (trimmed.length > 500) {
+      issues.push(`${label} exceeds 500 chars`);
+      return;
+    }
+    if (/[\r\n]/.test(trimmed) || hasForbiddenUrlScheme(trimmed)) {
+      issues.push(`${label} uses a forbidden URL scheme`);
+      return;
+    }
+    if (!trimmed.startsWith('https://') && !trimmed.startsWith('/')) {
+      issues.push(`${label} must start with https:// or /`);
+    }
+  };
+
+  const checkExternal = (
+    label: string,
+    val: unknown,
+    maxLen: number,
+    allowRelativeOrContact = false,
+    httpsOnly = false
+  ) => {
+    const trimmed = typeof val === 'string' ? val.trim() : '';
+    if (!trimmed) return;
+    if (trimmed.length > maxLen) {
+      issues.push(`${label} exceeds ${maxLen} chars`);
+      return;
+    }
+    if (/[\r\n]/.test(trimmed) || hasForbiddenUrlScheme(trimmed)) {
+      issues.push(`${label} uses a forbidden URL scheme`);
+      return;
+    }
+    if (httpsOnly) {
+      if (!trimmed.startsWith('https://')) {
+        issues.push(`${label} must start with https://`);
+      }
+      return;
+    }
+    const valid = allowRelativeOrContact
+      ? trimmed.startsWith('https://') ||
+        trimmed.startsWith('http://') ||
+        trimmed.startsWith('/') ||
+        trimmed.startsWith('tel:') ||
+        trimmed.startsWith('mailto:')
+      : trimmed.startsWith('https://') || trimmed.startsWith('http://');
+    if (!valid) {
+      issues.push(
+        allowRelativeOrContact
+          ? `${label} must be https://, http://, /, tel:, or mailto:`
+          : `${label} must start with https:// or http://`
+      );
+    }
+  };
+
+  checkMedia('siteLogoUrl', draft.siteLogoUrl);
+  checkMedia('printEmblemUrl', draft.printEmblemUrl);
+  checkMedia('cihQrImageUrl', draft.cihQrImageUrl);
+  checkExternal('mapsUrl', draft.mapsUrl, 500, false, true);
+  checkExternal('googleReviewUrl', draft.googleReviewUrl, 500, false, true);
+  checkExternal('instagramUrl', draft.instagramUrl, 300);
+  checkExternal('tiktokUrl', draft.tiktokUrl, 300);
+  checkExternal('facebookUrl', draft.facebookUrl, 300);
+
+  if (!Array.isArray(draft.banks) || draft.banks.length === 0) {
+    if (requirePrimaryBankQr) {
+      issues.push('banks[0].qrImageUrl is required (at least one bank must be configured)');
+    }
+  } else {
+    draft.banks.forEach((b, idx) => {
+      checkMedia(
+        idx === 0 ? 'banks[0].qrImageUrl' : `banks[${idx}].qrImageUrl`,
+        b?.qrImageUrl,
+        idx === 0 && requirePrimaryBankQr
+      );
+    });
+  }
+
+  if (Array.isArray(draft.socialLinks)) {
+    draft.socialLinks.forEach((s, idx) => {
+      checkExternal(`socialLinks[${idx}].url`, s?.url, 500, true);
+      checkMedia(`socialLinks[${idx}].iconUrl`, s?.iconUrl, false);
+    });
+  }
+
+  if (Array.isArray(draft.sections)) {
+    draft.sections.forEach((sec, idx) => {
+      checkExternal(`sections[${idx}].ctaUrl`, sec?.ctaUrl, 300, true);
+    });
+  }
+
+  return issues;
 }
 
 function stripUndefinedDeep<T>(value: T): T {
@@ -2128,35 +2261,331 @@ function validateSiteBrandSchemaForRules(payload: SiteBrandConfig): string[] {
   return issues;
 }
 
+function pickNonEmptyString(incoming: unknown, existing: unknown): string {
+  const inc = typeof incoming === 'string' ? incoming.trim() : '';
+  if (inc.length > 0) return inc;
+  const ex = typeof existing === 'string' ? existing.trim() : '';
+  return ex;
+}
+
+export interface SiteBrandFetchResult {
+  exists: boolean;
+  raw: Record<string, unknown> | null;
+  config: SiteBrandConfig;
+  hasDisallowedKeys: boolean;
+}
+
+/**
+ * Loads the full current settings/siteBrandStudio document directly from Firestore.
+ */
+export async function fetchLatestSiteBrandConfig(): Promise<SiteBrandFetchResult> {
+  const ref = doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID);
+  const snap = await getDoc(ref);
+  recordFirestoreRead(1, 'site_brand_fetch_latest');
+  if (!snap.exists()) {
+    return {
+      exists: false,
+      raw: null,
+      config: cachedSiteBrandConfig,
+      hasDisallowedKeys: false,
+    };
+  }
+  const raw = snap.data() as Record<string, unknown>;
+  const hasDisallowedKeys = Object.keys(raw).some((k) => !SITE_BRAND_ALLOWED_KEYS.has(k));
+  const normalized = normalizeSiteBrandConfig(raw);
+  commitSiteBrandCache(normalized);
+  return {
+    exists: true,
+    raw,
+    config: normalized,
+    hasDisallowedKeys,
+  };
+}
+
+/**
+ * Merges incoming SiteBrandConfig edits onto the existing Firestore document so
+ * non-empty salon data (wifi, banks, socialLinks, mapsUrl, googleReviewUrl, etc.)
+ * is NEVER wiped by empty, blank, or missing draft fields.
+ */
+export function mergeSiteBrandWithExisting(
+  existingRaw: Record<string, unknown> | null,
+  incoming: SiteBrandConfig
+): SiteBrandConfig {
+  if (!existingRaw || typeof existingRaw !== 'object') {
+    return incoming;
+  }
+
+  const ex = existingRaw as Partial<SiteBrandConfig>;
+  const merged: SiteBrandConfig = { ...incoming };
+
+  const protectedScalarKeys: Array<keyof SiteBrandConfig> = [
+    'siteLogoUrl',
+    'printEmblemUrl',
+    'brandNameAr',
+    'brandNameFr',
+    'locationTagAr',
+    'locationTagFr',
+    'sloganAr',
+    'sloganFr',
+    'heroSubcopyAr',
+    'heroSubcopyFr',
+    'footerNoteAr',
+    'footerNoteFr',
+    'phoneDisplay',
+    'whatsappDigits',
+    'instagramHandle',
+    'instagramUrl',
+    'facebookHandle',
+    'facebookUrl',
+    'mapsUrl',
+    'googleReviewUrl',
+    'wifiSsid',
+    'wifiPassword',
+    'cihAccountHolder',
+    'cihAccountNumber',
+    'cihQrImageUrl',
+    'cihQrPayload',
+    'printMenuBankId',
+  ];
+
+  for (const key of protectedScalarKeys) {
+    const kept = pickNonEmptyString(incoming[key], ex[key]);
+    if (kept) {
+      (merged as unknown as Record<string, unknown>)[key] = kept;
+    }
+  }
+
+  // Preserve TikTok handle/URL unless incoming explicitly disabled TikTok
+  const incomingTiktokEntry = Array.isArray(incoming.socialLinks)
+    ? incoming.socialLinks.find((s) => s?.platform === 'tiktok')
+    : undefined;
+  const tiktokExplicitlyDisabled = Boolean(incomingTiktokEntry && incomingTiktokEntry.enabled === false);
+  if (!tiktokExplicitlyDisabled) {
+    const keptTtHandle = pickNonEmptyString(incoming.tiktokHandle, ex.tiktokHandle);
+    const keptTtUrl = pickNonEmptyString(incoming.tiktokUrl, ex.tiktokUrl);
+    if (keptTtHandle) merged.tiktokHandle = keptTtHandle;
+    if (keptTtUrl) merged.tiktokUrl = keptTtUrl;
+  }
+
+  if (
+    merged.wifiSecurity !== 'WPA' &&
+    merged.wifiSecurity !== 'WEP' &&
+    merged.wifiSecurity !== 'nopass'
+  ) {
+    merged.wifiSecurity =
+      ex.wifiSecurity === 'WEP' || ex.wifiSecurity === 'nopass' ? ex.wifiSecurity : 'WPA';
+  }
+
+  // Preserve banks & non-empty fields inside each bank entry (especially banks[0].qrImageUrl)
+  const existingBanks = Array.isArray(ex.banks)
+    ? (ex.banks.filter((b) => b && typeof b === 'object') as BankPaymentMethodConfig[])
+    : [];
+  const incomingBanks = Array.isArray(incoming.banks)
+    ? incoming.banks.filter((b) => b && typeof b === 'object')
+    : [];
+
+  if (incomingBanks.length === 0 && existingBanks.length > 0) {
+    merged.banks = existingBanks.map((b) => ({ ...b }));
+  } else if (incomingBanks.length > 0 && existingBanks.length > 0) {
+    merged.banks = incomingBanks.map((bank, idx) => {
+      const matched =
+        existingBanks.find((eb) => eb.id === bank.id) || (idx === 0 ? existingBanks[0] : undefined);
+      if (!matched) return { ...bank };
+      const note = pickNonEmptyString(bank.note, matched.note);
+      const nextBank: BankPaymentMethodConfig = {
+        ...matched,
+        ...bank,
+        name: pickNonEmptyString(bank.name, matched.name) || matched.name,
+        shortLabel: pickNonEmptyString(bank.shortLabel, matched.shortLabel),
+        accountHolder: pickNonEmptyString(bank.accountHolder, matched.accountHolder),
+        rib: pickNonEmptyString(bank.rib, matched.rib),
+        qrImageUrl: pickNonEmptyString(bank.qrImageUrl, matched.qrImageUrl),
+        enabled: typeof bank.enabled === 'boolean' ? bank.enabled : matched.enabled,
+      };
+      if (note) {
+        nextBank.note = note;
+      } else {
+        delete nextBank.note;
+      }
+      return nextBank;
+    });
+  }
+
+  // Preserve socialLinks & non-empty fields inside matching entries
+  const existingSocials = Array.isArray(ex.socialLinks)
+    ? (ex.socialLinks.filter((s) => s && typeof s === 'object') as SocialLinkConfig[])
+    : [];
+  const incomingSocials = Array.isArray(incoming.socialLinks)
+    ? incoming.socialLinks.filter((s) => s && typeof s === 'object')
+    : [];
+
+  if (incomingSocials.length === 0 && existingSocials.length > 0) {
+    merged.socialLinks = existingSocials.map((s) => ({ ...s }));
+  } else if (incomingSocials.length > 0 && existingSocials.length > 0) {
+    merged.socialLinks = incomingSocials.map((social) => {
+      const matched =
+        existingSocials.find((es) => es.id === social.id) ||
+        existingSocials.find((es) => es.platform === social.platform);
+      if (!matched) return { ...social };
+      const iconUrl = pickNonEmptyString(social.iconUrl, matched.iconUrl);
+      const nextSocial: SocialLinkConfig = {
+        ...matched,
+        ...social,
+        label: pickNonEmptyString(social.label, matched.label) || matched.label,
+        handle: pickNonEmptyString(social.handle, matched.handle),
+        url: pickNonEmptyString(social.url, matched.url),
+        enabled: typeof social.enabled === 'boolean' ? social.enabled : matched.enabled,
+        includeQr: typeof social.includeQr === 'boolean' ? social.includeQr : matched.includeQr,
+      };
+      if (iconUrl) {
+        nextSocial.iconUrl = iconUrl;
+      } else {
+        delete nextSocial.iconUrl;
+      }
+      return nextSocial;
+    });
+  }
+
+  // Preserve sections & existing translations if incoming sections are empty or missing copy
+  const existingSections = Array.isArray(ex.sections)
+    ? (ex.sections.filter((s) => s && typeof s === 'object') as HomeSectionConfigItem[])
+    : [];
+  const incomingSections = Array.isArray(incoming.sections)
+    ? incoming.sections.filter((s) => s && typeof s === 'object')
+    : [];
+
+  if (incomingSections.length === 0 && existingSections.length > 0) {
+    merged.sections = existingSections.map((s) => ({ ...s }));
+  } else if (incomingSections.length > 0 && existingSections.length > 0) {
+    merged.sections = incomingSections.map((sec) => {
+      const matched = existingSections.find((es) => es.key === sec.key);
+      if (!matched) return { ...sec };
+      return {
+        ...matched,
+        ...sec,
+        visible: typeof sec.visible === 'boolean' ? sec.visible : matched.visible,
+        order: typeof sec.order === 'number' ? sec.order : matched.order,
+        ...(matched.translations && !sec.translations ? { translations: matched.translations } : {}),
+      };
+    });
+  }
+
+  // Keep CIH legacy mirror synchronized with banks[0] / cih_bank if present
+  const primaryCihBank =
+    merged.banks.find((b) => b.id === 'cih_bank') || merged.banks[0];
+  if (primaryCihBank) {
+    if (primaryCihBank.accountHolder) merged.cihAccountHolder = primaryCihBank.accountHolder;
+    if (primaryCihBank.rib) merged.cihAccountNumber = primaryCihBank.rib;
+    if (primaryCihBank.qrImageUrl) merged.cihQrImageUrl = primaryCihBank.qrImageUrl;
+  }
+
+  return merged;
+}
+
 export async function saveSiteBrandConfig(
   draft: Omit<SiteBrandConfig, 'id' | 'updatedAt' | 'updatedBy'>,
   updatedBy: string
 ): Promise<SiteBrandConfig> {
   const docPath = `${SITE_BRAND_SETTINGS_COLLECTION}/${SITE_BRAND_DOC_ID}`;
   const operation = 'setDoc';
-  const mediaCheck = validateSiteBrandMediaAssets(draft);
-  if (!mediaCheck.ok) {
+  const ref = doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID);
+
+  // Reject explicitly forbidden/malformed URLs or base64 assets in the draft before touching Firestore
+  const preMergeUrlIssues = validateSiteBrandUrls(draft, { requirePrimaryBankQr: false });
+  if (preMergeUrlIssues.length > 0) {
     throw new SiteBrandSaveError(
-      mediaCheck.reason === 'base64' ? 'base64-not-allowed' : 'oversized-url',
-      `${mediaCheck.fieldLabel}: ${mediaCheck.reason}`,
+      preMergeUrlIssues.some((m) => m.includes('forbidden URL scheme'))
+        ? 'base64-not-allowed'
+        : 'invalid-argument',
+      preMergeUrlIssues.join('; '),
       docPath,
-      operation,
-      FIRESTORE_DATABASE_ID
+      'validateUrls',
+      FIRESTORE_DATABASE_ID,
+      { rejectedFields: preMergeUrlIssues }
     );
   }
 
   const actor = String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan';
   const nowIso = new Date().toISOString();
+
+  // Always preserve a local draft backup before reading/writing Firestore
+  const rawDraftForBackup: SiteBrandConfig = {
+    ...draft,
+    id: SITE_BRAND_DOC_ID,
+    updatedBy: actor,
+    updatedAt: nowIso,
+  };
+  saveSiteBrandDraftBackup(rawDraftForBackup, { pendingCloudSync: true });
+
+  const cooldown = acquireWriteCooldown('site_brand_save', SITE_BRAND_SAVE_COOLDOWN_MS);
+  if (!cooldown.allowed) {
+    throw new Error(`WRITE_COOLDOWN:${Math.ceil(cooldown.retryAfterMs / 1000)}`);
+  }
+
+  // Load the current full Firestore document so non-empty existing salon data is NEVER wiped
+  let existingRaw: Record<string, unknown> | null = null;
+  let existingHasDisallowedKeys = false;
+  try {
+    const latestSnap = await getDoc(ref);
+    recordFirestoreRead(1, 'site_brand_pre_save_merge');
+    if (latestSnap.exists()) {
+      existingRaw = latestSnap.data() as Record<string, unknown>;
+      existingHasDisallowedKeys = Object.keys(existingRaw).some(
+        (k) => !SITE_BRAND_ALLOWED_KEYS.has(k)
+      );
+    }
+  } catch (readErr) {
+    const readDiag = extractFirestoreFailure(readErr, 'getDoc(pre-save)', docPath);
+    console.error('[SiteBrandStudio] Pre-save read failed (aborting to prevent wiping live data):', readDiag);
+    saveSiteBrandDraftBackup(rawDraftForBackup, {
+      pendingCloudSync: true,
+      lastErrorCode: readDiag.errorCode,
+      lastErrorMessage: readDiag.errorMessage,
+    });
+    throw new SiteBrandSaveError(
+      readDiag.errorCode,
+      readDiag.errorMessage,
+      readDiag.docPath,
+      'getDoc(pre-save)',
+      readDiag.databaseId
+    );
+  }
+
+  const mergedDraft = mergeSiteBrandWithExisting(existingRaw, rawDraftForBackup);
   const normalized = pickStrictSiteBrandPayload(
-    stripUndefinedDeep(
-      normalizeSiteBrandConfig({
-        ...draft,
-        id: SITE_BRAND_DOC_ID,
-        updatedBy: actor,
-        updatedAt: nowIso,
-      })
-    )
+    stripUndefinedDeep(normalizeSiteBrandConfig(mergedDraft))
   );
+
+  // Validate banks[0].qrImageUrl and all URLs on the merged payload right before setDoc
+  const finalMediaCheck = validateSiteBrandMediaAssets(normalized);
+  const finalUrlIssues = validateSiteBrandUrls(normalized, { requirePrimaryBankQr: true });
+  if (!finalMediaCheck.ok || finalUrlIssues.length > 0) {
+    const combinedIssues = [
+      ...(!finalMediaCheck.ok
+        ? [`${finalMediaCheck.fieldLabel}: ${finalMediaCheck.reason}`]
+        : []),
+      ...finalUrlIssues,
+    ];
+    const uniqueIssues = Array.from(new Set(combinedIssues));
+    const code =
+      !finalMediaCheck.ok && finalMediaCheck.reason === 'base64'
+        ? 'base64-not-allowed'
+        : !finalMediaCheck.ok && finalMediaCheck.reason === 'oversized_url'
+        ? 'oversized-url'
+        : 'invalid-argument';
+    throw new SiteBrandSaveError(
+      code,
+      uniqueIssues.join('; '),
+      docPath,
+      'validateUrls',
+      FIRESTORE_DATABASE_ID,
+      {
+        payloadKeys: Object.keys(normalized),
+        payloadFieldTypes: describePayloadFieldTypes(normalized as unknown as Record<string, unknown>),
+        rejectedFields: uniqueIssues,
+      }
+    );
+  }
 
   const payloadKeys = Object.keys(normalized);
   const payloadFieldTypes = describePayloadFieldTypes(
@@ -2190,17 +2619,14 @@ export async function saveSiteBrandConfig(
     );
   }
 
-  // Always preserve a local draft backup on explicit save BEFORE hitting Firestore
-  saveSiteBrandDraftBackup(normalized, { pendingCloudSync: true });
-
-  const cooldown = acquireWriteCooldown('site_brand_save', SITE_BRAND_SAVE_COOLDOWN_MS);
-  if (!cooldown.allowed) {
-    throw new Error(`WRITE_COOLDOWN:${Math.ceil(cooldown.retryAfterMs / 1000)}`);
-  }
-
   try {
-    // Full-doc setDoc (no merge: true) so legacy/disallowed keys never persist in incoming() against hasOnly()
-    await setDoc(doc(db, SITE_BRAND_SETTINGS_COLLECTION, SITE_BRAND_DOC_ID), normalized);
+    if (existingHasDisallowedKeys) {
+      // All valid existing fields are already merged above; omit merge: true only to strip legacy disallowed keys for hasOnly()
+      console.warn('[SiteBrandStudio] Stripping legacy disallowed keys while preserving all valid fields');
+      await setDoc(ref, normalized);
+    } else {
+      await setDoc(ref, normalized, { merge: true });
+    }
     recordFirestoreWrite(1, 'site_brand_save');
     clearSiteBrandDraftBackup();
     commitSiteBrandCache(normalized, true);
