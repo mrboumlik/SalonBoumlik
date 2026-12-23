@@ -1,15 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Bell,
-  CalendarDays,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Cloud,
-  CloudOff,
   Edit3,
   Eye,
   EyeOff,
@@ -28,11 +23,11 @@ import {
   Trash2,
   Upload,
   X,
+  CalendarDays,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { Language } from '../types';
 import { CIH_QR_IMAGE_SRC, compressBankQrImageFile } from '../utils/cihReceipt';
-import { extractFirestoreFailure, FIRESTORE_DATABASE_ID } from '../utils/firebase';
 import { MultiLangText, pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
 import { formatDateTimeDMY, useTimeFormatMode } from '../utils/dateFormat';
@@ -97,14 +92,6 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [publishState, setPublishState] = useState<'idle' | 'published' | 'failed'>('idle');
-  const [saveErrorInfo, setSaveErrorInfo] = useState<{
-    databaseId: string;
-    docPath: string;
-    operation: string;
-    code: string;
-    message: string;
-  } | null>(null);
   const [expandedOptionsFieldId, setExpandedOptionsFieldId] = useState<string | null>(null);
   const [editingCustomFieldId, setEditingCustomFieldId] = useState<string | null>(null);
 
@@ -182,38 +169,13 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
     };
 
     setSaving(true);
-    setSaveErrorInfo(null);
-    const docPath = 'settings/bookingAndTrackingConfig';
-    const operation = 'setDoc';
     try {
       await saveBookingAndTrackingConfig(payload, staffName);
       setHasUnsavedChanges(false);
-      setPublishState('published');
-      setSaveErrorInfo(null);
-      showToast(successMsg, `${docPath} • DB: ${FIRESTORE_DATABASE_ID}`, 'success');
+      showToast(successMsg, '', 'success');
     } catch (err) {
-      const diag = extractFirestoreFailure(err, operation, docPath);
-      console.error('[AdminBookingTrackingConfigPanel] Failed to save booking & tracking config:', {
-        databaseId: diag.databaseId,
-        docPath: diag.docPath,
-        operation: diag.operation,
-        errorCode: diag.errorCode,
-        errorMessage: diag.errorMessage,
-        err,
-      });
-      setPublishState('failed');
-      setSaveErrorInfo({
-        databaseId: diag.databaseId,
-        docPath: diag.docPath,
-        operation: diag.operation,
-        code: diag.errorCode,
-        message: diag.errorMessage,
-      });
-      showToast(
-        `فشل النشر في Firestore ✗ (${diag.errorCode})`,
-        `${diag.operation} → ${diag.docPath} (DB: ${diag.databaseId})`,
-        'warning'
-      );
+      console.error('Failed to save booking & tracking config:', err);
+      showToast('تعذر حفظ الإعدادات في فايرستور. تحقق من الاتصال أو الصلاحيات.', '', 'warning');
     } finally {
       setSaving(false);
     }
@@ -389,37 +351,19 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
               <Sliders className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-                  {pickLang(lang, {
-                    ar: 'إعدادات الحجز والتتبع — التحكم الكامل متعدد اللغات',
-                    fr: 'Configuration Réservation & Suivi Multilingue',
-                    amz: 'ⵜⵉⵙⵖⴰⵍ ⵏ ⵓⵙⵉⵀⴰⵔ ⴷ ⵓⴹⴼⴰⵕ',
-                    en: 'Multi-Language Booking & Tracking Config Center',
-                    es: 'Configuración Multilingüe de Reserva y Seguimiento',
-                    zh: '多语言预约与追踪动态配置中心',
-                    pt: 'Configuração Multilíngue de Reserva e Rastreio',
-                    de: 'Mehrsprachige Buchungs- & Tracking-Konfiguration',
-                    hi: 'बहुभाषी बुकिंग और ट्रैकिंग कॉन्फ़िगरेशन सेंटर',
-                  })}
-                </h2>
-                {hasUnsavedChanges ? (
-                  <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 text-[10px] font-black text-amber-900 dark:text-amber-200 inline-flex items-center gap-1">
-                    <CloudOff className="w-3 h-3" />
-                    <span>غير منشور بعد</span>
-                  </span>
-                ) : publishState === 'failed' || saveErrorInfo ? (
-                  <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-500/20 border border-rose-300 dark:border-rose-500/40 text-[10px] font-black text-rose-800 dark:text-rose-200 inline-flex items-center gap-1">
-                    <CloudOff className="w-3 h-3" />
-                    <span>فشل النشر في Firestore ✗</span>
-                  </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 text-[10px] font-black text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1">
-                    <Cloud className="w-3 h-3" />
-                    <span>منشور في Firestore ✓</span>
-                  </span>
-                )}
-              </div>
+              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                {pickLang(lang, {
+                  ar: 'إعدادات الحجز والتتبع — التحكم الكامل متعدد اللغات',
+                  fr: 'Configuration Réservation & Suivi Multilingue',
+                  amz: 'ⵜⵉⵙⵖⴰⵍ ⵏ ⵓⵙⵉⵀⴰⵔ ⴷ ⵓⴹⴼⴰⵕ',
+                  en: 'Multi-Language Booking & Tracking Config Center',
+                  es: 'Configuración Multilingüe de Reserva y Seguimiento',
+                  zh: '多语言预约与追踪动态配置中心',
+                  pt: 'Configuração Multilíngue de Reserva e Rastreio',
+                  de: 'Mehrsprachige Buchungs- & Tracking-Konfiguration',
+                  hi: 'बहुभाषी बुकिंग और ट्रैकिंग कॉन्फ़िगरेशन सेंटर',
+                })}
+              </h2>
               <p className="text-xs text-stone-600 dark:text-zinc-400 mt-0.5">
                 {pickLang(lang, {
                   ar: 'تحكم في كل نصوص وخيارات الحجز، البنوك (CIH وغيرها)، وعناصر وإشعارات التتبع بجميع اللغات مع التراجع التلقائي للعربية عند ترك أي ترجمة فارغة (بدون المساس بأسعار الخدمات).',
@@ -470,43 +414,6 @@ export const AdminBookingTrackingConfigPanel: React.FC<AdminBookingTrackingConfi
             </button>
           </div>
         </div>
-
-        {saveErrorInfo && (
-          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-500/40 text-rose-950 dark:text-rose-100 space-y-1.5 text-xs">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-2 min-w-0 flex-1">
-                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 font-black">
-                    <span>فشل النشر في Firestore ✗ (مع السبب)</span>
-                    <span dir="ltr" className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-mono">
-                      {saveErrorInfo.code}
-                    </span>
-                    <span dir="ltr" className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-rose-300 dark:border-rose-500/40 text-[10px] font-mono">
-                      {`${saveErrorInfo.operation} → ${saveErrorInfo.docPath}`}
-                    </span>
-                    <span dir="ltr" className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-rose-300 dark:border-rose-500/40 text-[10px] font-mono">
-                      {`DB: ${saveErrorInfo.databaseId}`}
-                    </span>
-                  </div>
-                  {saveErrorInfo.message && (
-                    <p dir="ltr" className="text-[10px] font-mono text-rose-800 dark:text-rose-200 break-all">
-                      {saveErrorInfo.message}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSaveErrorInfo(null)}
-                aria-label="Close error banner"
-                className="p-1 rounded-lg hover:bg-rose-200/60 dark:hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 shrink-0 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Multi-Language Editor Switcher */}
         <div className="p-3 rounded-xl bg-stone-50 dark:bg-zinc-900/70 border border-stone-200 dark:border-zinc-800 space-y-2.5">

@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   setDoc,
 } from 'firebase/firestore';
@@ -17,13 +18,7 @@ import {
 } from '../types';
 import { TEAM_MEMBERS } from '../data/barbershopData';
 import { BASE_SERVICES } from './pricingEngine';
-import {
-  db,
-  extractFirestoreFailure,
-  handleFirestoreError,
-  isTransientFirestoreUnavailable,
-  OperationType,
-} from './firebase';
+import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   emitRealtimeSyncHint,
   registerRealtimeRefreshHandler,
@@ -176,18 +171,17 @@ function ensureBarberProfilesListener() {
       'profiles',
       async () => {
         if (profileListeners.size === 0) return;
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         ensureBarberProfilesListener();
         try {
-          const snap = await getDocs(collection(db, BARBER_PROFILES_COLLECTION));
+          let snap;
+          try {
+            snap = await getDocsFromServer(collection(db, BARBER_PROFILES_COLLECTION));
+          } catch {
+            snap = await getDocs(collection(db, BARBER_PROFILES_COLLECTION));
+          }
           commitProfilesCache(parseProfileDocs(snap.docs));
         } catch (err) {
-          const diag = extractFirestoreFailure(err, 'getDocs', BARBER_PROFILES_COLLECTION);
-          if (isTransientFirestoreUnavailable(diag)) {
-            console.warn('[BarberProfiles] Wake refresh deferred (offline/unavailable):', diag);
-          } else {
-            console.error('[BarberProfiles] Wake refresh failed:', diag);
-          }
+          console.warn('Barber profiles wake refresh warning:', err);
         }
       }
     );
@@ -201,12 +195,6 @@ function ensureBarberProfilesListener() {
       commitProfilesCache(parseProfileDocs(snapshot.docs));
     },
     (error) => {
-      const diag = extractFirestoreFailure(error, 'onSnapshot', BARBER_PROFILES_COLLECTION);
-      if (isTransientFirestoreUnavailable(diag)) {
-        console.warn('[BarberProfiles] Firestore listener temporarily unavailable:', diag);
-      } else {
-        console.error('[BarberProfiles] Firestore listener failed:', diag);
-      }
       if (activeProfilesUnsubscribe) {
         try {
           activeProfilesUnsubscribe();
@@ -270,10 +258,7 @@ export function useBarberProfiles(): Partial<
 export async function saveBarberProfile(
   profile: Omit<BarberProfileOverride, 'id' | 'updatedAt'>
 ): Promise<BarberProfileOverride> {
-  const barberId = String(profile.barberId || '').trim() as CaisseBarberId;
-  if (!/^[a-zA-Z0-9_-]{3,64}$/.test(barberId)) {
-    throw new Error(`Invalid barberId "${barberId}" (must be 3..64 safe identifier chars)`);
-  }
+  const barberId = profile.barberId;
   const path = `${BARBER_PROFILES_COLLECTION}/${barberId}`;
   const nowIso = new Date().toISOString().slice(0, 64);
 
@@ -311,7 +296,7 @@ export async function saveBarberProfile(
     ...(typeof profile.enableNoWaitOption === 'boolean'
       ? { enableNoWaitOption: profile.enableNoWaitOption }
       : {}),
-    updatedBy: String(profile.updatedBy || '').trim().slice(0, 100) || 'Staff',
+    updatedBy: String(profile.updatedBy || 'Staff').trim().slice(0, 100),
     updatedAt: nowIso,
   };
 

@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   setDoc,
 } from 'firebase/firestore';
@@ -12,13 +13,7 @@ import {
   BarberScheduleConfig,
   SalonProfileSettings,
 } from '../types';
-import {
-  db,
-  extractFirestoreFailure,
-  handleFirestoreError,
-  isTransientFirestoreUnavailable,
-  OperationType,
-} from './firebase';
+import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   emitRealtimeSyncHint,
   registerRealtimeRefreshHandler,
@@ -330,18 +325,17 @@ function ensureSchedulesListener() {
       'schedules',
       async () => {
         if (scheduleListeners.size === 0) return;
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         ensureSchedulesListener();
         try {
-          const snap = await getDocs(collection(db, BARBER_SCHEDULES_COLLECTION));
+          let snap;
+          try {
+            snap = await getDocsFromServer(collection(db, BARBER_SCHEDULES_COLLECTION));
+          } catch {
+            snap = await getDocs(collection(db, BARBER_SCHEDULES_COLLECTION));
+          }
           commitSchedulesCache(parseScheduleDocs(snap.docs));
         } catch (err) {
-          const diag = extractFirestoreFailure(err, 'getDocs', BARBER_SCHEDULES_COLLECTION);
-          if (isTransientFirestoreUnavailable(diag)) {
-            console.warn('[BarberSchedules] Wake refresh deferred (offline/unavailable):', diag);
-          } else {
-            console.error('[BarberSchedules] Wake refresh failed:', diag);
-          }
+          console.warn('Barber schedules wake refresh warning:', err);
         }
       }
     );
@@ -355,12 +349,6 @@ function ensureSchedulesListener() {
       commitSchedulesCache(parseScheduleDocs(snapshot.docs));
     },
     (error) => {
-      const diag = extractFirestoreFailure(error, 'onSnapshot', BARBER_SCHEDULES_COLLECTION);
-      if (isTransientFirestoreUnavailable(diag)) {
-        console.warn('[BarberSchedules] Firestore listener temporarily unavailable:', diag);
-      } else {
-        console.error('[BarberSchedules] Firestore listener failed:', diag);
-      }
       if (activeScheduleUnsubscribe) {
         try {
           activeScheduleUnsubscribe();
@@ -421,9 +409,6 @@ export async function saveBarberSchedule(
   config: Omit<BarberScheduleConfig, 'updatedAt'>
 ): Promise<BarberScheduleConfig> {
   const cleanId = config.barberId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
-  if (cleanId.length < 3) {
-    throw new Error(`Invalid barberId "${config.barberId}" (must be at least 3 chars)`);
-  }
   const path = `${BARBER_SCHEDULES_COLLECTION}/${cleanId}`;
 
   const cleanDateSlotBreaks = Array.isArray(config.dateSlotBreaks)
@@ -435,26 +420,24 @@ export async function saveBarberSchedule(
   const cleanDateHours = sanitizeCustomHoursMap(config.customDateHours, /^\d{4}-\d{2}-\d{2}$/, 60);
   const parsedHorizon = Number(config.bookingHorizonDays);
 
-  const payload: BarberScheduleConfig = JSON.parse(
-    JSON.stringify({
-      id: cleanId,
-      barberId: cleanId,
-      offWeekdays: Array.from(new Set(config.offWeekdays.filter((d) => d >= 0 && d <= 6))).slice(0, 7),
-      offDates: Array.from(new Set(config.offDates.map((d) => d.trim().slice(0, 20)).filter(Boolean))).slice(0, 60),
-      breakSlots: Array.from(new Set(config.breakSlots.map((s) => s.trim().slice(0, 16)).filter(Boolean))).slice(0, 20),
-      breakRanges: sanitizeBreakRanges(config.breakRanges),
-      dateSlotBlocks: Array.from(new Set(config.dateSlotBlocks.map((s) => s.trim().slice(0, 32)).filter(Boolean))).slice(0, 100),
-      ...(cleanDateSlotBreaks && cleanDateSlotBreaks.length > 0
-        ? { dateSlotBreaks: cleanDateSlotBreaks }
-        : {}),
-      ...(cleanWeekdayHours ? { customWeekdayHours: cleanWeekdayHours } : {}),
-      ...(cleanDateHours ? { customDateHours: cleanDateHours } : {}),
-      ...(Number.isFinite(parsedHorizon) && parsedHorizon >= MIN_BOOKING_HORIZON_DAYS
-        ? { bookingHorizonDays: clampBookingHorizonDays(parsedHorizon) }
-        : {}),
-      updatedAt: new Date().toISOString().slice(0, 64),
-    })
-  );
+  const payload: BarberScheduleConfig = {
+    id: cleanId,
+    barberId: cleanId,
+    offWeekdays: Array.from(new Set(config.offWeekdays.filter((d) => d >= 0 && d <= 6))).slice(0, 7),
+    offDates: Array.from(new Set(config.offDates.map((d) => d.trim().slice(0, 20)).filter(Boolean))).slice(0, 60),
+    breakSlots: Array.from(new Set(config.breakSlots.map((s) => s.trim().slice(0, 16)).filter(Boolean))).slice(0, 20),
+    breakRanges: sanitizeBreakRanges(config.breakRanges),
+    dateSlotBlocks: Array.from(new Set(config.dateSlotBlocks.map((s) => s.trim().slice(0, 32)).filter(Boolean))).slice(0, 100),
+    ...(cleanDateSlotBreaks && cleanDateSlotBreaks.length > 0
+      ? { dateSlotBreaks: cleanDateSlotBreaks }
+      : {}),
+    ...(cleanWeekdayHours ? { customWeekdayHours: cleanWeekdayHours } : {}),
+    ...(cleanDateHours ? { customDateHours: cleanDateHours } : {}),
+    ...(Number.isFinite(parsedHorizon) && parsedHorizon >= MIN_BOOKING_HORIZON_DAYS
+      ? { bookingHorizonDays: clampBookingHorizonDays(parsedHorizon) }
+      : {}),
+    updatedAt: new Date().toISOString().slice(0, 64),
+  };
 
   try {
     await setDoc(doc(db, BARBER_SCHEDULES_COLLECTION, cleanId), payload);

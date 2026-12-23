@@ -1,22 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
-import {
-  db,
-  extractFirestoreFailure,
-  FIRESTORE_DATABASE_ID,
-  isTransientFirestoreUnavailable,
-} from './firebase';
-import {
-  isQuotaSoftCapReached,
-  recordFirestoreRead,
-  recordFirestoreWrite,
-} from './firestoreQuotaStore';
-import {
-  emitRealtimeSyncHint,
-  registerRealtimeRefreshHandler,
-  resetResilientRetry,
-  scheduleResilientRetry,
-} from './realtimeSync';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { db } from './firebase';
+import { recordFirestoreRead, recordFirestoreWrite } from './firestoreQuotaStore';
 import { safeStorageGet, safeStorageSet } from './safeBrowser';
 import { formatDateTimeDMY } from './dateFormat';
 
@@ -30,21 +15,23 @@ const SALON_RULES_SYNC_EVENT = 'sb-salon-rules-sync-meta-change';
 
 export type SalonRulesExportTheme = 'dark_gold' | 'light_print';
 export type SalonRulesExportPageSize = 'a4' | 'a3';
-export type SalonRulesSyncStatus = 'published' | 'failed' | 'local_only' | 'dirty';
+export type SalonRulesSyncStatus = 'published' | 'local_only' | 'dirty';
 
 export interface SalonRulesSyncMeta {
   status: SalonRulesSyncStatus;
-  databaseId: string;
   lastPublishedAt?: string;
   lastPublishedBy?: string;
   lastErrorCode?: string;
   lastErrorMessage?: string;
-  lastErrorDocPath?: string;
-  lastErrorOperation?: string;
 }
 
-export const SALON_RULES_SECURITY_RULE_SNIPPET = `// Inside match /settings/{settingId} (create/update) in firestore.rules:
-(settingId == 'salonRulesConfig' && isValidSalonRulesConfig(incoming()))`;
+export const SALON_RULES_SECURITY_RULE_SNIPPET = `// Add inside match /settings/{settingId} (create/update) in firestore.rules:
+(settingId == 'salonRulesConfig'
+  && incoming().id == 'salonRulesConfig'
+  && incoming().rules is list
+  && incoming().rules.size() <= 40
+  && incoming().updatedAt is string
+  && incoming().updatedBy is string)`;
 
 export type SalonRuleIconKey =
   | 'bike'
@@ -89,7 +76,6 @@ export interface SalonRuleItem {
 }
 
 export interface SalonRulesConfig {
-  id: 'salonRulesConfig';
   version: 2;
   showHomeButton: boolean;
   showSocialLinks: boolean;
@@ -245,7 +231,6 @@ export const SALON_RULES_ITEMS = DEFAULT_SALON_RULES_ITEMS;
 
 export function createDefaultSalonRulesConfig(): SalonRulesConfig {
   return {
-    id: SALON_RULES_DOC_ID,
     version: 2,
     showHomeButton: true,
     showSocialLinks: true,
@@ -257,56 +242,12 @@ export function createDefaultSalonRulesConfig(): SalonRulesConfig {
     posterSubtitleAr: 'حفاظاً على راحتكم ونظافة الصالون وجودة الخدمة، يُرجى الالتزام بالتعليمات التالية داخل صالون بومليك.',
     footerNoteAr: 'شكراً لتفهمكم وتعاونكم • راحتكم وأناقتكم أولويتنا',
     updatedAt: '',
-    updatedBy: 'default',
+    updatedBy: '',
     rules: DEFAULT_SALON_RULES_ITEMS.map((r) => ({ ...r })),
   };
 }
 
 const VALID_ICON_KEYS = new Set<SalonRuleIconKey>(SALON_RULE_ICON_OPTIONS.map((o) => o.key));
-
-const SALON_RULES_ALLOWED_KEYS: ReadonlySet<string> = new Set([
-  'id',
-  'version',
-  'showHomeButton',
-  'showSocialLinks',
-  'showWebsiteAndMaps',
-  'showQrCodes',
-  'exportTheme',
-  'exportPageSize',
-  'posterTitleAr',
-  'posterSubtitleAr',
-  'footerNoteAr',
-  'updatedAt',
-  'updatedBy',
-  'rules',
-]);
-
-function stripUndefinedDeep<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return value
-      .filter((item) => item !== undefined)
-      .map((item) => stripUndefinedDeep(item)) as unknown as T;
-  }
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (v === undefined) continue;
-      out[k] = stripUndefinedDeep(v);
-    }
-    return out as T;
-  }
-  return value;
-}
-
-function pickStrictSalonRulesPayload(config: SalonRulesConfig): SalonRulesConfig {
-  const clean: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(config as unknown as Record<string, unknown>)) {
-    if (SALON_RULES_ALLOWED_KEYS.has(k) && v !== undefined) {
-      clean[k] = v;
-    }
-  }
-  return stripUndefinedDeep(clean as unknown as SalonRulesConfig);
-}
 
 function renumberRules(rules: SalonRuleItem[]): SalonRuleItem[] {
   return rules.map((r, idx) => ({
@@ -345,7 +286,6 @@ function sanitizeSalonRulesConfig(raw: unknown): SalonRulesConfig {
   const rules = rawRules
     ? renumberRules(
         rawRules
-          .slice(0, 40)
           .map((item, idx) => sanitizeRuleItem(item, idx))
           .filter((r): r is SalonRuleItem => Boolean(r))
       )
@@ -355,13 +295,8 @@ function sanitizeSalonRulesConfig(raw: unknown): SalonRulesConfig {
     obj.exportTheme === 'light_print' ? 'light_print' : 'dark_gold';
   const exportPageSize: SalonRulesExportPageSize =
     obj.exportPageSize === 'a3' ? 'a3' : 'a4';
-  const updatedBy =
-    typeof obj.updatedBy === 'string' && obj.updatedBy.trim()
-      ? obj.updatedBy.trim().slice(0, 100)
-      : 'default';
 
   return {
-    id: SALON_RULES_DOC_ID,
     version: 2,
     showHomeButton: obj.showHomeButton !== false,
     showSocialLinks: obj.showSocialLinks !== false,
@@ -372,8 +307,8 @@ function sanitizeSalonRulesConfig(raw: unknown): SalonRulesConfig {
     posterTitleAr: String(obj.posterTitleAr || defaults.posterTitleAr).trim().slice(0, 80) || defaults.posterTitleAr,
     posterSubtitleAr: String(obj.posterSubtitleAr || defaults.posterSubtitleAr).trim().slice(0, 260) || defaults.posterSubtitleAr,
     footerNoteAr: String(obj.footerNoteAr || defaults.footerNoteAr).trim().slice(0, 160) || defaults.footerNoteAr,
-    updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt.trim().slice(0, 64) : '',
-    updatedBy,
+    updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : '',
+    updatedBy: typeof obj.updatedBy === 'string' ? obj.updatedBy.trim().slice(0, 100) : '',
     rules: rules.length > 0 ? rules : defaults.rules,
   };
 }
@@ -408,27 +343,21 @@ export function getSalonRulesConfig(): SalonRulesConfig {
 export function getSalonRulesSyncMeta(): SalonRulesSyncMeta {
   try {
     const raw = safeStorageGet(SALON_RULES_SYNC_META_KEY);
-    if (!raw) return { status: 'local_only', databaseId: FIRESTORE_DATABASE_ID };
+    if (!raw) return { status: 'local_only' };
     const parsed = JSON.parse(raw) as Partial<SalonRulesSyncMeta>;
     const status: SalonRulesSyncStatus =
-      parsed.status === 'published' || parsed.status === 'failed' || parsed.status === 'dirty'
+      parsed.status === 'published' || parsed.status === 'dirty'
         ? parsed.status
         : 'local_only';
     return {
       status,
-      databaseId:
-        typeof parsed.databaseId === 'string' && parsed.databaseId
-          ? parsed.databaseId
-          : FIRESTORE_DATABASE_ID,
       lastPublishedAt: typeof parsed.lastPublishedAt === 'string' ? parsed.lastPublishedAt : undefined,
       lastPublishedBy: typeof parsed.lastPublishedBy === 'string' ? parsed.lastPublishedBy : undefined,
       lastErrorCode: typeof parsed.lastErrorCode === 'string' ? parsed.lastErrorCode : undefined,
       lastErrorMessage: typeof parsed.lastErrorMessage === 'string' ? parsed.lastErrorMessage : undefined,
-      lastErrorDocPath: typeof parsed.lastErrorDocPath === 'string' ? parsed.lastErrorDocPath : undefined,
-      lastErrorOperation: typeof parsed.lastErrorOperation === 'string' ? parsed.lastErrorOperation : undefined,
     };
   } catch {
-    return { status: 'local_only', databaseId: FIRESTORE_DATABASE_ID };
+    return { status: 'local_only' };
   }
 }
 
@@ -484,7 +413,6 @@ export function saveSalonRulesConfig(
     const prevMeta = getSalonRulesSyncMeta();
     saveSalonRulesSyncMeta({
       ...prevMeta,
-      databaseId: FIRESTORE_DATABASE_ID,
       status: prevMeta.lastPublishedAt ? 'dirty' : 'local_only',
     });
   }
@@ -494,82 +422,28 @@ export function saveSalonRulesConfig(
 export interface PublishSalonRulesResult {
   ok: boolean;
   config: SalonRulesConfig;
-  databaseId: string;
-  docPath: string;
-  operation: 'setDoc';
   code?: string;
   message?: string;
-}
-
-function validateSalonRulesSchemaForRules(payload: SalonRulesConfig): string[] {
-  const issues: string[] = [];
-  const raw = payload as unknown as Record<string, unknown>;
-  const required = [
-    'id',
-    'version',
-    'showHomeButton',
-    'showSocialLinks',
-    'showWebsiteAndMaps',
-    'showQrCodes',
-    'posterTitleAr',
-    'posterSubtitleAr',
-    'footerNoteAr',
-    'updatedAt',
-    'updatedBy',
-    'rules',
-  ];
-  for (const k of required) {
-    if (!(k in raw)) issues.push(`Missing required key "${k}"`);
-  }
-  for (const k of Object.keys(raw)) {
-    if (!SALON_RULES_ALLOWED_KEYS.has(k)) {
-      issues.push(`Disallowed key "${k}"`);
-    }
-  }
-  if (payload.id !== SALON_RULES_DOC_ID) {
-    issues.push(`Invalid id "${String(payload.id)}"`);
-  }
-  if (!Array.isArray(payload.rules) || payload.rules.length < 1 || payload.rules.length > 40) {
-    issues.push('rules must be list of 1..40');
-  } else {
-    payload.rules.forEach((r, idx) => {
-      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(r.id)) {
-        issues.push(`rules[${idx}].id invalid (${r.id})`);
-      }
-      if (!r.titleAr || r.titleAr.length > 120) {
-        issues.push(`rules[${idx}].titleAr length invalid (${r.titleAr?.length || 0})`);
-      }
-    });
-  }
-  if (typeof payload.updatedBy !== 'string' || payload.updatedBy.length < 1 || payload.updatedBy.length > 100) {
-    issues.push('updatedBy invalid');
-  }
-  if (typeof payload.updatedAt !== 'string' || payload.updatedAt.length < 10 || payload.updatedAt.length > 64) {
-    issues.push('updatedAt invalid');
-  }
-  return issues;
 }
 
 export async function publishSalonRulesConfigToFirestore(
   config: SalonRulesConfig,
   updatedBy: string
 ): Promise<PublishSalonRulesResult> {
-  const docPath = `${SALON_RULES_COLLECTION}/${SALON_RULES_DOC_ID}`;
-  const operation = 'setDoc' as const;
   const actor = String(updatedBy || 'Hassan').trim().slice(0, 100) || 'Hassan';
   const nowIso = new Date().toISOString();
-  const payload = pickStrictSalonRulesPayload(
-    sanitizeSalonRulesConfig({
+  const payload = {
+    ...sanitizeSalonRulesConfig({
       ...config,
-      id: SALON_RULES_DOC_ID,
       updatedAt: nowIso,
       updatedBy: actor,
-    })
-  );
-  const payloadKeys = Object.keys(payload);
-  const rejectedFields = validateSalonRulesSchemaForRules(payload);
+    }),
+    id: SALON_RULES_DOC_ID,
+    updatedAt: nowIso,
+    updatedBy: actor,
+  };
 
-  // Save draft locally before hitting Firestore; NEVER writes into settings/siteBrandStudio
+  // Always save locally first so edits are never lost
   saveSalonRulesConfig(payload, { markDirty: false });
 
   try {
@@ -577,145 +451,82 @@ export async function publishSalonRulesConfigToFirestore(
     recordFirestoreWrite(1, 'salon_rules_publish');
     saveSalonRulesSyncMeta({
       status: 'published',
-      databaseId: FIRESTORE_DATABASE_ID,
       lastPublishedAt: nowIso,
       lastPublishedBy: actor,
     });
-    emitRealtimeSyncHint('settings');
-    return {
-      ok: true,
-      config: payload,
-      databaseId: FIRESTORE_DATABASE_ID,
-      docPath,
-      operation,
-    };
+    return { ok: true, config: payload };
   } catch (error) {
-    const diag = extractFirestoreFailure(error, operation, docPath);
-    console.error('[SalonRulesConfig] Firestore write failed:', {
-      databaseId: diag.databaseId,
-      docPath: diag.docPath,
-      operation: diag.operation,
-      errorCode: diag.errorCode,
-      errorMessage: diag.errorMessage,
-      rejectedFields,
-      payloadKeys,
-      error,
-    });
-    const prev = getSalonRulesSyncMeta();
+    const rawCode =
+      typeof (error as { code?: unknown })?.code === 'string'
+        ? (error as { code: string }).code
+        : 'unknown';
+    const rawMessage =
+      error instanceof Error ? error.message : String(error || 'Firestore write failed');
     saveSalonRulesSyncMeta({
-      status: 'failed',
-      databaseId: diag.databaseId,
-      lastPublishedAt: prev.lastPublishedAt,
-      lastPublishedBy: prev.lastPublishedBy,
-      lastErrorCode: diag.errorCode,
-      lastErrorMessage: diag.errorMessage.slice(0, 240),
-      lastErrorDocPath: diag.docPath,
-      lastErrorOperation: diag.operation,
+      status: 'local_only',
+      lastPublishedAt: getSalonRulesSyncMeta().lastPublishedAt,
+      lastPublishedBy: getSalonRulesSyncMeta().lastPublishedBy,
+      lastErrorCode: rawCode,
+      lastErrorMessage: rawMessage.slice(0, 240),
     });
     return {
       ok: false,
       config: payload,
-      databaseId: diag.databaseId,
-      docPath: diag.docPath,
-      operation: diag.operation as 'setDoc',
-      code: diag.errorCode,
-      message: diag.errorMessage,
+      code: rawCode,
+      message: rawMessage,
     };
   }
 }
 
 let activeRulesUnsub: (() => void) | null = null;
-let rulesRefreshUnsub: (() => void) | null = null;
 const rulesRemoteSubscribers = new Set<(cfg: SalonRulesConfig) => void>();
 
-function applyRemoteSalonRules(remote: SalonRulesConfig): void {
-  const localMeta = getSalonRulesSyncMeta();
-  const localConfig = getSalonRulesConfig();
-  const localHasNewerDraft =
-    Boolean(localConfig.updatedAt) &&
-    (!remote.updatedAt || localConfig.updatedAt > remote.updatedAt);
-  if (localMeta.status === 'dirty' && localHasNewerDraft) {
-    return;
-  }
-  safeStorageSet(SALON_RULES_CONFIG_KEY, JSON.stringify(remote));
-  safeStorageSet(SALON_RULES_VISIBLE_KEY, remote.showHomeButton ? 'true' : 'false');
-  saveSalonRulesSyncMeta({
-    status: 'published',
-    databaseId: FIRESTORE_DATABASE_ID,
-    lastPublishedAt: remote.updatedAt || new Date().toISOString(),
-    lastPublishedBy: remote.updatedBy || 'Firestore',
-  });
-  dispatchConfigChange(remote);
-  rulesRemoteSubscribers.forEach((cb) => cb(remote));
-}
-
 function ensureSalonRulesListener(): void {
-  const docPath = `${SALON_RULES_COLLECTION}/${SALON_RULES_DOC_ID}`;
-  const ref = doc(db, SALON_RULES_COLLECTION, SALON_RULES_DOC_ID);
-
-  if (!rulesRefreshUnsub) {
-    rulesRefreshUnsub = registerRealtimeRefreshHandler(
-      'salon_rules_config',
-      'settings',
-      async () => {
-        if (rulesRemoteSubscribers.size === 0) return;
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-        if (isQuotaSoftCapReached()) return;
-        ensureSalonRulesListener();
-        try {
-          const snap = await getDoc(ref);
-          recordFirestoreRead(1, 'salon_rules_refresh');
-          if (snap.exists()) {
-            applyRemoteSalonRules(sanitizeSalonRulesConfig(snap.data()));
+  if (activeRulesUnsub) return;
+  try {
+    const ref = doc(db, SALON_RULES_COLLECTION, SALON_RULES_DOC_ID);
+    activeRulesUnsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.metadata?.fromCache) {
+          recordFirestoreRead(1, 'salon_rules_stream', true);
+        }
+        if (snap.exists()) {
+          const remote = sanitizeSalonRulesConfig(snap.data());
+          const localMeta = getSalonRulesSyncMeta();
+          const localConfig = getSalonRulesConfig();
+          const localHasNewerDraft =
+            Boolean(localConfig.updatedAt) &&
+            (!remote.updatedAt || localConfig.updatedAt > remote.updatedAt);
+          if (localMeta.status === 'dirty' || (localMeta.status === 'local_only' && localHasNewerDraft)) {
+            return;
           }
-        } catch (err) {
-          const diag = extractFirestoreFailure(err, 'getDoc', docPath);
-          if (isTransientFirestoreUnavailable(diag)) {
-            console.warn('[SalonRulesConfig] Wake refresh deferred (offline/unavailable):', diag);
-          } else {
-            console.error('[SalonRulesConfig] Wake refresh failed:', diag);
+          safeStorageSet(SALON_RULES_CONFIG_KEY, JSON.stringify(remote));
+          safeStorageSet(SALON_RULES_VISIBLE_KEY, remote.showHomeButton ? 'true' : 'false');
+          saveSalonRulesSyncMeta({
+            status: 'published',
+            lastPublishedAt: remote.updatedAt || new Date().toISOString(),
+            lastPublishedBy: remote.updatedBy || 'Firestore',
+          });
+          dispatchConfigChange(remote);
+          rulesRemoteSubscribers.forEach((cb) => cb(remote));
+        }
+      },
+      () => {
+        // Silently keep localStorage fallback if rules read is denied or offline
+        if (activeRulesUnsub) {
+          try {
+            activeRulesUnsub();
+          } catch {
+            // ignore
           }
+          activeRulesUnsub = null;
         }
       }
     );
+  } catch {
+    activeRulesUnsub = null;
   }
-
-  if (activeRulesUnsub) return;
-
-  activeRulesUnsub = onSnapshot(
-    ref,
-    (snap) => {
-      resetResilientRetry('salon_rules_config');
-      if (!snap.metadata?.fromCache) {
-        recordFirestoreRead(1, 'salon_rules_stream', true);
-      }
-      if (snap.exists()) {
-        applyRemoteSalonRules(sanitizeSalonRulesConfig(snap.data()));
-      }
-    },
-    (error) => {
-      const diag = extractFirestoreFailure(error, 'onSnapshot', docPath);
-      if (isTransientFirestoreUnavailable(diag)) {
-        console.warn('[SalonRulesConfig] Firestore listener temporarily unavailable:', diag);
-      } else {
-        console.error('[SalonRulesConfig] Firestore listener failed:', diag);
-      }
-      if (activeRulesUnsub) {
-        try {
-          activeRulesUnsub();
-        } catch {
-          // ignore
-        }
-        activeRulesUnsub = null;
-      }
-      scheduleResilientRetry(
-        'salon_rules_config',
-        () => rulesRemoteSubscribers.size > 0,
-        () => ensureSalonRulesListener(),
-        error
-      );
-    }
-  );
 }
 
 export function subscribeToSalonRulesConfig(
@@ -726,24 +537,13 @@ export function subscribeToSalonRulesConfig(
   ensureSalonRulesListener();
   return () => {
     rulesRemoteSubscribers.delete(onData);
-    if (rulesRemoteSubscribers.size === 0) {
-      resetResilientRetry('salon_rules_config');
-      if (activeRulesUnsub) {
-        try {
-          activeRulesUnsub();
-        } catch {
-          // ignore
-        }
-        activeRulesUnsub = null;
+    if (rulesRemoteSubscribers.size === 0 && activeRulesUnsub) {
+      try {
+        activeRulesUnsub();
+      } catch {
+        // ignore
       }
-      if (rulesRefreshUnsub) {
-        try {
-          rulesRefreshUnsub();
-        } catch {
-          // ignore
-        }
-        rulesRefreshUnsub = null;
-      }
+      activeRulesUnsub = null;
     }
   };
 }

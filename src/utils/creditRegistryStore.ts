@@ -4,7 +4,6 @@ import {
   deleteDoc,
   deleteField,
   doc,
-  getDoc,
   getDocs,
   getDocsFromServer,
   limit,
@@ -41,7 +40,6 @@ import {
   getEffectiveCaisseCreditRemaining,
   getManualCreditBarberBalances,
   getManualCreditRemainingForBarber,
-  computeEffectiveDateForWrite,
   getSalonBusinessDate,
   matchesCaisseBarber,
   recordCaisseCreditRepayment,
@@ -1060,12 +1058,6 @@ export async function addManualClientCredit(input: {
     ...(input.note?.trim() ? { note: input.note.trim().slice(0, 400) } : {}),
   };
 
-  const creditDateMeta = computeEffectiveDateForWrite(cleanDate, getTrustedNowMs());
-  record.effectiveDate = creditDateMeta.effectiveDate;
-  if (creditDateMeta.clockSkewed) {
-    record.clockSkewed = true;
-  }
-
   try {
     await setDoc(doc(db, CLIENT_CREDITS_COLLECTION, id), {
       ...record,
@@ -1096,48 +1088,38 @@ export async function updateManualClientCredit(
     note?: string;
   }
 ): Promise<void> {
-  let freshCurrent = current;
-  try {
-    const snap = await getDoc(doc(db, CLIENT_CREDITS_COLLECTION, creditId));
-    if (snap.exists()) {
-      freshCurrent = coerceManualCreditDoc(snap.data(), snap.id);
-    }
-  } catch {
-    // Offline fallback to caller snapshot
-  }
-
   const nowIso = getTrustedNowIso().slice(0, 64);
   const nextName =
     patch.clientName !== undefined
-      ? String(patch.clientName).trim().slice(0, 120) || freshCurrent.clientName
-      : freshCurrent.clientName;
+      ? String(patch.clientName).trim().slice(0, 120) || current.clientName
+      : current.clientName;
   const nextPhoneRaw =
     patch.clientPhone !== undefined
       ? String(patch.clientPhone).trim().slice(0, 40)
-      : freshCurrent.clientPhone;
+      : current.clientPhone;
   const nextNormalized = normalizeCreditPhoneKey(nextPhoneRaw);
 
   const nextOwed =
     patch.amountOwedMAD !== undefined
       ? clampCreditAmount(patch.amountOwedMAD)
-      : freshCurrent.amountOwedMAD;
-  const nextOriginal = Math.max(freshCurrent.originalAmountMAD, nextOwed);
+      : current.amountOwedMAD;
+  const nextOriginal = Math.max(current.originalAmountMAD, nextOwed);
   const nextStatus: ManualCreditStatus =
     nextOwed <= 0 ? 'paid' : nextOwed < nextOriginal ? 'partial' : 'open';
 
   const resolvedBarberId = resolveCaisseBarberId(
-    patch.barberId !== undefined ? patch.barberId || 'hassan' : freshCurrent.barberId || 'hassan',
-    patch.barberName !== undefined ? patch.barberName : freshCurrent.barberName
+    patch.barberId !== undefined ? patch.barberId || 'hassan' : current.barberId || 'hassan',
+    patch.barberName !== undefined ? patch.barberName : current.barberName
   );
   const resolvedBarberName = (
-    (patch.barberName !== undefined ? patch.barberName : freshCurrent.barberName) ||
+    (patch.barberName !== undefined ? patch.barberName : current.barberName) ||
     getCaisseBarberMeta(resolvedBarberId).arName
   )
     .trim()
     .slice(0, 100);
 
   // Reconcile per-barber balances cleanly if amount or barber changed
-  const prevBalances = getManualCreditBarberBalances(freshCurrent);
+  const prevBalances = getManualCreditBarberBalances(current);
   const balanceKeys = Object.keys(prevBalances);
   let nextBalances: Record<string, number> = {};
   if (nextOwed > 0) {
@@ -1158,17 +1140,17 @@ export async function updateManualClientCredit(
     }
   }
 
-  let nextTransactions = buildManualRecordBaselineTransactions(freshCurrent);
-  if (patch.amountOwedMAD !== undefined && Math.abs(nextOwed - freshCurrent.amountOwedMAD) >= 0.01) {
+  let nextTransactions = buildManualRecordBaselineTransactions(current);
+  if (patch.amountOwedMAD !== undefined && Math.abs(nextOwed - current.amountOwedMAD) >= 0.01) {
     const editTx: ClientCreditTransaction = {
       id: sanitizeCreditId(`tx_${getTrustedNowMs()}_${Math.random().toString(36).slice(2, 6)}`),
       type: 'edit',
-      amountMAD: Math.abs(Math.round((nextOwed - freshCurrent.amountOwedMAD) * 100) / 100),
+      amountMAD: Math.abs(Math.round((nextOwed - current.amountOwedMAD) * 100) / 100),
       balanceAfterMAD: nextOwed,
       barberId: resolvedBarberId,
       barberName: resolvedBarberName,
-      date: patch.creditDate?.trim() || freshCurrent.creditDate || getSalonBusinessDate(),
-      note: `تعديل الرصيد: ${freshCurrent.amountOwedMAD} ← ${nextOwed} MAD`,
+      date: patch.creditDate?.trim() || current.creditDate || getSalonBusinessDate(),
+      note: `تعديل الرصيد: ${current.amountOwedMAD} ← ${nextOwed} MAD`,
       source: 'manual',
       createdAt: nowIso,
       createdBy: 'Hassan ait boumlik',
@@ -1213,7 +1195,7 @@ export async function updateManualClientCredit(
   try {
     await updateDoc(doc(db, CLIENT_CREDITS_COLLECTION, creditId), payload);
     const updatedRec: ClientCreditRecord = {
-      ...freshCurrent,
+      ...current,
       clientName: nextName,
       clientPhone: nextPhoneRaw,
       normalizedPhone: nextNormalized,
@@ -1271,17 +1253,7 @@ export async function recordManualCreditPayment(
 ): Promise<void> {
   const cleanPay = clampCreditAmount(payAmountMAD);
   if (cleanPay <= 0) return;
-  let freshRecord = record;
-  try {
-    const snap = await getDoc(doc(db, CLIENT_CREDITS_COLLECTION, record.id));
-    if (snap.exists()) {
-      freshRecord = coerceManualCreditDoc(snap.data(), snap.id);
-    }
-  } catch {
-    // Offline fallback to caller snapshot
-  }
-
-  const prevRemaining = getEffectiveManualCreditRemaining(freshRecord);
+  const prevRemaining = getEffectiveManualCreditRemaining(record);
   const appliedPay = Math.min(prevRemaining, cleanPay);
   if (appliedPay <= 0) return;
 
@@ -1293,7 +1265,7 @@ export async function recordManualCreditPayment(
   const nowIso = getTrustedNowIso().slice(0, 64);
   const payMethod: PaymentMethod =
     options?.paymentMethod === 'online_bank' ? 'online_bank' : 'cash';
-  const prevOnlinePaid = clampCreditAmount(Number(freshRecord.onlineBankPaidMAD) || 0);
+  const prevOnlinePaid = clampCreditAmount(Number(record.onlineBankPaidMAD) || 0);
   const nextOnlinePaid =
     options?.actionType !== 'clear' && payMethod === 'online_bank'
       ? clampCreditAmount(prevOnlinePaid + appliedPay)
@@ -1301,7 +1273,7 @@ export async function recordManualCreditPayment(
   const cleanActor = String(options?.actorName || '').trim().slice(0, 100);
 
   // Deduct cleanly across per-barber balances (targeted barber first if provided)
-  const prevBalances = getManualCreditBarberBalances(freshRecord, options?.rosterMembers);
+  const prevBalances = getManualCreditBarberBalances(record, options?.rosterMembers);
   const nextBalances: Record<string, number> = { ...prevBalances };
   let remToDeduct = appliedPay;
 
@@ -1317,8 +1289,8 @@ export async function recordManualCreditPayment(
 
   if (remToDeduct > 0) {
     const orderedKeys = Object.keys(nextBalances).sort((a, b) => {
-      if (a === freshRecord.barberId) return -1;
-      if (b === freshRecord.barberId) return 1;
+      if (a === record.barberId) return -1;
+      if (b === record.barberId) return 1;
       return (nextBalances[b] || 0) - (nextBalances[a] || 0);
     });
     for (const k of orderedKeys) {
@@ -1335,7 +1307,7 @@ export async function recordManualCreditPayment(
   const txBarberId =
     targetCanonical ||
     Object.keys(prevBalances)[0] ||
-    resolveCaisseBarberId(freshRecord.barberId || 'hassan', freshRecord.barberName, options?.rosterMembers);
+    resolveCaisseBarberId(record.barberId || 'hassan', record.barberName, options?.rosterMembers);
   const txBarberName = getCaisseBarberMeta(txBarberId, options?.rosterMembers).arName;
 
   const newTx: ClientCreditTransaction = {
@@ -1355,7 +1327,7 @@ export async function recordManualCreditPayment(
   };
   const nextTransactions = [
     newTx,
-    ...buildManualRecordBaselineTransactions(freshRecord, options?.rosterMembers),
+    ...buildManualRecordBaselineTransactions(record, options?.rosterMembers),
   ].slice(0, 100);
 
   const payload: Record<string, unknown> = {

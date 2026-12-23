@@ -1,34 +1,13 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { BASE_SERVICES } from './pricingEngine';
 import { Language } from '../types';
-import {
-  db,
-  extractFirestoreFailure,
-  FIRESTORE_DATABASE_ID,
-  isTransientFirestoreUnavailable,
-} from './firebase';
-import {
-  isQuotaSoftCapReached,
-  recordFirestoreRead,
-  recordFirestoreWrite,
-} from './firestoreQuotaStore';
-import {
-  emitRealtimeSyncHint,
-  registerRealtimeRefreshHandler,
-  resetResilientRetry,
-  scheduleResilientRetry,
-} from './realtimeSync';
+import { db } from './firebase';
+import { recordFirestoreRead, recordFirestoreWrite } from './firestoreQuotaStore';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from './safeBrowser';
 
 export const LOYALTY_CONFIG_STORAGE_KEY = 'salon_boumlik_loyalty_config_v1';
-export const LOYALTY_CONFIG_SYNC_META_KEY = 'salon_boumlik_loyalty_sync_meta_v1';
-const LOYALTY_CONFIG_SYNC_EVENT = 'sb-loyalty-sync-meta-change';
-export const LOYALTY_CONFIG_COLLECTION = 'settings';
-export const LOYALTY_CONFIG_DOC_ID = 'loyaltyConfig';
-
-export const LOYALTY_CONFIG_SECURITY_RULE_SNIPPET = `// Inside match /settings/{settingId} (create/update) in firestore.rules:
-(settingId == 'loyaltyConfig' && isValidLoyaltyConfig(incoming()))`;
+const LOYALTY_CONFIG_DOC_ID = 'loyaltyConfig';
 
 export interface LoyaltyCashTier {
   id: string;
@@ -80,25 +59,9 @@ export interface LoyaltyConfig {
   updatedAt: string;
 }
 
-export type LoyaltySyncStatus = 'published' | 'failed' | 'local_only' | 'dirty';
-
-export interface LoyaltyConfigSyncMeta {
-  status: LoyaltySyncStatus;
-  databaseId: string;
-  lastPublishedAt?: string;
-  lastPublishedBy?: string;
-  lastErrorCode?: string;
-  lastErrorMessage?: string;
-  lastErrorDocPath?: string;
-  lastErrorOperation?: string;
-}
-
 export interface LoyaltyConfigSaveResult {
   savedToCloud: boolean;
   savedLocally: boolean;
-  databaseId: string;
-  docPath: string;
-  operation: 'setDoc';
   errorCode?: string;
   errorMessage?: string;
   config: LoyaltyConfig;
@@ -225,49 +188,6 @@ function safeId(raw: unknown, fallback: string): string {
   return cleaned.length >= 2 ? cleaned : fallback;
 }
 
-const LOYALTY_CONFIG_ALLOWED_KEYS: ReadonlySet<string> = new Set([
-  'id',
-  'madPerPoint',
-  'pointsPerMad',
-  'minPointsPerVisit',
-  'maxPointsPerVisit',
-  'maxDiscountPerTicketMAD',
-  'visitMilestoneStep',
-  'allowStackingMilestoneAndPoints',
-  'servicePointsOverrides',
-  'cashTiers',
-  'serviceRewards',
-  'updatedBy',
-  'updatedAt',
-]);
-
-function stripUndefinedDeep<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return value
-      .filter((item) => item !== undefined)
-      .map((item) => stripUndefinedDeep(item)) as unknown as T;
-  }
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (v === undefined) continue;
-      out[k] = stripUndefinedDeep(v);
-    }
-    return out as T;
-  }
-  return value;
-}
-
-function pickStrictLoyaltyPayload(config: LoyaltyConfig): LoyaltyConfig {
-  const clean: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(config as unknown as Record<string, unknown>)) {
-    if (LOYALTY_CONFIG_ALLOWED_KEYS.has(k) && v !== undefined) {
-      clean[k] = v;
-    }
-  }
-  return stripUndefinedDeep(clean as unknown as LoyaltyConfig);
-}
-
 export function sanitizeLoyaltyConfig(raw: Partial<LoyaltyConfig> | null | undefined): LoyaltyConfig {
   const src = raw && typeof raw === 'object' ? raw : {};
   const madPerPoint = clampNum(src.madPerPoint, DEFAULT_LOYALTY_CONFIG.madPerPoint, 1, 200);
@@ -314,22 +234,15 @@ export function sanitizeLoyaltyConfig(raw: Partial<LoyaltyConfig> | null | undef
       const discountMAD = clampNum(tier?.discountMAD, (idx + 1) * 5, 1, 500);
       // Strictly enforce single conversion formula: pointsCost = discountMAD * pointsPerMad
       const enforcedPointsCost = Math.max(1, Math.round(discountMAD * pointsPerMad));
-      const cleanTier: LoyaltyCashTier = {
+      return {
         id: safeId(tier?.id, `cash-tier-${idx + 1}`),
         pointsCost: enforcedPointsCost,
         discountMAD,
         enabled: typeof tier?.enabled === 'boolean' ? tier.enabled : true,
+        labelAr: typeof tier?.labelAr === 'string' ? tier.labelAr.trim().slice(0, 80) : undefined,
+        labelFr: typeof tier?.labelFr === 'string' ? tier.labelFr.trim().slice(0, 80) : undefined,
+        labelEn: typeof tier?.labelEn === 'string' ? tier.labelEn.trim().slice(0, 80) : undefined,
       };
-      if (typeof tier?.labelAr === 'string' && tier.labelAr.trim()) {
-        cleanTier.labelAr = tier.labelAr.trim().slice(0, 80);
-      }
-      if (typeof tier?.labelFr === 'string' && tier.labelFr.trim()) {
-        cleanTier.labelFr = tier.labelFr.trim().slice(0, 80);
-      }
-      if (typeof tier?.labelEn === 'string' && tier.labelEn.trim()) {
-        cleanTier.labelEn = tier.labelEn.trim().slice(0, 80);
-      }
-      return cleanTier;
     })
     .sort((a, b) => a.discountMAD - b.discountMAD);
 
@@ -353,7 +266,7 @@ export function sanitizeLoyaltyConfig(raw: Partial<LoyaltyConfig> | null | undef
         undefined,
         { pointsPerMad }
       );
-      const cleanReward: LoyaltyServiceReward = {
+      return {
         id: safeId(reward?.id, `srv-reward-${idx + 1}`),
         rewardKind: kind,
         serviceId,
@@ -371,26 +284,22 @@ export function sanitizeLoyaltyConfig(raw: Partial<LoyaltyConfig> | null | undef
           ? reward.labelEn.trim()
           : fallback.labelEn
         ).slice(0, 80),
+        descriptionAr:
+          typeof reward?.descriptionAr === 'string'
+            ? reward.descriptionAr.trim().slice(0, 140)
+            : fallback.descriptionAr,
+        descriptionFr:
+          typeof reward?.descriptionFr === 'string'
+            ? reward.descriptionFr.trim().slice(0, 140)
+            : fallback.descriptionFr,
+        descriptionEn:
+          typeof reward?.descriptionEn === 'string'
+            ? reward.descriptionEn.trim().slice(0, 140)
+            : fallback.descriptionEn,
       };
-      const descAr =
-        typeof reward?.descriptionAr === 'string' && reward.descriptionAr.trim()
-          ? reward.descriptionAr.trim().slice(0, 140)
-          : fallback.descriptionAr;
-      const descFr =
-        typeof reward?.descriptionFr === 'string' && reward.descriptionFr.trim()
-          ? reward.descriptionFr.trim().slice(0, 140)
-          : fallback.descriptionFr;
-      const descEn =
-        typeof reward?.descriptionEn === 'string' && reward.descriptionEn.trim()
-          ? reward.descriptionEn.trim().slice(0, 140)
-          : fallback.descriptionEn;
-      if (descAr) cleanReward.descriptionAr = descAr;
-      if (descFr) cleanReward.descriptionFr = descFr;
-      if (descEn) cleanReward.descriptionEn = descEn;
-      return cleanReward;
     });
 
-  return stripUndefinedDeep({
+  return {
     id: 'loyaltyConfig',
     madPerPoint,
     pointsPerMad,
@@ -404,10 +313,10 @@ export function sanitizeLoyaltyConfig(raw: Partial<LoyaltyConfig> | null | undef
     serviceRewards,
     updatedBy: String(src.updatedBy || 'default').trim().slice(0, 80) || 'default',
     updatedAt:
-      typeof src.updatedAt === 'string' && src.updatedAt.trim().length >= 10
+      typeof src.updatedAt === 'string' && src.updatedAt.trim()
         ? src.updatedAt.trim().slice(0, 64)
         : new Date().toISOString(),
-  });
+  };
 }
 
 function readLocalLoyaltyConfig(): LoyaltyConfig | null {
@@ -430,75 +339,8 @@ function writeLocalLoyaltyConfig(config: LoyaltyConfig): boolean {
   }
 }
 
-export function getLoyaltyConfigSyncMeta(): LoyaltyConfigSyncMeta {
-  try {
-    const raw = safeStorageGet(LOYALTY_CONFIG_SYNC_META_KEY);
-    if (!raw) return { status: 'local_only', databaseId: FIRESTORE_DATABASE_ID };
-    const parsed = JSON.parse(raw) as Partial<LoyaltyConfigSyncMeta>;
-    const status: LoyaltySyncStatus =
-      parsed.status === 'published' || parsed.status === 'failed' || parsed.status === 'dirty'
-        ? parsed.status
-        : 'local_only';
-    return {
-      status,
-      databaseId:
-        typeof parsed.databaseId === 'string' && parsed.databaseId
-          ? parsed.databaseId
-          : FIRESTORE_DATABASE_ID,
-      lastPublishedAt: typeof parsed.lastPublishedAt === 'string' ? parsed.lastPublishedAt : undefined,
-      lastPublishedBy: typeof parsed.lastPublishedBy === 'string' ? parsed.lastPublishedBy : undefined,
-      lastErrorCode: typeof parsed.lastErrorCode === 'string' ? parsed.lastErrorCode : undefined,
-      lastErrorMessage:
-        typeof parsed.lastErrorMessage === 'string' ? parsed.lastErrorMessage : undefined,
-      lastErrorDocPath:
-        typeof parsed.lastErrorDocPath === 'string' ? parsed.lastErrorDocPath : undefined,
-      lastErrorOperation:
-        typeof parsed.lastErrorOperation === 'string' ? parsed.lastErrorOperation : undefined,
-    };
-  } catch {
-    return { status: 'local_only', databaseId: FIRESTORE_DATABASE_ID };
-  }
-}
-
-function saveLoyaltyConfigSyncMeta(meta: LoyaltyConfigSyncMeta): LoyaltyConfigSyncMeta {
-  safeStorageSet(LOYALTY_CONFIG_SYNC_META_KEY, JSON.stringify(meta));
-  if (typeof window !== 'undefined') {
-    try {
-      window.dispatchEvent(new CustomEvent<LoyaltyConfigSyncMeta>(LOYALTY_CONFIG_SYNC_EVENT, { detail: meta }));
-    } catch {
-      // ignore dispatch error
-    }
-  }
-  return meta;
-}
-
-export function useLoyaltyConfigSyncMeta(): LoyaltyConfigSyncMeta {
-  const [meta, setMeta] = useState<LoyaltyConfigSyncMeta>(() => getLoyaltyConfigSyncMeta());
-
-  useEffect(() => {
-    const onCustom = (e: Event) => {
-      const detail = (e as CustomEvent<LoyaltyConfigSyncMeta>).detail;
-      setMeta(detail || getLoyaltyConfigSyncMeta());
-    };
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === LOYALTY_CONFIG_SYNC_META_KEY) {
-        setMeta(getLoyaltyConfigSyncMeta());
-      }
-    };
-    window.addEventListener(LOYALTY_CONFIG_SYNC_EVENT, onCustom);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener(LOYALTY_CONFIG_SYNC_EVENT, onCustom);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
-
-  return meta;
-}
-
 let cachedLoyaltyConfig: LoyaltyConfig = readLocalLoyaltyConfig() || DEFAULT_LOYALTY_CONFIG;
 let activeUnsub: (() => void) | null = null;
-let loyaltyRefreshUnsub: (() => void) | null = null;
 const configListeners = new Set<(cfg: LoyaltyConfig) => void>();
 
 function notifyListeners(cfg: LoyaltyConfig): void {
@@ -512,84 +354,31 @@ function notifyListeners(cfg: LoyaltyConfig): void {
   });
 }
 
-function applyRemoteLoyaltyConfig(remote: LoyaltyConfig): void {
-  writeLocalLoyaltyConfig(remote);
-  saveLoyaltyConfigSyncMeta({
-    status: 'published',
-    databaseId: FIRESTORE_DATABASE_ID,
-    lastPublishedAt: remote.updatedAt || new Date().toISOString(),
-    lastPublishedBy: remote.updatedBy || 'Firestore',
-  });
-  notifyListeners(remote);
-}
-
 function ensureLoyaltyConfigListener(): void {
-  const docPath = `${LOYALTY_CONFIG_COLLECTION}/${LOYALTY_CONFIG_DOC_ID}`;
-  const ref = doc(db, LOYALTY_CONFIG_COLLECTION, LOYALTY_CONFIG_DOC_ID);
-
-  if (!loyaltyRefreshUnsub) {
-    loyaltyRefreshUnsub = registerRealtimeRefreshHandler(
-      'loyalty_config',
-      'settings',
-      async () => {
-        if (configListeners.size === 0) return;
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-        if (isQuotaSoftCapReached()) return;
-        ensureLoyaltyConfigListener();
-        try {
-          const snap = await getDoc(ref);
-          recordFirestoreRead(1, 'loyalty_config_refresh');
-          if (snap.exists()) {
-            applyRemoteLoyaltyConfig(sanitizeLoyaltyConfig(snap.data() as Partial<LoyaltyConfig>));
-          }
-        } catch (err) {
-          const diag = extractFirestoreFailure(err, 'getDoc', docPath);
-          if (isTransientFirestoreUnavailable(diag)) {
-            console.warn('[LoyaltyConfig] Wake refresh deferred (offline/unavailable):', diag);
-          } else {
-            console.error('[LoyaltyConfig] Wake refresh failed:', diag);
-          }
+  if (activeUnsub) return;
+  try {
+    const ref = doc(db, 'settings', LOYALTY_CONFIG_DOC_ID);
+    activeUnsub = onSnapshot(
+      ref,
+      (snap) => {
+        recordFirestoreRead(1, 'loyalty_config_stream', true);
+        if (snap.exists()) {
+          const remote = sanitizeLoyaltyConfig(snap.data() as Partial<LoyaltyConfig>);
+          writeLocalLoyaltyConfig(remote);
+          notifyListeners(remote);
+        }
+      },
+      (err) => {
+        // Silently retain local/default config if Firestore rules block or offline
+        const code = (err as { code?: string })?.code;
+        if (code !== 'permission-denied') {
+          console.warn('[LoyaltyConfig] snapshot warning:', err);
         }
       }
     );
+  } catch (err) {
+    console.warn('[LoyaltyConfig] listener init warning:', err);
   }
-
-  if (activeUnsub) return;
-
-  activeUnsub = onSnapshot(
-    ref,
-    (snap) => {
-      resetResilientRetry('loyalty_config');
-      if (!snap.metadata?.fromCache) {
-        recordFirestoreRead(1, 'loyalty_config_stream', true);
-      }
-      if (snap.exists()) {
-        applyRemoteLoyaltyConfig(sanitizeLoyaltyConfig(snap.data() as Partial<LoyaltyConfig>));
-      }
-    },
-    (error) => {
-      const diag = extractFirestoreFailure(error, 'onSnapshot', docPath);
-      if (isTransientFirestoreUnavailable(diag)) {
-        console.warn('[LoyaltyConfig] Firestore listener temporarily unavailable:', diag);
-      } else {
-        console.error('[LoyaltyConfig] Firestore listener failed:', diag);
-      }
-      if (activeUnsub) {
-        try {
-          activeUnsub();
-        } catch {
-          // ignore
-        }
-        activeUnsub = null;
-      }
-      scheduleResilientRetry(
-        'loyalty_config',
-        () => configListeners.size > 0,
-        () => ensureLoyaltyConfigListener(),
-        error
-      );
-    }
-  );
 }
 
 export function getCachedLoyaltyConfig(): LoyaltyConfig {
@@ -602,24 +391,13 @@ export function subscribeToLoyaltyConfig(listener: (cfg: LoyaltyConfig) => void)
   listener(cachedLoyaltyConfig);
   return () => {
     configListeners.delete(listener);
-    if (configListeners.size === 0) {
-      resetResilientRetry('loyalty_config');
-      if (activeUnsub) {
-        try {
-          activeUnsub();
-        } catch {
-          // ignore
-        }
-        activeUnsub = null;
+    if (configListeners.size === 0 && activeUnsub) {
+      try {
+        activeUnsub();
+      } catch {
+        // ignore
       }
-      if (loyaltyRefreshUnsub) {
-        try {
-          loyaltyRefreshUnsub();
-        } catch {
-          // ignore
-        }
-        loyaltyRefreshUnsub = null;
-      }
+      activeUnsub = null;
     }
   };
 }
@@ -636,102 +414,33 @@ export function useLoyaltyConfig(): LoyaltyConfig {
   return cfg;
 }
 
-function validateLoyaltyConfigSchemaForRules(payload: LoyaltyConfig): string[] {
-  const issues: string[] = [];
-  const raw = payload as unknown as Record<string, unknown>;
-  for (const k of LOYALTY_CONFIG_ALLOWED_KEYS) {
-    if (!(k in raw)) issues.push(`Missing required key "${k}"`);
-  }
-  for (const k of Object.keys(raw)) {
-    if (!LOYALTY_CONFIG_ALLOWED_KEYS.has(k)) {
-      issues.push(`Disallowed key "${k}"`);
-    }
-  }
-  if (payload.id !== LOYALTY_CONFIG_DOC_ID) {
-    issues.push(`Invalid id "${String(payload.id)}"`);
-  }
-  if (!Array.isArray(payload.cashTiers) || payload.cashTiers.length < 1 || payload.cashTiers.length > 12) {
-    issues.push('cashTiers must be list of 1..12');
-  }
-  if (!Array.isArray(payload.serviceRewards) || payload.serviceRewards.length > 6) {
-    issues.push('serviceRewards must be list of 0..6');
-  }
-  return issues;
-}
-
 export async function saveLoyaltyConfig(
   draft: Partial<LoyaltyConfig>,
   updatedBy = 'master'
 ): Promise<LoyaltyConfigSaveResult> {
-  const docPath = `${LOYALTY_CONFIG_COLLECTION}/${LOYALTY_CONFIG_DOC_ID}`;
-  const operation = 'setDoc' as const;
-  const actor = String(updatedBy || 'master').trim().slice(0, 80) || 'master';
-  const nowIso = new Date().toISOString();
-
-  const sanitized = pickStrictLoyaltyPayload(
-    sanitizeLoyaltyConfig({
-      ...cachedLoyaltyConfig,
-      ...draft,
-      id: LOYALTY_CONFIG_DOC_ID,
-      updatedBy: actor,
-      updatedAt: nowIso,
-    })
-  );
-  const payloadKeys = Object.keys(sanitized);
-  const rejectedFields = validateLoyaltyConfigSchemaForRules(sanitized);
+  const sanitized = sanitizeLoyaltyConfig({
+    ...cachedLoyaltyConfig,
+    ...draft,
+    id: 'loyaltyConfig',
+    updatedBy: String(updatedBy || 'master').trim().slice(0, 80) || 'master',
+    updatedAt: new Date().toISOString(),
+  });
 
   const savedLocally = writeLocalLoyaltyConfig(sanitized);
   notifyListeners(sanitized);
 
   try {
-    await setDoc(doc(db, LOYALTY_CONFIG_COLLECTION, LOYALTY_CONFIG_DOC_ID), sanitized);
+    await setDoc(doc(db, 'settings', LOYALTY_CONFIG_DOC_ID), sanitized);
     recordFirestoreWrite(1, 'loyalty_config_save');
-    saveLoyaltyConfigSyncMeta({
-      status: 'published',
-      databaseId: FIRESTORE_DATABASE_ID,
-      lastPublishedAt: nowIso,
-      lastPublishedBy: actor,
-    });
-    emitRealtimeSyncHint('settings');
-    return {
-      savedToCloud: true,
-      savedLocally,
-      databaseId: FIRESTORE_DATABASE_ID,
-      docPath,
-      operation,
-      config: sanitized,
-    };
+    return { savedToCloud: true, savedLocally, config: sanitized };
   } catch (err) {
-    const diag = extractFirestoreFailure(err, operation, docPath);
-    console.error('[LoyaltyConfig] Firestore write failed:', {
-      databaseId: diag.databaseId,
-      docPath: diag.docPath,
-      operation: diag.operation,
-      errorCode: diag.errorCode,
-      errorMessage: diag.errorMessage,
-      rejectedFields,
-      payloadKeys,
-      err,
-    });
-    const prevMeta = getLoyaltyConfigSyncMeta();
-    saveLoyaltyConfigSyncMeta({
-      status: 'failed',
-      databaseId: diag.databaseId,
-      lastPublishedAt: prevMeta.lastPublishedAt,
-      lastPublishedBy: prevMeta.lastPublishedBy,
-      lastErrorCode: diag.errorCode,
-      lastErrorMessage: diag.errorMessage.slice(0, 240),
-      lastErrorDocPath: diag.docPath,
-      lastErrorOperation: diag.operation,
-    });
+    const code = (err as { code?: string })?.code || 'unknown';
+    const message = err instanceof Error ? err.message : String(err);
     return {
       savedToCloud: false,
       savedLocally,
-      databaseId: diag.databaseId,
-      docPath: diag.docPath,
-      operation: diag.operation as 'setDoc',
-      errorCode: diag.errorCode,
-      errorMessage: diag.errorMessage,
+      errorCode: code,
+      errorMessage: message,
       config: sanitized,
     };
   }

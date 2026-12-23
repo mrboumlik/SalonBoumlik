@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, onSnapshot, setDoc } from 'firebase/firestore';
 import { Language } from '../types';
 import { CIH_BANK_DETAILS, CIH_QR_IMAGE_SRC } from './cihReceipt';
-import {
-  db,
-  extractFirestoreFailure,
-  handleFirestoreError,
-  isTransientFirestoreUnavailable,
-  OperationType,
-} from './firebase';
+import { db, handleFirestoreError, OperationType } from './firebase';
 import { MultiLangText } from './i18n';
 import {
   emitRealtimeSyncHint,
@@ -967,18 +961,17 @@ function ensureConfigListener() {
       'settings',
       async () => {
         if (configListeners.size === 0) return;
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
         ensureConfigListener();
         try {
-          const snap = await getDoc(ref);
+          let snap;
+          try {
+            snap = await getDocFromServer(ref);
+          } catch {
+            snap = await getDoc(ref);
+          }
           commitConfigCache(parseConfigSnapshot(snap.exists(), snap.data() as Partial<BookingAndTrackingConfig>));
         } catch (err) {
-          const diag = extractFirestoreFailure(err, 'getDoc', `${SETTINGS_COLLECTION}/${CONFIG_DOC_ID}`);
-          if (isTransientFirestoreUnavailable(diag)) {
-            console.warn('[BookingTrackingConfig] Wake refresh deferred (offline/unavailable):', diag);
-          } else {
-            console.error('[BookingTrackingConfig] Wake refresh failed:', diag);
-          }
+          console.warn('Booking & tracking config refresh warning:', err);
         }
       }
     );
@@ -993,12 +986,6 @@ function ensureConfigListener() {
       commitConfigCache(parseConfigSnapshot(snap.exists(), snap.data() as Partial<BookingAndTrackingConfig>));
     },
     (error) => {
-      const diag = extractFirestoreFailure(error, 'onSnapshot', `${SETTINGS_COLLECTION}/${CONFIG_DOC_ID}`);
-      if (isTransientFirestoreUnavailable(diag)) {
-        console.warn('[BookingTrackingConfig] Firestore listener temporarily unavailable:', diag);
-      } else {
-        console.error('[BookingTrackingConfig] Firestore listener failed:', diag);
-      }
       if (activeConfigUnsub) {
         try {
           activeConfigUnsub();
@@ -1060,34 +1047,13 @@ export async function saveBookingAndTrackingConfig(
   patch: Partial<BookingAndTrackingConfig>,
   updatedBy: string
 ): Promise<BookingAndTrackingConfig> {
-  const merged = stripUndefinedDeep({
+  const next: BookingAndTrackingConfig = stripUndefinedDeep({
     ...cachedConfig,
     ...patch,
     id: CONFIG_DOC_ID,
-    updatedBy: String(updatedBy || '').trim().slice(0, 100) || 'Master Admin',
+    updatedBy: updatedBy || 'Master Admin',
     updatedAt: new Date().toISOString(),
   });
-  const next: BookingAndTrackingConfig = {
-    id: CONFIG_DOC_ID,
-    bookingFields: Array.isArray(merged.bookingFields) && merged.bookingFields.length > 0
-      ? merged.bookingFields.slice(0, 40)
-      : DEFAULT_BOOKING_FIELDS,
-    paymentMethods: Array.isArray(merged.paymentMethods) && merged.paymentMethods.length > 0
-      ? merged.paymentMethods.slice(0, 20)
-      : DEFAULT_PAYMENT_METHODS,
-    trackingElements: Array.isArray(merged.trackingElements)
-      ? merged.trackingElements.slice(0, 40)
-      : DEFAULT_TRACKING_ELEMENTS,
-    bookingBanners: Array.isArray(merged.bookingBanners)
-      ? merged.bookingBanners.slice(0, 20)
-      : [],
-    trackingNotices: Array.isArray(merged.trackingNotices)
-      ? merged.trackingNotices.slice(0, 20)
-      : [],
-    lookupRules: merged.lookupRules || DEFAULT_BOOKING_TRACKING_CONFIG.lookupRules,
-    updatedBy: merged.updatedBy,
-    updatedAt: merged.updatedAt,
-  };
 
   const path = `${SETTINGS_COLLECTION}/${CONFIG_DOC_ID}`;
   try {
@@ -1095,16 +1061,6 @@ export async function saveBookingAndTrackingConfig(
     commitConfigCache(next, true);
     return next;
   } catch (error) {
-    const diag = extractFirestoreFailure(error, 'setDoc', path);
-    console.error('[BookingTrackingConfig] Firestore write failed:', {
-      databaseId: diag.databaseId,
-      docPath: diag.docPath,
-      operation: diag.operation,
-      errorCode: diag.errorCode,
-      errorMessage: diag.errorMessage,
-      payloadKeys: Object.keys(next),
-      error,
-    });
     handleFirestoreError(error, OperationType.WRITE, path);
     throw error;
   }

@@ -1,21 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Cloud,
-  CloudOff,
   Coins,
-  Copy,
   Download,
   Gift,
   Layers,
   Plus,
   RotateCcw,
   Save,
-  ShieldCheck,
   Sliders,
   Trash2,
 } from 'lucide-react';
@@ -30,15 +23,11 @@ import {
   getRealServicePriceMAD,
   getServiceRewardLinkedServiceId,
   getServiceRewardPointsCost,
-  LOYALTY_CONFIG_COLLECTION,
-  LOYALTY_CONFIG_DOC_ID,
-  LOYALTY_CONFIG_SECURITY_RULE_SNIPPET,
   LoyaltyCashTier,
   LoyaltyConfig,
   resetLoyaltyConfigToDefaults,
   saveLoyaltyConfig,
   useLoyaltyConfig,
-  useLoyaltyConfigSyncMeta,
 } from '../utils/loyaltyConfigStore';
 import { formatDateTimeDMY, useTimeFormatMode } from '../utils/dateFormat';
 import { BidiToken } from './BidiToken';
@@ -53,22 +42,14 @@ export const LoyaltyConfigAdminPanel: React.FC<LoyaltyConfigAdminPanelProps> = (
   const { lang } = useLanguage();
   const [timeMode] = useTimeFormatMode();
   const liveConfig = useLoyaltyConfig();
-  const syncMeta = useLoyaltyConfigSyncMeta();
   const shopPricing = useShopPricingConfig();
 
   const [draft, setDraft] = useState<LoyaltyConfig>(() => liveConfig);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [ruleHintExpanded, setRuleHintExpanded] = useState(false);
-  const [copiedRuleHint, setCopiedRuleHint] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{
-    kind: 'cloud' | 'error';
+    kind: 'cloud' | 'local' | 'error';
     message: string;
-    databaseId?: string;
-    docPath?: string;
-    operation?: string;
-    errorCode?: string;
-    errorMessage?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -194,34 +175,27 @@ export const LoyaltyConfigAdminPanel: React.FC<LoyaltyConfigAdminPanelProps> = (
       setDraft(result.config);
       setDirty(false);
       if (result.savedToCloud) {
-        setRuleHintExpanded(false);
         setSaveFeedback({
           kind: 'cloud',
-          databaseId: result.databaseId,
-          docPath: result.docPath,
-          operation: result.operation,
           message: pickLang(lang, {
-            ar: 'منشور في Firestore ✓ — تم حفظ إعدادات الولاء ومزامنتها فوراً.',
-            fr: 'Publié dans Firestore ✓ — Configuration fidélité synchronisée.',
-            en: 'Published to Firestore ✓ — Loyalty config synced live.',
+            ar: 'تم حفظ إعدادات الولاء ومزامنتها في السحابة ✓',
+            fr: 'Configuration fidélité enregistrée et synchronisée ✓',
+            en: 'Loyalty configuration saved and synced to cloud ✓',
+          }),
+        });
+      } else if (result.savedLocally) {
+        setSaveFeedback({
+          kind: 'local',
+          message: pickLang(lang, {
+            ar: 'تم الحفظ محلياً على هذا الجهاز بنجاح. ملاحظة: المزامنة السحابية لـ settings/loyaltyConfig بانتظار إضافتها في قواعد Firestore.',
+            fr: 'Enregistré localement avec succès. La synchro cloud settings/loyaltyConfig nécessite son ajout dans les règles Firestore.',
+            en: 'Saved locally on this device. Cloud sync for settings/loyaltyConfig is currently blocked by Firestore rules.',
           }),
         });
       } else {
-        if (result.errorCode === 'permission-denied' || result.errorCode === 'unauthenticated') {
-          setRuleHintExpanded(true);
-        }
         setSaveFeedback({
           kind: 'error',
-          databaseId: result.databaseId,
-          docPath: result.docPath,
-          operation: result.operation,
-          errorCode: result.errorCode || 'unknown',
-          errorMessage: result.errorMessage || 'Firestore write failed',
-          message: pickLang(lang, {
-            ar: `فشل النشر في Firestore ✗ (${result.errorCode || 'unknown'})`,
-            fr: `Échec de publication Firestore ✗ (${result.errorCode || 'unknown'})`,
-            en: `Firestore publish failed ✗ (${result.errorCode || 'unknown'})`,
-          }),
+          message: result.errorMessage || 'Save failed',
         });
       }
     } finally {
@@ -235,49 +209,16 @@ export const LoyaltyConfigAdminPanel: React.FC<LoyaltyConfigAdminPanelProps> = (
       const result = await resetLoyaltyConfigToDefaults(updatedByName);
       setDraft(result.config);
       setDirty(false);
-      if (result.savedToCloud) {
-        setRuleHintExpanded(false);
-        setSaveFeedback({
-          kind: 'cloud',
-          databaseId: result.databaseId,
-          docPath: result.docPath,
-          operation: result.operation,
-          message: pickLang(lang, {
-            ar: `منشور في Firestore ✓ — تمت استعادة الإعدادات الافتراضية (1 نقطة / ${DEFAULT_LOYALTY_CONFIG.madPerPoint} MAD · 50 نقطة = 5 MAD).`,
-            fr: `Publié dans Firestore ✓ — Paramètres par défaut restaurés (1 pt / ${DEFAULT_LOYALTY_CONFIG.madPerPoint} MAD · 50 pts = 5 MAD).`,
-            en: `Published to Firestore ✓ — Default rules restored (1 pt / ${DEFAULT_LOYALTY_CONFIG.madPerPoint} MAD · 50 pts = 5 MAD).`,
-          }),
-        });
-      } else {
-        if (result.errorCode === 'permission-denied' || result.errorCode === 'unauthenticated') {
-          setRuleHintExpanded(true);
-        }
-        setSaveFeedback({
-          kind: 'error',
-          databaseId: result.databaseId,
-          docPath: result.docPath,
-          operation: result.operation,
-          errorCode: result.errorCode || 'unknown',
-          errorMessage: result.errorMessage || 'Firestore reset failed',
-          message: pickLang(lang, {
-            ar: `فشل النشر في Firestore ✗ أثناء الاستعادة (${result.errorCode || 'unknown'})`,
-            fr: `Échec de publication Firestore ✗ lors de la réinitialisation (${result.errorCode || 'unknown'})`,
-            en: `Firestore publish failed ✗ on reset (${result.errorCode || 'unknown'})`,
-          }),
-        });
-      }
+      setSaveFeedback({
+        kind: result.savedToCloud ? 'cloud' : 'local',
+        message: pickLang(lang, {
+          ar: `تمت استعادة الإعدادات الافتراضية (1 نقطة / ${DEFAULT_LOYALTY_CONFIG.madPerPoint} MAD · 50 نقطة = 5 MAD).`,
+          fr: `Paramètres par défaut restaurés (1 pt / ${DEFAULT_LOYALTY_CONFIG.madPerPoint} MAD · 50 pts = 5 MAD).`,
+          en: `Default rules restored (1 pt / ${DEFAULT_LOYALTY_CONFIG.madPerPoint} MAD · 50 pts = 5 MAD).`,
+        }),
+      });
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleCopyRuleSnippet = async () => {
-    try {
-      await navigator.clipboard?.writeText(LOYALTY_CONFIG_SECURITY_RULE_SNIPPET);
-      setCopiedRuleHint(true);
-      window.setTimeout(() => setCopiedRuleHint(false), 2000);
-    } catch {
-      // Clipboard may be blocked in restricted contexts
     }
   };
 
@@ -305,7 +246,7 @@ export const LoyaltyConfigAdminPanel: React.FC<LoyaltyConfigAdminPanelProps> = (
       {/* Header & Save Bar */}
       <div className="p-4 rounded-2xl bg-white dark:bg-[#111216] border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h4 className="text-sm font-black text-zinc-900 dark:text-white flex flex-wrap items-center gap-2">
+          <h4 className="text-sm font-black text-zinc-900 dark:text-white flex items-center gap-2">
             <Sliders className="w-4 h-4 text-amber-500" />
             <span>
               {pickLang(lang, {
@@ -314,27 +255,6 @@ export const LoyaltyConfigAdminPanel: React.FC<LoyaltyConfigAdminPanelProps> = (
                 en: 'Loyalty Program Rules & Conversion Config',
               })}
             </span>
-            {dirty ? (
-              <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 text-[10px] font-black text-amber-900 dark:text-amber-200 inline-flex items-center gap-1">
-                <CloudOff className="w-3 h-3" />
-                <span>{lang === 'fr' ? 'Non publié encore' : 'غير منشور بعد'}</span>
-              </span>
-            ) : syncMeta.status === 'failed' ? (
-              <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-500/20 border border-rose-300 dark:border-rose-500/40 text-[10px] font-black text-rose-800 dark:text-rose-200 inline-flex items-center gap-1">
-                <CloudOff className="w-3 h-3" />
-                <span>{lang === 'fr' ? 'Échec Firestore ✗' : 'فشل النشر في Firestore ✗'}</span>
-              </span>
-            ) : syncMeta.status === 'published' ? (
-              <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-500/40 text-[10px] font-black text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1">
-                <Cloud className="w-3 h-3" />
-                <span>{lang === 'fr' ? 'Publié dans Firestore ✓' : 'منشور في Firestore ✓'}</span>
-              </span>
-            ) : (
-              <span className="px-2 py-0.5 rounded-md bg-stone-200 dark:bg-zinc-800 border border-stone-300 dark:border-zinc-700 text-[10px] font-black text-stone-700 dark:text-zinc-300 inline-flex items-center gap-1">
-                <CloudOff className="w-3 h-3" />
-                <span>{lang === 'fr' ? 'Local uniquement' : 'محلي فقط'}</span>
-              </span>
-            )}
           </h4>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 flex flex-wrap items-center gap-2">
             <span>
@@ -386,101 +306,24 @@ export const LoyaltyConfigAdminPanel: React.FC<LoyaltyConfigAdminPanelProps> = (
         </div>
       </div>
 
-      {(saveFeedback || (syncMeta.status === 'failed' && syncMeta.lastErrorCode && !dirty)) && (() => {
-        const isCloudSuccess = saveFeedback?.kind === 'cloud';
-        const resolvedCode = saveFeedback?.errorCode || syncMeta.lastErrorCode;
-        const resolvedDocPath =
-          saveFeedback?.docPath ||
-          syncMeta.lastErrorDocPath ||
-          `${LOYALTY_CONFIG_COLLECTION}/${LOYALTY_CONFIG_DOC_ID}`;
-        const resolvedOperation = saveFeedback?.operation || syncMeta.lastErrorOperation || 'setDoc';
-        const resolvedDbId = saveFeedback?.databaseId || syncMeta.databaseId;
-        const resolvedErrMsg = saveFeedback?.errorMessage || syncMeta.lastErrorMessage;
-        const headline =
-          saveFeedback?.message ||
-          `فشل النشر في Firestore ✗ (${resolvedCode || 'unknown'})`;
-
-        return (
-          <div
-            className={`p-3.5 rounded-xl border text-xs space-y-2 ${
-              isCloudSuccess
-                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
-                : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-500/40 text-rose-950 dark:text-rose-100'
-            }`}
-          >
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="flex items-start gap-2 min-w-0 flex-1">
-                {isCloudSuccess ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
-                )}
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="font-black flex flex-wrap items-center gap-1.5">
-                    <span>{headline}</span>
-                    {!isCloudSuccess && resolvedCode && (
-                      <span dir="ltr" className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-mono">
-                        {resolvedCode}
-                      </span>
-                    )}
-                    {!isCloudSuccess && (
-                      <span dir="ltr" className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-rose-300 dark:border-rose-500/40 text-[10px] font-mono">
-                        {`${resolvedOperation} → ${resolvedDocPath}`}
-                      </span>
-                    )}
-                    {!isCloudSuccess && resolvedDbId && (
-                      <span dir="ltr" className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-zinc-900 border border-rose-300 dark:border-rose-500/40 text-[10px] font-mono">
-                        {`DB: ${resolvedDbId}`}
-                      </span>
-                    )}
-                  </div>
-                  {!isCloudSuccess && resolvedErrMsg && (
-                    <p dir="ltr" className="text-[10px] font-mono text-rose-800 dark:text-rose-200 break-all">
-                      {resolvedErrMsg}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {!isCloudSuccess && (
-                <button
-                  type="button"
-                  onClick={() => setRuleHintExpanded((p) => !p)}
-                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-rose-300 dark:border-rose-500/40 text-[10.5px] font-black cursor-pointer inline-flex items-center gap-1 shrink-0"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>قاعدة Firestore المطلوبة</span>
-                  {ruleHintExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                </button>
-              )}
-            </div>
-
-            {!isCloudSuccess && ruleHintExpanded && (
-              <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-950 border border-rose-200 dark:border-zinc-800 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold text-stone-600 dark:text-zinc-400">
-                    مقتطف لإضافته داخل <BidiToken className="font-mono">match /settings/&#123;settingId&#125;</BidiToken> فقط:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyRuleSnippet()}
-                    className="px-2 py-0.5 rounded bg-stone-100 dark:bg-zinc-900 border border-stone-300 dark:border-zinc-700 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    {copiedRuleHint ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedRuleHint ? 'تم النسخ' : 'نسخ'}</span>
-                  </button>
-                </div>
-                <pre
-                  dir="ltr"
-                  className="text-[10px] font-mono bg-stone-50 dark:bg-zinc-900 p-2 rounded border border-stone-200 dark:border-zinc-800 whitespace-pre-wrap break-all text-slate-800 dark:text-zinc-200"
-                >
-                  {LOYALTY_CONFIG_SECURITY_RULE_SNIPPET}
-                </pre>
-              </div>
-            )}
-          </div>
-        );
-      })()}
+      {saveFeedback && (
+        <div
+          className={`p-3 rounded-xl border text-xs font-bold flex items-start gap-2 ${
+            saveFeedback.kind === 'cloud'
+              ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+              : saveFeedback.kind === 'local'
+              ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+              : 'bg-red-50 dark:bg-red-950/30 border-red-300 dark:border-red-500/40 text-red-800 dark:text-red-200'
+          }`}
+        >
+          {saveFeedback.kind === 'cloud' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          )}
+          <span>{saveFeedback.message}</span>
+        </div>
+      )}
 
       {/* Earning & Conversion Rules */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

@@ -87,11 +87,16 @@ import {
   getRouteSeoMeta,
 } from './utils/routes';
 
-const LazyAdminDashboard = React.lazy(() =>
-  import('./components/AdminDashboard').then((m) => ({
-    default: m.AdminDashboard,
-  }))
-);
+const LazyAdminDashboard = React.lazy(async () => {
+  try {
+    const m = await import('./components/AdminDashboard');
+    return { default: m.AdminDashboard };
+  } catch (err) {
+    console.warn('Initial AdminDashboard dynamic import failed, retrying once...', err);
+    const m = await import('./components/AdminDashboard');
+    return { default: m.AdminDashboard };
+  }
+});
 
 function SalonBoumlikApp() {
   const { lang, isRtl } = useLanguage();

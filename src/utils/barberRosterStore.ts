@@ -3,8 +3,8 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   setDoc,
   writeBatch,
@@ -16,13 +16,7 @@ import {
 } from '../types';
 import { TEAM_MEMBERS } from '../data/barbershopData';
 import { CALM_COLOR_PRESETS, syncBarberIdentityRegistry } from './barberIdentity';
-import {
-  db,
-  extractFirestoreFailure,
-  handleFirestoreError,
-  isTransientFirestoreUnavailable,
-  OperationType,
-} from './firebase';
+import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   emitRealtimeSyncHint,
   recordRealtimeCollectionSync,
@@ -234,24 +228,24 @@ function ensureRosterListener() {
   if (!rosterRefreshUnsub) {
     rosterRefreshUnsub = registerRealtimeRefreshHandler('barber_roster', 'roster', async () => {
       if (rosterListeners.size === 0) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       ensureRosterListener();
       try {
-        const snap = await getDocs(collection(db, BARBER_ROSTER_COLLECTION));
-        const fromServer = !snap.metadata?.fromCache;
+        let snap;
+        let fromServer = true;
+        try {
+          snap = await getDocsFromServer(collection(db, BARBER_ROSTER_COLLECTION));
+        } catch {
+          snap = await getDocs(collection(db, BARBER_ROSTER_COLLECTION));
+          fromServer = !snap.metadata?.fromCache;
+        }
         commitRosterCache(mapSnapshotDocsToRoster(snap.docs));
         recordRealtimeCollectionSync('barber_roster', {
           fromServer,
           docCount: snap.docs.length,
         });
       } catch (err) {
-        const diag = extractFirestoreFailure(err, 'getDocs', BARBER_ROSTER_COLLECTION);
         recordRealtimeCollectionSyncError('barber_roster', err);
-        if (isTransientFirestoreUnavailable(diag)) {
-          console.warn('[BarberRoster] Wake refresh deferred (offline/unavailable):', diag);
-        } else {
-          console.error('[BarberRoster] Wake refresh failed:', diag);
-        }
+        console.warn('Barber roster wake refresh warning:', err);
       }
     });
   }
@@ -270,12 +264,6 @@ function ensureRosterListener() {
     },
     (error) => {
       recordRealtimeCollectionSyncError('barber_roster', error);
-      const diag = extractFirestoreFailure(error, 'onSnapshot', BARBER_ROSTER_COLLECTION);
-      if (isTransientFirestoreUnavailable(diag)) {
-        console.warn('[BarberRoster] Firestore listener temporarily unavailable:', diag);
-      } else {
-        console.error('[BarberRoster] Firestore listener failed:', diag);
-      }
       if (rosterUnsubscribe) {
         try {
           rosterUnsubscribe();
@@ -457,19 +445,17 @@ export function authenticateStaffPin(
 }
 
 function buildWritableRosterPayload(member: RosterMemberAccount): Record<string, unknown> {
-  const safeId = String(member.id || '').trim();
-  const safeUpdatedAt = asIsoString(member.updatedAt, new Date().toISOString()).slice(0, 64);
   const payload: Record<string, unknown> = {
-    id: safeId,
-    nameAr: String(member.nameAr || '').trim().slice(0, 80) || safeId,
-    nameFr: String(member.nameFr || '').trim().slice(0, 80) || safeId,
+    id: member.id,
+    nameAr: String(member.nameAr).trim().slice(0, 80),
+    nameFr: String(member.nameFr).trim().slice(0, 80),
     role: member.role,
     status: member.status,
-    pin: String(member.pin || '').trim().slice(0, 32),
+    pin: String(member.pin).trim().slice(0, 32),
     colorKey: member.colorKey,
     sortOrder: Math.max(0, Math.min(1000, Math.round(member.sortOrder))),
-    updatedBy: String(member.updatedBy || '').trim().slice(0, 100) || 'Master Admin',
-    updatedAt: safeUpdatedAt.length >= 10 ? safeUpdatedAt : new Date().toISOString(),
+    updatedBy: String(member.updatedBy || 'Master Admin').trim().slice(0, 100),
+    updatedAt: member.updatedAt,
   };
   if (member.nameEn?.trim()) payload.nameEn = member.nameEn.trim().slice(0, 80);
   if (typeof member.isOwner === 'boolean') payload.isOwner = member.isOwner;
@@ -524,31 +510,13 @@ export async function adminSetMemberPin(params: {
   };
 
   try {
-    let remoteData: Partial<RosterMemberAccount> | undefined;
-    try {
-      const snap = await getDoc(doc(db, BARBER_ROSTER_COLLECTION, target.id));
-      if (snap.exists()) {
-        remoteData = snap.data() as Partial<RosterMemberAccount>;
-      }
-    } catch {
-      // Offline/transient fallback to local target snapshot
-    }
-    const baseMember: RosterMemberAccount = {
-      ...target,
-      ...(remoteData || {}),
-      id: target.id,
-      pin: newPin.trim(),
-      updatedBy: updatedBy || 'Hassan ait boumlik',
-      updatedAt: nowIso,
-    };
     await setDoc(
       doc(db, BARBER_ROSTER_COLLECTION, target.id),
-      buildWritableRosterPayload(baseMember),
-      { merge: true }
+      buildWritableRosterPayload(nextMember)
     );
     commitRosterCache(
       mergeWithDefaults(
-        cachedRoster.map((m) => (m.id === target.id ? baseMember : m))
+        cachedRoster.map((m) => (m.id === target.id ? nextMember : m))
       ),
       true
     );
@@ -589,7 +557,7 @@ function generateUniqueBarberSlug(nameFr: string, existingIds: Set<string>): str
     .replace(/^-+|-+$/g, '')
     .slice(0, 32);
 
-  const prefix = base && base.length >= 3 ? base : `barber-${Date.now().toString(36).slice(-4)}`;
+  const prefix = base && base.length >= 2 ? base : `barber-${Date.now().toString(36).slice(-4)}`;
   if (!existingIds.has(prefix)) return prefix;
   let counter = 2;
   while (existingIds.has(`${prefix}-${counter}`)) {
@@ -788,53 +756,17 @@ export async function updateRosterMember(params: {
   };
 
   try {
-    let remoteData: Partial<RosterMemberAccount> | undefined;
-    try {
-      const snap = await getDoc(doc(db, BARBER_ROSTER_COLLECTION, target.id));
-      if (snap.exists()) {
-        remoteData = snap.data() as Partial<RosterMemberAccount>;
-      }
-    } catch {
-      // Offline/transient fallback to local target snapshot
-    }
-    const base: RosterMemberAccount = {
-      ...target,
-      ...(remoteData || {}),
-      id: target.id,
-    };
-    const mergedAr = nameAr !== undefined ? nameAr.trim() || base.nameAr : base.nameAr;
-    const mergedFr = nameFr !== undefined ? nameFr.trim() || base.nameFr : base.nameFr;
-    const mergedEn = nameEn !== undefined ? nameEn.trim() || mergedFr : base.nameEn || mergedFr;
-    const mergedPhone = phone !== undefined ? phone.trim() || undefined : base.defaultPhone;
-    const mergedStatus: 'active' | 'archived' =
-      base.role === 'master' || base.role === 'caisse' || base.id === 'hassan' || base.id === 'caisse_register'
-        ? 'active'
-        : status ?? base.status;
-    const mergedMember: RosterMemberAccount = {
-      ...base,
-      nameAr: mergedAr,
-      nameFr: mergedFr,
-      nameEn: mergedEn,
-      pin: pin !== undefined ? pin.trim() : base.pin,
-      colorKey: colorKey !== undefined ? sanitizeColorKey(colorKey) : base.colorKey,
-      status: mergedStatus,
-      defaultPhone: mergedPhone,
-      defaultWhatsapp: mergedPhone ? mergedPhone.replace(/\D/g, '') : base.defaultWhatsapp,
-      updatedBy: updatedBy || 'Hassan ait boumlik',
-      updatedAt: new Date().toISOString().slice(0, 64),
-    };
     await setDoc(
       doc(db, BARBER_ROSTER_COLLECTION, target.id),
-      buildWritableRosterPayload(mergedMember),
-      { merge: true }
+      buildWritableRosterPayload(updatedMember)
     );
     commitRosterCache(
       mergeWithDefaults(
-        cachedRoster.map((m) => (m.id === target.id ? mergedMember : m))
+        cachedRoster.map((m) => (m.id === target.id ? updatedMember : m))
       ),
       true
     );
-    return mergedMember;
+    return updatedMember;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${BARBER_ROSTER_COLLECTION}/${target.id}`);
   }

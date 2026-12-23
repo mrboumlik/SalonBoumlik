@@ -271,8 +271,6 @@ export interface CaisseEntry {
   serverClockOffsetMs?: number;
   deviceClockISO?: string;
   offlineCreated?: boolean;
-  effectiveDate?: string; // Server-validated Africa/Casablanca calendar date (YYYY-MM-DD)
-  clockSkewed?: boolean; // True when client/raw date differed (>24h or year < 2025) from server time
   firestoreServerCreatedAt?: string;
   firestoreServerUpdatedAt?: string;
   /** Client-only UI flag indicating entry is queued locally awaiting internet sync (never stored in Firestore) */
@@ -326,8 +324,6 @@ export interface CaisseDailySettlement {
   confirmedBy: string;
   confirmedAt: string;
   updatedAt: string;
-  effectiveDate?: string;
-  clockSkewed?: boolean;
   firestoreServerCreatedAt?: string;
 }
 
@@ -579,8 +575,6 @@ export interface CaisseCycleSettlement {
   note?: string;
   confirmedBy: string;
   confirmedAt: string;
-  effectiveDate?: string;
-  clockSkewed?: boolean;
   firestoreServerCreatedAt?: string;
 }
 
@@ -700,8 +694,6 @@ export interface ClientCreditRecord {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
-  effectiveDate?: string;
-  clockSkewed?: boolean;
   firestoreServerCreatedAt?: string;
   firestoreServerPaidAt?: string;
   serverTimestampPending?: boolean;

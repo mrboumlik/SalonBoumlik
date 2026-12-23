@@ -274,8 +274,8 @@ const CANONICAL_DEFAULT_COLORS: Record<string, BarberColorKey> = {
   hassan: 'amber',
   'anouar-arif': 'blue',
   'lahcen-lhanz': 'emerald',
-  hamza: 'rose',
-  'hamza-ait-boumlik': 'rose',
+  hamza: 'violet',
+  'hamza-ait-boumlik': 'violet',
   'mounir-querdeny': 'violet',
 };
 
@@ -297,19 +297,11 @@ export function syncBarberIdentityRegistry(
   const nextColors: Record<string, BarberColorKey> = { ...CANONICAL_DEFAULT_COLORS };
   const nextLabels: Record<string, string> = { ...CANONICAL_SHORT_LABELS };
   items.forEach((item) => {
-    const canonicalId = resolveCanonicalBarberId(item.id, item.nameAr);
     if (item.id && item.colorKey && CALM_COLOR_PRESETS[item.colorKey]) {
       nextColors[item.id] = item.colorKey;
-      if (canonicalId) {
-        nextColors[canonicalId] = item.colorKey;
-      }
     }
     if (item.id && item.nameAr?.trim()) {
-      const shortName = item.nameAr.trim().split(/\s+/)[0] || item.nameAr.trim();
-      nextLabels[item.id] = shortName;
-      if (canonicalId) {
-        nextLabels[canonicalId] = shortName;
-      }
+      nextLabels[item.id] = item.nameAr.trim().split(/\s+/)[0] || item.nameAr.trim();
     }
   });
   runtimeColorKeyMap = nextColors;

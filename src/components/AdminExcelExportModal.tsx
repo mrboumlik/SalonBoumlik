@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   CalendarRange,
+  Check,
   CheckCircle2,
   Download,
   FileSpreadsheet,
   Filter,
+  Layers,
   Loader2,
   ShieldCheck,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -26,6 +29,8 @@ import { pickLang } from '../utils/i18n';
 import { showToast } from '../utils/notifications';
 import { useBarberRoster } from '../utils/barberRosterStore';
 import {
+  getAuthoritativeCaisseEntryDate,
+  getCaisseBarbersFromRoster,
   getSalonBusinessDate,
   useCaisseArchives,
   useCaisseCycles,
@@ -37,11 +42,14 @@ import {
 import { useManualClientCredits } from '../utils/creditRegistryStore';
 import { useCrmClients } from '../utils/crmStore';
 import {
+  ALL_EXCEL_EXPORT_SECTIONS,
   computeExcelFilterPreviewCounts,
   ExcelExportFilter,
   ExcelExportScope,
+  ExcelExportSection,
   ExcelExportSummary,
   exportSalonExcelWorkbook,
+  getPlannedExcelSheetNames,
 } from '../utils/excelExport';
 import { ModalPortal } from './ModalPortal';
 
@@ -59,18 +67,14 @@ export interface AdminExcelExportModalProps {
   barberRoster?: RosterMemberAccount[];
 }
 
-interface SheetDescriptor {
-  id: string;
-  labelAr: string;
-}
-
-const WORKBOOK_SHEETS: SheetDescriptor[] = [
-  { id: 'Financial_Summary', labelAr: 'الملخص المالي (كاش / بنك / كريدي / حصص)' },
-  { id: 'Monthly_Annual_Reports', labelAr: 'التقارير الشهرية والسنوية لكل حلاق' },
-  { id: 'Clients', labelAr: 'دليل الزبناء والزيارات ورصيد الكريدي' },
-  { id: 'Bookings_Completed', labelAr: 'المواعيد المكتملة' },
-  { id: 'Bookings_Pending_Cancelled', labelAr: 'المواعيد المعلقة والمؤكدة والملغاة' },
-  { id: 'Archives_Caisse_Requests', labelAr: 'الأرشيف، التصفيات، لاكيس وطلبات التعديل' },
+const SECTION_OPTIONS: Array<{ id: ExcelExportSection; label: string; sub: string }> = [
+  { id: 'caisse', label: 'الحساب (لاكيس)', sub: 'الملخص + سجل العمليات' },
+  { id: 'barbers', label: 'الحلاقين', sub: 'ورقة يومية لكل حلاق بمعادلات' },
+  { id: 'settlements', label: 'التصفيات', sub: 'الدورات والتقارير المغلقة' },
+  { id: 'credits', label: 'الكريدي', sub: 'الذمم المفتوحة والتفاصيل' },
+  { id: 'clients', label: 'الزبناء', sub: 'دليل الزبناء والزيارات' },
+  { id: 'bookings', label: 'الحجوزات', sub: 'المكتملة والمعلقة والملغاة' },
+  { id: 'loyalty', label: 'الولاء', sub: 'نقاط ومكافآت الزبناء' },
 ];
 
 const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOpen'>> = ({
@@ -109,10 +113,17 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
   const barberRoster = propRoster ?? storeRoster;
 
   const [scope, setScope] = useState<ExcelExportScope>('all');
+  const [selectedDay, setSelectedDay] = useState<string>(() => businessToday);
   const [selectedMonth, setSelectedMonth] = useState<string>(() => businessToday.slice(0, 7));
   const [selectedYear, setSelectedYear] = useState<string>(() => businessToday.slice(0, 4));
   const [startDate, setStartDate] = useState<string>(() => `${businessToday.slice(0, 7)}-01`);
   const [endDate, setEndDate] = useState<string>(() => businessToday);
+
+  const [selectedSections, setSelectedSections] = useState<ExcelExportSection[]>(() => [
+    ...ALL_EXCEL_EXPORT_SECTIONS,
+  ]);
+  const [selectedBarberIds, setSelectedBarberIds] = useState<string[]>([]); // empty = all
+  const [includeTrialMonths, setIncludeTrialMonths] = useState<boolean>(false);
 
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
@@ -130,10 +141,15 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isExporting, onClose]);
 
+  const availableBarbers = useMemo(
+    () => getCaisseBarbersFromRoster(barberRoster, caisseEntries),
+    [barberRoster, caisseEntries]
+  );
+
   const availableYears = useMemo(() => {
     const years = new Set<string>([businessToday.slice(0, 4)]);
     for (const e of caisseEntries) {
-      const y = String(e.date || e.createdAt || '').slice(0, 4);
+      const y = getAuthoritativeCaisseEntryDate(e).slice(0, 4);
       if (/^\d{4}$/.test(y)) years.add(y);
     }
     for (const b of bookings) {
@@ -143,15 +159,56 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
     return Array.from(years).sort().reverse();
   }, [bookings, caisseEntries, businessToday]);
 
+  const allSectionsSelected = selectedSections.length === ALL_EXCEL_EXPORT_SECTIONS.length;
+
+  const toggleSection = (sec: ExcelExportSection) => {
+    setSelectedSections((prev) =>
+      prev.includes(sec) ? prev.filter((item) => item !== sec) : [...prev, sec]
+    );
+  };
+
+  const toggleAllSections = () => {
+    setSelectedSections(allSectionsSelected ? [] : [...ALL_EXCEL_EXPORT_SECTIONS]);
+  };
+
+  const toggleBarber = (barberId: string) => {
+    setSelectedBarberIds((prev) => {
+      if (prev.length === 0) {
+        // Switching from "All" to single selected barber
+        return [barberId];
+      }
+      if (prev.includes(barberId)) {
+        const next = prev.filter((id) => id !== barberId);
+        return next;
+      }
+      const next = [...prev, barberId];
+      return next.length === availableBarbers.length ? [] : next;
+    });
+  };
+
   const filter: ExcelExportFilter = useMemo(
     () => ({
       scope,
+      day: selectedDay,
       month: selectedMonth,
       year: selectedYear,
       startDate,
       endDate,
+      sections: selectedSections,
+      selectedBarberIds: selectedBarberIds.length > 0 ? selectedBarberIds : undefined,
+      includeTrialMonths,
     }),
-    [scope, selectedMonth, selectedYear, startDate, endDate]
+    [
+      scope,
+      selectedDay,
+      selectedMonth,
+      selectedYear,
+      startDate,
+      endDate,
+      selectedSections,
+      selectedBarberIds,
+      includeTrialMonths,
+    ]
   );
 
   const payload = useMemo(
@@ -183,13 +240,18 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
     ]
   );
 
-  const previewCounts = useMemo(
-    () => computeExcelFilterPreviewCounts(payload),
-    [payload]
-  );
+  const previewCounts = useMemo(() => computeExcelFilterPreviewCounts(payload), [payload]);
+  const plannedSheets = useMemo(() => getPlannedExcelSheetNames(payload), [payload]);
+
+  const showBarberPicker =
+    selectedSections.includes('barbers') ||
+    selectedSections.includes('caisse') ||
+    selectedSections.includes('credits') ||
+    selectedSections.includes('bookings') ||
+    selectedSections.includes('settlements');
 
   const handleExport = async () => {
-    if (isExporting) return;
+    if (isExporting || selectedSections.length === 0) return;
     setIsExporting(true);
     setExportError('');
     setLastSummary(null);
@@ -229,45 +291,55 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
     }
   };
 
+  const expectedFilename = `salon-boumlik-report-${
+    scope === 'day'
+      ? selectedDay
+      : scope === 'month'
+      ? selectedMonth
+      : scope === 'year'
+      ? selectedYear
+      : businessToday
+  }.xlsx`;
+
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 sb-modal-backdrop"
+        className="fixed inset-0 z-[120] flex items-center justify-center p-2.5 sm:p-4 bg-black/45"
         onClick={() => !isExporting && onClose()}
       >
         <div
           dir="rtl"
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-700 shadow-2xl text-xs"
+          className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141720] border border-stone-200 dark:border-zinc-700 shadow-lg text-xs"
         >
           {/* Header */}
-          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-white/95 dark:bg-[#141720]/95 backdrop-blur border-b border-stone-200 dark:border-zinc-800">
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 bg-white dark:bg-[#141720] border-b border-stone-200 dark:border-zinc-800">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                 <FileSpreadsheet className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm sm:text-base font-black text-zinc-900 dark:text-white truncate">
                     {pickLang(lang, {
-                      ar: 'تصدير التقرير الشامل Excel (.xlsx)',
-                      fr: 'Export Rapport Complet Excel (.xlsx)',
-                      amz: 'ⴰⵙⵙⵓⴼⵖ ⵏ ⵓⵏⵇⵇⵉⵙ Excel (.xlsx)',
-                      en: 'Full Excel Workbook Export (.xlsx)',
-                      es: 'Exportar Informe Completo Excel (.xlsx)',
-                      zh: '导出完整 Excel 报表 (.xlsx)',
-                      pt: 'Exportar Relatório Excel (.xlsx)',
-                      de: 'Vollständiger Excel-Export (.xlsx)',
-                      hi: 'पूर्ण Excel रिपोर्ट निर्यात (.xlsx)',
+                      ar: 'تصدير مخصص Excel (.xlsx)',
+                      fr: 'Export sélectif Excel (.xlsx)',
+                      amz: 'ⴰⵙⵙⵓⴼⵖ Excel (.xlsx)',
+                      en: 'Selective Excel Export (.xlsx)',
+                      es: 'Exportación selectiva Excel (.xlsx)',
+                      zh: '选择性导出 Excel (.xlsx)',
+                      pt: 'Exportação seletiva Excel (.xlsx)',
+                      de: 'Selektiver Excel-Export (.xlsx)',
+                      hi: 'चयनित Excel निर्यात (.xlsx)',
                     })}
                   </h3>
                   <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-[10px] font-black text-amber-800 dark:text-amber-300 inline-flex items-center gap-1 shrink-0">
                     <ShieldCheck className="w-3 h-3" />
-                    <span>الإدارة فقط</span>
+                    <span>الإدارة</span>
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                  ملف متعدد الأوراق منسق بالعربية (RTL): المالية، التقارير الشهرية/السنوية، الزبناء، المواعيد والأرشيف.
+                  اختر الأقسام والفترة والحلاقين · التواريخ معتمدة من السيرفر تلقائياً
                 </p>
               </div>
             </div>
@@ -283,21 +355,126 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
             </button>
           </div>
 
-          <div className="p-4 sm:p-5 space-y-4">
-            {/* Step 1: Scope & Period Filters */}
-            <div className="p-3.5 rounded-2xl bg-stone-50 dark:bg-zinc-900/60 border border-stone-200 dark:border-zinc-800 space-y-3">
-              <div className="flex items-center gap-1.5 font-black text-zinc-800 dark:text-zinc-100">
-                <Filter className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>نطاق وفترة التقرير</span>
+          <div className="p-4 sm:p-5 space-y-3.5">
+            {/* 1. Sections Multi-Select */}
+            <div className="p-3 rounded-2xl bg-stone-50 dark:bg-zinc-900/60 border border-stone-200 dark:border-zinc-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-black text-zinc-800 dark:text-zinc-100">
+                  <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>الأقسام المطلوبة</span>
+                  <span className="text-[10.5px] font-mono text-zinc-500">
+                    ({selectedSections.length}/{ALL_EXCEL_EXPORT_SECTIONS.length})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={toggleAllSections}
+                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 border border-stone-200 dark:border-zinc-700 text-[10.5px] font-black text-emerald-700 dark:text-emerald-300 hover:border-emerald-400 cursor-pointer disabled:opacity-50"
+                >
+                  {allSectionsSelected ? 'إلغاء الكل' : 'تحديد الكل'}
+                </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                {SECTION_OPTIONS.map((sec) => {
+                  const checked = selectedSections.includes(sec.id);
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      disabled={isExporting}
+                      onClick={() => toggleSection(sec.id)}
+                      className={`flex items-start gap-2 p-2 rounded-xl border text-right transition-colors cursor-pointer disabled:opacity-60 ${
+                        checked
+                          ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-400 dark:border-emerald-500/60'
+                          : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 hover:border-stone-300'
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
+                          checked
+                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            : 'bg-white dark:bg-zinc-950 border-stone-300 dark:border-zinc-600'
+                        }`}
+                      >
+                        {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-black text-[11px] text-zinc-900 dark:text-white leading-tight">
+                          {sec.label}
+                        </div>
+                        <div className="text-[9.5px] text-zinc-500 dark:text-zinc-400 leading-tight mt-0.5">
+                          {sec.sub}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Barber Picker */}
+            {showBarberPicker && (
+              <div className="p-3 rounded-2xl bg-stone-50 dark:bg-zinc-900/60 border border-stone-200 dark:border-zinc-800 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-black text-zinc-800 dark:text-zinc-100">
+                    <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>الحلاقين المضمنين</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => setSelectedBarberIds([])}
+                    className={`px-2.5 py-0.5 rounded-lg border text-[10.5px] font-black cursor-pointer ${
+                      selectedBarberIds.length === 0
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : 'bg-white dark:bg-zinc-800 border-stone-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200'
+                    }`}
+                  >
+                    الكل ({availableBarbers.length})
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableBarbers.map((barber) => {
+                    const isPicked =
+                      selectedBarberIds.length === 0 || selectedBarberIds.includes(barber.id);
+                    return (
+                      <button
+                        key={barber.id}
+                        type="button"
+                        disabled={isExporting}
+                        onClick={() => toggleBarber(barber.id)}
+                        className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60 ${
+                          isPicked
+                            ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-400 dark:border-emerald-500/60 text-emerald-900 dark:text-emerald-200'
+                            : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400'
+                        }`}
+                      >
+                        {isPicked && <Check className="w-3 h-3 text-emerald-600 shrink-0" />}
+                        <span>{barber.arName || barber.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 3. Scope & Period Filters */}
+            <div className="p-3 rounded-2xl bg-stone-50 dark:bg-zinc-900/60 border border-stone-200 dark:border-zinc-800 space-y-2.5">
+              <div className="flex items-center gap-1.5 font-black text-zinc-800 dark:text-zinc-100">
+                <Filter className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>الفترة الزمنية</span>
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                 {(
                   [
-                    { id: 'all', label: 'جميع البيانات' },
-                    { id: 'month', label: 'شهر محدد' },
-                    { id: 'year', label: 'سنة محددة' },
-                    { id: 'custom', label: 'فترة مخصصة' },
+                    { id: 'day', label: 'اليوم' },
+                    { id: 'month', label: 'الشهر' },
+                    { id: 'year', label: 'السنة' },
+                    { id: 'all', label: 'الكل' },
+                    { id: 'custom', label: 'مخصص' },
                   ] as const
                 ).map((item) => {
                   const active = scope === item.id;
@@ -307,9 +484,9 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
                       type="button"
                       disabled={isExporting}
                       onClick={() => setScope(item.id)}
-                      className={`min-h-[38px] px-3 py-2 rounded-xl border font-black text-xs transition-colors cursor-pointer disabled:opacity-60 ${
+                      className={`min-h-[36px] px-2.5 py-1.5 rounded-xl border font-black text-xs transition-colors cursor-pointer disabled:opacity-60 ${
                         active
-                          ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
                           : 'bg-white dark:bg-zinc-900 border-stone-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-emerald-400'
                       }`}
                     >
@@ -319,8 +496,25 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
                 })}
               </div>
 
+              {scope === 'day' && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>اختر اليوم:</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={selectedDay}
+                    disabled={isExporting}
+                    onChange={(e) => e.target.value && setSelectedDay(e.target.value)}
+                    dir="ltr"
+                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700 font-mono font-bold text-xs text-zinc-900 dark:text-white outline-none focus:border-emerald-500"
+                  />
+                </div>
+              )}
+
               {scope === 'month' && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-emerald-600" />
                     <span>اختر الشهر:</span>
@@ -337,7 +531,7 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
               )}
 
               {scope === 'year' && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <label className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-emerald-600" />
                     <span>اختر السنة:</span>
@@ -359,11 +553,11 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
               )}
 
               {scope === 'custom' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
                   <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700">
                     <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1">
                       <CalendarRange className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>من تاريخ:</span>
+                      <span>من:</span>
                     </span>
                     <input
                       type="date"
@@ -377,7 +571,7 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
                   <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-stone-300 dark:border-zinc-700">
                     <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1">
                       <CalendarRange className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>إلى تاريخ:</span>
+                      <span>إلى:</span>
                     </span>
                     <input
                       type="date"
@@ -390,59 +584,80 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
                   </label>
                 </div>
               )}
+
+              {(scope === 'all' || scope === 'year') && (
+                <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeTrialMonths}
+                    disabled={isExporting}
+                    onChange={(e) => setIncludeTrialMonths(e.target.checked)}
+                    className="w-4 h-4 rounded accent-emerald-600"
+                  />
+                  <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
+                    تضمين الشهور التجريبية (10 و11) في نفس الحسابات
+                    {!includeTrialMonths && previewCounts.trialEntries > 0 && (
+                      <span className="text-amber-700 dark:text-amber-400">
+                        {' '}
+                        (معزولة في ورقة «تجريبي (10-11)»: {previewCounts.trialEntries} عملية)
+                      </span>
+                    )}
+                  </span>
+                </label>
+              )}
             </div>
 
-            {/* Step 2: Live Preview Counts */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {/* 4. Live Preview Counts */}
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
               {[
-                { label: 'عمليات لاكيس', count: previewCounts.caisseEntries },
-                { label: 'مواعيد مكتملة', count: previewCounts.completedBookings },
-                { label: 'معلقة / ملغاة', count: previewCounts.pendingCancelledBookings },
+                { label: 'لاكيس', count: previewCounts.caisseEntries },
+                { label: 'التصفيات', count: previewCounts.settlements },
+                { label: 'الكريدي', count: previewCounts.credits },
                 { label: 'الزبناء', count: previewCounts.clients },
-                { label: 'الأرشيف والطلبات', count: previewCounts.archivesAndRequests },
+                { label: 'الحجوزات', count: previewCounts.completedBookings + previewCounts.pendingCancelledBookings },
+                { label: 'الولاء', count: previewCounts.loyalty },
               ].map((stat) => (
                 <div
                   key={stat.label}
-                  className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-center space-y-0.5"
+                  className="p-2 rounded-xl bg-white dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 text-center"
                 >
-                  <div className="text-base font-black font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                  <div className="text-sm font-black font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                     {stat.count}
                   </div>
-                  <div className="text-[10px] font-bold text-zinc-600 dark:text-zinc-400 leading-tight">
+                  <div className="text-[10px] font-bold text-zinc-600 dark:text-zinc-400">
                     {stat.label}
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Step 3: Workbook Structure Overview */}
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900/50 border border-stone-200 dark:border-zinc-800 space-y-2">
+            {/* 5. Planned Sheets Preview */}
+            <div className="p-3 rounded-2xl bg-white dark:bg-zinc-900/50 border border-stone-200 dark:border-zinc-800 space-y-1.5">
               <div className="font-black text-zinc-800 dark:text-zinc-100 text-[11px]">
-                أوراق العمل المضمنة داخل ملف Excel (6 أوراق منظمة):
+                أوراق Excel التي سيتم إنشاؤها ({plannedSheets.length}):
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {WORKBOOK_SHEETS.map((sheet, idx) => (
-                  <div
-                    key={sheet.id}
-                    className="flex items-start gap-2 px-2.5 py-2 rounded-xl bg-stone-50 dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-mono font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-                      {idx + 1}
+              {plannedSheets.length === 0 ? (
+                <p className="text-[11px] text-rose-600 dark:text-rose-400 font-bold">
+                  اختر قسماً واحداً على الأقل لبدء التصدير.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {plannedSheets.map((name, idx) => (
+                    <span
+                      key={name}
+                      className="px-2 py-1 rounded-lg bg-stone-50 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-[10.5px] font-bold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1"
+                    >
+                      <span className="text-[9.5px] font-mono text-emerald-700 dark:text-emerald-400">
+                        {idx + 1}
+                      </span>
+                      <span>{name}</span>
                     </span>
-                    <div className="min-w-0">
-                      <div dir="ltr" className="font-mono font-bold text-[10.5px] text-zinc-900 dark:text-zinc-100 truncate text-right">
-                        {sheet.id}
-                      </div>
-                      <div className="text-[10.5px] text-zinc-600 dark:text-zinc-400 leading-snug">
-                        {sheet.labelAr}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Progress / Status Feedback */}
+            {/* Progress / Error / Success */}
             {isExporting && (
               <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/35 space-y-2">
                 <div className="flex items-center justify-between gap-2 text-emerald-900 dark:text-emerald-200 font-bold text-[11px]">
@@ -476,27 +691,26 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
               <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-200 space-y-1">
                 <div className="flex items-center gap-1.5 font-black text-xs">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>تم تصدير التقرير بنجاح:</span>
+                  <span>تم التصدير بنجاح:</span>
                   <span dir="ltr" className="font-mono underline">
                     {lastSummary.filename}
                   </span>
                 </div>
                 <p className="text-[11px] text-emerald-800 dark:text-emerald-300 leading-relaxed">
-                  6 أوراق عمل · الملخص المالي ({lastSummary.financialRows}) · تقارير الحلاقين (
-                  {lastSummary.monthlyAnnualRows}) · الزبناء ({lastSummary.clientRows}) · المواعيد المكتملة (
-                  {lastSummary.completedBookingRows}) · المعلقة/الملغاة (
-                  {lastSummary.pendingCancelledBookingRows}) · الأرشيف والطلبات (
-                  {lastSummary.archiveRequestRows})
+                  {lastSummary.sheetCount} أوراق: {lastSummary.includedSheets.join(' · ')}
+                  {lastSummary.trialRows > 0 && !includeTrialMonths
+                    ? ` (تجريبي معزول: ${lastSummary.trialRows})`
+                    : ''}
                 </p>
               </div>
             )}
 
-            {/* Footer Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-stone-200 dark:border-zinc-800">
+            {/* Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 dark:border-zinc-800">
               <div className="text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                اسم الملف:{' '}
+                الملف:{' '}
                 <span dir="ltr" className="font-mono font-bold text-zinc-700 dark:text-zinc-200">
-                  {`salon-boumlik-report-${businessToday}.xlsx`}
+                  {expectedFilename}
                 </span>
               </div>
               <div className="flex items-center gap-2 ms-auto">
@@ -510,16 +724,16 @@ const AdminExcelExportModalBody: React.FC<Omit<AdminExcelExportModalProps, 'isOp
                 </button>
                 <button
                   type="button"
-                  disabled={isExporting}
+                  disabled={isExporting || selectedSections.length === 0}
                   onClick={() => void handleExport()}
-                  className="min-h-[38px] px-4 sm:px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs inline-flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
+                  className="min-h-[38px] px-4 sm:px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {isExporting ? (
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                   ) : (
                     <Download className="w-4 h-4 shrink-0" />
                   )}
-                  <span>{isExporting ? 'جاري التصدير...' : 'تنزيل ملف Excel (.xlsx)'}</span>
+                  <span>{isExporting ? 'جاري التصدير...' : 'تنزيل Excel (.xlsx)'}</span>
                 </button>
               </div>
             </div>

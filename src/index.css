@@ -409,14 +409,9 @@ html.dark.theme-charcoal body {
   }
 }
 
-/* Named A4 & A3 portrait pages for Salon Boumlik "قوانين المحل" poster */
+/* Named A4 portrait page for Salon Boumlik "قوانين المحل" dark-gold poster */
 @page salon-rules-a4 {
   size: A4 portrait;
-  margin: 0;
-}
-
-@page salon-rules-a3 {
-  size: A3 portrait;
   margin: 0;
 }
 
@@ -432,15 +427,6 @@ html.dark.theme-charcoal body {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  body.printing-salon-rules.printing-salon-rules-a3,
-  html:has(body.printing-salon-rules.printing-salon-rules-a3) {
-    width: 297mm !important;
-    height: 420mm !important;
-  }
-  body.printing-salon-rules.printing-salon-rules-light,
-  html:has(body.printing-salon-rules.printing-salon-rules-light) {
-    background: #FFFFFF !important;
-  }
   body.printing-salon-rules * {
     visibility: hidden !important;
   }
@@ -455,13 +441,6 @@ html.dark.theme-charcoal body {
     padding: 0 !important;
     z-index: 99999 !important;
     background: #09090B !important;
-  }
-  body.printing-salon-rules.printing-salon-rules-a3 .salon-rules-print-root {
-    width: 297mm !important;
-    height: 420mm !important;
-  }
-  body.printing-salon-rules.printing-salon-rules-light .salon-rules-print-root {
-    background: #FFFFFF !important;
   }
   body.printing-salon-rules #printable-salon-rules,
   body.printing-salon-rules #printable-salon-rules * {
@@ -490,12 +469,5 @@ html.dark.theme-charcoal body {
     z-index: 100000 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-  }
-  body.printing-salon-rules.printing-salon-rules-a3 #printable-salon-rules {
-    page: salon-rules-a3;
-    width: 297mm !important;
-    height: 420mm !important;
-    max-width: 297mm !important;
-    max-height: 420mm !important;
   }
 }

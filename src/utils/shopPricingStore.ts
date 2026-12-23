@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, onSnapshot, setDoc } from 'firebase/firestore';
 import {
   BarberProfileOverride,
   ColorTierPricesMap,
@@ -19,13 +19,7 @@ import {
   calculateCartPricing,
   resolveColorTierPricesMap,
 } from './pricingEngine';
-import {
-  db,
-  extractFirestoreFailure,
-  handleFirestoreError,
-  isTransientFirestoreUnavailable,
-  OperationType,
-} from './firebase';
+import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   isQuotaSoftCapReached,
   readTtlCache,
@@ -434,22 +428,21 @@ function ensureShopPricingListener() {
   if (!shopPricingRefreshUnsub) {
     shopPricingRefreshUnsub = registerRealtimeRefreshHandler('shop_pricing', 'pricing', async () => {
       if (listeners.size === 0) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       if (isQuotaSoftCapReached()) return;
       ensureShopPricingListener();
       try {
-        const snap = await getDoc(ref);
+        let snap;
+        try {
+          snap = await getDocFromServer(ref);
+        } catch {
+          snap = await getDoc(ref);
+        }
         recordFirestoreRead(1, 'pricing_refresh');
         commitShopPricingCache(
           parseShopPricingSnap(snap.exists(), snap.data() as Partial<ShopPricingConfig>)
         );
       } catch (err) {
-        const diag = extractFirestoreFailure(err, 'getDoc', `${SHOP_PRICING_COLLECTION}/${SHOP_PRICING_DOC_ID}`);
-        if (isTransientFirestoreUnavailable(diag)) {
-          console.warn('[ShopPricing] Wake refresh deferred (offline/unavailable):', diag);
-        } else {
-          console.error('[ShopPricing] Wake refresh failed:', diag);
-        }
+        console.warn('Shop pricing wake refresh warning:', err);
       }
     });
   }
@@ -467,12 +460,6 @@ function ensureShopPricingListener() {
       );
     },
     (error) => {
-      const diag = extractFirestoreFailure(error, 'onSnapshot', `${SHOP_PRICING_COLLECTION}/${SHOP_PRICING_DOC_ID}`);
-      if (isTransientFirestoreUnavailable(diag)) {
-        console.warn('[ShopPricing] Firestore listener temporarily unavailable:', diag);
-      } else {
-        console.error('[ShopPricing] Firestore listener failed:', diag);
-      }
       if (activeUnsub) {
         try {
           activeUnsub();
@@ -761,33 +748,31 @@ export async function saveShopPricingConfig(params: {
       : cachedShopPricing.upsellConfig
   );
 
-  const payload: ShopPricingConfig = JSON.parse(
-    JSON.stringify({
-      id: SHOP_PRICING_DOC_ID,
-      servicePriceOverrides: sanitizeServiceOverrides(params.servicePriceOverrides),
-      colorTierPrices: cleanColorTierPrices,
-      hiddenServiceIds: sanitizeHiddenServiceIds(
-        params.hiddenServiceIds !== undefined
-          ? params.hiddenServiceIds
-          : cachedShopPricing.hiddenServiceIds
-      ),
-      serviceBundles: sanitizeServiceBundles(
-        params.serviceBundles !== undefined
-          ? params.serviceBundles
-          : cachedShopPricing.serviceBundles
-      ),
-      specialRules: (params.specialRules || []).slice(0, 30).map(sanitizeSpecialRule),
-      enableNoWaitOption:
-        params.enableNoWaitOption !== undefined
-          ? Boolean(params.enableNoWaitOption)
-          : cleanStandaloneRules.some((r) => r.enabled),
-      standaloneNoWaitRules: cleanStandaloneRules,
-      upsellConfig: cleanUpsellConfig,
-      ...(cleanGiftId ? { giftWithHaircutBeardServiceId: cleanGiftId } : {}),
-      updatedBy: String(params.updatedBy || '').trim().slice(0, 100) || 'Hassan ait boumlik',
-      updatedAt: nowIso,
-    })
-  );
+  const payload: ShopPricingConfig = {
+    id: SHOP_PRICING_DOC_ID,
+    servicePriceOverrides: sanitizeServiceOverrides(params.servicePriceOverrides),
+    colorTierPrices: cleanColorTierPrices,
+    hiddenServiceIds: sanitizeHiddenServiceIds(
+      params.hiddenServiceIds !== undefined
+        ? params.hiddenServiceIds
+        : cachedShopPricing.hiddenServiceIds
+    ),
+    serviceBundles: sanitizeServiceBundles(
+      params.serviceBundles !== undefined
+        ? params.serviceBundles
+        : cachedShopPricing.serviceBundles
+    ),
+    specialRules: (params.specialRules || []).slice(0, 30).map(sanitizeSpecialRule),
+    enableNoWaitOption:
+      params.enableNoWaitOption !== undefined
+        ? Boolean(params.enableNoWaitOption)
+        : cleanStandaloneRules.some((r) => r.enabled),
+    standaloneNoWaitRules: cleanStandaloneRules,
+    upsellConfig: cleanUpsellConfig,
+    ...(cleanGiftId ? { giftWithHaircutBeardServiceId: cleanGiftId } : {}),
+    updatedBy: String(params.updatedBy || 'Hassan ait boumlik').trim().slice(0, 100),
+    updatedAt: nowIso,
+  };
 
   const path = `${SHOP_PRICING_COLLECTION}/${SHOP_PRICING_DOC_ID}`;
   try {

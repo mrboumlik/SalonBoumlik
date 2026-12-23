@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { AppTheme } from '../types';
 import { safeStorageGet, safeStorageSet } from '../utils/safeBrowser';
-import { getCachedSiteBrandConfig, subscribeToSiteBrandConfig } from '../utils/siteBrandStore';
+import { getCachedSiteBrandConfig } from '../utils/siteBrandStore';
 
 interface ThemeContextType {
   theme: AppTheme;
@@ -59,28 +59,15 @@ const THEME_INFO: Record<AppTheme, { id: AppTheme; name: { fr: string; ar: strin
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-function isValidSavedTheme(value: string | null): value is AppTheme {
-  return value === 'luxury_gold' || value === 'charcoal' || value === 'minimal_light';
-}
-
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<AppTheme>(() => {
-    const saved = safeStorageGet('salon_boumlik_theme', 'local');
-    if (isValidSavedTheme(saved)) {
+    const saved = safeStorageGet('salon_boumlik_theme', 'local') as AppTheme | null;
+    if (saved && (saved === 'luxury_gold' || saved === 'charcoal' || saved === 'minimal_light')) {
       return saved;
     }
     const studioDefault = getCachedSiteBrandConfig().defaultTheme;
     return studioDefault === 'dark_gold' ? 'luxury_gold' : 'minimal_light';
   });
-
-  useEffect(() => {
-    return subscribeToSiteBrandConfig((brand) => {
-      const saved = safeStorageGet('salon_boumlik_theme', 'local');
-      if (isValidSavedTheme(saved)) return;
-      const nextTheme: AppTheme = brand.defaultTheme === 'dark_gold' ? 'luxury_gold' : 'minimal_light';
-      setThemeState((prev) => (prev === nextTheme ? prev : nextTheme));
-    });
-  }, []);
 
   const isDark = theme !== 'minimal_light';
 
